@@ -7,16 +7,23 @@ import io.candy.tick.data.AppStateStore
 import io.candy.tick.data.download.ApkVerifier
 import io.candy.tick.data.download.SignatureVerdict
 import io.candy.tick.data.model.StoreAppUpdate
+import io.candy.tick.data.model.StoreAppChecks
 import io.candy.tick.data.model.StoreHealth
 import io.candy.tick.data.model.AppState
 import io.candy.tick.data.model.StoreReleaseInfo
 import io.candy.tick.data.model.StoreSignatureRecord
+import io.candy.tick.data.model.StoreSourceCheck
+import io.candy.tick.data.model.StoreState
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,30 +54,71 @@ class StoreUpdateChecker(
     private val context: Context,
     private val stateStore: AppStateStore,
     private val sources: Map<String, StoreSource>,
+    private val installedAppCache: InstalledAppCache,
 ) {
     private val _progress = MutableStateFlow<StoreCheckProgress?>(null)
     val progress: StateFlow<StoreCheckProgress?> = _progress.asStateFlow()
+    private val _checking = MutableStateFlow(false)
+    val checking: StateFlow<Boolean> = _checking.asStateFlow()
     private val checkMutex = Mutex()
+    private val fullCheckLock = Any()
+    private var fullCheck: CompletableDeferred<StoreCheckSummary>? = null
 
-    suspend fun checkAll(
-        force: Boolean = false,
-        scanInstalled: suspend (Boolean) -> InstalledAppScan = { InstalledAppScanner.scan(context, it) },
-    ): StoreCheckSummary = withContext(Dispatchers.IO) {
-        checkMutex.withLock {
+    suspend fun checkAll(force: Boolean = false): StoreCheckSummary {
+        while (true) {
+            val request = CompletableDeferred<StoreCheckSummary>()
+            val running = synchronized(fullCheckLock) {
+                val active = fullCheck
+                if (active == null || active.isCompleted) fullCheck = request
+                fullCheck ?: request
+            }
+            if (running === request) return runFullCheck(request, force)
             try {
-                var summary = checkAllLocked(force, scanInstalled)
-                while (summary == null) {
-                    // Settings changed during the request. Check the new scope before publishing a result.
-                    summary = checkAllLocked(true, scanInstalled)
+                val result = running.await()
+                if (!force || !result.skippedByThrottle) {
+                    // The caller that ran the check owns any new-version notification.
+                    return result.copy(newlyDiscovered = emptyMap())
                 }
-                summary
-            } finally {
-                _progress.value = null
+            } catch (_: CancellationException) {
+                // A worker or screen can leave while another caller still needs the result.
+                currentCoroutineContext().ensureActive()
             }
         }
     }
 
-    private suspend fun checkAllLocked(force: Boolean, scanInstalled: suspend (Boolean) -> InstalledAppScan): StoreCheckSummary? {
+    private suspend fun runFullCheck(
+        request: CompletableDeferred<StoreCheckSummary>,
+        force: Boolean,
+    ): StoreCheckSummary {
+        try {
+            val result = withContext(Dispatchers.IO) {
+                checkMutex.withLock {
+                    try {
+                        var summary = checkAllLocked(force)
+                        while (summary == null) {
+                            // A scope change during the check invalidates its result for every caller.
+                            summary = checkAllLocked(true)
+                        }
+                        summary
+                    } finally {
+                        _progress.value = null
+                        _checking.value = false
+                    }
+                }
+            }
+            request.complete(result)
+            return result
+        } catch (failure: Throwable) {
+            request.completeExceptionally(failure)
+            throw failure
+        } finally {
+            synchronized(fullCheckLock) {
+                if (fullCheck === request) fullCheck = null
+            }
+        }
+    }
+
+    private suspend fun checkAllLocked(force: Boolean): StoreCheckSummary? {
         val start = stateStore.state.value
         val prefs = start.settings.storePrefs
         val ids = prefs.enabledStores.filter { it in sources }
@@ -81,7 +129,8 @@ class StoreUpdateChecker(
             return summary(start, checked = 0, complete = start.storeState.lastCheckComplete == true)
                 .copy(skippedByThrottle = true)
         }
-        val scan = scanInstalled(prefs.includeSystemApps)
+        _checking.value = true
+        val scan = installedAppCache.refresh(prefs.includeSystemApps)
         val storesToQuery = if (scan.apps.isEmpty() && !scan.complete) emptyList() else ids
         val installed = scan.apps.filter { it.packageName !in prefs.excludedPackages && (prefs.includeSystemApps || !it.isSystemApp) }
         val oem = StoreSystemAppPolicy.deviceOemStoreId()
@@ -91,8 +140,15 @@ class StoreUpdateChecker(
                 async {
                     val eligible = installed.filter { StoreSystemAppPolicy.isStoreEligibleForApp(it, id, oem) }
                     val prior = start.storeState.health[id]?.takeIf { scan.complete && start.storeState.lastCheckComplete == false }
+                    val reusableVersions = if (prior == null) emptyMap() else eligible
+                        .filter { local ->
+                            prior.confirmedVersions[local.packageName] == local.versionCode &&
+                                StoreCatalog.checksFor(start.storeState, local)[id]?.let {
+                                    it.confirmedAt != null && !it.pending
+                                } == true
+                        }.associate { it.packageName to it.versionCode }
                     val result = sources.getValue(id).queryWithCoverage(
-                        eligible, PER_STORE_TIMEOUT_MS, prior?.nextPackage, prior?.confirmedVersions.orEmpty(),
+                        eligible, PER_STORE_TIMEOUT_MS, prior?.nextPackage, reusableVersions,
                     )
                     _progress.update { it?.copy(completed = it.completed + 1, runningStoreIds = it.runningStoreIds - id) }
                     id to result
@@ -103,31 +159,47 @@ class StoreUpdateChecker(
         val now = Instant.now()
         val discovered = mutableMapOf<String, Long>()
         var scopeChanged = false
-        stateStore.update { cur ->
+        val saved = stateStore.updateAndConfirm { cur ->
             val currentPrefs = cur.settings.storePrefs
             if (prefs.enabledStores.toSet() != currentPrefs.enabledStores.toSet() ||
                 prefs.includeSystemApps != currentPrefs.includeSystemApps || prefs.excludedPackages != currentPrefs.excludedPackages ||
                 (StoreCatalog.ID_FDROID in ids && prefs.fdroidMirror != currentPrefs.fdroidMirror)
             ) {
                 scopeChanged = true
-                return@update cur
+                return@updateAndConfirm cur
             }
             val signatures = cur.storeState.signatures.toMutableMap()
             val merged = if (scan.complete) mutableMapOf() else cur.storeState.updates.toMutableMap()
+            val checks = if (scan.complete) mutableMapOf() else cur.storeState.sourceChecks.toMutableMap()
+            val seenVersions = cur.storeState.seenUpdateVersions.toMutableMap()
             for (local in installed) {
                 val pkg = local.packageName
+                val eligible = ids.filter { StoreSystemAppPolicy.isStoreEligibleForApp(local, it, oem) }
+                val appChecks = recordSourceChecks(local, eligible, results, cur.storeState, now)
+                if (appChecks.sources.isEmpty()) checks.remove(pkg) else checks[pkg] = appChecks
                 val old = cur.storeState.updates[pkg]
+                val previous = old?.let { StoreCatalog.confirmedCandidate(it, currentPrefs, cur.storeState, local) }
+                val seenThrough = maxOf(seenVersions[pkg] ?: 0L, currentPrefs.skippedVersions[pkg] ?: 0L)
+                if (seenThrough > (seenVersions[pkg] ?: 0L)) seenVersions[pkg] = seenThrough
                 val entry = mergePackage(local, results, cur, signatures, now)
                 if (entry == null) {
                     merged.remove(pkg)
                     continue
                 }
-                val best = StoreCatalog.actionableCandidate(entry, currentPrefs, signatures, local)
-                val previous = old?.let { StoreCatalog.actionableCandidate(it, currentPrefs, cur.storeState.signatures, local, includeSkipped = true) }
-                val isNew = best != null && best.versionCode > (previous?.versionCode ?: 0L) &&
-                    results[best.storeId]?.updates?.get(pkg)?.versionCode == best.versionCode
-                merged[pkg] = entry.copy(unread = best != null && (isNew || old?.unread == true))
-                if (isNew) discovered[pkg] = best.versionCode
+                val best = StoreCatalog.actionableCandidate(entry, currentPrefs, signatures, local) {
+                    appChecks.sources[it.storeId]?.confirms(it) == true
+                }
+                val foundNow = best?.takeIf {
+                    results[it.storeId]?.let { result ->
+                        result.checkedNow(pkg) && result.updates[pkg]?.versionCode == it.versionCode
+                    } == true
+                }
+                val availableNow = foundNow != null && foundNow.versionCode > (previous?.versionCode ?: 0L)
+                merged[pkg] = entry.copy(unread = best != null && (availableNow || old?.unread == true))
+                if (foundNow != null && foundNow.versionCode > seenThrough) {
+                    seenVersions[pkg] = foundNow.versionCode
+                    discovered[pkg] = foundNow.versionCode
+                }
             }
             val health = cur.storeState.health.toMutableMap()
             // Carry partial coverage only while a timed-out source is making progress. A persistent
@@ -148,13 +220,41 @@ class StoreUpdateChecker(
             cur.copy(storeState = cur.storeState.copy(
                 updates = merged, signatures = signatures, health = health, lastAttemptAt = now,
                 lastCheckedAt = if (complete) now else cur.storeState.lastCheckedAt,
-                lastCheckComplete = complete, lastFailedStoreIds = failed,
+                lastCheckComplete = complete, lastFailedStoreIds = failed, seenUpdateVersions = seenVersions,
+                sourceChecks = checks,
             ))
         }
         if (scopeChanged) return null
         val finalState = stateStore.state.value
         return summary(finalState, storesToQuery.size, finalState.storeState.lastCheckComplete == true)
-            .copy(newlyDiscovered = discovered)
+            .copy(newlyDiscovered = if (saved) discovered else emptyMap())
+    }
+
+    private fun recordSourceChecks(
+        local: LocalInstalledApp,
+        eligible: List<String>,
+        results: Map<String, StoreQueryResult>,
+        state: StoreState,
+        now: Instant,
+    ): StoreAppChecks {
+        val prior = StoreCatalog.checksFor(state, local)
+        val pkg = local.packageName
+        val entries = buildMap {
+            for (id in eligible) {
+                val result = results[id]
+                val previous = prior[id]
+                val next = when {
+                    result == null || pkg in result.unconfirmed -> (previous ?: StoreSourceCheck()).copy(pending = true)
+                    pkg in result.checkedEarlier -> previous
+                    else -> StoreSourceCheck(
+                        confirmedAt = now,
+                        versionCode = result.updates[pkg]?.versionCode?.takeIf { it > local.versionCode },
+                    )
+                }
+                if (next != null) put(id, next)
+            }
+        }
+        return StoreAppChecks(local.versionCode, local.signatureSha256, entries)
     }
 
     private fun mergePackage(
@@ -221,18 +321,35 @@ class StoreUpdateChecker(
                 }
                 val currentResults = if (prefs.fdroidMirror == latestPrefs.fdroidMirror) results else results - StoreCatalog.ID_FDROID
                 val sigs = cur.storeState.signatures.toMutableMap()
-                val entry = mergePackage(local, currentResults, cur, sigs, Instant.now())
-                val best = entry?.let { StoreCatalog.actionableCandidate(it, latestPrefs, sigs, local, includeSkipped = true) }
+                val now = Instant.now()
+                val entry = mergePackage(local, currentResults, cur, sigs, now)
                 val currentIds = latestPrefs.enabledStores.filter { it in sources && StoreSystemAppPolicy.isStoreEligibleForApp(local, it) }
+                val appChecks = recordSourceChecks(local, currentIds, currentResults, cur.storeState, now)
+                val best = entry?.let {
+                    StoreCatalog.actionableCandidate(it, latestPrefs, sigs, local, includeSkipped = true) { release ->
+                        appChecks.sources[release.storeId]?.confirms(release) == true
+                    }
+                }
                 status = when {
                     currentIds.isEmpty() -> SingleStoreCheckResult.NO_ELIGIBLE_STORE
-                    best != null && currentResults[best.storeId]?.updates?.get(local.packageName)?.versionCode == best.versionCode -> SingleStoreCheckResult.FOUND
+                    best != null && currentResults[best.storeId]?.let {
+                        it.checkedNow(local.packageName) && it.updates[local.packageName]?.versionCode == best.versionCode
+                    } == true -> SingleStoreCheckResult.FOUND
                     currentIds.any { id -> currentResults[id]?.unconfirmed?.isNotEmpty() != false } -> SingleStoreCheckResult.INCOMPLETE
                     else -> SingleStoreCheckResult.UP_TO_DATE
                 }
                 val updates = if (entry == null) cur.storeState.updates - local.packageName
                     else cur.storeState.updates + (local.packageName to entry)
-                cur.copy(storeState = cur.storeState.copy(updates = updates, signatures = sigs))
+                val seen = cur.storeState.seenUpdateVersions
+                val version = best?.versionCode?.takeIf { status == SingleStoreCheckResult.FOUND }
+                val seenVersions = if (version != null && version > (seen[local.packageName] ?: 0L)) {
+                    seen + (local.packageName to version)
+                } else seen
+                val checks = if (appChecks.sources.isEmpty()) cur.storeState.sourceChecks - local.packageName
+                    else cur.storeState.sourceChecks + (local.packageName to appChecks)
+                cur.copy(storeState = cur.storeState.copy(
+                    updates = updates, signatures = sigs, seenUpdateVersions = seenVersions, sourceChecks = checks,
+                ))
             }
             status
         }
@@ -334,6 +451,7 @@ class StoreUpdateChecker(
             )),
             storeState = storeState.copy(
                 updates = storeState.updates - removed,
+                sourceChecks = storeState.sourceChecks - removed,
                 signatures = storeState.signatures.filterKeys { it.substringBefore('|') !in removed },
                 health = storeState.health.mapValues { (_, health) ->
                     if (removed.none { it in health.confirmedVersions }) health
@@ -348,7 +466,7 @@ class StoreUpdateChecker(
         checkedStores = checked,
         failedStores = state.storeState.lastFailedStoreIds,
         updatableCount = state.storeState.updates.values.count {
-            StoreCatalog.actionableCandidate(it, state.settings.storePrefs, state.storeState.signatures) != null
+            StoreCatalog.confirmedCandidate(it, state.settings.storePrefs, state.storeState) != null
         },
         newlyDiscovered = emptyMap(),
         complete = complete,

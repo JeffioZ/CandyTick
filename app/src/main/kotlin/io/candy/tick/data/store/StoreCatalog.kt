@@ -7,6 +7,8 @@ import io.candy.tick.data.model.StoreAppUpdate
 import io.candy.tick.data.model.StorePreferences
 import io.candy.tick.data.model.StoreReleaseInfo
 import io.candy.tick.data.model.StoreSignatureRecord
+import io.candy.tick.data.model.StoreSourceCheck
+import io.candy.tick.data.model.StoreState
 
 private val apkChecksum = Regex("(?:[a-fA-F0-9]{32}|[a-fA-F0-9]{64})")
 
@@ -30,6 +32,13 @@ data class StoreDescriptor(
  * 商店注册表与候选版本排序策略。
  */
 object StoreCatalog {
+    fun checksFor(state: StoreState, local: LocalInstalledApp): Map<String, StoreSourceCheck> =
+        checksFor(state, local.packageName, local.versionCode, local.signatureSha256)
+
+    private fun checksFor(state: StoreState, packageName: String, version: Long, cert: String): Map<String, StoreSourceCheck> =
+        state.sourceChecks[packageName]?.takeIf {
+            it.installedVersionCode == version && it.installedCertSha256 == cert
+        }?.sources.orEmpty()
 
     const val ID_TENCENT = "tencent"
     const val ID_WANDOUJIA = "wandoujia"
@@ -89,15 +98,30 @@ object StoreCatalog {
         signatures: Map<String, StoreSignatureRecord>,
         local: LocalInstalledApp? = null,
         includeSkipped: Boolean = false,
+        matches: (StoreReleaseInfo) -> Boolean = { true },
     ): StoreReleaseInfo? {
-        val candidates = eligibleCandidates(update, prefs, local)
-        val best = selectBestCandidate(candidates, prefs.enabledStores, prefs.pinnedSources[update.packageName]) { id ->
+        val skippedThrough = prefs.skippedVersions[update.packageName] ?: 0L
+        val candidates = eligibleCandidates(update, prefs, local).filter {
+            (includeSkipped || it.versionCode > skippedThrough) && matches(it)
+        }
+        return selectBestCandidate(candidates, prefs.enabledStores, prefs.pinnedSources[update.packageName]) { id ->
             val candidate = candidates.first { it.storeId == id }
             StoreUpdateChecker.validSignatureVerdict(
                 signatures["${update.packageName}|$id"], local?.signatureSha256 ?: update.installedCertSha256, candidate,
             )
         }
-        return best?.takeIf { includeSkipped || it.versionCode > (prefs.skippedVersions[update.packageName] ?: 0L) }
+    }
+
+    fun confirmedCandidate(
+        update: StoreAppUpdate,
+        prefs: StorePreferences,
+        state: StoreState,
+        local: LocalInstalledApp? = null,
+    ): StoreReleaseInfo? {
+        val checks = if (local != null) checksFor(state, local) else checksFor(
+            state, update.packageName, update.installedVersionCode, update.installedCertSha256,
+        )
+        return actionableCandidate(update, prefs, state.signatures, local) { checks[it.storeId]?.confirms(it) == true }
     }
 
     /**

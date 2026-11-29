@@ -4,6 +4,10 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -192,6 +196,7 @@ fun PressIconButton(
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     enabled: Boolean = true,
+    busy: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val dark = LocalDarkTheme.current
@@ -215,11 +220,12 @@ fun PressIconButton(
         )
     }
     val (pressSrc, pressColor) = rememberRowPressTint(surface = resolvedSurface)
+    val canClick = enabled && !busy
     val gestures = if (onLongClick == null) {
-        Modifier.clickable(enabled = enabled, interactionSource = pressSrc, indication = null, role = Role.Button, onClick = onClick)
+        Modifier.clickable(enabled = canClick, interactionSource = pressSrc, indication = null, role = Role.Button, onClick = onClick)
     } else {
         Modifier.combinedClickable(
-            enabled = enabled,
+            enabled = canClick,
             interactionSource = pressSrc,
             indication = null,
             role = Role.Button,
@@ -243,6 +249,19 @@ fun PressIconButton(
     ) {
         content()
     }
+}
+
+@Composable
+internal fun Modifier.refreshRotation(spinning: Boolean): Modifier {
+    val motionEnabled = rememberMotionEnabled()
+    if (!spinning || !motionEnabled) return this
+    val rotation = rememberInfiniteTransition(label = "refreshSpin").animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 850, easing = LinearEasing)),
+        label = "refreshAngle",
+    )
+    return graphicsLayer { rotationZ = rotation.value }
 }
 
 /** The field can still be focused after Back or a preview dismissed the keyboard. */

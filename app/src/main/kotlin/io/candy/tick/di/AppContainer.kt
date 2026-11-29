@@ -132,6 +132,7 @@ class AppContainer(context: Context, internal val isAppVisible: () -> Boolean) {
             context = context,
             stateStore = appStateStore,
             sources = storeSources,
+            installedAppCache = installedAppCache,
         )
     }
 

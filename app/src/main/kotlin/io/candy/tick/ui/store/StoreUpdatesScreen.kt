@@ -5,17 +5,14 @@ import android.net.Uri
 import android.provider.Settings
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,13 +22,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,16 +45,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -67,6 +62,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.candy.tick.CandyTickApp
 import io.candy.tick.R
 import io.candy.tick.data.store.StoreCatalog
+import io.candy.tick.data.store.StoreCheckProgress
 import io.candy.tick.data.store.StoreDownloadFailure
 import io.candy.tick.data.store.StoreTaskState
 import io.candy.tick.ui.common.CandyPullToRefresh
@@ -79,6 +75,7 @@ import io.candy.tick.ui.common.PressableCard
 import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.SecondaryButton
 import io.candy.tick.ui.common.StatusPage
+import io.candy.tick.ui.common.refreshRotation
 import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
@@ -113,13 +110,15 @@ fun StoreUpdatesScreen(
         )
     }
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val checkRunning by vm.checking.collectAsStateWithLifecycle()
+    val checking = state.refreshing || checkRunning
     androidx.compose.runtime.LaunchedEffect(state.enabledStores, state.lastCheckComplete) {
         if (state.enabledStores.isNotEmpty() && state.lastCheckComplete == null) vm.refresh()
     }
     var activeTab by rememberSaveable { mutableStateOf(StoreFilterTab.UPDATABLE) }
     var sheetPackage by remember { mutableStateOf<String?>(null) }
-    var installedActionPkg by remember { mutableStateOf<String?>(null) }
     var pendingBatch by remember { mutableStateOf<StoreBatchPlan?>(null) }
+    var showCheckDetails by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val installer = app.container.installManager
     var canInstall by remember(installer) { mutableStateOf(installer.canRequestInstalls()) }
@@ -131,6 +130,11 @@ fun StoreUpdatesScreen(
     fun startBatch(plan: StoreBatchPlan, meteredConfirmed: Boolean) {
         val started = vm.updateAll(plan, meteredConfirmed, installer.canRequestInstalls())
         if (started > 0) Feedback.show(resources.getString(R.string.store_batch_started))
+    }
+    val showCheckDone: (StoreCheckSummary) -> Unit = { result ->
+        if (!result.complete) {
+            Feedback.show(resources.getString(R.string.store_check_incomplete), isError = true)
+        }
     }
 
     val scheme = MiuixTheme.colorScheme
@@ -168,7 +172,7 @@ fun StoreUpdatesScreen(
     } else Modifier
 
     val sheetItem = sheetPackage?.let { pkg -> state.allInstalled.firstOrNull { it.local.packageName == pkg } }
-    val installedActionItem = installedActionPkg?.let { pkg -> state.allInstalled.firstOrNull { it.local.packageName == pkg } }
+    val singleCheckPackage by vm.singleCheckPackage.collectAsStateWithLifecycle()
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -182,18 +186,37 @@ fun StoreUpdatesScreen(
                     title = stringResource(R.string.store_updates_title),
                     onBack = onBack,
                     onTitleClick = { scope.launch { listState.scrollToTop(motionEnabled) } },
+                    endActionWidth = if (state.enabledStores.isEmpty()) 48.dp else 96.dp,
                     endAction = {
-                        PressIconButton(
-                            onClick = onOpenStoreSettings,
-                            contentDescription = stringResource(R.string.store_settings_title),
-                            containerColor = Color.Unspecified,
-                            glass = true,
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_settings),
-                                contentDescription = null,
-                                tint = scheme.onBackground,
-                            )
+                        Row {
+                            if (state.enabledStores.isNotEmpty()) {
+                                PressIconButton(
+                                    onClick = { vm.refresh(showCheckDone) },
+                                    contentDescription = stringResource(if (checking) R.string.store_checking_empty_title else R.string.store_recheck_now),
+                                    busy = checking,
+                                    containerColor = Color.Unspecified,
+                                    glass = true,
+                                ) {
+                                    Icon(
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_refresh),
+                                        contentDescription = null,
+                                        tint = if (checking) scheme.primaryVariant else scheme.onBackground,
+                                        modifier = Modifier.refreshRotation(checking),
+                                    )
+                                }
+                            }
+                            PressIconButton(
+                                onClick = onOpenStoreSettings,
+                                contentDescription = stringResource(R.string.store_settings_title),
+                                containerColor = Color.Unspecified,
+                                glass = true,
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_settings),
+                                    contentDescription = null,
+                                    tint = scheme.onBackground,
+                                )
+                            }
                         }
                     },
                 )
@@ -218,30 +241,10 @@ fun StoreUpdatesScreen(
             }
         } else {
             val topPad = padding.calculateTopPadding()
-            val incompleteHint = if (state.failedStores.isEmpty()) stringResource(R.string.store_check_retry_hint) else {
-                val names = state.failedStores.mapNotNull { StoreCatalog.descriptorOf(it)?.nameRes }
-                    .joinToString(resources.getString(R.string.list_separator)) { resources.getString(it) }
-                val reason = state.failedStoreReason
-                when {
-                    reason == "E-TIME" -> stringResource(R.string.store_sources_timed_out, names)
-                    reason == "E-NET" -> stringResource(R.string.store_sources_unreachable, names)
-                    reason == "E-DATA" -> stringResource(R.string.store_sources_unreadable, names)
-                    reason?.startsWith("HTTP ") == true || reason?.startsWith("API ") == true ->
-                        Feedback.withErrorCode(stringResource(R.string.store_failed_sources, names), reason)
-                    else -> stringResource(R.string.store_failed_sources, names)
-                }
-            }
-            val showCheckDone: (StoreCheckSummary) -> Unit = { result ->
-                if (!result.complete) {
-                    Feedback.show(resources.getString(R.string.store_check_incomplete), isError = true)
-                } else if (result.updatableCount == 0) {
-                    Feedback.show(resources.getString(R.string.store_check_done_up_to_date))
-                }
-            }
             CandyPullToRefresh(
                 requestState = vm.pullRefreshing,
                 refreshing = { it },
-                onRefresh = { vm.onPullRefresh(showCheckDone) },
+                onRefresh = { if (!checking) vm.onPullRefresh(showCheckDone) },
                 pullToRefreshState = pullState,
                 topAppBarScrollBehavior = null,
                 topOffset = topPad,
@@ -263,72 +266,53 @@ fun StoreUpdatesScreen(
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     item(key = "filter_tabs") {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            StoreTabs(
-                                selected = activeTab,
-                                position = tabPosition,
-                                labels = listOf(
-                                    chipLabel(R.string.store_tab_updatable_name, state.updatable.size),
-                                    chipLabel(R.string.store_tab_all_name, state.allInstalled.size),
-                                    chipLabel(R.string.store_tab_skipped_name, state.skipped.size),
-                                ),
-                                onSelect = { activeTab = it },
-                            )
-                            StoreCheckProgressStrip(progressFlow = vm.checkProgress)
-                        }
+                        StoreTabs(
+                            selected = activeTab,
+                            position = tabPosition,
+                            labels = listOf(
+                                chipLabel(R.string.store_tab_updatable_name, state.availableCount),
+                                chipLabel(R.string.store_tab_all_name, state.allInstalled.size),
+                                chipLabel(R.string.store_tab_skipped_name, state.skipped.size),
+                            ),
+                            onSelect = { activeTab = it },
+                        )
+                    }
+
+                    item(key = "check_summary") {
+                        val progress by vm.checkProgress.collectAsStateWithLifecycle()
+                        StoreCheckSummaryCard(state, checking, progress, onDetails = { showCheckDetails = true })
                     }
 
                     if (activeTab == StoreFilterTab.ALL_INSTALLED && (state.allInstalled.isNotEmpty() || query.isNotEmpty())) {
                         item(key = "installed_search") {
-                            PickerSearchField(query, stringResource(R.string.picker_search_app)) { query = it }
+                            PickerSearchField(
+                                query = query,
+                                label = stringResource(R.string.picker_search_app),
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                compact = true,
+                            ) { query = it }
                         }
                     }
-                    if (activeTab == StoreFilterTab.UPDATABLE && state.updatable.isNotEmpty()) {
-                        item(key = "header_action") {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .animateItem(
-                                        fadeInSpec = if (motionEnabled) tween(Motion.PHASE, easing = Motion.Decelerate) else null,
-                                        fadeOutSpec = if (motionEnabled) tween(Motion.MICRO) else null,
-                                        placementSpec = if (motionEnabled) tween(Motion.PHASE, easing = Motion.Decelerate) else null,
-                                    )
-                                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                            ) {
-                                val checkedLabel = if (state.lastCheckComplete == false) incompleteHint else state.lastCheckedAt?.let {
-                                    stringResource(R.string.store_last_checked, relTimeString(it))
-                                } ?: stringResource(R.string.store_pull_to_check)
-                                Text(
-                                    text = checkedLabel,
-                                    style = MiuixTheme.textStyles.footnote1,
-                                    color = scheme.onBackgroundVariant,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                // Keep the same measured label when hidden, including at large font scales.
-                                val action = if (batch.count < 2) Modifier.clearAndSetSemantics { }.alpha(0f) else {
-                                    Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button) {
-                                        if (batch.downloads.isNotEmpty() && vm.shouldPromptMetered(batch.estimatedBytes ?: 0L)) {
-                                            pendingBatch = batch
-                                        } else {
-                                            startBatch(batch, meteredConfirmed = false)
-                                        }
+                    if (activeTab == StoreFilterTab.UPDATABLE && batch.count >= 2) {
+                        item(key = "batch_action") {
+                            SecondaryButton(
+                                text = stringResource(R.string.store_update_all),
+                                onClick = {
+                                    if (batch.downloads.isNotEmpty() && vm.shouldPromptMetered(batch.estimatedBytes ?: 0L)) {
+                                        pendingBatch = batch
+                                    } else {
+                                        startBatch(batch, meteredConfirmed = false)
                                     }
-                                }
-                                Text(
-                                    text = stringResource(R.string.store_update_all),
-                                    style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
-                                    color = scheme.primaryVariant,
-                                    modifier = action.padding(horizontal = 8.dp, vertical = 6.dp),
-                                )
-                            }
+                                },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            )
                         }
                     }
 
-                    if (shownItems.isEmpty()) {
+                    if (shownItems.isEmpty() && (activeTab != StoreFilterTab.UPDATABLE || state.lastCheckComplete == true)) {
                         item(key = "empty_tab") {
                             AnimatedContent(
-                                targetState = activeTab to (activeTab == StoreFilterTab.UPDATABLE && state.refreshing),
+                                targetState = activeTab,
                                 transitionSpec = {
                                     val spec = if (motionEnabled) tween<Float>(Motion.MICRO) else snap()
                                     fadeIn(spec) togetherWith fadeOut(spec)
@@ -339,33 +323,21 @@ fun StoreUpdatesScreen(
                                     fadeOutSpec = if (motionEnabled) tween(Motion.MICRO) else null,
                                     placementSpec = if (motionEnabled) tween(Motion.PHASE, easing = Motion.Decelerate) else null,
                                 ),
-                            ) { (tab, isCheckingUpdatable) ->
+                            ) { tab ->
                                 when {
-                                    tab == StoreFilterTab.UPDATABLE && isCheckingUpdatable -> StatusPage(
-                                        icon = ImageVector.vectorResource(R.drawable.ic_package),
-                                        title = stringResource(R.string.store_checking_empty_title),
-                                        subtitle = stringResource(R.string.store_checking_empty_desc),
-                                        modifier = Modifier.fillParentMaxHeight(0.60f).fillMaxWidth(),
-                                    )
-                                    tab == StoreFilterTab.UPDATABLE && state.lastCheckComplete != true -> StatusPage(
-                                        icon = ImageVector.vectorResource(R.drawable.ic_package),
-                                        title = stringResource(if (state.lastCheckComplete == false) R.string.store_check_incomplete else R.string.store_not_checked_yet),
-                                        subtitle = if (state.lastCheckComplete == false) incompleteHint else null,
-                                        actionLabel = stringResource(R.string.store_recheck_now),
-                                        onAction = { vm.refresh(showCheckDone) },
-                                        modifier = Modifier.fillParentMaxHeight(0.60f).fillMaxWidth(),
-                                    )
                                     tab == StoreFilterTab.UPDATABLE -> StatusPage(
                                         icon = ImageVector.vectorResource(R.drawable.ic_check_circle),
                                         title = stringResource(R.string.store_empty_updatable_title),
                                         subtitle = stringResource(R.string.store_empty_updatable_desc),
-                                        actionLabel = stringResource(R.string.store_recheck_now),
-                                        onAction = { vm.refresh(showCheckDone) },
                                         modifier = Modifier.fillParentMaxHeight(0.60f).fillMaxWidth(),
                                     )
                                     tab == StoreFilterTab.ALL_INSTALLED -> StatusPage(
                                         icon = ImageVector.vectorResource(R.drawable.ic_package),
-                                        title = stringResource(if (query.isBlank()) R.string.store_empty_all else R.string.picker_no_match),
+                                        title = stringResource(when {
+                                            query.isNotBlank() -> R.string.picker_no_match
+                                            checking && state.lastCheckComplete == null -> R.string.store_reading_apps
+                                            else -> R.string.store_empty_all
+                                        }),
                                         modifier = Modifier.fillParentMaxHeight(0.60f).fillMaxWidth(),
                                     )
                                     else -> StatusPage(
@@ -387,13 +359,7 @@ fun StoreUpdatesScreen(
                             } else row.task
                             StoreAppCard(
                                 row = if (task == row.task) row else row.copy(task = task),
-                                onCardClick = {
-                                    if (row.best != null || row.update != null) {
-                                        sheetPackage = row.local.packageName
-                                    } else {
-                                        installedActionPkg = row.local.packageName
-                                    }
-                                },
+                                onCardClick = { sheetPackage = row.local.packageName },
                                 onInstallReady = { expected -> vm.installReady(row.local.packageName, expected) },
                                 onCancel = { vm.cancelDownload(row.local.packageName) },
                                 onDismissError = { vm.clearFailure(row.local.packageName) },
@@ -422,6 +388,30 @@ fun StoreUpdatesScreen(
         onDismiss = { sheetPackage = null },
         onDownload = vm::startUpdate,
         onInstallReady = vm::installReady,
+        singleChecking = singleCheckPackage != null || checking,
+        checkingThisApp = singleCheckPackage != null && singleCheckPackage == sheetPackage,
+        onCheckSingle = {
+            val local = sheetItem?.local ?: return@StoreUpdateSheet
+            vm.checkSingleApp(local) { result ->
+                val (message, error) = when (result) {
+                    SingleStoreCheckResult.FOUND -> resources.getString(R.string.store_single_found, local.displayName) to false
+                    SingleStoreCheckResult.UP_TO_DATE -> resources.getString(R.string.store_single_up_to_date, local.displayName) to false
+                    SingleStoreCheckResult.INCOMPLETE -> resources.getString(R.string.store_check_incomplete) to true
+                    SingleStoreCheckResult.NO_ELIGIBLE_STORE -> resources.getString(R.string.store_no_eligible_source) to false
+                }
+                Feedback.show(message, isError = error)
+            }
+        },
+        onOpenSystemInfo = {
+            val pkg = sheetItem?.local?.packageName ?: return@StoreUpdateSheet
+            sheetPackage = null
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+        },
         onPinSource = { sid -> sheetItem?.let { vm.pinSource(it.local.packageName, sid) } },
         onSkipVersion = { code ->
             val item = sheetItem ?: return@StoreUpdateSheet
@@ -439,6 +429,7 @@ fun StoreUpdatesScreen(
         },
         onExcludeApp = {
             val pkg = sheetItem?.local?.packageName ?: return@StoreUpdateSheet
+            sheetPackage = null
             vm.excludePackage(pkg)
             Feedback.show(
                 text = resources.getString(R.string.store_excluded_toast),
@@ -448,46 +439,11 @@ fun StoreUpdatesScreen(
         },
     )
 
-    InstalledAppActionSheet(
-        show = installedActionItem != null,
-        item = installedActionItem,
-        onDismiss = { installedActionPkg = null },
-        onCheckSingle = {
-            val local = installedActionItem?.local ?: return@InstalledAppActionSheet
-            installedActionPkg = null
-            Feedback.show(resources.getString(R.string.store_checking_single, local.displayName))
-            vm.checkSingleApp(local) { result ->
-                when (result) {
-                    SingleStoreCheckResult.FOUND -> {
-                        Feedback.show(resources.getString(R.string.store_single_found, local.displayName))
-                        sheetPackage = local.packageName
-                    }
-                    SingleStoreCheckResult.UP_TO_DATE -> Feedback.show(resources.getString(R.string.store_single_up_to_date, local.displayName))
-                    SingleStoreCheckResult.INCOMPLETE -> Feedback.show(resources.getString(R.string.store_check_incomplete), isError = true)
-                    SingleStoreCheckResult.NO_ELIGIBLE_STORE -> Feedback.show(resources.getString(R.string.store_no_eligible_source))
-                }
-            }
-        },
-        onExclude = {
-            val pkg = installedActionItem?.local?.packageName ?: return@InstalledAppActionSheet
-            installedActionPkg = null
-            vm.excludePackage(pkg)
-            Feedback.show(
-                text = resources.getString(R.string.store_excluded_toast),
-                actionLabel = resources.getString(R.string.undo),
-                onAction = { vm.unexcludePackage(pkg) },
-            )
-        },
-        onOpenSystemInfo = {
-            val pkg = installedActionItem?.local?.packageName ?: return@InstalledAppActionSheet
-            installedActionPkg = null
-            runCatching {
-                context.startActivity(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            }
-        },
+    StoreCheckDetailsSheet(
+        show = showCheckDetails && state.enabledStores.isNotEmpty(),
+        state = state,
+        checking = checking,
+        onDismiss = { showCheckDetails = false },
     )
 
     CandySheet(
@@ -495,6 +451,7 @@ fun StoreUpdatesScreen(
         title = stringResource(R.string.store_metered_title),
         onDismissRequest = { pendingBatch = null },
     ) {
+        if (pendingBatch == null) return@CandySheet
         val bytes = pendingBatch?.estimatedBytes ?: 0L
         val msg = if (bytes > 0L) {
             stringResource(R.string.store_metered_confirm_all, Formatter.formatShortFileSize(context, bytes))
@@ -532,112 +489,150 @@ fun StoreUpdatesScreen(
 }
 
 @Composable
-private fun InstalledAppActionSheet(
-    show: Boolean,
-    item: StoreUpdateRowItem?,
-    onDismiss: () -> Unit,
-    onCheckSingle: () -> Unit,
-    onExclude: () -> Unit,
-    onOpenSystemInfo: () -> Unit,
+private fun StoreCheckSummaryCard(
+    state: StoreUpdatesUiState,
+    checking: Boolean,
+    progress: StoreCheckProgress?,
+    onDetails: () -> Unit,
 ) {
-    val context = LocalContext.current
     val scheme = MiuixTheme.colorScheme
-    var cachedItem by remember { mutableStateOf(item) }
-    if (show && item != null) cachedItem = item
-    val current = if (show && item != null) item else cachedItem
-    val pkg = current?.local?.packageName
-    val icon = rememberAppIcon(pkg)
-    CandySheet(show = show && current != null, onDismissRequest = onDismiss) {
-        if (current == null) return@CandySheet
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            StoreSheetAppHeader(
-                icon = icon,
-                displayName = current.local.displayName,
-                packageName = current.local.packageName,
-            )
-            StoreSheetInfoBar {
-                Text(
-                    text = stringResource(R.string.store_current_version_label),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = scheme.onBackgroundVariant,
-                )
-                Text(
-                    text = current.local.versionName,
-                    style = MonoTokenStyle.copy(fontWeight = FontWeight.Medium),
-                    color = scheme.onSurfaceContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 12.dp),
+    val available = state.availableCount
+    val pending = state.pendingCandidateCount
+    var lastProgress by remember { mutableStateOf<StoreCheckProgress?>(null) }
+    SideEffect {
+        if (!checking) lastProgress = null
+        else if (progress != null) lastProgress = progress
+    }
+    val displayedProgress = progress ?: lastProgress
+    val title = when {
+        available > 0 -> stringResource(R.string.store_available_count, available)
+        pending > 0 -> pluralStringResource(R.plurals.store_pending_candidate_count, pending, pending)
+        state.lastCheckComplete == false -> stringResource(R.string.store_check_incomplete)
+        state.lastCheckComplete == null -> stringResource(R.string.store_not_checked_yet)
+        else -> stringResource(R.string.store_check_complete)
+    }
+    val subtitle = when {
+        checking -> storeCheckProgressLabel(displayedProgress)
+        available > 0 && pending > 0 -> pluralStringResource(R.plurals.store_pending_candidate_count, pending, pending)
+        state.lastCheckComplete == false && state.failedStores.isNotEmpty() ->
+            stringResource(R.string.store_incomplete_source_count, state.failedStores.size)
+        state.lastCheckComplete == false -> stringResource(R.string.store_check_retry_hint)
+        state.lastCheckedAt != null -> stringResource(R.string.store_last_checked, relTimeString(state.lastCheckedAt))
+        else -> stringResource(R.string.store_check_start_hint)
+    }
+    PressableCard(onClick = onDetails, modifier = Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        title,
+                        style = MiuixTheme.textStyles.body2,
+                        color = scheme.onSurfaceContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        subtitle,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = scheme.onSurfaceContainerVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_info),
+                    contentDescription = stringResource(R.string.store_check_details),
+                    tint = scheme.onSurfaceContainerVariant,
                 )
             }
-            PrimaryButton(
-                text = stringResource(R.string.store_action_check_single),
-                onClick = onCheckSingle,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            StoreSheetLinkActions(
-                leftText = stringResource(R.string.store_open_app_info),
-                onLeftClick = onOpenSystemInfo,
-                rightText = stringResource(R.string.store_exclude_app),
-                onRightClick = onExclude,
-            )
+            if (checking && displayedProgress != null && displayedProgress.total > 0) {
+                val motion = rememberMotionEnabled()
+                val ratio by animateFloatAsState(
+                    targetValue = (displayedProgress.completed.toFloat() / displayedProgress.total).coerceIn(0f, 1f),
+                    animationSpec = if (motion) tween(Motion.PROGRESS, easing = Motion.Decelerate) else snap(),
+                    label = "storeCheckBar",
+                )
+                Box(Modifier.matchParentSize().padding(horizontal = 14.dp, vertical = 5.dp)) {
+                    LinearProgressIndicator(
+                        progress = ratio,
+                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp),
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun StoreCheckProgressStrip(
-    progressFlow: kotlinx.coroutines.flow.StateFlow<io.candy.tick.data.store.StoreCheckProgress?>,
+private fun storeCheckProgressLabel(progress: StoreCheckProgress?): String {
+    if (progress == null) return stringResource(R.string.store_checking_empty_title)
+    val runningNames = progress.runningStoreIds
+        .take(2)
+        .mapNotNull { id -> StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } }
+        .joinToString(stringResource(R.string.list_separator))
+    return if (runningNames.isNotBlank()) {
+        stringResource(R.string.store_checking_progress_names, progress.completed, progress.total, runningNames)
+    } else {
+        stringResource(R.string.store_checking_progress, progress.completed, progress.total)
+    }
+}
+
+@Composable
+private fun StoreCheckDetailsSheet(
+    show: Boolean,
+    state: StoreUpdatesUiState,
+    checking: Boolean,
+    onDismiss: () -> Unit,
 ) {
-    val progress by progressFlow.collectAsStateWithLifecycle()
-    var lastProgress by remember { mutableStateOf(progress) }
-    if (progress != null) lastProgress = progress
     val scheme = MiuixTheme.colorScheme
-    val motion = rememberMotionEnabled()
-    val sep = stringResource(R.string.list_separator)
-    AnimatedVisibility(
-        visible = progress != null,
-        enter = if (motion) expandVertically(tween(Motion.PHASE)) + fadeIn(tween(Motion.MICRO)) else fadeIn(snap()),
-        exit = if (motion) shrinkVertically(tween(Motion.PHASE)) + fadeOut(tween(Motion.MICRO)) else fadeOut(snap()),
-    ) {
-        val cur = progress ?: lastProgress ?: return@AnimatedVisibility
-        val runningNames = cur.runningStoreIds
-            .take(2)
-            .mapNotNull { id -> StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } }
-            .joinToString(sep)
-        val targetRatio = if (cur.total > 0) ((cur.completed + 0.15f) / cur.total).coerceIn(0.08f, 1f) else 0.1f
-        val animatedRatio by animateFloatAsState(
-            targetValue = targetRatio,
-            animationSpec = if (motion) tween(Motion.PROGRESS, easing = Motion.Decelerate) else snap(),
-            label = "storeCheckBar",
-        )
+    CandySheet(show = show, title = stringResource(R.string.store_check_details), onDismissRequest = onDismiss) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(scheme.surfaceContainer)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            state.lastCheckedAt?.let {
+                Text(
+                    stringResource(R.string.store_last_full_check, relTimeString(it)),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = scheme.onSurfaceContainerVariant,
+                )
+            }
+            val separator = stringResource(R.string.list_separator)
+            val sources = state.enabledStores.map { id ->
+                StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } ?: id
+            }
             Text(
-                text = if (runningNames.isNotBlank()) {
-                    stringResource(R.string.store_checking_progress_names, cur.completed, cur.total, runningNames)
-                } else {
-                    stringResource(R.string.store_checking_progress, cur.completed, cur.total)
-                },
-                style = MiuixTheme.textStyles.footnote1,
-                color = scheme.onSurfaceContainerVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                stringResource(R.string.store_check_enabled_sources, sources.joinToString(separator)),
+                style = MiuixTheme.textStyles.body2,
+                color = scheme.onSurfaceContainer,
             )
-            LinearProgressIndicator(progress = animatedRatio, modifier = Modifier.fillMaxWidth())
+            if (checking) {
+                Text(stringResource(R.string.store_checking_empty_desc), style = MiuixTheme.textStyles.body2)
+            } else if (state.lastCheckComplete == false) {
+                if (state.failedStores.isEmpty()) {
+                    Text(stringResource(R.string.store_check_retry_hint), style = MiuixTheme.textStyles.body2)
+                }
+                state.failedStores.forEach { (id, reason) ->
+                    val name = StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } ?: id
+                    val message = when (reason) {
+                        "E-TIME" -> stringResource(R.string.store_sources_timed_out, name)
+                        "E-NET" -> stringResource(R.string.store_sources_unreachable, name)
+                        "E-DATA" -> stringResource(R.string.store_sources_unreadable, name)
+                        else -> {
+                            val message = stringResource(R.string.store_failed_sources, name)
+                            if (reason?.startsWith("HTTP ") == true || reason?.startsWith("API ") == true) {
+                                Feedback.withErrorCode(message, reason)
+                            } else message
+                        }
+                    }
+                    Text(message, style = MiuixTheme.textStyles.body2, color = scheme.onSurfaceContainerVariant)
+                }
+            }
         }
     }
 }
@@ -683,6 +678,7 @@ private fun StoreAppCard(
                     )
                     val task = row.recommendedTask
                     val release = row.displayedRelease
+                    val needsReview = task == null && release?.let { !row.isConfirmed(it) } == true
                     val sourceId = task?.storeId ?: release?.storeId
                     val version = task?.versionName ?: release?.versionName
                     if (sourceId != null && version != null) {
@@ -694,21 +690,28 @@ private fun StoreAppCard(
                         Text(
                             text = "${row.local.versionName} → $version",
                             style = MonoTokenStyle,
-                            color = scheme.primaryVariant,
+                            color = if (needsReview) scheme.onSurfaceContainerVariant else scheme.primaryVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         val bytes = (task as? StoreTaskState.Downloading)?.totalBytes?.takeIf { it > 0 } ?: release?.sizeBytes ?: 0L
                         val sizePart = if (bytes > 0L) " · ${Formatter.formatShortFileSize(context, bytes)}" else ""
                         Text(
-                            text = sourceLabel + sizePart,
+                            text = sourceLabel + if (needsReview) " · " + stringResource(R.string.store_pending_review) else sizePart,
                             style = MiuixTheme.textStyles.footnote1,
                             color = scheme.onSurfaceContainerVariant,
                             maxLines = 1,
                         )
                     } else {
+                        val status = when {
+                            row.update?.candidates?.isNotEmpty() == true && row.best == null ->
+                                stringResource(R.string.store_signature_incompatible_status)
+                            row.sourceChecks.values.any { it?.pending == true } ->
+                                stringResource(R.string.store_pending_review)
+                            else -> null
+                        }
                         Text(
-                            text = row.local.versionName,
+                            text = if (status == null) row.local.versionName else "${row.local.versionName} · $status",
                             style = MonoTokenStyle,
                             color = scheme.onSurfaceContainerVariant,
                             maxLines = 1,
@@ -755,7 +758,7 @@ private fun StoreAppCard(
                             onClick = onUnskip,
                         )
                         row.best != null -> SecondaryButton(
-                            text = stringResource(R.string.store_action_update),
+                            text = stringResource(if (row.hasPendingCandidate) R.string.store_action_recheck_single else R.string.store_action_update),
                             onClick = onCardClick,
                         )
                         else -> Unit

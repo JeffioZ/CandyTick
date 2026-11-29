@@ -11,6 +11,7 @@ import io.candy.tick.data.model.Settings
 import io.candy.tick.data.model.TrackedRepo
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import java.time.Instant
 import java.io.File
 import java.io.InputStream
@@ -32,6 +33,10 @@ class RepoRepository(
 ) {
 
     val state: StateFlow<AppState> get() = store.state
+    private val releaseCheckOrder = AtomicLong()
+
+    internal fun beginReleaseCheck(addedAt: Instant): RepoReleaseCheck =
+        RepoReleaseCheck(addedAt, releaseCheckOrder.incrementAndGet())
 
     private fun provider(name: String): SourceProvider =
         providers[name] ?: providers.getValue(PROVIDER_GITHUB)
@@ -449,15 +454,18 @@ class RepoRepository(
     }
 
     /** 并发刷新全部订阅；返回 id → 首个错误（全成功为空 Map） */
-    suspend fun refreshAll(refreshingCardIds: Set<Long> = emptySet()): Map<Long, SourceError> {
+    suspend fun refreshAll(onRepoRefreshed: (id: Long, releaseCheck: RepoReleaseCheck?) -> Unit): Map<Long, SourceError> {
         val errors = ConcurrentHashMap<Long, SourceError>()
         store.state.value.repos.forEachSyncRepo { tracked ->
             val infoError = refreshRepo(tracked.id)
-            // Expanded cards already refresh release metadata with their first history page.
-            val releaseError = if ((infoError == null || infoError == SourceError.BranchUnavailable) && tracked.id !in refreshingCardIds) {
-                (syncLatestReleaseTag(tracked.id, forNotification = false) as? SyncTagOutcome.Failed)?.error
+            val releaseCheck = if (infoError == null || infoError == SourceError.BranchUnavailable) beginReleaseCheck(tracked.addedAt) else null
+            val release = if (releaseCheck != null) {
+                syncLatestReleaseTag(tracked.id, forNotification = false)
             } else null
-            (infoError ?: releaseError)?.let { errors[tracked.id] = it }
+            val error = infoError ?: (release as? SyncTagOutcome.Failed)?.error
+            if (error != null) errors[tracked.id] = error
+            val releaseSucceeded = release is SyncTagOutcome.Tag || release == SyncTagOutcome.Unchanged
+            onRepoRefreshed(tracked.id, releaseCheck.takeIf { releaseSucceeded })
         }
         return errors
     }

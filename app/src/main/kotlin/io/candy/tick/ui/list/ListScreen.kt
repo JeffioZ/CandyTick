@@ -49,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -62,7 +63,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutBoundsHolder
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutBounds
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -135,6 +138,8 @@ fun ListScreen(
         initialValue = app.container.appStateStore.state.value.let { it.settings.storePrefs to it.storeState },
     )
     val (storePrefs, storeState) = storeSlice
+    val storeChecking = app.container.storeUpdateChecker.checking
+    val checkingApps by storeChecking.collectAsStateWithLifecycle()
     val resources = LocalResources.current
     val vm: ListViewModel = viewModel {
         ListViewModel(app.container.repoRepository, app.container.repoDownloadHost, app, createSavedStateHandle())
@@ -176,6 +181,7 @@ fun ListScreen(
         }
     }
     val state by vm.state.collectAsStateWithLifecycle()
+    val refreshingCards by vm.manualCardRefresh.collectAsStateWithLifecycle()
     val syncStatus by vm.syncStatus.collectAsStateWithLifecycle()
     val syncResult = rememberSyncResult(vm, lifecycleOwner.lifecycle)
     val scheme = MiuixTheme.colorScheme
@@ -195,9 +201,9 @@ fun ListScreen(
             if (it is DragInteraction.Stop) keepReadingOrder = false
         }
     }
-    fun refresh() {
+    fun refresh(checkAppUpdates: Boolean = true) {
         keepReadingOrder = false
-        vm.refresh()
+        vm.refresh(checkAppUpdates)
     }
     // Ranking runs off the main thread. During dismissal only hand over rows for the final choice.
     val holdOrder = sortSheet?.open == true || state.sortOrder != vm.storedSortOrder
@@ -216,8 +222,9 @@ fun ListScreen(
     // 这一轮归下拉接管，同步一结束提示就到，而下拉头还在收、名次还没切（名次在刷新期间保持旧的，
     // 刷新结束才切到最新，经后台线程回到界面要几帧）。先等下拉刷新收尾、行位移动画走完，
     // 下拉头实际回到原位后才弹。
-    val pullState = if (state.items.isEmpty()) null else rememberPullToRefreshState()
-    val currentPull by rememberUpdatedState(pullState)
+    val pullState = rememberPullToRefreshState()
+    val canPullWithoutRepos = storePrefs.enabledStores.isNotEmpty() && state.query.isBlank()
+    val currentPull by rememberUpdatedState(pullState.takeIf { state.items.isNotEmpty() || canPullWithoutRepos })
     val currentRows by rememberUpdatedState(rows)
     LaunchedEffect(syncResult) {
         val d = syncResult ?: return@LaunchedEffect
@@ -563,8 +570,7 @@ fun ListScreen(
                     .then(if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier),
             ) {
             // 松手触发刷新：轻触感确认（HyperOS 下拉刷新惯例）
-            // 下拉刷新只包列表分支：空态没有任何订阅可刷，接下拉是死手势
-            // （拉了只看到空刷新动画）——指示器原点随之下移到列表区，语义也更准
+            // 有已开启的更新来源时，零订阅首页也有内容可以刷新。
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -618,55 +624,71 @@ fun ListScreen(
                     // 内容切换（空态 ⇄ 列表）：直接切换——Crossfade 包裹与行动画/布局系统
                     // 交互后真机出现「首仓库卡片沉到屏底」（回归），润色不值得这个风险。
                     // 语义修复保留：判空只看 items（此前含 !refreshing，空列表下拉刷新会闪切）
-                    if (pullState == null) {
-                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                            val viewport = Modifier.fillMaxWidth()
-                                .verticalScroll(emptyScroll)
-                                .heightIn(min = maxHeight)
-                            if (state.query.isNotBlank()) {
-                                io.candy.tick.ui.common.StatusPage(
-                                    icon = ImageVector.vectorResource(R.drawable.ic_search),
-                                    title = stringResource(R.string.search_no_results),
-                                    subtitle = stringResource(R.string.search_no_results_hint),
-                                    actionLabel = stringResource(R.string.search_clear),
-                                    onAction = clearSearch.takeIf { showSearch },
-                                    modifier = viewport,
-                                )
-                            } else {
-                                val viewportHeight = maxHeight
-                                val topGap = (if (hasTopInsetBlock) 0.dp else topPad) + 8.dp
-                                val cardReserve = if (storePrefs.enabledStores.isNotEmpty()) topGap + 84.dp else 0.dp
-                                Column(modifier = viewport) {
-                                    io.candy.tick.ui.store.HomeStoreCard(
-                                        prefs = storePrefs,
-                                        storeState = storeState,
-                                        onClick = { leaveHome(onOpenStoreUpdates) },
-                                        modifier = Modifier.padding(
-                                            start = 16.dp,
-                                            end = 16.dp,
-                                            top = topGap,
-                                        ),
+                    if (state.items.isEmpty()) {
+                        val emptyHome: @Composable () -> Unit = {
+                            BoxWithConstraints(Modifier.fillMaxSize()) {
+                                val viewport = Modifier.fillMaxWidth()
+                                    .verticalScroll(emptyScroll)
+                                    .heightIn(min = maxHeight)
+                                if (state.query.isNotBlank()) {
+                                    io.candy.tick.ui.common.StatusPage(
+                                        icon = ImageVector.vectorResource(R.drawable.ic_search),
+                                        title = stringResource(R.string.search_no_results),
+                                        subtitle = stringResource(R.string.search_no_results_hint),
+                                        actionLabel = stringResource(R.string.search_clear),
+                                        onAction = clearSearch.takeIf { showSearch },
+                                        modifier = viewport,
                                     )
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = (viewportHeight - cardReserve).coerceAtLeast(0.dp)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        EmptyState(
-                                            onAdd = { leaveHome(onAdd) },
-                                            onImport = { leaveHome(onOpenImport) },
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
+                                } else {
+                                    val viewportHeight = maxHeight
+                                    val topGap = (if (hasTopInsetBlock) 0.dp else topPad) + 8.dp
+                                    var cardHeightPx by remember { mutableIntStateOf(0) }
+                                    val cardReserve = with(LocalDensity.current) { cardHeightPx.toDp() }
+                                    Column(modifier = viewport) {
+                                        Box(Modifier.onSizeChanged { cardHeightPx = it.height }) {
+                                            io.candy.tick.ui.store.HomeStoreCard(
+                                                prefs = storePrefs,
+                                                storeState = storeState,
+                                                checking = checkingApps,
+                                                onClick = { leaveHome(onOpenStoreUpdates) },
+                                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = topGap),
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = (viewportHeight - cardReserve).coerceAtLeast(0.dp)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            EmptyState(
+                                                onAdd = { leaveHome(onAdd) },
+                                                onImport = { leaveHome(onOpenImport) },
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        }
                                     }
                                 }
                             }
+                        }
+                        if (canPullWithoutRepos) {
+                            io.candy.tick.ui.common.CandyPullToRefresh(
+                                requestState = storeChecking,
+                                refreshing = { it },
+                                onRefresh = { refresh() },
+                                pullToRefreshState = pullState,
+                                topAppBarScrollBehavior = null,
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                topOffset = if (hasTopInsetBlock) 0.dp else topPad,
+                                content = emptyHome,
+                            )
+                        } else {
+                            Box(Modifier.weight(1f).fillMaxWidth()) { emptyHome() }
                         }
                     } else {
                         io.candy.tick.ui.common.CandyPullToRefresh(
                             requestState = vm.manualRefresh,
                             refreshing = { it },
-                            onRefresh = ::refresh,
+                            onRefresh = { refresh() },
                             pullToRefreshState = pullState,
                             topAppBarScrollBehavior = scrollBehavior,
                             topOffset = if (hasTopInsetBlock) 0.dp else topPad,
@@ -712,7 +734,7 @@ fun ListScreen(
                                         ErrorBanner(
                                             error = error,
                                             hasSavedDetails = state.items.any { it.error != null && it.snapshot != null },
-                                            onRetry = ::refresh,
+                                            onRetry = { refresh(checkAppUpdates = false) },
                                             onDismiss = vm::clearBanner,
                                             // 5(contentPadding) + 3 = 8dp，与下方 spacedBy(8dp) 严格等距
                                             modifier = Modifier.padding(top = 3.dp),
@@ -722,6 +744,7 @@ fun ListScreen(
                                 io.candy.tick.ui.store.HomeStoreCard(
                                     prefs = storePrefs,
                                     storeState = storeState,
+                                    checking = checkingApps,
                                     onClick = { leaveHome(onOpenStoreUpdates) },
                                     // 单独显示时 5+3=8dp；位于错误横幅下方时 8dp，上下与卡片间距完全一致
                                     modifier = Modifier.padding(top = if (state.banner != null) 8.dp else 3.dp),
@@ -739,14 +762,16 @@ fun ListScreen(
                                     fadeOutSpec = if (fadeMembership) tween(Motion.MICRO) else null,
                                 ),
                             ) { swipeActions ->
+                                val extras = state.cards[item.repo.id]?.takeIf {
+                                    it.addedAt == item.repo.addedAt && it.commitBranch == (item.repo.branch ?: item.snapshot?.defaultBranch)
+                                }
                                 RepoCard(
                                     interactionModifier = swipeActions,
                                     item = item,
-                                    extras = state.cards[item.repo.id]?.takeIf {
-                                        it.addedAt == item.repo.addedAt && it.commitBranch == (item.repo.branch ?: item.snapshot?.defaultBranch)
-                                    },
+                                    extras = extras,
                                     expanded = item.repo.id in state.expanded,
-                                    pageRefreshing = state.refreshing || vm.titleSync.shouldAnimate(syncStatus),
+                                    manualRefreshing = item.repo.id in refreshingCards ||
+                                        (state.refreshing && extras?.load == ListViewModel.CardLoad.BACKGROUND),
                                     isChanged = item.snapshot?.activity?.hasUnread == true,
                                     updatable = item.repo.id in state.updatableIds,
                                     onToggle = { vm.toggleExpand(item.repo.id) },

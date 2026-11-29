@@ -12,12 +12,14 @@ import io.candy.tick.data.model.StoreAppUpdate
 import io.candy.tick.data.model.StorePreferences
 import io.candy.tick.data.model.StoreReleaseInfo
 import io.candy.tick.data.model.StoreSignatureRecord
+import io.candy.tick.data.model.StoreSourceCheck
 import io.candy.tick.data.model.StoreState
 import io.candy.tick.data.model.withStorePreferenceFor
 import io.candy.tick.data.store.InstalledAppCache
 import io.candy.tick.data.store.InstalledAppScan
 import io.candy.tick.data.store.LocalInstalledApp
 import io.candy.tick.data.store.StoreCatalog
+import io.candy.tick.data.store.StoreSystemAppPolicy
 import io.candy.tick.data.store.StoreCheckSummary
 import io.candy.tick.data.store.SingleStoreCheckResult
 import io.candy.tick.data.store.StoreCheckProgress
@@ -47,9 +49,13 @@ data class StoreUpdateRowItem(
     val best: StoreReleaseInfo?,
     val skippedThrough: Long?,
     val task: StoreTaskState?,
+    val sourceChecks: Map<String, StoreSourceCheck?> = emptyMap(),
 ) {
     fun isVersionSkipped(versionCode: Long): Boolean = skippedThrough?.let { versionCode <= it } == true
     val isSkipped: Boolean get() = best?.let { isVersionSkipped(it.versionCode) } == true
+    fun isConfirmed(release: StoreReleaseInfo): Boolean = sourceChecks[release.storeId]?.confirms(release) == true
+    val hasPendingCandidate: Boolean get() = best?.let { !isConfirmed(it) } == true && !isSkipped
+    val hasAvailableUpdate: Boolean get() = best?.let(::isConfirmed) == true && !isSkipped
 
     // A manually selected alternative stays installable in its own source sheet.
     val recommendedTask: StoreTaskState?
@@ -78,11 +84,13 @@ data class StoreUpdatesUiState(
     val refreshing: Boolean = false,
     val signatures: Map<String, StoreSignatureRecord> = emptyMap(),
     val lastCheckComplete: Boolean? = null,
-    val failedStores: List<String> = emptyList(),
-    val failedStoreReason: String? = null,
+    val failedStores: Map<String, String?> = emptyMap(),
     val autoInstall: Boolean = true,
     val pinnedSources: Map<String, String> = emptyMap(),
-)
+) {
+    val availableCount: Int get() = updatable.count { it.hasAvailableUpdate }
+    val pendingCandidateCount: Int get() = updatable.count { it.hasPendingCandidate }
+}
 
 internal data class StoreBatchPlan(
     val downloads: List<Pair<LocalInstalledApp, StoreReleaseInfo>>,
@@ -99,7 +107,7 @@ internal fun StoreUpdatesUiState.batchPlan(canInstall: Boolean): StoreBatchPlan 
         val release = row.best ?: continue
         if (row.isSkipped) continue
         when (val task = row.recommendedTask) {
-            null, is StoreTaskState.Failed -> downloads += row.local to release
+            null, is StoreTaskState.Failed -> if (row.isConfirmed(release)) downloads += row.local to release
             is StoreTaskState.ReadyToInstall -> if (canInstall && autoInstall && task.signatureVerified && !task.is32BitWarning) {
                 ready += row.local.packageName to task
             }
@@ -118,12 +126,15 @@ class StoreUpdatesViewModel(
 ) : AndroidViewModel(app) {
 
     private val refreshingFlow = MutableStateFlow(false)
-    // 下拉手势瞬态确认信号：让 Miuix 刷新头在收起后立刻释放列表滚动拦截，长耗时检查进度交由 StoreCheckProgressStrip 承载
+    // 下拉刷新头收起后立即释放滚动拦截，后续检查进度由更新状态卡展示。
     private val _pullRefreshing = MutableStateFlow(false)
     val pullRefreshing: StateFlow<Boolean> = _pullRefreshing.asStateFlow()
 
     /** 独立暴露检查进度流，避免每完成一家商店就重算整个百行应用列表并触发整页重组。 */
     val checkProgress: StateFlow<StoreCheckProgress?> = checker.progress
+    val checking: StateFlow<Boolean> = checker.checking
+    private val _singleCheckPackage = MutableStateFlow<String?>(null)
+    val singleCheckPackage: StateFlow<String?> = _singleCheckPackage.asStateFlow()
 
     private val storeSlice = stateStore.state
         .map { Triple(it.settings.storePrefs, it.storeState, it.settings.autoInstallDownload) }
@@ -181,7 +192,7 @@ class StoreUpdatesViewModel(
             val startedAt = SystemClock.elapsedRealtime()
             var summary: StoreCheckSummary? = null
             try {
-                summary = checker.checkAll(force = true, scanInstalled = installedCache::refresh)
+                summary = checker.checkAll(force = true)
             } finally {
                 // 批量商店常在 200~400ms 返回，补足最短停留时间避免「正在检查」状态一闪而过
                 val remaining = MIN_REFRESH_DISPLAY_MS - (SystemClock.elapsedRealtime() - startedAt)
@@ -202,6 +213,7 @@ class StoreUpdatesViewModel(
     ): StoreUpdatesUiState {
         val updates = storeState.updates
         val sigs = storeState.signatures
+        val oem = StoreSystemAppPolicy.deviceOemStoreId()
         val rows = installed?.apps.orEmpty().filter { it.packageName !in prefs.excludedPackages && (prefs.includeSystemApps || !it.isSystemApp) }.map { local ->
             val rawUpd = updates[local.packageName]
             val filteredCandidates = rawUpd?.let { StoreCatalog.eligibleCandidates(it, prefs, local) }.orEmpty()
@@ -209,8 +221,11 @@ class StoreUpdatesViewModel(
                 rawUpd.copy(candidates = filteredCandidates)
             } else null
             val best = upd?.let {
-                StoreCatalog.actionableCandidate(it, prefs, sigs, local, includeSkipped = true)
+                StoreCatalog.confirmedCandidate(it, prefs, storeState, local)
+                    ?: StoreCatalog.actionableCandidate(it, prefs, sigs, local)
+                    ?: StoreCatalog.actionableCandidate(it, prefs, sigs, local, includeSkipped = true)
             }
+            val results = StoreCatalog.checksFor(storeState, local)
             StoreUpdateRowItem(
                 local = local,
                 update = upd,
@@ -221,20 +236,23 @@ class StoreUpdatesViewModel(
                         it.storeId == task.storeId && it.versionCode == task.versionCode
                     }
                 },
+                sourceChecks = prefs.enabledStores.filter { StoreSystemAppPolicy.isStoreEligibleForApp(local, it, oem) }
+                    .associateWith { results[it] },
             )
         }
         return StoreUpdatesUiState(
             enabledStores = prefs.enabledStores,
             // 进行中或失败的任务保留在「可更新」页，避免签名不兼容自动过滤后卡片静默消失、用户看不到红字原因
-            updatable = rows.filter { (it.best != null && !it.isSkipped) || it.recommendedTask != null },
+            updatable = rows.filter { (it.best != null && !it.isSkipped) || it.recommendedTask != null }
+                .sortedBy { it.hasPendingCandidate && it.recommendedTask == null },
             allInstalled = rows,
             skipped = rows.filter { it.isSkipped },
             lastCheckedAt = storeState.lastCheckedAt,
             refreshing = refreshing || (installed == null && storeState.lastCheckComplete != null),
             signatures = sigs,
             lastCheckComplete = if (storeState.lastCheckComplete == true && installed?.complete == false) false else storeState.lastCheckComplete,
-            failedStores = storeState.lastFailedStoreIds,
-            failedStoreReason = storeState.lastFailedStoreIds.map { storeState.health[it]?.lastError }.distinct().singleOrNull(),
+            failedStores = storeState.lastFailedStoreIds.filter { it in prefs.enabledStores }
+                .associateWith { storeState.health[it]?.lastError },
             autoInstall = autoInstall,
             pinnedSources = prefs.pinnedSources,
         )
@@ -245,9 +263,13 @@ class StoreUpdatesViewModel(
     }
 
     fun checkSingleApp(local: LocalInstalledApp, onDone: (SingleStoreCheckResult) -> Unit) {
+        if (!_singleCheckPackage.compareAndSet(null, local.packageName)) return
         viewModelScope.launch {
-            val found = checker.checkSingleApp(local)
-            onDone(found)
+            try {
+                onDone(checker.checkSingleApp(local))
+            } finally {
+                _singleCheckPackage.value = null
+            }
         }
     }
 

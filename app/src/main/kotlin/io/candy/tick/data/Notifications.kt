@@ -37,6 +37,7 @@ object Notifications {
     private const val GROUP_REPO_UPDATES = "repo_updates" // 多仓库同轮发版折叠为一组
     private const val SUMMARY_ID = 1001 // 组摘要固定 id：每轮覆盖更新
     private const val STORE_SUMMARY_ID = 1002 // 应用商店更新汇总通知固定 id
+    private const val EXTRA_STORE_VERSIONS = "store_versions"
     private const val SELF_UPDATE_ID = 4242 // 自更新就绪通知固定 id
 
     fun ensureChannels(context: Context) {
@@ -264,11 +265,11 @@ object Notifications {
         runCatching { NotificationManagerCompat.from(context).cancel(SELF_UPDATE_ID) }
     }
 
-    /** Only a newly discovered version that is still actionable can create a notification or alert. */
+    /** A background discovery can add updates. Passive reconciliation only removes outdated entries. */
     @Synchronized
     fun reconcileStoreSummary(
         context: Context, state: StateFlow<AppState>, installedScan: StateFlow<InstalledAppScan?>,
-        newlyDiscovered: Map<String, Long> = emptyMap(), silent: Boolean = true,
+        newlyDiscovered: Map<String, Long> = emptyMap(),
     ) {
         val manager = NotificationManagerCompat.from(context)
         val posted = runCatching { manager.activeNotifications.firstOrNull { it.id == STORE_SUMMARY_ID && it.tag == null } }.getOrNull()
@@ -281,26 +282,40 @@ object Notifications {
         }
         val scan = installedScan.value ?: return
         val byPackage = scan.apps.associateBy { it.packageName }
-        var count = 0
-        var hasNewVersion = false
+        val actionable = mutableMapOf<String, Long>()
         for (update in current.storeState.updates.values) {
             val local = byPackage[update.packageName]
             if (local == null && scan.complete) continue
-            val best = StoreCatalog.actionableCandidate(update, prefs, current.storeState.signatures, local) ?: continue
-            count++
-            if (newlyDiscovered[update.packageName] == best.versionCode) hasNewVersion = true
+            val best = StoreCatalog.confirmedCandidate(update, prefs, current.storeState, local) ?: continue
+            actionable[update.packageName] = best.versionCode
         }
-        if (count == 0) {
+        val bundle = posted?.notification?.extras?.getBundle(EXTRA_STORE_VERSIONS)
+        val existing = bundle?.keySet()?.associateWith { bundle.getLong(it) }.orEmpty()
+        val fresh = newlyDiscovered.filter { (pkg, version) ->
+            pkg in byPackage && actionable[pkg] == version && existing[pkg] != version
+        }
+        if (posted != null && bundle == null && fresh.isEmpty() && actionable.isNotEmpty()) {
+            // Older notifications only stored a count. Leave them alone unless the count can shrink.
+            if (actionable.size < posted.notification.number) {
+                notifyStoreUpdatesSummary(context.forAppLanguage(current.settings.language), actionable, silent = true)
+            }
+            return
+        }
+        val remaining = existing.filter { (pkg, version) -> actionable[pkg] == version }
+        val next = remaining + fresh
+        if (next.isEmpty()) {
             if (posted != null) manager.cancel(STORE_SUMMARY_ID)
-        } else if (hasNewVersion || posted != null && posted.notification.number != count) {
-            notifyStoreUpdatesSummary(context.forAppLanguage(current.settings.language), count, silent = silent || !hasNewVersion)
+        } else if (next != existing) {
+            notifyStoreUpdatesSummary(context.forAppLanguage(current.settings.language), next, silent = fresh.isEmpty())
         }
     }
 
     /** 应用商店更新合并通知（一条汇总，点击直达「应用更新」页） */
     @SuppressLint("MissingPermission")
-    private fun notifyStoreUpdatesSummary(context: Context, count: Int, silent: Boolean) {
-        if (count <= 0 || !canNotify(context)) return
+    private fun notifyStoreUpdatesSummary(context: Context, versions: Map<String, Long>, silent: Boolean) {
+        if (!canNotify(context)) return
+        val count = versions.size
+        val entries = Bundle().apply { versions.forEach { (pkg, version) -> putLong(pkg, version) } }
         ensureChannels(context)
         val intent = Intent(context, MainActivity::class.java)
             .setAction("io.candy.tick.NOTIFY_STORE_UPDATES")
@@ -315,6 +330,8 @@ object Notifications {
             .setSmallIcon(R.drawable.ic_notification)
             .setNumber(count)
             .setSilent(silent)
+            .setOnlyAlertOnce(silent)
+            .addExtras(Bundle().apply { putBundle(EXTRA_STORE_VERSIONS, entries) })
             .setContentTitle(context.getString(R.string.store_notif_title))
             .setContentText(context.resources.getQuantityString(R.plurals.store_notif_body, count, count))
             .setContentIntent(pending)

@@ -372,7 +372,8 @@ class StoreDownloadHost(
         val update = store.updates[pkg] ?: return false
         if (target == InstallTarget.SELECTED && version <= (prefs.skippedVersions[pkg] ?: 0L)) return false
         val current = if (target == InstallTarget.RECOMMENDED) {
-            StoreCatalog.actionableCandidate(update, prefs, store.signatures, local)
+            StoreCatalog.confirmedCandidate(update, prefs, store, local)
+                ?: StoreCatalog.actionableCandidate(update, prefs, store.signatures, local)
         } else {
             StoreCatalog.eligibleCandidates(update, prefs, local).find { it.storeId == sourceId }
         } ?: return false
@@ -396,6 +397,7 @@ class StoreDownloadHost(
             _states.update { it + (pkg to ready(retained)) }
             return canAutoInstall(details) && enqueue(pkg, retained, target)
         }
+        if (StoreCatalog.checksFor(stateStore.state.value.storeState, app)[release.storeId]?.confirms(release) != true) return false
         val source = sources[release.storeId] ?: return false
         val gen = genSeq.incrementAndGet()
         jobGens[pkg] = gen

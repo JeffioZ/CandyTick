@@ -10,7 +10,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -42,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -63,6 +61,7 @@ import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.SecondaryButton
 import io.candy.tick.ui.common.TextFieldActionButton
+import io.candy.tick.ui.common.refreshRotation
 import io.candy.tick.ui.common.relTimeUntilString
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.theme.LocalDarkTheme
@@ -687,20 +686,6 @@ private fun TokenRateLimitCard(
                 val (refreshPress, refreshBg) = io.candy.tick.ui.common.rememberRowPressTint(
                     surface = androidx.compose.ui.graphics.Color.Transparent,
                 )
-                val spinAngle = if (spinning && motionEnabled) {
-                    val infinite = androidx.compose.animation.core.rememberInfiniteTransition(label = "quotaRefreshSpin")
-                    infinite.animateFloat(
-                        initialValue = 0f,
-                        targetValue = 360f,
-                        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                            animation = tween(
-                                durationMillis = 850,
-                                easing = androidx.compose.animation.core.LinearEasing,
-                            ),
-                        ),
-                        label = "quotaRefreshAngle",
-                    ).value
-                } else 0f
                 // 44×48dp 触控热区包住 32dp 按压圆与 16dp 图标：图标右缘精准落在 14dp 线，与下方进度条右端对齐
                 Box(
                     modifier = Modifier
@@ -727,7 +712,7 @@ private fun TokenRateLimitCard(
                             tint = scheme.primaryVariant,
                             modifier = Modifier
                                 .size(16.dp)
-                                .graphicsLayer { rotationZ = spinAngle },
+                                .refreshRotation(spinning),
                         )
                     }
                 }

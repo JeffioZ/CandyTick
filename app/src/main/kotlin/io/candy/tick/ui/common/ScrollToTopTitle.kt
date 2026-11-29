@@ -142,6 +142,7 @@ internal fun CenteredScrollToTopBar(
     title: String,
     onBack: () -> Unit,
     onTitleClick: () -> Unit,
+    endActionWidth: Dp = 48.dp,
     endAction: (@Composable () -> Unit)? = null,
 ) {
     val backInset = TopAppBarDefaults.NavigationIconPadding
@@ -154,7 +155,7 @@ internal fun CenteredScrollToTopBar(
                 ScrollToTopTitle(
                     text = title,
                     onClick = onTitleClick,
-                    modifier = Modifier.padding(horizontal = backInset + 48.dp),
+                    modifier = Modifier.padding(horizontal = backInset + maxOf(48.dp, endActionWidth)),
                     style = MiuixTheme.textStyles.title3.copy(fontWeight = FontWeight.Medium),
                 )
                 PressIconButton(

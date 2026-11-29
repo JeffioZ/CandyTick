@@ -71,6 +71,24 @@ data class StoreHealth(
     val confirmedVersions: Map<String, Long> = emptyMap(),
 )
 
+/** Latest outcome for an eligible application/source pair. A retry keeps the last confirmed result. */
+@Serializable
+data class StoreSourceCheck(
+    val confirmedAt: Instant? = null,
+    val versionCode: Long? = null,
+    val pending: Boolean = false,
+) {
+    fun confirms(release: StoreReleaseInfo): Boolean =
+        !pending && confirmedAt != null && versionCode == release.versionCode
+}
+
+@Serializable
+data class StoreAppChecks(
+    val installedVersionCode: Long,
+    val installedCertSha256: String,
+    val sources: Map<String, StoreSourceCheck>,
+)
+
 /** 应用商店监控设置（精简开关 + 单应用跳过/固定来源）。 */
 @Serializable
 data class StorePreferences(
@@ -99,8 +117,20 @@ internal fun AppState.withStorePreferenceFor(
         observed -> previous + packageName
         else -> previous
     }
-    if (prefs == settings.storePrefs && seen == previous) return this
-    return copy(settings = settings.copy(storePrefs = prefs), storeState = storeState.copy(observedPreferencePackages = seen))
+    val previouslySeen = storeState.seenUpdateVersions[packageName] ?: 0L
+    val skippedThrough = maxOf(settings.storePrefs.skippedVersions[packageName] ?: 0L, prefs.skippedVersions[packageName] ?: 0L)
+    val seenVersions = if (skippedThrough > previouslySeen) {
+        storeState.seenUpdateVersions + (packageName to skippedThrough)
+    } else storeState.seenUpdateVersions
+    if (prefs == settings.storePrefs && seen == previous && seenVersions == storeState.seenUpdateVersions) return this
+    return copy(
+        settings = settings.copy(storePrefs = prefs),
+        storeState = storeState.copy(
+            observedPreferencePackages = seen,
+            seenUpdateVersions = seenVersions,
+            sourceChecks = if (packageName in prefs.excludedPackages) storeState.sourceChecks - packageName else storeState.sourceChecks,
+        ),
+    )
 }
 
 /** 应用商店监控持久状态（合并进单 JSON AppState）。 */
@@ -115,6 +145,20 @@ data class StoreState(
     val lastCheckComplete: Boolean? = null,
     val lastFailedStoreIds: List<String> = emptyList(),
     val observedPreferencePackages: Set<String> = emptySet(),
+    // Retained across preference changes and uninstall, so rediscovery does not alert again.
+    val seenUpdateVersions: Map<String, Long> = emptyMap(),
+    val sourceChecks: Map<String, StoreAppChecks> = emptyMap(),
+    val seenUpdateVersionsMigrated: Boolean = false,
 ) {
     fun signatureKey(packageName: String, storeId: String): String = "$packageName|$storeId"
+
+    internal fun migrateSeenUpdateVersions(): StoreState {
+        if (seenUpdateVersionsMigrated) return this
+        val seen = seenUpdateVersions.toMutableMap()
+        for ((pkg, update) in updates) {
+            if (pkg in sourceChecks || pkg in seen) continue
+            update.candidates.maxOfOrNull { it.versionCode }?.let { seen[pkg] = it }
+        }
+        return copy(seenUpdateVersions = seen, seenUpdateVersionsMigrated = true)
+    }
 }

@@ -138,8 +138,20 @@ fun StoreSettingsScreen(
         scope.launch {
             stateStore.update { old ->
                 val next = transform(old)
-                if (next == old) old else next.copy(storeState = next.storeState.copy(
+                if (next == old) return@update old
+                val before = old.settings.storePrefs
+                val after = next.settings.storePrefs
+                val invalidated = (before.enabledStores.toSet() - after.enabledStores.toSet()) +
+                    if (before.fdroidMirror != after.fdroidMirror) setOf(StoreCatalog.ID_FDROID) else emptySet()
+                val checks = if (invalidated.isEmpty()) next.storeState.sourceChecks else buildMap {
+                    next.storeState.sourceChecks.forEach { (pkg, app) ->
+                        val entries = app.sources - invalidated
+                        if (entries.isNotEmpty()) put(pkg, app.copy(sources = entries))
+                    }
+                }
+                next.copy(storeState = next.storeState.copy(
                     lastAttemptAt = null, lastCheckedAt = null, lastCheckComplete = null, lastFailedStoreIds = emptyList(),
+                    sourceChecks = checks,
                 ))
             }
         }

@@ -75,7 +75,7 @@ internal fun RepoCard(
     onReleaseSeen: (String, Set<String>) -> Unit,
     onCommitSeen: (String, Set<String>) -> Unit,
     modifier: Modifier = Modifier,
-    pageRefreshing: Boolean = false,
+    manualRefreshing: Boolean = false,
     isChanged: Boolean = false,
     updatable: Boolean = false,
     onRetryExtras: (() -> Unit)? = null,
@@ -125,9 +125,10 @@ internal fun RepoCard(
                 val expandPress = remember { MutableInteractionSource() }
                 // 从错误态点「重试」时由展开区就地承接加载态（避免无论有无缓存都跳去顶行双转圈）
                 var retryingFromError by remember(expanded) { mutableStateOf(false) }
-                // 顶行「正在刷新」最短停留兜底：健康态有缓存刷新时快速失败也不会一闪而过
-                val showingUserRefresh = io.candy.tick.ui.common.rememberMinDwellBusy(
-                    extras?.load == ListViewModel.CardLoad.USER_REFRESH && !retryingFromError,
+                // Keep cached content visible while the card shows an explicit repository refresh.
+                val refreshingLabel = io.candy.tick.ui.common.rememberMinDwellBusy(
+                    expanded && extras?.commits != null && !retryingFromError &&
+                        (manualRefreshing || extras.load == ListViewModel.CardLoad.USER_REFRESH),
                 )
                 Row(
                     modifier = Modifier
@@ -169,11 +170,8 @@ internal fun RepoCard(
                                 .background(scheme.primaryVariant, CircleShape),
                         )
                         Spacer(Modifier.width(unreadDot * (5f / 6f)))
-                        // 用户展开或重试时才替换时间（无缓存时失败重试由展开区就地切 LoadingDots，避免上下双转圈）。
-                        val refreshingLabel = expanded && !pageRefreshing &&
-                            extras?.commits != null && showingUserRefresh
                         androidx.compose.animation.AnimatedContent(
-                            targetState = refreshingLabel,
+                            targetState = expanded && !retryingFromError && extras?.commits != null && refreshingLabel,
                             transitionSpec = { downloadActionTransition(duration = if (motionEnabled) Motion.PHASE else 0) },
                             label = "cardActivity",
                         ) { refreshing ->

@@ -31,6 +31,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -47,6 +49,8 @@ import io.candy.tick.ui.common.AppIconImage
 import io.candy.tick.ui.common.CandySheet
 import io.candy.tick.ui.common.LinkText
 import io.candy.tick.ui.common.PrimaryButton
+import io.candy.tick.ui.common.SecondaryButton
+import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.theme.MonoTokenStyle
@@ -174,6 +178,139 @@ internal fun StoreSheetLinkActions(
  * - 去线框柔和实色层（sheetCardColor）、单行版本胶囊条、统一勾选态，避免粗描边和底部拥挤。
  */
 @Composable
+private fun StoreSourceResults(
+    item: StoreUpdateRowItem,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    signatureOf: (StoreReleaseInfo) -> SignatureVerdict = { SignatureVerdict.UNKNOWN },
+) {
+    val scheme = MiuixTheme.colorScheme
+    val stateLabel = stringResource(if (expanded) R.string.store_source_results_expanded else R.string.store_source_results_collapsed)
+    Column(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(sheetCardColor()),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .semantics { stateDescription = stateLabel }
+                .clickable(role = Role.Button, onClick = onToggle)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.store_source_results),
+                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                color = scheme.onSurfaceContainer,
+            )
+            Icon(
+                ImageVector.vectorResource(if (expanded) R.drawable.ic_chevron_down else R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = scheme.onSurfaceContainerVariant,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        if (!expanded) return@Column
+        if (item.sourceChecks.isEmpty()) {
+            Text(
+                stringResource(R.string.store_no_eligible_source),
+                style = MiuixTheme.textStyles.footnote1,
+                color = scheme.onSurfaceContainerVariant,
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
+            )
+        }
+        item.sourceChecks.forEach { (id, result) ->
+            val candidate = item.update?.candidates?.firstOrNull { it.storeId == id }
+            val pending = result?.pending == true || candidate != null && !item.isConfirmed(candidate)
+            val status = when {
+                pending -> stringResource(R.string.store_pending_review)
+                result?.confirmedAt == null -> stringResource(R.string.store_source_not_checked)
+                result.versionCode == null -> stringResource(R.string.store_source_no_newer)
+                else -> stringResource(R.string.store_source_found_version, candidate?.versionName ?: result.versionCode.toString())
+            }
+            Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(sheetDividerColor()))
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                val name = StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } ?: id
+                Text(name, style = MiuixTheme.textStyles.body2, color = scheme.onSurfaceContainer)
+                Text(status, style = MiuixTheme.textStyles.footnote1, color = scheme.onSurfaceContainerVariant)
+                result?.confirmedAt?.let {
+                    Text(
+                        stringResource(R.string.store_source_last_confirmed, relTimeString(it)),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = scheme.onSurfaceContainerVariant,
+                    )
+                }
+                candidate?.let {
+                    val signature = signatureOf(it)
+                    val label = when (signature) {
+                        SignatureVerdict.MATCH -> R.string.store_sig_compatible
+                        SignatureVerdict.DIFFERENT -> R.string.store_signature_incompatible_status
+                        SignatureVerdict.UNKNOWN -> R.string.store_sig_verify_after_download
+                    }
+                    Text(
+                        stringResource(label),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = if (signature == SignatureVerdict.DIFFERENT) scheme.error else scheme.onSurfaceContainerVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StoreInstalledAppActions(
+    item: StoreUpdateRowItem,
+    icon: ImageBitmap?,
+    resultsExpanded: Boolean,
+    onToggleResults: () -> Unit,
+    singleChecking: Boolean,
+    checkingThisApp: Boolean,
+    onCheckSingle: () -> Unit,
+    onOpenSystemInfo: () -> Unit,
+    onExcludeApp: () -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        StoreSheetAppHeader(icon, item.local.displayName, item.local.packageName)
+        StoreSheetInfoBar {
+            Text(
+                stringResource(R.string.store_current_version_label),
+                style = MiuixTheme.textStyles.footnote1,
+                color = scheme.onBackgroundVariant,
+            )
+            Text(
+                item.local.versionName,
+                style = MonoTokenStyle.copy(fontWeight = FontWeight.Medium),
+                color = scheme.onSurfaceContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 12.dp),
+            )
+        }
+        StoreSourceResults(item, resultsExpanded, onToggleResults)
+        PrimaryButton(
+            text = stringResource(if (checkingThisApp) R.string.store_checking_empty_title else R.string.store_action_check_single),
+            onClick = onCheckSingle,
+            enabled = !singleChecking && item.sourceChecks.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        StoreSheetLinkActions(
+            leftText = stringResource(R.string.store_open_app_info),
+            onLeftClick = onOpenSystemInfo,
+            rightText = stringResource(R.string.store_exclude_app),
+            onRightClick = onExcludeApp,
+        )
+    }
+}
+
+@Composable
 internal fun StoreUpdateSheet(
     show: Boolean,
     item: StoreUpdateRowItem?,
@@ -185,6 +322,10 @@ internal fun StoreUpdateSheet(
     onDismissFinished: () -> Unit = {},
     onDownload: (LocalInstalledApp, StoreReleaseInfo, Boolean) -> Unit,
     onInstallReady: (String, StoreTaskState.ReadyToInstall) -> Unit,
+    singleChecking: Boolean,
+    checkingThisApp: Boolean,
+    onCheckSingle: () -> Unit,
+    onOpenSystemInfo: () -> Unit,
     onPinSource: (String?) -> Unit,
     onSkipVersion: (Long) -> Unit,
     onUnskipVersion: () -> Unit,
@@ -205,14 +346,30 @@ internal fun StoreUpdateSheet(
         val candidates = remember(current.local.packageName, current.update?.candidates) {
             current.update?.candidates.orEmpty().sortedByDescending { it.versionCode }
         }
+        var resultsExpanded by remember(show, current.local.packageName) { mutableStateOf(false) }
+        if (candidates.isEmpty()) {
+            StoreInstalledAppActions(
+                item = current,
+                icon = displayIcon,
+                resultsExpanded = resultsExpanded,
+                onToggleResults = { resultsExpanded = !resultsExpanded },
+                singleChecking = singleChecking,
+                checkingThisApp = checkingThisApp,
+                onCheckSingle = onCheckSingle,
+                onOpenSystemInfo = onOpenSystemInfo,
+                onExcludeApp = onExcludeApp,
+            )
+            return@CandySheet
+        }
         var selectedStoreId by remember(show, current.local.packageName, current.best?.storeId) {
             val switchSource = (current.task as? StoreTaskState.Failed)?.reason == StoreDownloadFailure.SIGNATURE_MISMATCH
             val initial = if (switchSource) current.best else current.displayedRelease ?: current.best
             mutableStateOf(initial?.storeId ?: candidates.firstOrNull()?.storeId.orEmpty())
         }
-        val selected = candidates.firstOrNull { it.storeId == selectedStoreId } ?: current.best ?: return@CandySheet
+        val selected = candidates.firstOrNull { it.storeId == selectedStoreId } ?: current.best ?: candidates.first()
         val selectedIsSkipped = current.isVersionSkipped(selected.versionCode)
         val ready = (current.task as? StoreTaskState.ReadyToInstall)?.takeIf { it.matches(selected) }
+        val needsReview = ready == null && !current.isConfirmed(selected)
         var askMeteredConfirm by remember(current.local.packageName, selected, ready, show) { mutableStateOf(false) }
         val context = LocalContext.current
         val scheme = MiuixTheme.colorScheme
@@ -366,8 +523,10 @@ internal fun StoreUpdateSheet(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    val sourceStatus = if (current.isConfirmed(cand)) candSize + compatText
+                                        else stringResource(R.string.store_pending_review) + " · " + compatText
                                     Text(
-                                        text = candSize + compatText,
+                                        text = sourceStatus,
                                         style = MiuixTheme.textStyles.footnote1,
                                         color = if (sigRecord == SignatureVerdict.DIFFERENT) scheme.error else scheme.onSurfaceContainerVariant,
                                         maxLines = 1,
@@ -403,7 +562,7 @@ internal fun StoreUpdateSheet(
             if (ready?.is32BitWarning == true) {
                 Text(text = stringResource(R.string.store_32bit_warning), style = MiuixTheme.textStyles.footnote1, color = scheme.error)
             }
-            if (askMeteredConfirm) {
+            if (askMeteredConfirm && !needsReview) {
                 val confirmText = if (sizeForConsent != null && sizeText.isNotBlank()) {
                     stringResource(R.string.store_metered_confirm, sizeText)
                 } else {
@@ -419,7 +578,20 @@ internal fun StoreUpdateSheet(
 
             // 4. 主按钮 + 轻量化次级链接（与空态「导入订阅」同款 LinkText）
             val isIncompatible = selectedSig == SignatureVerdict.DIFFERENT
+            StoreSourceResults(
+                current, resultsExpanded, onToggle = { resultsExpanded = !resultsExpanded },
+                signatureOf = ::signatureOf,
+            )
+            if (resultsExpanded && !needsReview) {
+                SecondaryButton(
+                    text = stringResource(if (checkingThisApp) R.string.store_checking_empty_title else R.string.store_action_recheck_single),
+                    onClick = onCheckSingle,
+                    enabled = !singleChecking,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             val btnLabel = when {
+                needsReview -> stringResource(if (checkingThisApp) R.string.store_checking_empty_title else R.string.store_action_recheck_single)
                 isIncompatible -> stringResource(R.string.store_sig_different_short)
                 ready != null -> stringResource(R.string.store_install_now)
                 askMeteredConfirm -> stringResource(R.string.store_metered_continue)
@@ -430,9 +602,11 @@ internal fun StoreUpdateSheet(
             }
             PrimaryButton(
                 text = btnLabel,
-                enabled = !isIncompatible,
+                enabled = if (needsReview) !singleChecking else !isIncompatible,
                 onClick = {
-                    if (ready != null) {
+                    if (needsReview) {
+                        onCheckSingle()
+                    } else if (ready != null) {
                         onInstallReady(current.local.packageName, ready)
                         onDismiss()
                     } else if (!askMeteredConfirm && needsMeteredConsent) {

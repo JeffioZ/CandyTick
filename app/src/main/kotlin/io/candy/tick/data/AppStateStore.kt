@@ -251,6 +251,8 @@ class AppStateStore internal constructor(filesDir: File, noBackupDir: File) {
             val incoming = loadOrReset(input)
             if (input.isFile) state = state.mergeSystemRestore(incoming, requireNotNull(restoreId))
         }
+        val migrateSeenVersions = !state.storeState.seenUpdateVersionsMigrated
+        if (migrateSeenVersions) state = state.copy(storeState = state.storeState.migrateSeenUpdateVersions())
         val legacy = state.settings.githubToken
         savedToken = try {
             String(Files.readAllBytes(tokenFile.toPath()), Charsets.UTF_8)
@@ -264,7 +266,7 @@ class AppStateStore internal constructor(filesDir: File, noBackupDir: File) {
         val published = !fromRestore && localFile.isFile && file.isFile && state.backupFileStamp == file.stamp() &&
             !temporaryFile(file).exists()
         savedProjection = if (published) restored.portable() else null
-        if (hadSource && (!published || needsMigration || migrateLocalPrefs || corruptReset || restoreId != null)) {
+        if (hadSource && (!published || needsMigration || migrateLocalPrefs || migrateSeenVersions || corruptReset || restoreId != null)) {
             val recovered = fromRestore && restored.appliedRestoreId == restoreId && restored.repos.isNotEmpty()
             if (!persist(restored, finishRecovery = recovered)) _saveStatus.value = SaveStatus.FAILED
         }

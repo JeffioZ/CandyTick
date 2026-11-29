@@ -1,7 +1,7 @@
 package io.candy.tick.ui.common
 
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -16,7 +16,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 
 internal const val PICKER_SEARCH_THRESHOLD = 15
 
@@ -32,7 +34,7 @@ internal fun PickerList(
 ) {
     val scrollSearch = LocalWindowInfo.current.containerDpSize.height < 480.dp
     val searchField: @Composable () -> Unit = {
-        PickerSearchField(query, label) {
+        PickerSearchField(query, label, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
             onQueryChange(it)
             state.requestScrollToItem(0)
         }
@@ -50,6 +52,8 @@ internal fun PickerList(
 internal fun PickerSearchField(
     query: String,
     label: String,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
     onQueryChange: (String) -> Unit,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
@@ -60,16 +64,12 @@ internal fun PickerSearchField(
         maxLength = InputLimits.SEARCH,
         label = label,
         singleLine = true,
+        insideMargin = if (compact) DpSize(14.dp, 10.dp) else TextFieldDefaults.InsideMargin,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
         trailingIcon = if (query.isEmpty()) null else {
             { TextFieldActionButton(onClick = clearTextFieldAction(focus) { onQueryChange("") }) }
         },
-        modifier = Modifier.fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            // 搜索框下方 8dp：平衡标题→搜索框 vs 搜索框→首行——上方有 WindowBottomSheet
-            // 库 insideMargin + 标题 40dp 触控槽的文字下空隙（选择器专用），叠加后视觉偏大
-            .padding(bottom = 8.dp)
-            .focusRequester(focus),
+        modifier = modifier.fillMaxWidth().focusRequester(focus),
     )
 }

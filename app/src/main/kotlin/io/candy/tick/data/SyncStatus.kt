@@ -4,6 +4,8 @@ import io.candy.tick.data.model.RepoSnapshot
 import io.candy.tick.data.model.ApkPublication
 import java.time.Instant
 
+data class RepoReleaseCheck(val addedAt: Instant, val order: Long)
+
 /** 首页只显示已开始执行的自动同步。每轮有独立身份，供页面判断是否已离开过。 */
 sealed interface SyncStatus {
     data object Idle : SyncStatus
@@ -17,6 +19,7 @@ sealed interface SyncStatus {
         val rateLimited: Boolean = false,
         /** 限流恢复时间（多个仓取最晚）；限流但拿不到时间时为 null */
         val rateLimitRetryAt: Instant? = null,
+        val refreshedReleases: Map<Long, RepoReleaseCheck> = emptyMap(),
     ) : SyncStatus {
         val allFailed: Boolean get() = total > 0 && failed >= total
     }

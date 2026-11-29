@@ -6,6 +6,7 @@ import androidx.work.WorkerParameters
 import io.candy.tick.CandyTickApp
 import io.candy.tick.data.Notifications
 import io.candy.tick.data.RepoRepository
+import io.candy.tick.data.RepoReleaseCheck
 import io.candy.tick.data.SelfUpdater
 import io.candy.tick.data.SnapshotDiff
 import io.candy.tick.data.SourceError
@@ -97,7 +98,9 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         // 写 null 会漏报一条通知 + 清掉「可更新」标识；方向判定：本机已装 ≥ tag 不算新版
         val newReleaseRepos = ConcurrentHashMap.newKeySet<Long>()
         val notifiedReleaseRepos = ConcurrentHashMap.newKeySet<Long>()
+        val refreshedReleases = ConcurrentHashMap<Long, RepoReleaseCheck>()
         state.repos.forEachSyncRepo { tracked ->
+            val releaseCheck = container.repoRepository.beginReleaseCheck(tracked.addedAt)
             val outcome = try {
                 container.repoRepository.syncLatestReleaseTag(tracked.id)
             } catch (cancelled: CancellationException) {
@@ -108,6 +111,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
             when (outcome) {
                 is RepoRepository.SyncTagOutcome.Tag -> {
+                    refreshedReleases[tracked.id] = releaseCheck
                     val latestTag = outcome.tag
                     val current = container.appStateStore.state.value
                     val subscribed = current.repos.firstOrNull { it.id == tracked.id && it.addedAt == tracked.addedAt }
@@ -129,6 +133,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                         }
                     }
                 }
+                RepoRepository.SyncTagOutcome.Unchanged -> refreshedReleases[tracked.id] = releaseCheck
                 is RepoRepository.SyncTagOutcome.Failed -> {
                     // 错误分级覆盖：不可访问(404/无权) > 限流 > 瞬时网络。putIfAbsent 会让
                     // 快照阶段的网络错误掩盖 tag 阶段新拿到的限流/404——后者更有诊断价值
@@ -168,6 +173,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             total = total,
             rateLimited = allRateLimited,
             rateLimitRetryAt = rateLimitErrors.mapNotNull { it.retryAt }.maxOrNull(),
+            refreshedReleases = refreshedReleases.toMap(),
         )
 
         // 3.5) 应用商店更新检查（30 分钟节流，异常完全隔离，不影响仓库同步结果）
@@ -175,12 +181,11 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val prefs = container.appStateStore.state.value.settings.storePrefs
             if (prefs.trackedPackages.isNotEmpty()) container.storeUpdateChecker.reconcileTrackedPackages()
             if (prefs.enabledStores.isEmpty()) return@runCatching
-            val storeSummary = container.storeUpdateChecker.checkAll(scanInstalled = container.installedAppCache::refresh)
-            if (storeSummary.newlyDiscovered.isNotEmpty()) {
+            val storeSummary = container.storeUpdateChecker.checkAll()
+            if (storeSummary.newlyDiscovered.isNotEmpty() && !container.isAppVisible()) {
                 Notifications.reconcileStoreSummary(
                     applicationContext, container.appStateStore.state, container.installedAppCache.scan,
                     newlyDiscovered = storeSummary.newlyDiscovered,
-                    silent = container.isAppVisible(),
                 )
             }
         }.onFailure { if (it is CancellationException) throw it }

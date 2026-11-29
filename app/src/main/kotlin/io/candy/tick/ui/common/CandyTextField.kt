@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
@@ -56,6 +57,7 @@ fun CandyTextField(
     maskPassword: Boolean = false,
     maxLength: Int? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
+    insideMargin: DpSize = TextFieldDefaults.InsideMargin,
 ) {
     val state = rememberTextFieldState(initialText = value)
     val latestValue by rememberUpdatedState(value)
@@ -113,6 +115,7 @@ fun CandyTextField(
             .fillMaxWidth()
             .fieldBorder(borderWidth, borderColor, TextFieldDefaults.CornerRadius, isSquircleEnabled()),
         label = label,
+        insideMargin = insideMargin,
         inputTransformation = inputTransformation,
         lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.Default,
         keyboardOptions = keyboardOptions,

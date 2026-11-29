@@ -11,6 +11,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import io.candy.tick.CandyTickApp
 import io.candy.tick.data.RepoRepository
+import io.candy.tick.data.RepoReleaseCheck
 import io.candy.tick.data.SourceError
 import io.candy.tick.data.SyncStatus
 import io.candy.tick.data.model.CommitRecord
@@ -100,8 +101,12 @@ class ListViewModel(
         val commits: List<CommitRecord>? = null,
         val latestRelease: ReleaseRecord? = null,
         val load: CardLoad = CardLoad.IDLE,
-        val failed: Boolean = false,
-    )
+        val commitsFailed: Boolean = false,
+        val releasesFailed: Boolean = false,
+        val releaseCheckOrder: Long = 0L,
+    ) {
+        val failed: Boolean get() = load == CardLoad.IDLE && (commitsFailed || releasesFailed)
+    }
 
     @Immutable
     data class UiState(
@@ -125,6 +130,8 @@ class ListViewModel(
     private val query = savedState.getStateFlow("query", "")
     private val refreshing = MutableStateFlow(false)
     internal val manualRefresh: StateFlow<Boolean> = refreshing
+    private val refreshingCards = MutableStateFlow<Set<Long>>(emptySet())
+    internal val manualCardRefresh: StateFlow<Set<Long>> = refreshingCards
     private val banner = MutableStateFlow<SourceError?>(null)
     private val repoErrors = MutableStateFlow<Map<Long, SourceError>>(emptyMap())
     private val expanded = MutableStateFlow<Set<Long>>(emptySet())
@@ -164,8 +171,11 @@ class ListViewModel(
                 // messages for that SHA. Keep this page's indicator until those rows settle too.
                 // 后台整轮同步全成功时收起旧的失败横幅（横幅只在手动刷新路径赋值）。
                 // 必须在 awaitExpandedPreviews 之前：collectLatest 会被下一状态取消，挂起之后清理可能被跳过
-                if (status is SyncStatus.Done && status.failed == 0) banner.value = null
-                if (status is SyncStatus.Done) awaitExpandedPreviews()
+                if (status is SyncStatus.Done) {
+                    if (status.failed == 0) banner.value = null
+                    status.refreshedReleases.forEach { (id, check) -> applyReleaseSuccess(id, check) }
+                    awaitExpandedPreviews()
+                }
                 if (status is SyncStatus.Running && refreshing.value) titleSync.pullOwnedRun = status
                 homeSync.value = status
             }
@@ -306,23 +316,37 @@ class ListViewModel(
     }
 
     /** 下拉刷新：单仓库失败只做角标，全部失败才出横幅（旧数据保留） */
-    fun refresh() {
+    fun refresh(checkAppUpdates: Boolean = true) {
         if (!refreshing.compareAndSet(false, true)) return
         val appContainer = (context.applicationContext as CandyTickApp).container
-        if (appContainer.appStateStore.state.value.settings.storePrefs.enabledStores.isNotEmpty()) {
-            // 首页下拉同步顺手在后台检查一次本机应用更新（遵循 30 分钟节流，不阻塞仓库刷新）
+        if (checkAppUpdates && appContainer.appStateStore.state.value.settings.storePrefs.enabledStores.isNotEmpty()) {
+            // Explicit pulls bypass the store cooldown and run independently of repository sync.
             viewModelScope.launch(Dispatchers.IO) {
-                runCatching { appContainer.storeUpdateChecker.checkAll(force = false) }
+                try {
+                    appContainer.storeUpdateChecker.checkAll(force = true)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    android.util.Log.w("ListViewModel", "Manual app update check failed", failure)
+                }
             }
+        }
+        if (repository.state.value.repos.isEmpty()) {
+            refreshing.value = false
+            return
         }
         viewModelScope.launch {
             try {
-                val activeSync = workerSync.value as? SyncStatus.Running ?: syncStatus.value as? SyncStatus.Running
+                val activeSync = workerSync.value as? SyncStatus.Running
                 if (activeSync != null) {
                     titleSync.pullOwnedRun = activeSync
-                    expanded.value.filter { cards.value[it]?.failed == true }
-                        .mapNotNull { loadCard(it, background = true) }
-                        .joinAll()
+                    val failedPreviews = cards.value.filter { (id, card) -> id in expanded.value && card.failed }
+                    refreshingCards.value = expanded.value
+                    val outcome = workerSync.first { it !== activeSync } as? SyncStatus.Done
+                    val refreshedReleases = outcome?.takeIf { it.run === activeSync }?.refreshedReleases.orEmpty()
+                    refreshedReleases.forEach { (id, check) -> applyReleaseSuccess(id, check) }
+                    failedPreviews.forEach { (id, card) -> retryFailedPreview(id, card) }
+                    refreshingCards.value = emptySet()
                 } else {
                     refreshRepositories()
                 }
@@ -337,6 +361,7 @@ class ListViewModel(
                     }
                 } while (workerSync.value !== status)
             } finally {
+                refreshingCards.value = emptySet()
                 refreshing.value = false
             }
         }
@@ -345,19 +370,21 @@ class ListViewModel(
     private suspend fun refreshRepositories() {
         // 不在刷新开头清横幅：重试期间横幅先消失再回来 = 闪烁。
         // 手动刷新成功由本函数收尾赋值清空；后台整轮成功在 worker 完成处清（见 init）
-        silentLoaded.value = emptySet()
-        // A pre-existing card request may only be reading commits. Delegate the release
-        // check solely to the full previews started by this pull.
-        val newPreviews = expanded.value - cardJobs.keys
-        val previews = expanded.value.mapNotNull { id ->
-            loadCard(id, background = true)?.let { id to it }
-        }.toMap()
+        val expandedAtStart = expanded.value
+        val failedPreviews = cards.value.filter { (id, card) -> id in expandedAtStart && card.failed }
+        refreshingCards.value = expandedAtStart
         val errors = try {
-            repository.refreshAll(previews.keys.intersect(newPreviews))
+            repository.refreshAll { id, releaseCheck ->
+                if (releaseCheck != null) applyReleaseSuccess(id, releaseCheck)
+                failedPreviews[id]?.let { retryFailedPreview(id, it) }
+                refreshingCards.value -= id
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             null
+        } finally {
+            refreshingCards.value = emptySet()
         }
         if (errors != null) {
             repoErrors.value = errors
@@ -371,7 +398,22 @@ class ListViewModel(
             // 整轮管线异常：保留旧错误表、按网络类横幅提示——不能清空错误表伪装成刷新成功
             banner.value = SourceError.NetworkUnreachable
         }
-        previews.values.joinAll()
+    }
+
+    private fun applyReleaseSuccess(id: Long, check: RepoReleaseCheck) {
+        val card = cards.value[id] ?: return
+        if (card.addedAt != check.addedAt || check.order <= card.releaseCheckOrder) return
+        cards.value += id to card.copy(releasesFailed = false, releaseCheckOrder = check.order)
+    }
+
+    private fun retryFailedPreview(id: Long, previous: CardExtras) {
+        val card = cards.value[id] ?: return
+        // A changed head may already have replaced this preview during the repository refresh.
+        val samePreview = card == previous.copy(releasesFailed = card.releasesFailed, releaseCheckOrder = card.releaseCheckOrder)
+        if (samePreview && card.commitsFailed && id in expanded.value) {
+            val head = repository.state.value.snapshots[id]?.lastCommitSha
+            loadCard(id, background = true, knownHead = head, loadReleases = false)
+        }
     }
 
     fun markReleaseSeen(repo: TrackedRepo, tag: String, displayedUnread: Set<String>) {
@@ -393,7 +435,10 @@ class ListViewModel(
     }
 
     /** 展开卡数据拉取失败后的显式重试（此前恢复路径=收起再展开，不可发现） */
-    fun retryCard(id: Long) = loadCard(id)
+    fun retryCard(id: Long): Job? {
+        val failed = cards.value[id]?.takeIf { it.failed } ?: return loadCard(id)
+        return loadCard(id, loadReleases = failed.releasesFailed, loadCommits = failed.commitsFailed)
+    }
 
     val hasNotificationSources = repository.state.map {
         it.settings.notificationsEnabled && (it.repos.isNotEmpty() || it.settings.storePrefs.enabledStores.isNotEmpty())
@@ -457,7 +502,13 @@ class ListViewModel(
         }
     }
 
-    private fun loadCard(id: Long, background: Boolean = false, knownHead: String? = null): Job? {
+    private fun loadCard(
+        id: Long,
+        background: Boolean = false,
+        knownHead: String? = null,
+        loadReleases: Boolean = knownHead == null,
+        loadCommits: Boolean = true,
+    ): Job? {
         val current = repository.state.value
         val repo = current.repos.firstOrNull { it.id == id } ?: return null
         val branch = repo.branch ?: current.snapshots[id]?.defaultBranch
@@ -469,25 +520,30 @@ class ListViewModel(
             background -> CardLoad.BACKGROUND
             else -> CardLoad.USER_REFRESH
         }
-        val pending = old.copy(load = load, failed = false)
+        val pending = old.copy(load = load)
         cards.value = cards.value + (id to pending)
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 var requestedHead = knownHead ?: current.snapshots[id]?.lastCommitSha
-                val commitsJob = async {
+                val commitsJob = if (loadCommits) async {
                     fetchPreview {
                         if (knownHead == null) repository.commits(id, 1) else repository.previewCommitsAt(id, knownHead)
                     }
-                }
+                } else null
                 // A SHA-only change needs no release query: the version row observes the snapshot.
-                val releasesJob = if (knownHead == null) async { fetchPreview { repository.releases(id, 1) } } else null
-                var commits = commitsJob.await()
-                val releases = releasesJob?.await()
-                while (cards.value[id] === pending) {
+                val releasesJob = if (loadReleases) async {
+                    val check = repository.beginReleaseCheck(repo.addedAt)
+                    check to fetchPreview { repository.releases(id, 1) }
+                } else null
+                var commits = if (commitsJob != null) commitsJob.await() else old.commits
+                val releaseResult = releasesJob?.await()
+                val releases = releaseResult?.second
+                while (cardJobs[id] === coroutineContext.job) {
                     val latest = repository.state.value
                     val tracked = latest.repos.firstOrNull { it.id == id } ?: return@launch
                     val snapshot = latest.snapshots[id]
                     if (tracked.addedAt != repo.addedAt || (tracked.branch ?: snapshot?.defaultBranch) != branch) return@launch
+                    val active = cards.value[id] ?: return@launch
                     val head = snapshot?.lastCommitSha
                     val stale = head != null && head != requestedHead &&
                         (commits == null || commits.firstOrNull()?.sha.orEmpty() != head)
@@ -498,15 +554,21 @@ class ListViewModel(
                         commits = fetchPreview { repository.previewCommitsAt(id, head) }
                         continue
                     }
-                    val failed = commits == null || (releasesJob != null && releases == null)
-                    if (!failed && !stale) silentLoaded.value += id
-                    cards.value += id to CardExtras(
+                    val order = releaseResult?.first?.order ?: 0L
+                    val acceptReleaseResult = order > active.releaseCheckOrder
+                    val updated = CardExtras(
                         addedAt = repo.addedAt,
                         commitBranch = branch,
                         commits = commits ?: old.commits,
-                        latestRelease = if (releases == null) old.latestRelease else releases.firstOrNull { it.apkAssets.isNotEmpty() },
-                        failed = failed,
+                        latestRelease = if (acceptReleaseResult && releases != null) {
+                            releases.firstOrNull { it.apkAssets.isNotEmpty() }
+                        } else active.latestRelease,
+                        commitsFailed = commits == null,
+                        releasesFailed = if (acceptReleaseResult) releases == null else active.releasesFailed,
+                        releaseCheckOrder = if (acceptReleaseResult) order else active.releaseCheckOrder,
                     )
+                    if (!updated.failed && !stale) silentLoaded.value += id
+                    cards.value += id to updated
                     break
                 }
             } finally {
