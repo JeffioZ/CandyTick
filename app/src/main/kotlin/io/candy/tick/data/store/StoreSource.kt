@@ -124,6 +124,7 @@ internal suspend fun StoreSource.queryWithCoverage(
     // Finished failures can be retried after the in-flight or not-yet-started tail.
     val pending = unconfirmed.toMutableSet()
     var firstError: String? = null
+    var firstErrorDetail: String? = null
     val workers = if (speed == StoreQuerySpeed.SLOW_PER_APP) minOf(4, batches.size) else 1
 
     val finished = withTimeoutOrNull(timeoutMs) {
@@ -132,11 +133,14 @@ internal suspend fun StoreSource.queryWithCoverage(
                 launch {
                     while (isActive) {
                         val batch = batches.getOrNull(next.getAndIncrement()) ?: break
+                        var detail: String? = null
                         val result = try {
                             checkBatch(batch)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
+                            detail = e.cause?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" }
+                                ?: "${e.javaClass.simpleName}: ${e.message.orEmpty()}"
                             StoreQueryResult(emptyMap(), batch.mapTo(mutableSetOf()) { it.packageName }, error = e.storeCheckErrorCode())
                         }
                         synchronized(updates) {
@@ -145,7 +149,10 @@ internal suspend fun StoreSource.queryWithCoverage(
                                 pending.remove(it.packageName)
                                 if (it.packageName !in result.unconfirmed) unconfirmed.remove(it.packageName)
                             }
-                            if (firstError == null) firstError = result.error
+                            if (firstError == null && result.error != null) {
+                                firstError = result.error
+                                firstErrorDetail = detail
+                            }
                         }
                     }
                 }
@@ -156,7 +163,10 @@ internal suspend fun StoreSource.queryWithCoverage(
     val resume = if (finished) null else batches.getOrNull(next.get())?.firstOrNull()?.packageName
         ?: ordered.firstOrNull { it.packageName in pending }?.packageName
     val reason = firstError ?: if (!finished && unconfirmed.isNotEmpty()) SourceError.Timeout.errorCode else null
-    if (reason != null) Log.w("StoreUpdateChecker", "$id check incomplete: $reason (${unconfirmed.size} unconfirmed)")
+    if (reason != null) {
+        val detailSuffix = firstErrorDetail?.takeIf { it.isNotBlank() }?.let { " - $it" }.orEmpty()
+        runCatching { Log.w("StoreUpdateChecker", "$id check incomplete: $reason (${unconfirmed.size} unconfirmed)$detailSuffix") }
+    }
     val confirmed = if (resume != null || checkedEarlier.isNotEmpty()) {
         apps.filterNot { it.packageName in unconfirmed }.associate { it.packageName to it.versionCode }
     } else emptyMap()

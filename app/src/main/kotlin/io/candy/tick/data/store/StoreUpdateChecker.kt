@@ -310,7 +310,7 @@ class StoreUpdateChecker(
                 return@withLock SingleStoreCheckResult.NO_ELIGIBLE_STORE
             }
             val results = coroutineScope {
-                ids.map { id -> async { id to sources.getValue(id).queryWithCoverage(listOf(local), 25_000L) } }.awaitAll().toMap()
+                ids.map { id -> async { id to sources.getValue(id).queryWithCoverage(listOf(local), 35_000L) } }.awaitAll().toMap()
             }
             var status = SingleStoreCheckResult.INCOMPLETE
             stateStore.update { cur ->

@@ -43,7 +43,7 @@ class CoolapkStore : StoreSource {
             .addQueryParameter("aid", fresh.appId.toString())
             .build()
         val req = Request.Builder().url(url).apply { headers.forEach(::header) }.get().build()
-        val location = StoreHttp.execute(req, noRedirectClient) { resp ->
+        val location = StoreHttp.execute(req, noRedirectClient, maxRetries = 1, retryDns = false) { resp ->
             if (resp.code !in 300..399) throw SourceException(SourceError.Http(resp.code))
             val resolved = resp.header("Location")?.let { loc -> resp.request.url.resolve(loc)?.toString() ?: loc }.orEmpty()
             CoolapkProtocol.upgradeUrl(resolved)
@@ -64,7 +64,7 @@ class CoolapkStore : StoreSource {
             .addQueryParameter("id", packageName)
             .build()
         val req = Request.Builder().url(url).apply { headers.forEach(::header) }.get().build()
-        return StoreHttp.execute(req, noRedirectClient) { resp ->
+        return StoreHttp.execute(req, noRedirectClient, maxRetries = 1, retryDns = false) { resp ->
             if (resp.code == 404) return@execute null
             if (!resp.isSuccessful) throw SourceException(SourceError.Http(resp.code))
             CoolapkProtocol.parseDetail(resp.body.string(), packageName)

@@ -273,6 +273,36 @@ class StoreProtocolTest {
         val xmlReq = SamsungProtocol.buildUpdateXml(installed.values.toList(), "deadbeef", epochMillis = 1700000000000L)
         assertTrue(xmlReq.contains("getUpdateList"))
         assertTrue(xmlReq.contains("com.demo.app@@10@1@N"))
+        assertTrue(xmlReq.contains("""systemId="1700000000000""""))
+        assertTrue(xmlReq.contains("""lang="zh_CN""""))
+        assertTrue(xmlReq.contains("""networkType="0""""))
+        assertTrue(xmlReq.contains("""deviceMakerName="samsung""""))
+        assertTrue(xmlReq.contains("""sessionId="deadbeef""""))
+        assertTrue(xmlReq.contains("deviceFeature=\"locale=zh_CN||abi64="))
+        val laterReq = SamsungProtocol.buildUpdateXml(installed.values.toList(), "deadbeef", epochMillis = 1700000001234L)
+        assertTrue(laterReq.contains("""systemId="1700000001234""""))
+
+        val stduk = SamsungProtocol.computeStduk("deadbeef")
+        val day1Tx = SamsungProtocol.computeTransactionId(stduk, java.time.Instant.parse("2026-12-01T00:00:00Z").toEpochMilli())
+        assertEquals(8, day1Tx.length)
+        assertTrue(day1Tx.startsWith("1"))
+        val day14Tx = SamsungProtocol.computeTransactionId(stduk, java.time.Instant.parse("2023-11-14T22:13:20Z").toEpochMilli())
+        assertEquals(9, day14Tx.length)
+        assertTrue(day14Tx.startsWith("14"))
+
+        val countryXml = SamsungProtocol.buildCountrySearchXml("deadbeef", epochMillis = 1700000000000L)
+        assertTrue(countryXml.contains("""name="countrySearchEx" id="2300""""))
+        assertEquals(
+            "https://cn-ms.galaxyappstore.com/ods.as",
+            SamsungProtocol.parseCountrySearchResponse(
+                """<SamsungProtocol><response returnCode="0"><list><value name="countryURL">http://cn-ms.galaxyappstore.com/ods.as</value></list></response></SamsungProtocol>""",
+            ),
+        )
+        assertNull(
+            SamsungProtocol.parseCountrySearchResponse(
+                """<SamsungProtocol><response returnCode="0"><list><value name="countryURL">https://evil.example.com/ods.as</value></list></response></SamsungProtocol>""",
+            ),
+        )
 
         val updateXml = """
             <?xml version="1.0" encoding="UTF-8"?>

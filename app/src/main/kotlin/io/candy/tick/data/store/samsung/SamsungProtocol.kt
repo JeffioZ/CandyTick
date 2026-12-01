@@ -4,6 +4,7 @@ import android.os.Build
 import io.candy.tick.data.model.StoreReleaseInfo
 import io.candy.tick.data.store.LocalInstalledApp
 import io.candy.tick.data.store.StoreCatalog
+import io.candy.tick.data.store.StoreDevice
 import io.candy.tick.data.store.StoreHttp
 import io.candy.tick.data.store.StoreResponseException
 import java.io.StringReader
@@ -13,25 +14,34 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.TreeMap
 import javax.xml.parsers.DocumentBuilderFactory
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.w3c.dom.Element
 import org.xml.sax.InputSource
 
 /**
- * 三星应用商店 XML 协议：批量检查更新（getUpdateList / 2389）与下载解析（downloadEx2 / 2311）。
+ * 三星应用商店 XML 协议：节点发现（countrySearchEx / 2300）、批量检查更新（getUpdateList / 2389）与下载解析（downloadEx2 / 2311）。
  */
 internal object SamsungProtocol {
 
     const val ENDPOINT_BASE = "https://cn-ms.galaxyappstore.com/ods.as"
+    const val REQ_COUNTRY_SEARCH = "2300"
     const val REQ_UPDATE_LIST = "2389"
     const val REQ_DOWNLOAD = "2311"
-    const val BATCH_SIZE = 80
+    const val BATCH_SIZE = 120
 
     private const val STDUK_SALT = "kjk3syk6wkj5"
     private const val TX_SALT = "GalaxyApps"
-    private val dayFmt = DateTimeFormatter.ofPattern("dd").withZone(ZoneOffset.UTC)
+    private val dayFmt = DateTimeFormatter.ofPattern("d").withZone(ZoneOffset.UTC)
     private val hourFmt = DateTimeFormatter.ofPattern("yyyyMMddHH").withZone(ZoneOffset.UTC)
 
-    fun endpointUrl(reqId: String): String = "$ENDPOINT_BASE?reqId=$reqId&ot=01&ct=B"
+    fun endpointUrl(reqId: String, baseUrl: String = ENDPOINT_BASE): String =
+        baseUrl.toHttpUrlOrNull()?.newBuilder()
+            ?.setQueryParameter("reqId", reqId)
+            ?.setQueryParameter("ot", "01")
+            ?.setQueryParameter("ct", "B")
+            ?.build()
+            ?.toString()
+            ?: "$baseUrl?reqId=$reqId&ot=01&ct=B"
 
     fun computeStduk(installId: String): String = sha256Hex(installId + STDUK_SALT)
 
@@ -40,6 +50,43 @@ internal object SamsungProtocol {
         val day = dayFmt.format(instant)
         val hour = hourFmt.format(instant)
         return day + sha256Hex(stduk + hour + TX_SALT).take(7)
+    }
+
+    fun buildCountrySearchXml(
+        installId: String,
+        epochMillis: Long = System.currentTimeMillis(),
+    ): String {
+        val stduk = computeStduk(installId)
+        return buildEnvelope(
+            reqId = REQ_COUNTRY_SEARCH,
+            name = "countrySearchEx",
+            installId = installId,
+            stduk = stduk,
+            epochMillis = epochMillis,
+            params = listOf(
+                "accountCountry" to "",
+                "accountMcc" to "",
+                "latestCountryCode" to "460",
+                "whoAmI" to "odc",
+            ),
+        )
+    }
+
+    fun parseCountrySearchResponse(xml: String): String? {
+        val raw = responseRows(xml).firstOrNull()?.get("countryURL").orEmpty().trim()
+        if (raw.isBlank()) return null
+        val upgraded = StoreHttp.upgradeToHttps(raw)
+        return upgraded.takeIf(::isValidEndpointUrl)
+    }
+
+    fun isValidEndpointUrl(url: String): Boolean {
+        val parsed = url.toHttpUrlOrNull() ?: return false
+        if (!parsed.scheme.equals("https", ignoreCase = true)) return false
+        val host = parsed.host
+        return host.equals("galaxyappstore.com", ignoreCase = true) ||
+            host.endsWith(".galaxyappstore.com", ignoreCase = true) ||
+            host.equals("samsungapps.com", ignoreCase = true) ||
+            host.endsWith(".samsungapps.com", ignoreCase = true)
     }
 
     fun buildUpdateXml(
@@ -55,7 +102,9 @@ internal object SamsungProtocol {
         return buildEnvelope(
             reqId = REQ_UPDATE_LIST,
             name = "getUpdateList",
-            transactionId = computeTransactionId(stduk, epochMillis),
+            installId = installId,
+            stduk = stduk,
+            epochMillis = epochMillis,
             params = listOf(
                 "loadApp" to loadApp,
                 "predeployed" to "0",
@@ -81,7 +130,9 @@ internal object SamsungProtocol {
         return buildEnvelope(
             reqId = REQ_DOWNLOAD,
             name = "downloadEx2",
-            transactionId = computeTransactionId(stduk, epochMillis),
+            installId = installId,
+            stduk = stduk,
+            epochMillis = epochMillis,
             params = listOfNotNull(
                 "GUID" to app.packageName,
                 "productID" to productId,
@@ -102,17 +153,26 @@ internal object SamsungProtocol {
     private fun buildEnvelope(
         reqId: String,
         name: String,
-        transactionId: String,
+        installId: String,
+        stduk: String,
+        epochMillis: Long,
         params: List<Pair<String, String>>,
-    ): String = buildString(512) {
-        append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
-        append("<SamsungProtocol networkType=\"1\" version2=\"4.6.08.11\" lang=\"CHI\" ")
+    ): String = buildString(1024) {
         val sdk = Build.VERSION.SDK_INT.takeIf { it > 0 } ?: 35
-        val abi = if (Build.SUPPORTED_64_BIT_ABIS?.isEmpty() == true) 32 else 64
-        append("openApiVersion=\"$sdk\" deviceModel=\"SM-S9280\" mcc=\"460\" mnc=\"00\" ")
-        append("csc=\"CHC\" odcVersion=\"4.6.08.11\" version=\"7.8\" ")
-        append("filter=\"1\" odcType=\"01\" systemId=\"1700000000000\" ")
-        append("abiType=\"$abi\" pd=\"0\" wear=\"0\">")
+        val abi64 = StoreDevice.abis.joinToString(":").ifBlank { "arm64-v8a:armeabi-v7a:armeabi" }
+        val transactionId = computeTransactionId(stduk, epochMillis)
+        append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\" ?>")
+        append("<SamsungProtocol networkType=\"0\" version2=\"4.6.08.11\" lang=\"zh_CN\" ")
+        append("openApiVersion=\"$sdk\" deviceModel=\"SM-S9280\" ")
+        append("deviceMakerName=\"samsung\" deviceMakerType=\"0\" ")
+        append("mcc=\"460\" mnc=\"00\" csc=\"CHC\" odcVersion=\"4.6.08.11\" ")
+        append("storeFilter=\"\" supportFeature=\"\" version=\"7.8\" ")
+        append("filter=\"1\" odcType=\"01\" storeMode=\"0\" cacheVersion=\"1\" ")
+        append("systemId=\"$epochMillis\" ")
+        append("sessionId=\"").append(escapeXml(installId)).append("\" ")
+        append("logId=\"").append(escapeXml(stduk.take(16))).append("\" ")
+        append("deviceFeature=\"locale=zh_CN||abi64=").append(escapeXml(abi64)).append("||oneUiVersion=60100\" ")
+        append("userMode=\"0\">")
         append("<request name=\"").append(escapeXml(name))
         append("\" id=\"").append(escapeXml(reqId))
         append("\" numParam=\"").append(params.size)

@@ -33,6 +33,7 @@ import io.candy.tick.data.store.wandoujia.WandoujiaStore
 import io.candy.tick.data.store.xiaomi.XiaomiStore
 import io.candy.tick.util.forAppLanguage
 import io.candy.tick.worker.SyncScheduler
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -120,7 +121,7 @@ class AppContainer(context: Context, internal val isAppVisible: () -> Boolean) {
             StoreCatalog.ID_OPPO to OppoStore(),
             StoreCatalog.ID_HUAWEI to HuaweiStore(),
             StoreCatalog.ID_HONOR to HonorStore(),
-            StoreCatalog.ID_SAMSUNG to SamsungStore(),
+            StoreCatalog.ID_SAMSUNG to SamsungStore(stateDir = File(context.noBackupFilesDir, "samsung-store")),
             StoreCatalog.ID_TAPTAP to TapTapStore(),
         )
     }

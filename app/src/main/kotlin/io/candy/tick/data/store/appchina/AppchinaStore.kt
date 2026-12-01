@@ -36,7 +36,7 @@ class AppchinaStore : StoreSource {
             .get()
             .build()
         val fresh = StoreHttp.runCatchingCancellable {
-            StoreHttp.execute(req) { resp ->
+            StoreHttp.execute(req, maxRetries = 1, retryDns = false) { resp ->
                 if (!resp.isSuccessful) throw SourceException(SourceError.Http(resp.code))
                 AppchinaProtocol.parseDetailPage(resp.body.string(), release)
             }
@@ -61,7 +61,7 @@ class AppchinaStore : StoreSource {
             .header("Accept", "application/json")
             .get()
             .build()
-        return StoreHttp.execute(req) { resp ->
+        return StoreHttp.execute(req, maxRetries = 1, retryDns = false) { resp ->
             if (resp.code == 404) return@execute null
             if (!resp.isSuccessful) throw SourceException(SourceError.Http(resp.code))
             AppchinaProtocol.parseSearchMatch(resp.body.string(), packageName)
