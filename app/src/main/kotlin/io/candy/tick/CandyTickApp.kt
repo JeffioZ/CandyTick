@@ -121,7 +121,11 @@ class CandyTickApp : Application() {
                 .distinctUntilChanged()
                 .collect { (enabled, includeSystem) ->
                     if (enabled) {
-                        runCatching { container.installedAppCache.refresh(includeSystem) }
+                        runCatching {
+                            val scan = container.installedAppCache.refresh(includeSystem)
+                            container.storeUpdateChecker.reconcileInstalledApps(scan)
+                            container.existingStoreDownloads()?.reconcileFiles()
+                        }
                     }
                 }
         }
@@ -129,7 +133,10 @@ class CandyTickApp : Application() {
             container.installManager.packageInstalled.collect {
                 val prefs = container.appStateStore.state.value.settings.storePrefs
                 if (prefs.enabledStores.isNotEmpty()) {
-                    runCatching { container.installedAppCache.refresh(prefs.includeSystemApps) }
+                    runCatching {
+                        val scan = container.installedAppCache.refresh(prefs.includeSystemApps)
+                        container.storeUpdateChecker.reconcileInstalledApps(scan)
+                    }
                 }
             }
         }
@@ -159,6 +166,14 @@ class CandyTickApp : Application() {
                 runCatching { container.syncScheduler.maybeSyncOnOpen(container.appStateStore.state.value.settings) }
                 runCatching {
                     Notifications.reconcileRepoNotifications(this@CandyTickApp, container.appStateStore.state.value)
+                }
+                val prefs = container.appStateStore.state.value.settings.storePrefs
+                if (prefs.enabledStores.isNotEmpty()) {
+                    runCatching {
+                        val scan = container.installedAppCache.refresh(prefs.includeSystemApps)
+                        container.storeUpdateChecker.reconcileInstalledApps(scan)
+                        container.existingStoreDownloads()?.reconcileFiles()
+                    }
                 }
             }
         }

@@ -51,6 +51,7 @@ import io.candy.tick.ui.common.LinkText
 import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.SecondaryButton
 import io.candy.tick.ui.common.relTimeString
+import io.candy.tick.ui.common.rememberRowPressTint
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.theme.MonoTokenStyle
@@ -269,10 +270,14 @@ private fun StoreInstalledAppActions(
     singleChecking: Boolean,
     checkingThisApp: Boolean,
     onCheckSingle: () -> Unit,
+    onUnskipVersion: () -> Unit,
+    onDeleteDownloaded: () -> Unit,
     onOpenSystemInfo: () -> Unit,
     onExcludeApp: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val canDeleteDownloaded = item.downloadedBytes > 0L && item.task !is StoreTaskState.Downloading &&
+        item.task !is StoreTaskState.Verifying && item.task !is StoreTaskState.Installing
     Column(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 16.dp),
@@ -294,6 +299,14 @@ private fun StoreInstalledAppActions(
                 modifier = Modifier.padding(start = 12.dp),
             )
         }
+        if (item.isSkipped && item.skippedThrough != null) {
+            Text(
+                text = stringResource(R.string.store_skipped_through_code, item.skippedThrough),
+                style = MiuixTheme.textStyles.footnote1,
+                color = scheme.onSurfaceContainerVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
         StoreSourceResults(item, resultsExpanded, onToggleResults)
         PrimaryButton(
             text = stringResource(if (checkingThisApp) R.string.store_checking_empty_title else R.string.store_action_check_single),
@@ -301,11 +314,68 @@ private fun StoreInstalledAppActions(
             enabled = !singleChecking && item.sourceChecks.isNotEmpty(),
             modifier = Modifier.fillMaxWidth(),
         )
+        if (item.isSkipped) {
+            SecondaryButton(
+                text = stringResource(R.string.store_unskip_version),
+                onClick = {
+                    onUnskipVersion()
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (canDeleteDownloaded) {
+            DeleteDownloadedApkButton(bytes = item.downloadedBytes, onClick = onDeleteDownloaded)
+        }
         StoreSheetLinkActions(
             leftText = stringResource(R.string.store_open_app_info),
             onLeftClick = onOpenSystemInfo,
             rightText = stringResource(R.string.store_exclude_app),
             onRightClick = onExcludeApp,
+        )
+    }
+}
+
+@Composable
+internal fun DeleteDownloadedApkButton(
+    bytes: Long,
+    onClick: () -> Unit,
+    label: String? = null,
+) {
+    val context = LocalContext.current
+    val scheme = MiuixTheme.colorScheme
+    val (press, pressColor) = rememberRowPressTint(surface = sheetCardColor())
+    val text = label ?: if (bytes > 0L) {
+        stringResource(R.string.store_delete_apk_size, Formatter.formatShortFileSize(context, bytes))
+    } else {
+        stringResource(R.string.store_delete_apk)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(pressColor)
+            .clickable(
+                interactionSource = press,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = ImageVector.vectorResource(R.drawable.ic_delete),
+            contentDescription = null,
+            tint = scheme.error,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
+            color = scheme.error,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -329,6 +399,8 @@ internal fun StoreUpdateSheet(
     onPinSource: (String?) -> Unit,
     onSkipVersion: (Long) -> Unit,
     onUnskipVersion: () -> Unit,
+    onDeleteDownloaded: () -> Unit,
+    onOpenInMarket: (String) -> Unit,
     onExcludeApp: () -> Unit,
 ) {
     // 退场动画期间保留最后一次展示的应用与图标，防止下滑瞬间内容变空
@@ -356,6 +428,11 @@ internal fun StoreUpdateSheet(
                 singleChecking = singleChecking,
                 checkingThisApp = checkingThisApp,
                 onCheckSingle = onCheckSingle,
+                onUnskipVersion = {
+                    onUnskipVersion()
+                    onDismiss()
+                },
+                onDeleteDownloaded = onDeleteDownloaded,
                 onOpenSystemInfo = onOpenSystemInfo,
                 onExcludeApp = onExcludeApp,
             )
@@ -618,6 +695,30 @@ internal fun StoreUpdateSheet(
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
+            val isStoreRestricted = (current.task as? StoreTaskState.Failed)?.let {
+                it.reason == StoreDownloadFailure.STORE_RESTRICTED &&
+                    it.storeId == selected.storeId &&
+                    it.versionCode == selected.versionCode
+            } == true
+            if (isStoreRestricted) {
+                val selectedStoreName = StoreCatalog.descriptorOf(selected.storeId)?.let { stringResource(it.nameRes) }
+                    ?: selected.storeId
+                SecondaryButton(
+                    text = stringResource(R.string.store_open_in_named_store, selectedStoreName),
+                    onClick = {
+                        onOpenInMarket(selected.storeId)
+                        onDismiss()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            val canDeleteDownloaded = current.downloadedBytes > 0L &&
+                current.task !is StoreTaskState.Downloading &&
+                current.task !is StoreTaskState.Verifying &&
+                current.task !is StoreTaskState.Installing
+            if (canDeleteDownloaded) {
+                DeleteDownloadedApkButton(bytes = current.downloadedBytes, onClick = onDeleteDownloaded)
+            }
 
             StoreSheetLinkActions(
                 leftText = if (selectedIsSkipped) {

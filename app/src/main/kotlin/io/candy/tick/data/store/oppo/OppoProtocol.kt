@@ -8,6 +8,7 @@ import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.data.store.StoreDownloadPart
 import io.candy.tick.data.store.StoreDownloadSpec
 import io.candy.tick.data.store.StoreHttp
+import io.candy.tick.util.ApkPicker
 import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.security.MessageDigest
@@ -171,7 +172,7 @@ internal object OppoProtocol {
                     if (url.isBlank() || isIncompletePackageUrl(url)) return
                     if (verCode <= (out[pkg]?.release?.versionCode ?: 0L)) return
                     val plainApk = !isDownloadMetadataUrl(url) &&
-                        url.substringBefore('?').endsWith(".apk", ignoreCase = true)
+                        ApkPicker.isPackageAsset(url.substringBefore('?').substringAfterLast('/'))
                     val changelog = msg.string(102).trim().takeUnless {
                         StoreHttp.upgradeToHttps(it).isNotEmpty() && imageExtension.containsMatchIn(it.substringBefore('?'))
                     }.orEmpty()

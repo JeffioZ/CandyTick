@@ -72,7 +72,7 @@ import io.candy.tick.ui.common.LinkedRepoAvatar
 import io.candy.tick.ui.common.RepoAvatar
 import io.candy.tick.ui.common.rememberAppIconResult
 import io.candy.tick.ui.common.repoAvatarIcon
-import io.candy.tick.ui.common.CenteredScrollToTopBar
+import io.candy.tick.ui.common.SecondaryScrollToTopBar
 import io.candy.tick.ui.common.CompactTextAction
 import io.candy.tick.ui.common.FooterText
 import io.candy.tick.ui.common.CandyTextField
@@ -183,7 +183,7 @@ fun AddScreen(
         modifier = Modifier.imePadding(),
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
-            CenteredScrollToTopBar(
+            SecondaryScrollToTopBar(
                 title = stringResource(R.string.add_repo),
                 onBack = ::goBack,
                 onTitleClick = {

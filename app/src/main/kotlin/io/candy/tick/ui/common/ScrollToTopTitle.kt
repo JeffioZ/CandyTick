@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
@@ -64,7 +65,8 @@ internal fun ScrollToTopTitle(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     actionLabel: Int = R.string.scroll_to_top,
-    style: TextStyle = MiuixTheme.textStyles.title4,
+    style: TextStyle = MiuixTheme.textStyles.title3.copy(fontWeight = FontWeight.Medium),
+    alignment: Alignment = Alignment.CenterStart,
     animateText: Boolean = false,
 ) {
     val duration = if (animateText && rememberMotionEnabled()) Motion.PHASE else 0
@@ -83,12 +85,12 @@ internal fun ScrollToTopTitle(
         modifier = modifier
             .titleAction(onClick, actionLabel)
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-        contentAlignment = Alignment.Center,
+        contentAlignment = alignment,
     ) {
         if (animateText) {
             AnimatedContent(
                 targetState = text,
-                contentAlignment = Alignment.Center,
+                contentAlignment = alignment,
                 transitionSpec = {
                     (fadeIn(tween(duration)) togetherWith fadeOut(tween(duration / 2)))
                         .using(SizeTransform(clip = false) { _, _ -> tween(duration, easing = Motion.Decelerate) })
@@ -164,14 +166,13 @@ internal fun TopBarActionRow(minimum: Dp, content: @Composable RowScope.() -> Un
     }
 }
 
-/** A centered, tappable title in Miuix's inset-aware small app bar. */
+/** 二级页面统一顶栏：返回钮 + 左对齐 title3 标题 + 可选右侧操作槽。 */
 @Composable
-internal fun CenteredScrollToTopBar(
+internal fun SecondaryScrollToTopBar(
     title: String,
     onBack: () -> Unit,
     onTitleClick: () -> Unit,
-    endActionWidth: Dp = 48.dp,
-    endAction: (@Composable () -> Unit)? = null,
+    endActions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val backInset = TopAppBarDefaults.NavigationIconPadding
     SmallTopAppBar(
@@ -179,19 +180,17 @@ internal fun CenteredScrollToTopBar(
         color = Color.Transparent,
         navigationIconPadding = 0.dp,
         navigationIcon = {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                ScrollToTopTitle(
-                    text = title,
-                    onClick = onTitleClick,
-                    modifier = Modifier.padding(horizontal = backInset + maxOf(48.dp, endActionWidth)),
-                    style = MiuixTheme.textStyles.title3.copy(fontWeight = FontWeight.Medium),
-                )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = backInset),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 PressIconButton(
                     onClick = onBack,
                     contentDescription = stringResource(R.string.back),
                     containerColor = Color.Unspecified,
                     glass = true,
-                    modifier = Modifier.align(Alignment.CenterStart).padding(start = backInset),
                 ) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_back),
@@ -199,10 +198,15 @@ internal fun CenteredScrollToTopBar(
                         tint = MiuixTheme.colorScheme.onBackground,
                     )
                 }
-                if (endAction != null) {
-                    Box(modifier = Modifier.align(Alignment.CenterEnd).padding(end = backInset)) {
-                        endAction()
-                    }
+                Spacer(Modifier.width(8.dp))
+                ScrollToTopTitle(
+                    text = title,
+                    onClick = onTitleClick,
+                    alignment = Alignment.CenterStart,
+                    modifier = Modifier.weight(1f).padding(end = 4.dp),
+                )
+                if (endActions != null) {
+                    endActions()
                 }
             }
         },

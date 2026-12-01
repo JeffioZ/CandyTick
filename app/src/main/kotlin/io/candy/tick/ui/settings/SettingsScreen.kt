@@ -46,7 +46,7 @@ import io.candy.tick.R
 import io.candy.tick.data.model.ThemeMode
 import io.candy.tick.data.Notifications
 import io.candy.tick.data.SelfUpdater
-import io.candy.tick.ui.common.CenteredScrollToTopBar
+import io.candy.tick.ui.common.SecondaryScrollToTopBar
 import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.rememberMotionEnabled
@@ -278,7 +278,7 @@ fun SettingsScreen(
                     .fillMaxWidth()
                     .topBarProgressiveBlur(pageBackdrop, active = settingsScrolled),
             ) {
-                CenteredScrollToTopBar(
+                SecondaryScrollToTopBar(
                     title = stringResource(R.string.settings_title),
                     onBack = onBack,
                     onTitleClick = { scope.launch { listState.scrollToTop(motionEnabled) } },

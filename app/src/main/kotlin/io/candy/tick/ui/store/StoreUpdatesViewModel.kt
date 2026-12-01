@@ -50,9 +50,12 @@ data class StoreUpdateRowItem(
     val skippedThrough: Long?,
     val task: StoreTaskState?,
     val sourceChecks: Map<String, StoreSourceCheck?> = emptyMap(),
+    val downloadedBytes: Long = 0L,
 ) {
     fun isVersionSkipped(versionCode: Long): Boolean = skippedThrough?.let { versionCode <= it } == true
-    val isSkipped: Boolean get() = best?.let { isVersionSkipped(it.versionCode) } == true
+    val hasActiveSkip: Boolean get() = skippedThrough != null && skippedThrough > local.versionCode
+    val hasNewerThanSkipped: Boolean get() = best != null && skippedThrough != null && best.versionCode > skippedThrough
+    val isSkipped: Boolean get() = hasActiveSkip && !hasNewerThanSkipped
     fun isConfirmed(release: StoreReleaseInfo): Boolean = sourceChecks[release.storeId]?.confirms(release) == true
     val hasPendingCandidate: Boolean get() = best?.let { !isConfirmed(it) } == true && !isSkipped
     val hasAvailableUpdate: Boolean get() = best?.let(::isConfirmed) == true && !isSkipped
@@ -87,6 +90,8 @@ data class StoreUpdatesUiState(
     val failedStores: Map<String, String?> = emptyMap(),
     val autoInstall: Boolean = true,
     val pinnedSources: Map<String, String> = emptyMap(),
+    val downloadedCount: Int = 0,
+    val downloadedCacheBytes: Long = 0L,
 ) {
     val availableCount: Int get() = updatable.count { it.hasAvailableUpdate }
     val pendingCandidateCount: Int get() = updatable.count { it.hasPendingCandidate }
@@ -238,7 +243,12 @@ class StoreUpdatesViewModel(
                 },
                 sourceChecks = prefs.enabledStores.filter { StoreSystemAppPolicy.isStoreEligibleForApp(local, it, oem) }
                     .associateWith { results[it] },
+                downloadedBytes = storeState.downloaded[local.packageName]?.store?.verifiedLengths?.sum() ?: 0L,
             )
+        }
+        val clearableDownloads = storeState.downloaded.entries.filter { (pkg, _) ->
+            val t = tasks[pkg]
+            t !is StoreTaskState.Downloading && t !is StoreTaskState.Verifying && t !is StoreTaskState.Installing
         }
         return StoreUpdatesUiState(
             enabledStores = prefs.enabledStores,
@@ -255,6 +265,8 @@ class StoreUpdatesViewModel(
                 .associateWith { storeState.health[it]?.lastError },
             autoInstall = autoInstall,
             pinnedSources = prefs.pinnedSources,
+            downloadedCount = clearableDownloads.size,
+            downloadedCacheBytes = clearableDownloads.sumOf { it.value.store?.verifiedLengths?.sum() ?: 0L },
         )
     }
 
@@ -294,6 +306,20 @@ class StoreUpdatesViewModel(
     fun cancelDownload(packageName: String) = downloadHost.cancel(packageName)
 
     fun clearFailure(packageName: String) = downloadHost.clearFailure(packageName)
+
+    fun deleteDownloaded(packageName: String, onDone: (Long) -> Unit) {
+        viewModelScope.launch {
+            val freed = downloadHost.deleteDownloaded(packageName)
+            onDone(freed)
+        }
+    }
+
+    fun clearAllDownloaded(onDone: (Long) -> Unit) {
+        viewModelScope.launch {
+            val freed = downloadHost.clearAllDownloaded()
+            onDone(freed)
+        }
+    }
 
     fun setSkippedVersion(packageName: String, versionCode: Long?, expected: Long? = null) {
         updatePreference(packageName) { prefs ->

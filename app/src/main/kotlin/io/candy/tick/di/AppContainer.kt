@@ -108,7 +108,10 @@ class AppContainer(
     /** 已适配的应用商店数据源集合（单点注册） */
     val storeSources: Map<String, StoreSource> by lazy {
         mapOf(
-            StoreCatalog.ID_XIAOMI to XiaomiStore { appStateStore.state.value.storeState.updates },
+            StoreCatalog.ID_XIAOMI to XiaomiStore(
+                stateDir = File(context.noBackupFilesDir, "xiaomi-store"),
+                previousUpdates = { appStateStore.state.value.storeState.updates },
+            ),
             StoreCatalog.ID_VIVO to VivoStore(),
             StoreCatalog.ID_WANDOUJIA to WandoujiaStore(),
             StoreCatalog.ID_TENCENT to TencentStore(),

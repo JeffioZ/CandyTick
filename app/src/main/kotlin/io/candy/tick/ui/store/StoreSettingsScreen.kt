@@ -56,7 +56,7 @@ import io.candy.tick.data.store.StoreQuerySpeed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import io.candy.tick.ui.common.CandySheet
-import io.candy.tick.ui.common.CenteredScrollToTopBar
+import io.candy.tick.ui.common.SecondaryScrollToTopBar
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.OptionRow
 import io.candy.tick.ui.common.SecondaryButton
@@ -193,7 +193,7 @@ fun StoreSettingsScreen(
                     .fillMaxWidth()
                     .topBarProgressiveBlur(pageBackdrop, active = scrolled),
             ) {
-                CenteredScrollToTopBar(
+                SecondaryScrollToTopBar(
                     title = stringResource(R.string.store_settings_title),
                     onBack = onBack,
                     onTitleClick = { scope.launch { listState.scrollToTop(motionEnabled) } },

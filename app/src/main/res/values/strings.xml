@@ -551,6 +551,7 @@
 
     <string name="store_action_update">Update</string>
     <string name="store_install_now">Install</string>
+    <string name="store_resolving_download">Preparing download…</string>
     <string name="store_verifying">Checking…</string>
     <string name="store_installing">Installing…</string>
     <string name="store_switch_source">Switch store</string>
@@ -578,6 +579,10 @@
     <string name="store_err_verify_archive">The downloaded package is invalid or not newer than your current version.</string>
     <string name="store_err_install_failed">Installation failed. Please try again.</string>
     <string name="store_err_download_failed">Download failed. Check your connection and try again.</string>
+    <string name="store_err_download_restricted">%1$s restricts direct external downloads. Open the store app or switch sources.</string>
+    <string name="store_open_in_store">Open store</string>
+    <string name="store_open_in_named_store">Open in %1$s</string>
+    <string name="store_open_market_unavailable">No compatible app store installed</string>
 
     <string name="store_notif_title">App updates available</string>
     <plurals name="store_notif_body">
@@ -627,4 +632,10 @@
     <string name="store_sources_timed_out">The update check for %1$s timed out. Try again later.</string>
     <string name="store_sources_unreachable">Could not reach %1$s. Check your connection and try again.</string>
     <string name="store_sources_unreadable">Could not read the update information returned by %1$s.</string>
+    <string name="store_skipped_through_code">Ignored through build %1$d</string>
+    <string name="store_delete_apk">Delete installer</string>
+    <string name="store_delete_apk_size">Delete installer · %1$s</string>
+    <string name="store_apk_deleted">Installer deleted, freed %1$s</string>
+    <string name="store_cached_apks_summary">Downloaded installers · %1$s</string>
+    <string name="store_clear_cached_apks">Clear downloaded installers</string>
 </resources>

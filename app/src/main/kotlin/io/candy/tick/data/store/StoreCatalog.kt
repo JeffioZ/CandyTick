@@ -26,6 +26,7 @@ data class StoreDescriptor(
     val speed: StoreQuerySpeed,
     val implemented: Boolean = true,
     val hasMirrorSetting: Boolean = false,
+    val marketPackage: String? = null,
 )
 
 /**
@@ -56,17 +57,17 @@ object StoreCatalog {
 
     /** 固定顺序：主流厂商商店 → 综合与社区商店 → 开源商店（开关不重排，保持肌肉记忆）。 */
     val all: List<StoreDescriptor> = listOf(
-        StoreDescriptor(ID_XIAOMI, R.string.store_name_xiaomi, StoreQuerySpeed.FAST_BATCH, implemented = true),
-        StoreDescriptor(ID_HUAWEI, R.string.store_name_huawei, StoreQuerySpeed.FAST_BATCH, implemented = true),
-        StoreDescriptor(ID_HONOR, R.string.store_name_honor, StoreQuerySpeed.FAST_BATCH, implemented = true),
-        StoreDescriptor(ID_OPPO, R.string.store_name_oppo, StoreQuerySpeed.FAST_BATCH, implemented = true),
-        StoreDescriptor(ID_VIVO, R.string.store_name_vivo, StoreQuerySpeed.FAST_BATCH, implemented = true),
-        StoreDescriptor(ID_SAMSUNG, R.string.store_name_samsung, StoreQuerySpeed.FAST_BATCH, implemented = true),
-        StoreDescriptor(ID_COOLAPK, R.string.store_name_coolapk, StoreQuerySpeed.SLOW_PER_APP, implemented = true),
-        StoreDescriptor(ID_TENCENT, R.string.store_name_tencent, StoreQuerySpeed.SLOW_PER_APP, implemented = true),
-        StoreDescriptor(ID_WANDOUJIA, R.string.store_name_wandoujia, StoreQuerySpeed.FAST_BATCH, implemented = true),
-        StoreDescriptor(ID_TAPTAP, R.string.store_name_taptap, StoreQuerySpeed.FAST_BATCH, implemented = true),
-        StoreDescriptor(ID_APPCHINA, R.string.store_name_appchina, StoreQuerySpeed.SLOW_PER_APP, implemented = true),
+        StoreDescriptor(ID_XIAOMI, R.string.store_name_xiaomi, StoreQuerySpeed.FAST_BATCH, implemented = true, marketPackage = "com.xiaomi.market"),
+        StoreDescriptor(ID_HUAWEI, R.string.store_name_huawei, StoreQuerySpeed.FAST_BATCH, implemented = true, marketPackage = "com.huawei.appmarket"),
+        StoreDescriptor(ID_HONOR, R.string.store_name_honor, StoreQuerySpeed.FAST_BATCH, implemented = true, marketPackage = "com.hihonor.appmarket"),
+        StoreDescriptor(ID_OPPO, R.string.store_name_oppo, StoreQuerySpeed.FAST_BATCH, implemented = true, marketPackage = "com.heytap.market"),
+        StoreDescriptor(ID_VIVO, R.string.store_name_vivo, StoreQuerySpeed.FAST_BATCH, implemented = true, marketPackage = "com.bbk.appstore"),
+        StoreDescriptor(ID_SAMSUNG, R.string.store_name_samsung, StoreQuerySpeed.FAST_BATCH, implemented = true, marketPackage = "com.sec.android.app.samsungapps"),
+        StoreDescriptor(ID_COOLAPK, R.string.store_name_coolapk, StoreQuerySpeed.SLOW_PER_APP, implemented = true, marketPackage = "com.coolapk.market"),
+        StoreDescriptor(ID_TENCENT, R.string.store_name_tencent, StoreQuerySpeed.SLOW_PER_APP, implemented = true, marketPackage = "com.tencent.android.qqdownloader"),
+        StoreDescriptor(ID_WANDOUJIA, R.string.store_name_wandoujia, StoreQuerySpeed.FAST_BATCH, implemented = true, marketPackage = "com.wandoujia.phoenix2"),
+        StoreDescriptor(ID_TAPTAP, R.string.store_name_taptap, StoreQuerySpeed.FAST_BATCH, implemented = true, marketPackage = "com.taptap"),
+        StoreDescriptor(ID_APPCHINA, R.string.store_name_appchina, StoreQuerySpeed.SLOW_PER_APP, implemented = true, marketPackage = "com.yingyonghui.market"),
         StoreDescriptor(ID_FDROID, R.string.store_name_fdroid, StoreQuerySpeed.LOCAL_INDEX, implemented = true, hasMirrorSetting = true),
         StoreDescriptor(ID_IZZYONDROID, R.string.store_name_izzyondroid, StoreQuerySpeed.LOCAL_INDEX, implemented = true),
     )

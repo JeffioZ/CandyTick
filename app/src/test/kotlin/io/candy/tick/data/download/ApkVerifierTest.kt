@@ -107,4 +107,26 @@ class ApkVerifierTest {
             passed,
         )
     }
+
+    @Test
+    fun `verifyPackageBundle validates zip archives containing apks and rejects non-bundle files`() {
+        val validBundle = tempFolder.newFile("demo.apks")
+        ZipOutputStream(validBundle.outputStream()).use { zos ->
+            zos.putNextEntry(ZipEntry("splits/base-master.apk"))
+            zos.write(byteArrayOf(1, 2, 3, 4))
+            zos.closeEntry()
+        }
+        assertEquals(null, ApkVerifier.verifyPackageBundle(validBundle))
+
+        val emptyZip = tempFolder.newFile("empty.xapk")
+        ZipOutputStream(emptyZip.outputStream()).use { zos ->
+            zos.putNextEntry(ZipEntry("manifest.json"))
+            zos.write("{}".toByteArray())
+            zos.closeEntry()
+        }
+        assertEquals(VerificationFailure.INVALID_ARCHIVE, ApkVerifier.verifyPackageBundle(emptyZip))
+
+        val badFile = tempFolder.newFile("broken.apkm").apply { writeText("not-a-zip") }
+        assertEquals(VerificationFailure.INVALID_ARCHIVE, ApkVerifier.verifyPackageBundle(badFile))
+    }
 }

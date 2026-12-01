@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,7 @@ internal fun HomeStoreCard(
     checking: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onVisibleChanged: ((Boolean) -> Unit)? = null,
 ) {
     val cache = (LocalContext.current.applicationContext as CandyTickApp).container.installedAppCache
     val scan by cache.scan.collectAsStateWithLifecycle()
@@ -85,6 +87,9 @@ internal fun HomeStoreCard(
     if (!checking && !showingCheck) SideEffect { showAtRest = showWithResults }
     // A quick up-to-date result may hide the card. Let its visible check finish first.
     val visible = storesEnabled && (showingCheck || if (checking) showAtRest else showWithResults)
+    LaunchedEffect(visible) {
+        onVisibleChanged?.invoke(visible)
+    }
 
     val issue = when {
         pendingCount > 0 -> pluralStringResource(R.plurals.store_pending_candidate_count, pendingCount, pendingCount)

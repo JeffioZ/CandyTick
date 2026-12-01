@@ -297,59 +297,125 @@ internal object XiaomiProtocol {
     fun parseDownloadUrl(rawJson: String): Pair<String, Long>? =
         parseDownloadSpec(rawJson)?.let { it.url to it.sizeBytes }
 
+    sealed interface DownloadSpecResult {
+        data class Ok(val spec: StoreDownloadSpec) : DownloadSpecResult
+        data class Failed(val reason: String) : DownloadSpecResult
+    }
+
     /** 解析小米单包或 Split APK 多分包下载描述（自动保证 base 在主位置、其余 split 进 extraParts）。 */
-    fun parseDownloadSpec(rawJson: String, headers: Map<String, String> = emptyMap(), expectedVersion: Long? = null): StoreDownloadSpec? {
-        val root = runCatching { Json.parseToJsonElement(rawJson) as? JsonObject }.getOrNull() ?: return null
+    fun parseDownloadSpec(rawJson: String, headers: Map<String, String> = emptyMap(), expectedVersion: Long? = null): StoreDownloadSpec? =
+        (parseDownloadSpecResult(rawJson, headers, expectedVersion) as? DownloadSpecResult.Ok)?.spec
+
+    /** 解析小米下载描述并返回明确成功或失败原因，便于针对单包/空列表/版本不符诊断。 */
+    fun parseDownloadSpecResult(
+        rawJson: String,
+        headers: Map<String, String> = emptyMap(),
+        expectedVersion: Long? = null,
+    ): DownloadSpecResult {
+        val root = runCatching { Json.parseToJsonElement(rawJson) as? JsonObject }.getOrNull()
+            ?: return DownloadSpecResult.Failed("BAD_JSON")
         val version = root.num("versionCode")
-        if (expectedVersion != null && version > 0L && version != expectedVersion) return null
-        val apks = root["apks"] as? JsonArray ?: return null
+        if (expectedVersion != null && version > 0L && version != expectedVersion) {
+            return DownloadSpecResult.Failed("VER($version!=$expectedVersion)")
+        }
         val host = ((root["hosts"] as? JsonArray)?.firstOrNull() as? JsonPrimitive)?.contentOrNull
             ?.takeIf { it.isNotBlank() }
             ?: root.str("host").ifBlank { DEFAULT_DOWNLOAD_HOST }
 
-        data class RawPart(val type: String, val name: String, val url: String, val size: Long, val hash: ExpectedHash?)
-        val parts = apks.map { el ->
-            val obj = el as? JsonObject ?: return null
-            val apkPath = obj.str("url").ifBlank { obj.str("apk") }
-            if (apkPath.isBlank()) return null
+        fun resolveUrl(apkPath: String): String {
             val full = if (apkPath.startsWith("http", ignoreCase = true)) apkPath else host.trimEnd('/') + "/" + apkPath.trimStart('/')
-            val url = StoreHttp.upgradeToHttps(full)
-            if (url.isBlank()) return null
-            val type = obj.str("type")
-            val name = obj.str("name").ifBlank { apkPath.substringAfterLast('/') }
-            val size = obj.num("size")
-            val hash = obj.str("hash").ifBlank { obj.str("apkHash") }.ifBlank { obj.str("md5") }
+            return StoreHttp.upgradeToHttps(full)
+        }
+
+        fun parseHash(hash: String): ExpectedHash? {
             val algorithm = when (hash.length) {
                 32 -> HashAlgorithm.MD5
                 64 -> HashAlgorithm.SHA256
                 else -> null
             }
-            RawPart(type, name, url, size, algorithm?.let { ExpectedHash(it, hash.lowercase()) })
+            return algorithm?.let { ExpectedHash(it, hash.lowercase()) }
         }
-        val typedBase = parts.filter { it.type.equals("base", ignoreCase = true) }
-        fun RawPart.hasBaseName() = name.equals("base", ignoreCase = true) || name.equals("base.apk", ignoreCase = true)
-        // Dynamic modules can use type=base too. Prefer the explicitly named base APK.
-        val base = typedBase.filter { it.hasBaseName() }
-            .ifEmpty { parts.filter { it.type.isBlank() && it.hasBaseName() } }
-            .ifEmpty { typedBase }
-            .ifEmpty { parts.filter { it.type.isBlank() } }
-            .singleOrNull() ?: return null
-        val splits = parts.filter { it !== base }.mapIndexed { idx, p ->
-            StoreDownloadPart(
-                name = p.name.ifBlank { "split_${idx + 1}.apk" },
-                url = p.url,
-                sizeBytes = p.size,
-                expectedHash = p.hash,
+
+        fun isAuxArtifact(type: String, apkPath: String): Boolean {
+            if (type.lowercase() in setOf("patch", "diff", "dm", "sdm")) return true
+            val lower = apkPath.substringBefore('?').lowercase()
+            return lower.endsWith(".dm") || lower.endsWith(".sdm") || lower.endsWith(".patch")
+        }
+
+        data class RawPart(val type: String, val name: String, val url: String, val size: Long, val hash: ExpectedHash?)
+        val apks = root["apks"] as? JsonArray
+        val parts = if (!apks.isNullOrEmpty()) {
+            apks.mapNotNull { el ->
+                val obj = el as? JsonObject ?: return@mapNotNull null
+                val type = obj.str("type")
+                val apkPath = obj.str("url").ifBlank { obj.str("apk") }
+                if (apkPath.isBlank() || isAuxArtifact(type, apkPath)) return@mapNotNull null
+                val url = resolveUrl(apkPath)
+                if (url.isBlank()) return@mapNotNull null
+                val name = obj.str("name").ifBlank { apkPath.substringAfterLast('/') }
+                val size = obj.num("size")
+                val hash = obj.str("hash").ifBlank { obj.str("apkHash") }.ifBlank { obj.str("md5") }
+                RawPart(type, name, url, size, parseHash(hash))
+            }
+        } else {
+            emptyList()
+        }
+
+        if (parts.isNotEmpty()) {
+            val typedBase = parts.filter {
+                it.type.equals("base", ignoreCase = true) ||
+                    it.type.equals("main", ignoreCase = true) ||
+                    it.type == "0"
+            }
+            fun RawPart.hasBaseName() = name.equals("base", ignoreCase = true) || name.equals("base.apk", ignoreCase = true)
+            val base = typedBase.firstOrNull { it.hasBaseName() }
+                ?: parts.firstOrNull { it.type.isBlank() && it.hasBaseName() }
+                ?: typedBase.singleOrNull()
+                ?: parts.filter { it.type.isBlank() }.singleOrNull()
+                ?: typedBase.firstOrNull()
+                ?: parts.firstOrNull { !it.type.equals("split", ignoreCase = true) }
+                ?: parts.first()
+            val splits = parts.filter { it !== base }.mapIndexed { idx, p ->
+                StoreDownloadPart(
+                    name = p.name.ifBlank { "split_${idx + 1}.apk" },
+                    url = p.url,
+                    sizeBytes = p.size,
+                    expectedHash = p.hash,
+                )
+            }
+            val baseSize = base.size.takeIf { it > 0L } ?: if (splits.isEmpty()) root.num("apkSize") else 0L
+            return DownloadSpecResult.Ok(
+                StoreDownloadSpec(
+                    url = base.url,
+                    sizeBytes = baseSize,
+                    expectedHash = base.hash,
+                    headers = headers,
+                    extraParts = splits,
+                ),
             )
         }
-        val baseSize = base.size.takeIf { it > 0L } ?: if (splits.isEmpty()) root.num("apkSize") else 0L
-        return StoreDownloadSpec(
-            url = base.url,
-            sizeBytes = baseSize,
-            expectedHash = base.hash,
-            headers = headers,
-            extraParts = splits,
-        )
+
+        // 部分普通应用直接把单包路径放在根节点 apk / url 字段，不包在 apks[] 中
+        val rootApk = root.str("apk").ifBlank { root.str("url") }
+        if (rootApk.isNotBlank() && !isAuxArtifact("", rootApk)) {
+            val url = resolveUrl(rootApk)
+            if (url.isNotBlank()) {
+                val size = root.num("apkSize").takeIf { it > 0L } ?: root.num("size")
+                val hash = root.str("apkHash").ifBlank { root.str("hash") }.ifBlank { root.str("md5") }
+                return DownloadSpecResult.Ok(
+                    StoreDownloadSpec(
+                        url = url,
+                        sizeBytes = size,
+                        expectedHash = parseHash(hash),
+                        headers = headers,
+                    ),
+                )
+            }
+        }
+
+        val ctl = root.num("downloadCtl")
+        if (ctl != 0L) return DownloadSpecResult.Failed("CTL($ctl)")
+        return DownloadSpecResult.Failed(if (apks != null) "EMPTY_APKS" else "NO_APK")
     }
 
     internal fun computeSignature(url: String, nonce: String): String {

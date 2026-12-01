@@ -355,7 +355,7 @@ class StoreUpdateChecker(
         }
     }
 
-    /** 装包完成后即时清理已升至最新版本的记录。 */
+    /** 装包完成后即时清理已升至最新版本的记录与已追平的忽略标记。 */
     suspend fun reconcilePackage(packageName: String) = withContext(Dispatchers.IO) {
         checkMutex.withLock {
             val pkgInfo = runCatching {
@@ -364,19 +364,51 @@ class StoreUpdateChecker(
             val installedCode = pkgInfo.longVersionCode
             val installedName = pkgInfo.versionName?.takeIf { it.isNotBlank() } ?: installedCode.toString()
             stateStore.update { st ->
-                val current = st.storeState.updates[packageName] ?: return@update st
-                val remaining = current.candidates.filter { it.versionCode > installedCode }
-                val nextUpdates = if (remaining.isEmpty()) {
-                    st.storeState.updates - packageName
+                val current = st.storeState.updates[packageName]
+                val nextUpdates = if (current == null) {
+                    st.storeState.updates
                 } else {
-                    st.storeState.updates + (packageName to current.copy(
-                        installedVersionCode = installedCode,
-                        installedVersionName = installedName,
-                        candidates = remaining,
-                    ))
+                    val remaining = current.candidates.filter { it.versionCode > installedCode }
+                    if (remaining.isEmpty()) {
+                        st.storeState.updates - packageName
+                    } else {
+                        st.storeState.updates + (packageName to current.copy(
+                            installedVersionCode = installedCode,
+                            installedVersionName = installedName,
+                            candidates = remaining,
+                        ))
+                    }
                 }
-                st.copy(storeState = st.storeState.copy(updates = nextUpdates))
+                val skippedThrough = st.settings.storePrefs.skippedVersions[packageName]
+                val nextPrefs = if (skippedThrough != null && skippedThrough <= installedCode) {
+                    st.settings.storePrefs.copy(skippedVersions = st.settings.storePrefs.skippedVersions - packageName)
+                } else {
+                    st.settings.storePrefs
+                }
+                val nextObserved = st.storeState.observedPreferencePackages.intersect(nextPrefs.trackedPackages)
+                if (nextUpdates == st.storeState.updates &&
+                    nextPrefs == st.settings.storePrefs &&
+                    nextObserved == st.storeState.observedPreferencePackages
+                ) {
+                    st
+                } else {
+                    st.copy(
+                        settings = st.settings.copy(storePrefs = nextPrefs),
+                        storeState = st.storeState.copy(
+                            updates = nextUpdates,
+                            observedPreferencePackages = nextObserved,
+                        ),
+                    )
+                }
             }
+        }
+    }
+
+    /** 根据全量本机应用扫描结果清理已在外部升级的过期更新记录与已追平的忽略版本号。 */
+    suspend fun reconcileInstalledApps(scan: InstalledAppScan) = withContext(Dispatchers.IO) {
+        if (scan.apps.isEmpty()) return@withContext
+        checkMutex.withLock {
+            stateStore.update { st -> reconcileInstalledAppsState(st, scan) }
         }
     }
 
@@ -475,6 +507,53 @@ class StoreUpdateChecker(
     companion object {
         private const val PER_STORE_TIMEOUT_MS = 90_000L
         private val AUTO_CHECK_THROTTLE = Duration.ofMinutes(30)
+
+        internal fun reconcileInstalledAppsState(st: AppState, scan: InstalledAppScan): AppState {
+            if (scan.apps.isEmpty()) return st
+            val byPkg = scan.apps.associateBy { it.packageName }
+            var updatesChanged = false
+            val nextUpdates = st.storeState.updates.toMutableMap()
+            for ((pkg, entry) in st.storeState.updates) {
+                val local = byPkg[pkg] ?: continue
+                val remaining = entry.candidates.filter { it.versionCode > local.versionCode }
+                if (remaining.isEmpty()) {
+                    nextUpdates.remove(pkg)
+                    updatesChanged = true
+                } else if (
+                    remaining.size != entry.candidates.size ||
+                    entry.installedVersionCode != local.versionCode ||
+                    entry.installedVersionName != local.versionName ||
+                    entry.installedCertSha256 != local.signatureSha256
+                ) {
+                    nextUpdates[pkg] = entry.copy(
+                        installedVersionCode = local.versionCode,
+                        installedVersionName = local.versionName,
+                        installedCertSha256 = local.signatureSha256,
+                        candidates = remaining,
+                    )
+                    updatesChanged = true
+                }
+            }
+            val nextSkipped = st.settings.storePrefs.skippedVersions.filterNot { (pkg, skippedThrough) ->
+                val local = byPkg[pkg]
+                local != null && skippedThrough <= local.versionCode
+            }
+            val skippedChanged = nextSkipped.size != st.settings.storePrefs.skippedVersions.size
+            if (!updatesChanged && !skippedChanged) return st
+            val nextPrefs = if (skippedChanged) {
+                st.settings.storePrefs.copy(skippedVersions = nextSkipped)
+            } else {
+                st.settings.storePrefs
+            }
+            val nextObserved = st.storeState.observedPreferencePackages.intersect(nextPrefs.trackedPackages)
+            return st.copy(
+                settings = st.settings.copy(storePrefs = nextPrefs),
+                storeState = st.storeState.copy(
+                    updates = if (updatesChanged) nextUpdates else st.storeState.updates,
+                    observedPreferencePackages = nextObserved,
+                ),
+            )
+        }
 
         /** 校验签名缓存是否仍与当前本机证书一致；若重装后证书变更则视为 UNKNOWN。 */
         internal fun validSignatureVerdict(

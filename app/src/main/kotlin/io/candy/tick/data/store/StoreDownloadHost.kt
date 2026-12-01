@@ -7,6 +7,7 @@ import io.candy.tick.data.AppStateStore
 import io.candy.tick.data.InstallManager
 import io.candy.tick.data.SourceError
 import io.candy.tick.data.SourceException
+import io.candy.tick.data.errorCode
 import io.candy.tick.data.download.ApkDownloader
 import io.candy.tick.data.download.ApkVerifier
 import io.candy.tick.data.download.DownloadKey
@@ -18,6 +19,7 @@ import io.candy.tick.data.model.DownloadedApk
 import io.candy.tick.data.model.StoreApkDetails
 import io.candy.tick.data.model.StoreReleaseInfo
 import io.candy.tick.data.model.StoreSignatureRecord
+import io.candy.tick.util.ApkPicker
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
@@ -29,6 +31,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,15 +41,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 enum class StoreDownloadFailure {
     NETWORK,
+    STORE_RESTRICTED,
     METERED_CONFIRMATION,
     VERIFY_HASH,
     VERIFY_ARCHIVE,
     SIGNATURE_MISMATCH,
     INSTALL_FAILED,
+    BUNDLE_INSTALLER_REQUIRED,
 }
 
 sealed interface StoreTaskState {
@@ -59,6 +65,7 @@ sealed interface StoreTaskState {
         val bytesRead: Long,
         val totalBytes: Long,
         val fraction: Float?,
+        val resolving: Boolean = false,
     ) : StoreTaskState
 
     data class Verifying(override val storeId: String, override val versionName: String) : StoreTaskState
@@ -85,6 +92,7 @@ sealed interface StoreTaskState {
         val versionCode: Long,
         val reason: StoreDownloadFailure,
         val error: SourceError? = null,
+        val errorCode: String? = null,
     ) : StoreTaskState
 }
 
@@ -214,8 +222,15 @@ class StoreDownloadHost(
             details.warn32Bit, details.splits, details.localCertificate, details.signatureVerified, details.versionCode, details.checksum)
     }
 
-    private fun showFailure(pkg: String, sourceId: String, versionCode: Long, reason: StoreDownloadFailure, error: SourceError? = null) {
-        _states.update { it + (pkg to StoreTaskState.Failed(sourceId, versionCode, reason, error)) }
+    private fun showFailure(
+        pkg: String,
+        sourceId: String,
+        versionCode: Long,
+        reason: StoreDownloadFailure,
+        error: SourceError? = null,
+        errorCode: String? = null,
+    ) {
+        _states.update { it + (pkg to StoreTaskState.Failed(sourceId, versionCode, reason, error, errorCode)) }
     }
 
     suspend fun reconcileFiles(onlyPackage: String? = null) {
@@ -278,17 +293,29 @@ class StoreDownloadHost(
                 showFailure(pkg, details.sourceId, details.versionCode, StoreDownloadFailure.VERIFY_ARCHIVE)
                 return
             }
-            val verify = ApkVerifier.verifyApk(appContext, files.first(), expectedPackage = pkg,
-                expectedVersionCode = details.versionCode, requireInstalled = true)
-            if (verify is VerificationResult.Failed) {
-                val reason = if (verify.reason == VerificationFailure.SIGNATURE_MISMATCH) StoreDownloadFailure.SIGNATURE_MISMATCH
-                    else StoreDownloadFailure.VERIFY_ARCHIVE
-                showFailure(pkg, details.sourceId, details.versionCode, reason)
-                return
-            }
-            if (!allowUnknownSignature && (verify as VerificationResult.Passed).signature != SignatureVerdict.MATCH) {
-                _states.update { it + (pkg to ready(original)) }
-                return
+            val isBundleArchive = files.size == 1 && ApkPicker.packageExtension(original.displayAssetName).let { it != null && it != "apk" }
+            if (isBundleArchive) {
+                if (ApkVerifier.verifyPackageBundle(files.first()) != null) {
+                    showFailure(pkg, details.sourceId, details.versionCode, StoreDownloadFailure.VERIFY_ARCHIVE)
+                    return
+                }
+                if (!allowUnknownSignature) {
+                    _states.update { it + (pkg to ready(original)) }
+                    return
+                }
+            } else {
+                val verify = ApkVerifier.verifyApk(appContext, files.first(), expectedPackage = pkg,
+                    expectedVersionCode = details.versionCode, requireInstalled = true)
+                if (verify is VerificationResult.Failed) {
+                    val reason = if (verify.reason == VerificationFailure.SIGNATURE_MISMATCH) StoreDownloadFailure.SIGNATURE_MISMATCH
+                        else StoreDownloadFailure.VERIFY_ARCHIVE
+                    showFailure(pkg, details.sourceId, details.versionCode, reason)
+                    return
+                }
+                if (!allowUnknownSignature && (verify as VerificationResult.Passed).signature != SignatureVerdict.MATCH) {
+                    _states.update { it + (pkg to ready(original)) }
+                    return
+                }
             }
             installManager.installStoreFiles(files, key, displayName = original.displayAssetName) { id ->
                 val code = installedCode(pkg)
@@ -321,7 +348,9 @@ class StoreDownloadHost(
             discard(pkg, stateStore.state.value.storeState.downloaded[pkg] ?: return)
             showFailure(pkg, details.sourceId, details.versionCode, StoreDownloadFailure.SIGNATURE_MISMATCH)
         } else if (result is InstallManager.InstallResult.Failed) {
-            showFailure(pkg, details.sourceId, details.versionCode, StoreDownloadFailure.INSTALL_FAILED)
+            val failure = if (result.missingBundleInstaller) StoreDownloadFailure.BUNDLE_INSTALLER_REQUIRED
+                else StoreDownloadFailure.INSTALL_FAILED
+            showFailure(pkg, details.sourceId, details.versionCode, failure)
         } else if (result == InstallManager.InstallResult.NeedsInstallPermission) {
             val readyState = ready(original)
             _states.update { it + (pkg to readyState) }
@@ -420,7 +449,7 @@ class StoreDownloadHost(
         val source = sources[release.storeId] ?: return false
         val gen = genSeq.incrementAndGet()
         jobGens[pkg] = gen
-        _states.update { it + (pkg to StoreTaskState.Downloading(release.storeId, release.versionName, 0L, release.sizeBytes, null)) }
+        _states.update { it + (pkg to StoreTaskState.Downloading(release.storeId, release.versionName, 0L, release.sizeBytes, null, resolving = true)) }
         val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
             downloadSemaphore.withPermit { runSingle(app, release, source, gen, meteredConfirmed, target) }
         }
@@ -486,6 +515,25 @@ class StoreDownloadHost(
         }
     }
 
+    /** 手动删除单个应用的已下载安装包（含 split APK），返回释放的字节数。 */
+    suspend fun deleteDownloaded(packageName: String): Long = withContext(Dispatchers.IO) {
+        if (packageName in busyPackages()) return@withContext 0L
+        val record = stateStore.state.value.storeState.downloaded[packageName] ?: return@withContext 0L
+        val bytes = filesFor(packageName, record).sumOf { if (it.isFile) it.length() else 0L }
+            .takeIf { it > 0L } ?: record.store?.verifiedLengths?.sum() ?: 0L
+        discard(packageName, record)
+        if (stateStore.state.value.storeState.downloaded[packageName] == null) bytes else 0L
+    }
+
+    /** 清理本机应用更新全部非忙态的已下载安装包，返回总释放字节数。 */
+    suspend fun clearAllDownloaded(): Long = withContext(Dispatchers.IO) {
+        var total = 0L
+        for (pkg in stateStore.state.value.storeState.downloaded.keys.toList()) {
+            total += deleteDownloaded(pkg)
+        }
+        total
+    }
+
     private fun isCurrentGen(pkg: String, gen: Long): Boolean = jobGens[pkg] == gen
 
     private suspend fun runSingle(
@@ -500,12 +548,18 @@ class StoreDownloadHost(
         val dir = storeApkDir(pkg)
         val fileId = UUID.randomUUID().toString()
         val createdFiles = mutableListOf<File>()
-        val dest = File(dir, "$fileId.apk")
+        var dest = File(dir, "$fileId.apk")
+        val startedNs = System.nanoTime()
         _states.update {
-            it + (pkg to StoreTaskState.Downloading(release.storeId, release.versionName, 0L, release.sizeBytes, if (release.sizeBytes > 0) 0f else null))
+            it + (pkg to StoreTaskState.Downloading(release.storeId, release.versionName, 0L, release.sizeBytes, null, resolving = true))
         }
+        var stage = "RESOLVE"
         try {
             val spec = source.resolveDownload(app, release)
+            val urlExt = ApkPicker.packageExtension(spec.url.substringBefore('?').substringBefore('#').substringAfterLast('/'))
+            val isBundleArchive = spec.extraParts.isEmpty() && urlExt != null && urlExt != "apk"
+            val fileExt = if (isBundleArchive) urlExt else "apk"
+            dest = File(dir, "$fileId.$fileExt")
             val allTotalBytes = (spec.sizeBytes.coerceAtLeast(0L) + spec.extraParts.sumOf { it.sizeBytes.coerceAtLeast(0L) })
                 .takeIf { it > 0L && spec.sizeBytes > 0L && spec.extraParts.all { p -> p.sizeBytes > 0L } }
                 ?: if (spec.extraParts.isEmpty()) spec.sizeBytes else 0L
@@ -548,8 +602,24 @@ class StoreDownloadHost(
                 completedBytes += target.length()
             }
 
+            stage = "DL"
+            if (isCurrentGen(pkg, gen)) {
+                _states.update { cur ->
+                    if (cur[pkg] is StoreTaskState.Downloading) {
+                        cur + (pkg to StoreTaskState.Downloading(
+                            release.storeId,
+                            release.versionName,
+                            0L,
+                            allTotalBytes,
+                            if (allTotalBytes > 0L) 0f else null,
+                            resolving = false,
+                        ))
+                    } else cur
+                }
+            }
             downloadOne(spec.url, dest, spec.exactSizeBytes ?: 0L)
             val extraFiles = mutableListOf<File>()
+            stage = "SPLIT"
             spec.extraParts.forEachIndexed { index, extra ->
                 val splitDest = File(dir, "${fileId}_split_${index + 1}.apk")
                 downloadOne(extra.url, splitDest, extra.exactSizeBytes ?: 0L)
@@ -562,65 +632,104 @@ class StoreDownloadHost(
                 return
             }
             _states.update { it + (pkg to StoreTaskState.Verifying(release.storeId, release.versionName)) }
-            val verify = ApkVerifier.verifyApk(
-                context = appContext,
-                file = dest,
-                expectedPackage = pkg,
-                expectedVersionCode = release.versionCode,
-                requireInstalled = true,
-                expectedSize = spec.exactSizeBytes ?: 0L,
-                expectedHash = spec.expectedHash,
-                requireSignatureMatch = true,
-            )
-            kotlin.coroutines.coroutineContext.ensureActive()
-            if (!isCurrentGen(pkg, gen)) {
-                createdFiles.forEach { it.delete() }
-                return
-            }
-            if (verify is VerificationResult.Failed) {
-                createdFiles.forEach { it.delete() }
-                val reason = when (verify.reason) {
-                    VerificationFailure.SIGNATURE_MISMATCH -> {
-                        recordSignature(pkg, release.storeId, "DIFFERENT", app.signatureSha256, release.versionCode, release.checksum)
-                        StoreDownloadFailure.SIGNATURE_MISMATCH
-                    }
-                    VerificationFailure.SIZE_MISMATCH,
-                    VerificationFailure.HASH_MISMATCH -> StoreDownloadFailure.VERIFY_HASH
-                    else -> StoreDownloadFailure.VERIFY_ARCHIVE
-                }
-                showFailure(pkg, release.storeId, release.versionCode, reason)
-                return
-            }
-            val passed = verify as VerificationResult.Passed
-            for (i in extraFiles.indices) {
-                val extra = spec.extraParts[i]
-                val splitFailure = ApkVerifier.verifyFileIntegrity(
-                    file = extraFiles[i],
-                    expectedSize = extra.exactSizeBytes ?: 0L,
-                    expectedHash = extra.expectedHash,
+            val record = if (isBundleArchive) {
+                val bundleFailure = ApkVerifier.verifyPackageBundle(
+                    file = dest,
+                    expectedSize = spec.exactSizeBytes ?: 0L,
+                    expectedHash = spec.expectedHash,
                 )
-                if (splitFailure != null) {
+                kotlin.coroutines.coroutineContext.ensureActive()
+                if (!isCurrentGen(pkg, gen)) {
                     createdFiles.forEach { it.delete() }
-                    showFailure(pkg, release.storeId, release.versionCode, StoreDownloadFailure.VERIFY_HASH)
                     return
                 }
-            }
+                if (bundleFailure != null) {
+                    createdFiles.forEach { it.delete() }
+                    val reason = when (bundleFailure) {
+                        VerificationFailure.SIZE_MISMATCH,
+                        VerificationFailure.HASH_MISMATCH -> StoreDownloadFailure.VERIFY_HASH
+                        else -> StoreDownloadFailure.VERIFY_ARCHIVE
+                    }
+                    showFailure(pkg, release.storeId, release.versionCode, reason)
+                    return
+                }
+                DownloadedApk(
+                    fileName = dest.name,
+                    version = release.versionName,
+                    packageName = pkg,
+                    assetName = "${app.displayName}-${release.versionName}.$fileExt",
+                    store = StoreApkDetails(
+                        sourceId = release.storeId,
+                        versionCode = release.versionCode,
+                        splits = emptyList(),
+                        localCertificate = app.signatureSha256,
+                        warn32Bit = false,
+                        verifiedLengths = listOf(dest.length()),
+                        signatureVerified = false,
+                        checksum = release.checksum,
+                    ),
+                )
+            } else {
+                val verify = ApkVerifier.verifyApk(
+                    context = appContext,
+                    file = dest,
+                    expectedPackage = pkg,
+                    expectedVersionCode = release.versionCode,
+                    requireInstalled = true,
+                    expectedSize = spec.exactSizeBytes ?: 0L,
+                    expectedHash = spec.expectedHash,
+                    requireSignatureMatch = true,
+                )
+                kotlin.coroutines.coroutineContext.ensureActive()
+                if (!isCurrentGen(pkg, gen)) {
+                    createdFiles.forEach { it.delete() }
+                    return
+                }
+                if (verify is VerificationResult.Failed) {
+                    createdFiles.forEach { it.delete() }
+                    val reason = when (verify.reason) {
+                        VerificationFailure.SIGNATURE_MISMATCH -> {
+                            recordSignature(pkg, release.storeId, "DIFFERENT", app.signatureSha256, release.versionCode, release.checksum)
+                            StoreDownloadFailure.SIGNATURE_MISMATCH
+                        }
+                        VerificationFailure.SIZE_MISMATCH,
+                        VerificationFailure.HASH_MISMATCH -> StoreDownloadFailure.VERIFY_HASH
+                        else -> StoreDownloadFailure.VERIFY_ARCHIVE
+                    }
+                    showFailure(pkg, release.storeId, release.versionCode, reason)
+                    return
+                }
+                val passed = verify as VerificationResult.Passed
+                for (i in extraFiles.indices) {
+                    val extra = spec.extraParts[i]
+                    val splitFailure = ApkVerifier.verifyFileIntegrity(
+                        file = extraFiles[i],
+                        expectedSize = extra.exactSizeBytes ?: 0L,
+                        expectedHash = extra.expectedHash,
+                    )
+                    if (splitFailure != null) {
+                        createdFiles.forEach { it.delete() }
+                        showFailure(pkg, release.storeId, release.versionCode, StoreDownloadFailure.VERIFY_HASH)
+                        return
+                    }
+                }
 
-            // 合并主包与全部分包的 ABI，避免 32 位原生库放在 split APK 时漏报警告
-            val combinedAbis = (listOf(dest) + extraFiles).flatMapTo(mutableSetOf()) { ApkVerifier.extractApkAbis(it) }
-            val is32BitWarning = ApkVerifier.is32BitOnlyOn64Bit(combinedAbis, Build.SUPPORTED_ABIS.toList())
+                // 合并主包与全部分包的 ABI，避免 32 位原生库放在 split APK 时漏报警告
+                val combinedAbis = (listOf(dest) + extraFiles).flatMapTo(mutableSetOf()) { ApkVerifier.extractApkAbis(it) }
+                val is32BitWarning = ApkVerifier.is32BitOnlyOn64Bit(combinedAbis, Build.SUPPORTED_ABIS.toList())
 
-            if (passed.signature == SignatureVerdict.MATCH) {
-                recordSignature(pkg, release.storeId, "MATCH", app.signatureSha256, release.versionCode, release.checksum)
+                if (passed.signature == SignatureVerdict.MATCH) {
+                    recordSignature(pkg, release.storeId, "MATCH", app.signatureSha256, release.versionCode, release.checksum)
+                }
+                if (!isCurrentGen(pkg, gen)) {
+                    createdFiles.forEach { it.delete() }
+                    return
+                }
+                DownloadedApk(dest.name, release.versionName, pkg, "${app.displayName}-${release.versionName}.apk",
+                    store = StoreApkDetails(release.storeId, passed.versionCode, extraFiles.map { it.name }, app.signatureSha256, is32BitWarning,
+                        verifiedLengths = (listOf(dest) + extraFiles).map { it.length() },
+                        signatureVerified = passed.signature == SignatureVerdict.MATCH, checksum = release.checksum))
             }
-            if (!isCurrentGen(pkg, gen)) {
-                createdFiles.forEach { it.delete() }
-                return
-            }
-            val record = DownloadedApk(dest.name, release.versionName, pkg, "${app.displayName}-${release.versionName}.apk",
-                store = StoreApkDetails(release.storeId, passed.versionCode, extraFiles.map { it.name }, app.signatureSha256, is32BitWarning,
-                    verifiedLengths = (listOf(dest) + extraFiles).map { it.length() },
-                    signatureVerified = passed.signature == SignatureVerdict.MATCH, checksum = release.checksum))
             val previous = stateStore.state.value.storeState.downloaded[pkg]
             val saved = replaceRecord(pkg, previous, record)
             if (saved && previous != null) filesFor(pkg, previous).forEach { it.delete() }
@@ -635,8 +744,21 @@ class StoreDownloadHost(
         } catch (e: Exception) {
             if (stateStore.state.value.storeState.downloaded[pkg]?.fileName != dest.name) createdFiles.forEach { it.delete() }
             if (isCurrentGen(pkg, gen)) {
-                val err = (e as? SourceException)?.error
-                showFailure(pkg, release.storeId, release.versionCode, StoreDownloadFailure.NETWORK, err)
+                val sourceEx = e as? SourceException
+                val err = sourceEx?.error
+                val detail = sourceEx?.detailCode?.takeIf { it.isNotBlank() }
+                val code = when {
+                    detail != null -> "$stage:$detail"
+                    err != null -> "$stage:${err.errorCode}"
+                    else -> "$stage:${e::class.simpleName ?: "ERR"}"
+                }
+                val failure = if (detail?.startsWith("MI:CTL(") == true) StoreDownloadFailure.STORE_RESTRICTED else StoreDownloadFailure.NETWORK
+                android.util.Log.w("StoreDownloadHost", "Download failed [$pkg/${release.storeId}@${release.versionCode}] $code", e)
+                val remainMs = 260L - (System.nanoTime() - startedNs) / 1_000_000L
+                if (remainMs > 0L) delay(remainMs)
+                if (isCurrentGen(pkg, gen)) {
+                    showFailure(pkg, release.storeId, release.versionCode, failure, err, code)
+                }
             }
         }
     }

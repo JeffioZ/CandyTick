@@ -2,8 +2,11 @@ package io.candy.tick.data.store
 
 import io.candy.tick.data.SourceError
 import io.candy.tick.data.SourceException
+import io.candy.tick.data.model.StoreAppUpdate
+import io.candy.tick.data.model.StoreReleaseInfo
 import io.candy.tick.data.store.samsung.SamsungProtocol
 import io.candy.tick.data.store.samsung.SamsungStore
+import io.candy.tick.data.store.xiaomi.XiaomiStore
 import java.io.EOFException
 import java.io.File
 import java.net.SocketException
@@ -186,6 +189,120 @@ class StoreResilienceTest {
             assertEquals("https://node2.galaxyappstore.com/ods.as", File(tempDir, "country-url").readText().trim())
         } finally {
             tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `XiaomiStore persists instanceId across restarts and rechecks missing system app when miuiApp is present`() = runBlocking {
+        val tempDir = Files.createTempDirectory("xiaomi-store-test").toFile()
+        try {
+            val seenInstanceIds = mutableListOf<String>()
+            val updateRequests = mutableListOf<String>()
+            val client = mockClient { req ->
+                val url = req.url.toString()
+                if ("/expId" in url) {
+                    textResponse(req, 200, """{"dctx":"exp-1"}""")
+                } else {
+                    val buf = okio.Buffer()
+                    req.body?.writeTo(buf)
+                    val form = buf.readUtf8()
+                    updateRequests += form
+                    val instanceId = form.split('&')
+                        .firstOrNull { it.startsWith("instance_id=") }
+                        ?.substringAfter('=')
+                        .orEmpty()
+                    seenInstanceIds += instanceId
+                    val pkgs = form.split('&')
+                        .firstOrNull { it.startsWith("packageName=") }
+                        ?.substringAfter('=')
+                        ?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+                        .orEmpty()
+                    val body = if ("com.demo.app" in pkgs) {
+                        // First batch returns miuiApp array (hasSystemList=true) but omits com.miui.browser.
+                        """{"listApp":[],"miuiApp":[{"packageName":"com.miui.other","versionCode":2,"appId":2}]}"""
+                    } else {
+                        """{"listApp":[],"miuiApp":[{"packageName":"com.miui.browser","versionCode":200,"versionName":"2.0","appId":123}]}"""
+                    }
+                    textResponse(req, 200, body)
+                }
+            }
+
+            val browser = LocalInstalledApp("com.miui.browser", "Browser", 100, "1.0", isSystemApp = true)
+            val normalApp = LocalInstalledApp("com.demo.app", "Demo", 10, "1.0", isSystemApp = false)
+            val previous = mapOf(
+                browser.packageName to StoreAppUpdate(
+                    packageName = browser.packageName,
+                    displayName = browser.displayName,
+                    installedVersionCode = 100L,
+                    installedVersionName = "1.0",
+                    candidates = listOf(StoreReleaseInfo(StoreCatalog.ID_XIAOMI, 200L, "2.0", appId = 123L)),
+                    isSystemApp = true,
+                ),
+            )
+
+            val store1 = XiaomiStore(stateDir = tempDir, httpClient = client) { previous }
+            val result1 = store1.checkBatch(listOf(normalApp, browser))
+            assertEquals(200L, result1.updates["com.miui.browser"]?.versionCode)
+            assertEquals(2, updateRequests.size)
+            assertTrue(File(tempDir, "instance-id").isFile)
+            val persistedId = File(tempDir, "instance-id").readText().trim()
+            assertEquals(32, persistedId.length)
+
+            val store2 = XiaomiStore(stateDir = tempDir, httpClient = client) { emptyMap() }
+            store2.checkBatch(listOf(normalApp))
+            assertTrue(seenInstanceIds.isNotEmpty())
+            assertTrue(seenInstanceIds.all { it == persistedId })
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `XiaomiStore resolveDownload falls back to detail on HTTP 404 or empty apks and handles root apk`() = runBlocking {
+        val refs = mutableListOf<String?>()
+        val scenario = AtomicInteger(0)
+        val client = mockClient { req ->
+            when {
+                req.url.encodedPath.endsWith("/expId") -> textResponse(req, 200, """{"dctx":"ctx"}""")
+                "/apm/download/" in req.url.encodedPath -> {
+                    val ref = req.url.queryParameter("ref")
+                    refs += ref
+                    when (scenario.get()) {
+                        0 -> if (ref == "upgrade") {
+                            textResponse(req, 404, "not found")
+                        } else {
+                            textResponse(req, 200, """{"host":"https://dl.example.com/dl/","apk":"root_200.apk","apkSize":2048,"versionCode":200}""")
+                        }
+                        1 -> if (ref == "upgrade") {
+                            textResponse(req, 200, """{"apks":[]}""")
+                        } else {
+                            textResponse(req, 200, """{"apks":[]}""")
+                        }
+                        else -> textResponse(req, 500, "err")
+                    }
+                }
+                else -> textResponse(req, 200, "{}")
+            }
+        }
+
+        val app = LocalInstalledApp("com.demo.app", "Demo", 100L, "1.0", isSystemApp = false)
+        val release = StoreReleaseInfo(StoreCatalog.ID_XIAOMI, 200L, "2.0", appId = 123L)
+        val store = XiaomiStore(httpClient = client) { emptyMap() }
+
+        val spec = store.resolveDownload(app, release)
+        assertEquals("https://dl.example.com/dl/root_200.apk", spec.url)
+        assertEquals(2048L, spec.sizeBytes)
+        assertEquals(listOf("upgrade", "detail"), refs)
+
+        refs.clear()
+        scenario.set(1)
+        try {
+            store.resolveDownload(app, release)
+            fail("Expected SourceException with MI:EMPTY_APKS")
+        } catch (e: SourceException) {
+            assertEquals(SourceError.NotFound, e.error)
+            assertEquals("MI:EMPTY_APKS", e.detailCode)
+            assertEquals(listOf("upgrade", "detail"), refs)
         }
     }
 

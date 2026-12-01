@@ -141,6 +141,10 @@ fun ListScreen(
     val (storePrefs, storeState) = storeSlice
     val storeChecking = app.container.storeUpdateChecker.checking
     val checkingApps by storeChecking.collectAsStateWithLifecycle()
+    var storeCardVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(storePrefs.enabledStores) {
+        if (storePrefs.enabledStores.isEmpty()) storeCardVisible = false
+    }
     val resources = LocalResources.current
     val vm: ListViewModel = viewModel {
         ListViewModel(app.container.repoRepository, app.container.repoDownloadHost, app, createSavedStateHandle())
@@ -384,6 +388,7 @@ fun ListScreen(
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 // 离开时连同最短显示时长和退出动画一并结束，快速返回也不带回上一帧。
+                                val pullOwnsStoreCheck = state.items.isEmpty() && canPullWithoutRepos
                                 androidx.compose.runtime.key(vm.titleSync.interruptedRun, vm.titleSync.pullOwnedRun, state.refreshing) {
                                     io.candy.tick.ui.common.SyncDots(
                                         modifier = Modifier.width(18.dp),
@@ -391,6 +396,8 @@ fun ListScreen(
                                             !state.refreshing && vm.titleSync.shouldAnimate(it)
                                         },
                                         done = syncResult?.takeIf { !state.refreshing && vm.titleSync.shouldAnimate(it.run) },
+                                        extraBusy = checkingApps && !storeCardVisible && !state.refreshing && !pullOwnsStoreCheck,
+                                        extraBusyLabel = stringResource(R.string.store_checking_empty_title),
                                     )
                                 }
                             }
@@ -653,6 +660,7 @@ fun ListScreen(
                                                 checking = checkingApps,
                                                 onClick = { leaveHome(onOpenStoreUpdates) },
                                                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = topGap),
+                                                onVisibleChanged = { storeCardVisible = it },
                                             )
                                         }
                                         Box(
@@ -757,6 +765,7 @@ fun ListScreen(
                                     onClick = { leaveHome(onOpenStoreUpdates) },
                                     // 单独显示时 5+3=8dp；位于错误横幅下方时 8dp，上下与卡片间距完全一致
                                     modifier = Modifier.padding(top = if (state.banner != null) 8.dp else 3.dp),
+                                    onVisibleChanged = { storeCardVisible = it },
                                 )
                             }
                         }

@@ -40,6 +40,7 @@ class InstallManager(private val context: Context, private val scope: CoroutineS
             val message: String?,
             val signatureMismatch: Boolean,
             val statusCode: Int? = null,
+            val missingBundleInstaller: Boolean = false,
         ) : InstallResult
     }
 
@@ -218,14 +219,24 @@ class InstallManager(private val context: Context, private val scope: CoroutineS
         beforeCommit: suspend (Int) -> Boolean,
     ): InstallResult {
         if (files.size == 1) {
+            val file = files.first()
+            val name = displayName.ifBlank { file.name }
+            val extension = ApkPicker.packageExtension(name) ?: file.extension.lowercase()
+            val isApk = extension == "apk"
             val singleResult = withContext(Dispatchers.Main.immediate) {
                 if (!isAppVisible()) return@withContext InstallResult.Cancelled
-                val file = files.first()
-                if (launchActionView(file, displayName.ifBlank { file.name }, isApk = true)) {
+                if (launchActionView(file, name, isApk = isApk)) {
                     InstallResult.PendingUserAction
                 } else null
             }
             if (singleResult != null) return singleResult
+            if (!isApk) {
+                return InstallResult.Failed(
+                    message = context.getString(R.string.bundle_installer_required),
+                    signatureMismatch = false,
+                    missingBundleInstaller = true,
+                )
+            }
         }
         var immediate: InstallResult = InstallResult.Failed(null, false)
         val id = submitFiles(files, key, false, beforeCommit) { immediate = it } ?: return immediate

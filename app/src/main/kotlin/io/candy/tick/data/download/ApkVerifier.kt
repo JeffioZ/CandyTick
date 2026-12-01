@@ -85,6 +85,28 @@ object ApkVerifier {
         return null
     }
 
+    /** 校验 .apks / .xapk / .apkm 单文件分包归档（完整大小/哈希 + 至少包含一个内嵌 APK）。 */
+    fun verifyPackageBundle(
+        file: File,
+        expectedSize: Long = 0L,
+        expectedHash: ExpectedHash? = null,
+    ): VerificationFailure? {
+        verifyFileIntegrity(file, expectedSize, expectedHash)?.let { return it }
+        val hasEmbeddedApk = runCatching {
+            ZipFile(file).use { zip ->
+                val entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    if (!entry.isDirectory && entry.name.endsWith(".apk", ignoreCase = true)) {
+                        return@use true
+                    }
+                }
+                false
+            }
+        }.getOrDefault(false)
+        return if (hasEmbeddedApk) null else VerificationFailure.INVALID_ARCHIVE
+    }
+
     fun verifyApk(
         context: Context,
         file: File,

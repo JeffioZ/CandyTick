@@ -1,8 +1,14 @@
 package io.candy.tick.data.store
 
 import io.candy.tick.data.download.SignatureVerdict
+import io.candy.tick.data.model.AppState
+import io.candy.tick.data.model.Settings
+import io.candy.tick.data.model.StoreAppUpdate
+import io.candy.tick.data.model.StorePreferences
 import io.candy.tick.data.model.StoreReleaseInfo
 import io.candy.tick.data.model.StoreSignatureRecord
+import io.candy.tick.data.model.StoreState
+import io.candy.tick.ui.store.StoreUpdateRowItem
 import io.candy.tick.data.store.appchina.AppchinaProtocol
 import io.candy.tick.data.store.coolapk.CoolapkProtocol
 import io.candy.tick.data.store.fdroid.FdroidProtocol
@@ -546,5 +552,146 @@ class StoreProtocolTest {
         val rec = StoreSignatureRecord(verdict = "DIFFERENT", localCertSha256 = "aaa")
         assertEquals(SignatureVerdict.DIFFERENT, StoreUpdateChecker.validSignatureVerdict(rec, "aaa"))
         assertEquals(SignatureVerdict.UNKNOWN, StoreUpdateChecker.validSignatureVerdict(rec, "bbb"))
+    }
+
+    @Test
+    fun `StoreUpdateChecker reconcileInstalledAppsState clears upgraded updates and satisfied skips`() {
+        val state = AppState(
+            settings = Settings(
+                storePrefs = StorePreferences(
+                    skippedVersions = mapOf(
+                        "com.upgraded" to 200L,
+                        "com.still.skipped" to 300L,
+                    ),
+                ),
+            ),
+            storeState = StoreState(
+                updates = mapOf(
+                    "com.upgraded" to StoreAppUpdate(
+                        packageName = "com.upgraded",
+                        displayName = "Upgraded",
+                        installedVersionCode = 100L,
+                        installedVersionName = "1.0",
+                        candidates = listOf(StoreReleaseInfo(StoreCatalog.ID_XIAOMI, 200L, "2.0")),
+                    ),
+                    "com.partial" to StoreAppUpdate(
+                        packageName = "com.partial",
+                        displayName = "Partial",
+                        installedVersionCode = 100L,
+                        installedVersionName = "1.0",
+                        candidates = listOf(
+                            StoreReleaseInfo(StoreCatalog.ID_XIAOMI, 200L, "2.0"),
+                            StoreReleaseInfo(StoreCatalog.ID_TENCENT, 250L, "2.5"),
+                        ),
+                    ),
+                ),
+                observedPreferencePackages = setOf("com.upgraded", "com.still.skipped"),
+            ),
+        )
+        val scan = InstalledAppScan(
+            apps = listOf(
+                LocalInstalledApp("com.upgraded", "Upgraded", 200L, "2.0", false),
+                LocalInstalledApp("com.partial", "Partial", 200L, "2.0", false),
+                LocalInstalledApp("com.still.skipped", "StillSkipped", 150L, "1.5", false),
+            ),
+            complete = true,
+        )
+
+        val next = StoreUpdateChecker.reconcileInstalledAppsState(state, scan)
+        assertNull(next.storeState.updates["com.upgraded"])
+        assertEquals(listOf(250L), next.storeState.updates["com.partial"]?.candidates?.map { it.versionCode })
+        assertEquals(200L, next.storeState.updates["com.partial"]?.installedVersionCode)
+        assertEquals(mapOf("com.still.skipped" to 300L), next.settings.storePrefs.skippedVersions)
+        assertEquals(setOf("com.still.skipped"), next.storeState.observedPreferencePackages)
+    }
+
+    @Test
+    fun `StoreUpdateRowItem keeps active skip without candidate and resurfaces newer version`() {
+        val local = LocalInstalledApp("com.miui.browser", "Browser", 100L, "1.0", true)
+        val skippedNoCandidate = StoreUpdateRowItem(
+            local = local,
+            update = null,
+            best = null,
+            skippedThrough = 200L,
+            task = null,
+        )
+        assertTrue(skippedNoCandidate.isSkipped)
+
+        val skippedSameCandidate = StoreUpdateRowItem(
+            local = local,
+            update = null,
+            best = StoreReleaseInfo(StoreCatalog.ID_XIAOMI, 200L, "2.0"),
+            skippedThrough = 200L,
+            task = null,
+        )
+        assertTrue(skippedSameCandidate.isSkipped)
+
+        val newerCandidate = StoreUpdateRowItem(
+            local = local,
+            update = null,
+            best = StoreReleaseInfo(StoreCatalog.ID_XIAOMI, 210L, "2.1"),
+            skippedThrough = 200L,
+            task = null,
+        )
+        assertFalse(newerCandidate.isSkipped)
+        assertTrue(newerCandidate.hasNewerThanSkipped)
+    }
+
+    @Test
+    fun `XiaomiProtocol parses root apk fallback, skips aux artifacts, and diagnoses failures`() {
+        val rootOnly = """
+            {
+              "host": "http://dl.example.com/download/",
+              "apk": "app/single.apk",
+              "apkSize": 4096,
+              "apkHash": "900150983cd24fb0d6963f7d28e17f72",
+              "versionCode": 200
+            }
+        """.trimIndent()
+        val rootSpec = XiaomiProtocol.parseDownloadSpec(rootOnly, expectedVersion = 200L)
+        assertNotNull(rootSpec)
+        assertEquals("https://dl.example.com/download/app/single.apk", rootSpec!!.url)
+        assertEquals(4096L, rootSpec.sizeBytes)
+        assertEquals("900150983cd24fb0d6963f7d28e17f72", rootSpec.expectedHash?.hex)
+
+        val emptyArrayWithRoot = """
+            {
+              "hosts": ["https://dl.example.com/dl/"],
+              "apks": [],
+              "url": "app/fallback.apk",
+              "size": 1024
+            }
+        """.trimIndent()
+        val emptyFallback = XiaomiProtocol.parseDownloadSpec(emptyArrayWithRoot)
+        assertEquals("https://dl.example.com/dl/app/fallback.apk", emptyFallback?.url)
+        assertEquals(1024L, emptyFallback?.sizeBytes)
+
+        val auxAndUntyped = """
+            {
+              "hosts": ["https://dl.example.com/dl/"],
+              "apks": [
+                { "type": "patch", "apk": "app/diff.patch", "size": 100 },
+                { "apk": "app/app.dm", "size": 50 },
+                { "name": "base.apk", "apk": "app/main.apk", "size": 3000 },
+                { "name": "feature.apk", "apk": "app/feature.apk", "size": 500 }
+              ]
+            }
+        """.trimIndent()
+        val splitSpec = XiaomiProtocol.parseDownloadSpec(auxAndUntyped)
+        assertNotNull(splitSpec)
+        assertEquals("https://dl.example.com/dl/app/main.apk", splitSpec!!.url)
+        assertEquals(listOf("https://dl.example.com/dl/app/feature.apk"), splitSpec.extraParts.map { it.url })
+
+        val verMismatch = XiaomiProtocol.parseDownloadSpecResult("""{"versionCode":190,"apks":[]}""", expectedVersion = 200L)
+        assertEquals(XiaomiProtocol.DownloadSpecResult.Failed("VER(190!=200)"), verMismatch)
+
+        val emptyApks = XiaomiProtocol.parseDownloadSpecResult("""{"apks":[]}""")
+        assertEquals(XiaomiProtocol.DownloadSpecResult.Failed("EMPTY_APKS"), emptyApks)
+
+        val noApk = XiaomiProtocol.parseDownloadSpecResult("""{"status":"ok"}""")
+        assertEquals(XiaomiProtocol.DownloadSpecResult.Failed("NO_APK"), noApk)
+
+        val restricted = XiaomiProtocol.parseDownloadSpecResult("""{"downloadCtl":3,"id":0,"apkSize":0}""")
+        assertEquals(XiaomiProtocol.DownloadSpecResult.Failed("CTL(3)"), restricted)
     }
 }

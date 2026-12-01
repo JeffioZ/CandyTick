@@ -4,14 +4,32 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,57 +41,73 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
+import io.candy.tick.ui.common.CandyTextField
+import io.candy.tick.ui.common.InputLimits
+import io.candy.tick.ui.common.TextFieldActionButton
+import io.candy.tick.ui.common.clearTextFieldAction
 import io.candy.tick.ui.common.rememberAppIcon
-import io.candy.tick.ui.common.PickerSearchField
 import io.candy.tick.data.store.StoreCheckSummary
 import io.candy.tick.data.store.SingleStoreCheckResult
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.candy.tick.CandyTickApp
 import io.candy.tick.R
+import io.candy.tick.data.errorCode
 import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.data.store.StoreCheckProgress
 import io.candy.tick.data.store.StoreDownloadFailure
 import io.candy.tick.data.store.StoreTaskState
 import io.candy.tick.ui.common.CandyPullToRefresh
 import io.candy.tick.ui.common.CandySheet
-import io.candy.tick.ui.common.CenteredScrollToTopBar
 import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PressIconButton
 import io.candy.tick.ui.common.PressableCard
 import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.SecondaryButton
+import io.candy.tick.ui.common.SecondaryScrollToTopBar
 import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.refreshRotation
@@ -137,11 +171,50 @@ fun StoreUpdatesScreen(
             Feedback.show(resources.getString(R.string.store_check_incomplete), isError = true)
         }
     }
+    fun openInMarket(storeId: String, packageName: String) {
+        val marketPkg = StoreCatalog.descriptorOf(storeId)?.marketPackage
+        val uri = Uri.parse("market://details?id=${Uri.encode(packageName)}")
+        val targeted = marketPkg?.let { pkgName ->
+            runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, uri).setPackage(pkgName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }.isSuccess
+        } ?: false
+        if (!targeted) {
+            val generic = runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.isSuccess
+            if (!generic) {
+                Feedback.show(resources.getString(R.string.store_open_market_unavailable), isError = true)
+            }
+        }
+    }
 
     val scheme = MiuixTheme.colorScheme
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val motionEnabled = rememberMotionEnabled()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val searchFocus = remember { FocusRequester() }
+    var showSearch by rememberSaveable { mutableStateOf(false) }
+    val searchAllowed = activeTab == StoreFilterTab.ALL_INSTALLED &&
+        (state.allInstalled.isNotEmpty() || showSearch)
+    val searchActive = showSearch && activeTab == StoreFilterTab.ALL_INSTALLED
+    val searchVisibility = remember { MutableTransitionState(searchActive) }.apply { targetState = searchActive }
+    val clearSearch = clearTextFieldAction(searchFocus) { query = "" }
+    fun closeSearch() {
+        keyboard?.hide()
+        query = ""
+        showSearch = false
+    }
+    LaunchedEffect(activeTab) {
+        if (activeTab != StoreFilterTab.ALL_INSTALLED && (showSearch || query.isNotEmpty())) {
+            closeSearch()
+        }
+    }
+    BackHandler(enabled = searchActive, onBack = ::closeSearch)
     val pageBackdrop = if (isRuntimeShaderSupported()) rememberLayerBackdrop(backgroundColor = scheme.background) else null
     val scrolled by remember(listState) {
         derivedStateOf { listState.canScrollBackward }
@@ -176,6 +249,7 @@ fun StoreUpdatesScreen(
     val singleCheckPackage by vm.singleCheckPackage.collectAsStateWithLifecycle()
 
     Scaffold(
+        modifier = Modifier.imePadding(),
         containerColor = Color.Transparent,
         topBar = {
             Box(
@@ -183,41 +257,80 @@ fun StoreUpdatesScreen(
                     .fillMaxWidth()
                     .topBarProgressiveBlur(pageBackdrop, active = scrolled),
             ) {
-                CenteredScrollToTopBar(
+                SecondaryScrollToTopBar(
                     title = stringResource(R.string.store_updates_title),
                     onBack = onBack,
                     onTitleClick = { scope.launch { listState.scrollToTop(motionEnabled) } },
-                    endActionWidth = if (state.enabledStores.isEmpty()) 48.dp else 96.dp,
-                    endAction = {
-                        Row {
-                            if (state.enabledStores.isNotEmpty()) {
-                                PressIconButton(
-                                    onClick = { vm.refresh(showCheckDone) },
-                                    contentDescription = stringResource(if (checking) R.string.store_checking_empty_title else R.string.store_recheck_now),
-                                    busy = checking,
-                                    containerColor = Color.Unspecified,
-                                    glass = true,
-                                ) {
+                    endActions = {
+                        AnimatedVisibility(
+                            visible = searchAllowed,
+                            enter = if (motionEnabled) {
+                                expandHorizontally(tween(Motion.PRESS), expandFrom = Alignment.Start, clip = false) +
+                                    fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS))
+                            } else EnterTransition.None,
+                            exit = if (motionEnabled) {
+                                fadeOut(tween(Motion.MICRO)) +
+                                    shrinkHorizontally(tween(Motion.PRESS, delayMillis = Motion.MICRO), shrinkTowards = Alignment.Start, clip = false)
+                            } else ExitTransition.None,
+                        ) {
+                            PressIconButton(
+                                onClick = { if (showSearch) closeSearch() else showSearch = true },
+                                contentDescription = stringResource(if (showSearch) R.string.close_search else R.string.action_search),
+                                containerColor = Color.Unspecified,
+                                glass = true,
+                            ) {
+                                AnimatedContent(
+                                    targetState = showSearch,
+                                    transitionSpec = {
+                                        if (motionEnabled) {
+                                            (
+                                                fadeIn(tween(Motion.MICRO, delayMillis = 40)) +
+                                                    scaleIn(tween(Motion.PHASE, easing = Motion.Decelerate), initialScale = 0.78f) togetherWith
+                                                    fadeOut(tween(90)) +
+                                                    scaleOut(tween(110), targetScale = 0.78f)
+                                                ).using(SizeTransform(clip = false))
+                                        } else {
+                                            fadeIn(snap()) togetherWith fadeOut(snap())
+                                        }
+                                    },
+                                    label = "storeSearchToggle",
+                                ) { active ->
                                     Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_refresh),
+                                        imageVector = ImageVector.vectorResource(if (active) R.drawable.ic_back else R.drawable.ic_search),
                                         contentDescription = null,
-                                        tint = if (checking) scheme.primaryVariant else scheme.onBackground,
-                                        modifier = Modifier.refreshRotation(checking),
+                                        tint = if (active) scheme.primaryVariant else scheme.onBackground,
+                                        modifier = Modifier.size(24.dp),
                                     )
                                 }
                             }
+                        }
+                        if (state.enabledStores.isNotEmpty()) {
                             PressIconButton(
-                                onClick = onOpenStoreSettings,
-                                contentDescription = stringResource(R.string.store_settings_title),
+                                onClick = { vm.refresh(showCheckDone) },
+                                contentDescription = stringResource(if (checking) R.string.store_checking_empty_title else R.string.store_recheck_now),
+                                busy = checking,
                                 containerColor = Color.Unspecified,
                                 glass = true,
                             ) {
                                 Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_settings),
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_refresh),
                                     contentDescription = null,
-                                    tint = scheme.onBackground,
+                                    tint = if (checking) scheme.primaryVariant else scheme.onBackground,
+                                    modifier = Modifier.refreshRotation(checking),
                                 )
                             }
+                        }
+                        PressIconButton(
+                            onClick = onOpenStoreSettings,
+                            contentDescription = stringResource(R.string.store_settings_title),
+                            containerColor = Color.Unspecified,
+                            glass = true,
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_settings),
+                                contentDescription = null,
+                                tint = scheme.onBackground,
+                            )
                         }
                     },
                 )
@@ -242,79 +355,119 @@ fun StoreUpdatesScreen(
             }
         } else {
             val topPad = padding.calculateTopPadding()
-            CandyPullToRefresh(
-                requestState = vm.pullRefreshing,
-                refreshing = { it },
-                onRefresh = { if (!checking) vm.onPullRefresh(showCheckDone) },
-                pullToRefreshState = pullState,
-                topAppBarScrollBehavior = null,
-                topOffset = topPad,
+            val hasTopInsetBlock = searchVisibility.currentState || searchVisibility.targetState
+            val listTopPad = (if (hasTopInsetBlock) 0.dp else topPad) + 4.dp
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(bottom = padding.calculateBottomPadding())
                     .then(if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier),
             ) {
-                val listTopPad = topPad + 4.dp
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        // 顶栏自身底部自带约 6dp 视觉留白：+4dp 与下方 spacedBy(10dp) 严格对称
-                        top = listTopPad,
-                        bottom = 32.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .candyScrollBar(
-                            state = listState,
-                            trackPadding = PaddingValues(top = listTopPad, bottom = 32.dp),
-                        ),
+                        .padding(top = if (hasTopInsetBlock) topPad else 0.dp),
                 ) {
-                    item(key = "filter_tabs") {
-                        StoreTabs(
-                            selected = activeTab,
-                            position = tabPosition,
-                            labels = listOf(
-                                chipLabel(R.string.store_tab_updatable_name, state.availableCount),
-                                chipLabel(R.string.store_tab_all_name, state.allInstalled.size),
-                                chipLabel(R.string.store_tab_skipped_name, state.skipped.size),
-                            ),
-                            onSelect = { activeTab = it },
+                    AnimatedVisibility(
+                        visibleState = searchVisibility,
+                        enter = if (motionEnabled) {
+                            expandVertically(tween(Motion.PANEL)) + fadeIn(tween(Motion.PANEL))
+                        } else EnterTransition.None,
+                        exit = if (motionEnabled) {
+                            shrinkVertically(tween(Motion.PANEL)) + fadeOut(tween(Motion.PANEL))
+                        } else ExitTransition.None,
+                    ) {
+                        CandyTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            maxLength = InputLimits.SEARCH,
+                            singleLine = true,
+                            label = stringResource(R.string.picker_search_app),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                            trailingIcon = if (query.isNotEmpty()) {
+                                { TextFieldActionButton(onClick = clearSearch) }
+                            } else null,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(searchFocus)
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
                         )
-                    }
-
-                    item(key = "check_summary") {
-                        val progress by vm.checkProgress.collectAsStateWithLifecycle()
-                        StoreCheckSummaryCard(state, checking, progress, onDetails = { showCheckDetails = true })
-                    }
-
-                    if (activeTab == StoreFilterTab.ALL_INSTALLED && (state.allInstalled.isNotEmpty() || query.isNotEmpty())) {
-                        item(key = "installed_search") {
-                            PickerSearchField(
-                                query = query,
-                                label = stringResource(R.string.picker_search_app),
-                                modifier = Modifier.heightIn(min = 48.dp),
-                                compact = true,
-                            ) { query = it }
+                        LaunchedEffect(searchActive) {
+                            if (searchActive) {
+                                snapshotFlow { searchVisibility.isIdle }.first { it }
+                                if (lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                                    searchFocus.requestFocus()
+                                }
+                            }
                         }
                     }
-                    if (activeTab == StoreFilterTab.UPDATABLE && batch.count >= 2) {
-                        item(key = "batch_action") {
-                            SecondaryButton(
-                                text = stringResource(R.string.store_update_all),
-                                onClick = {
-                                    if (batch.downloads.isNotEmpty() && vm.shouldPromptMetered(batch.estimatedBytes ?: 0L)) {
-                                        pendingBatch = batch
-                                    } else {
-                                        startBatch(batch, meteredConfirmed = false)
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            )
-                        }
-                    }
+                    CandyPullToRefresh(
+                        requestState = vm.pullRefreshing,
+                        refreshing = { it },
+                        onRefresh = { if (!checking) vm.onPullRefresh(showCheckDone) },
+                        pullToRefreshState = pullState,
+                        topAppBarScrollBehavior = null,
+                        topOffset = if (hasTopInsetBlock) 0.dp else topPad,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    ) {
+                        LazyColumn(
+                            state = listState,
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                // 顶栏自身底部自带约 6dp 视觉留白：+4dp 与下方 spacedBy(10dp) 严格对称
+                                top = listTopPad,
+                                bottom = 32.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .candyScrollBar(
+                                    state = listState,
+                                    trackPadding = PaddingValues(top = listTopPad, bottom = 32.dp),
+                                ),
+                        ) {
+                            item(key = "filter_tabs") {
+                                StoreTabs(
+                                    selected = activeTab,
+                                    position = tabPosition,
+                                    items = listOf(
+                                        StoreTabItem(stringResource(R.string.store_tab_updatable_name), state.availableCount),
+                                        StoreTabItem(stringResource(R.string.store_tab_all_name), state.allInstalled.size),
+                                        StoreTabItem(stringResource(R.string.store_tab_skipped_name), state.skipped.size),
+                                    ),
+                                    onSelect = { activeTab = it },
+                                )
+                            }
+
+                            item(key = "check_summary") {
+                                val progress by vm.checkProgress.collectAsStateWithLifecycle()
+                                StoreCheckSummaryCard(state, checking, progress, onDetails = { showCheckDetails = true })
+                            }
+
+                            if (activeTab == StoreFilterTab.UPDATABLE && batch.count >= 2) {
+                                item(key = "batch_action") {
+                                    SecondaryButton(
+                                        text = stringResource(R.string.store_update_all),
+                                        onClick = {
+                                            if (batch.downloads.isNotEmpty() && vm.shouldPromptMetered(batch.estimatedBytes ?: 0L)) {
+                                                pendingBatch = batch
+                                            } else {
+                                                startBatch(batch, meteredConfirmed = false)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 48.dp)
+                                            .animateItem(
+                                                fadeInSpec = if (motionEnabled) tween(Motion.PHASE, easing = Motion.Decelerate) else null,
+                                                fadeOutSpec = if (motionEnabled) tween(Motion.MICRO) else null,
+                                                placementSpec = if (motionEnabled) tween(Motion.PHASE, easing = Motion.Decelerate) else null,
+                                            ),
+                                    )
+                                }
+                            }
 
                     if (shownItems.isEmpty() && (activeTab != StoreFilterTab.UPDATABLE || state.lastCheckComplete == true)) {
                         item(key = "empty_tab") {
@@ -367,9 +520,18 @@ fun StoreUpdatesScreen(
                             StoreAppCard(
                                 row = if (task == row.task) row else row.copy(task = task),
                                 onCardClick = { sheetPackage = row.local.packageName },
+                                onRetry = {
+                                    val release = row.displayedRelease
+                                    if (release != null && row.isConfirmed(release) && !vm.shouldPromptMetered(release.exactSizeBytes ?: 0L)) {
+                                        vm.startUpdate(row.local, release, meteredConfirmed = false)
+                                    } else {
+                                        sheetPackage = row.local.packageName
+                                    }
+                                },
                                 onInstallReady = { expected -> vm.installReady(row.local.packageName, expected) },
                                 onCancel = { vm.cancelDownload(row.local.packageName) },
                                 onDismissError = { vm.clearFailure(row.local.packageName) },
+                                onOpenInMarket = { storeId -> openInMarket(storeId, row.local.packageName) },
                                 onUnskip = { vm.setSkippedVersion(row.local.packageName, null) },
                                 modifier = tabContentModifier.animateItem(
                                     fadeInSpec = if (motionEnabled) tween(Motion.PHASE, easing = Motion.Decelerate) else null,
@@ -380,8 +542,10 @@ fun StoreUpdatesScreen(
                         }
                     }
                 }
+                }
             }
         }
+    }
     }
 
     // 弹层始终保持在组合树中（show 直通 CandySheet），确保关闭时播放完整液态玻璃退场动画
@@ -434,6 +598,20 @@ fun StoreUpdatesScreen(
             val pkg = sheetItem?.local?.packageName ?: return@StoreUpdateSheet
             vm.setSkippedVersion(pkg, null)
         },
+        onDeleteDownloaded = {
+            val pkg = sheetItem?.local?.packageName ?: return@StoreUpdateSheet
+            vm.deleteDownloaded(pkg) { freed ->
+                if (freed > 0L) {
+                    Feedback.show(
+                        resources.getString(R.string.store_apk_deleted, Formatter.formatShortFileSize(context, freed)),
+                    )
+                }
+            }
+        },
+        onOpenInMarket = { storeId ->
+            val pkg = sheetItem?.local?.packageName ?: return@StoreUpdateSheet
+            openInMarket(storeId, pkg)
+        },
         onExcludeApp = {
             val pkg = sheetItem?.local?.packageName ?: return@StoreUpdateSheet
             sheetPackage = null
@@ -450,6 +628,15 @@ fun StoreUpdatesScreen(
         show = showCheckDetails && state.enabledStores.isNotEmpty(),
         state = state,
         checking = checking,
+        onClearDownloaded = {
+            vm.clearAllDownloaded { freed ->
+                if (freed > 0L) {
+                    Feedback.show(
+                        resources.getString(R.string.store_apk_deleted, Formatter.formatShortFileSize(context, freed)),
+                    )
+                }
+            }
+        },
         onDismiss = { showCheckDetails = false },
     )
 
@@ -511,13 +698,16 @@ private fun StoreCheckSummaryCard(
         else if (progress != null) lastProgress = progress
     }
     val displayedProgress = progress ?: lastProgress
-    val title = when {
-        available > 0 -> stringResource(R.string.store_available_count, available)
+    val staticTitle = when {
+        available > 0 -> null
         pending > 0 -> pluralStringResource(R.plurals.store_pending_candidate_count, pending, pending)
         state.lastCheckComplete == false -> stringResource(R.string.store_check_incomplete)
         state.lastCheckComplete == null -> stringResource(R.string.store_not_checked_yet)
         else -> stringResource(R.string.store_check_complete)
     }
+    val titleMode = if (available > 0) "available" else staticTitle.orEmpty()
+    var lastAvailable by remember { mutableIntStateOf(available.coerceAtLeast(1)) }
+    if (available > 0) lastAvailable = available
     val subtitle = when {
         checking -> storeCheckProgressLabel(displayedProgress)
         available > 0 && pending > 0 -> pluralStringResource(R.plurals.store_pending_candidate_count, pending, pending)
@@ -529,26 +719,122 @@ private fun StoreCheckSummaryCard(
     }
     PressableCard(onClick = onDetails, modifier = Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth()) {
+            val motion = rememberMotionEnabled()
+            val titleStyle = MiuixTheme.textStyles.body2.copy(fontFeatureSettings = "tnum")
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        title,
-                        style = MiuixTheme.textStyles.body2,
-                        color = scheme.onSurfaceContainer,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        subtitle,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = scheme.onSurfaceContainerVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    AnimatedContent(
+                        targetState = titleMode,
+                        modifier = Modifier.fillMaxWidth(),
+                        transitionSpec = {
+                            if (motion) {
+                                (fadeIn(tween(Motion.MICRO)) togetherWith fadeOut(tween(90))).using(null)
+                            } else {
+                                (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                            }
+                        },
+                        label = "storeSummaryTitle",
+                    ) { shownMode ->
+                        if (shownMode == "available") {
+                            val sentinel = 987654321
+                            val locale = java.util.Locale.getDefault()
+                            val template = stringResource(R.string.store_available_count, sentinel)
+                            val marker = String.format(locale, "%d", sentinel)
+                            val markerIdx = template.indexOf(marker)
+                            if (markerIdx >= 0) {
+                                val prefix = template.substring(0, markerIdx)
+                                val suffix = template.substring(markerIdx + marker.length)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (prefix.isNotEmpty()) {
+                                        Text(
+                                            text = prefix,
+                                            style = titleStyle,
+                                            color = scheme.onSurfaceContainer,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                    AnimatedContent(
+                                        targetState = lastAvailable,
+                                        transitionSpec = {
+                                            if (motion) {
+                                                val dir = if (targetState >= initialState) 1 else -1
+                                                (fadeIn(tween(Motion.MICRO)) + slideInVertically(tween(Motion.MICRO)) { dir * it / 4 }) togetherWith
+                                                    (fadeOut(tween(90)) + slideOutVertically(tween(90)) { -dir * it / 4 })
+                                            } else {
+                                                EnterTransition.None togetherWith ExitTransition.None
+                                            }.using(SizeTransform(clip = false))
+                                        },
+                                        label = "storeSummaryCount",
+                                    ) { shownCount ->
+                                        Text(
+                                            text = String.format(locale, "%d", shownCount),
+                                            style = titleStyle,
+                                            color = scheme.onSurfaceContainer,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                    if (suffix.isNotEmpty()) {
+                                        Text(
+                                            text = suffix,
+                                            style = titleStyle,
+                                            color = scheme.onSurfaceContainer,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = stringResource(R.string.store_available_count, lastAvailable),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    style = titleStyle,
+                                    color = scheme.onSurfaceContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        } else {
+                            Text(
+                                shownMode,
+                                modifier = Modifier.fillMaxWidth(),
+                                style = titleStyle,
+                                color = scheme.onSurfaceContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    AnimatedContent(
+                        targetState = subtitle,
+                        modifier = Modifier.fillMaxWidth(),
+                        transitionSpec = {
+                            if (motion) {
+                                (fadeIn(tween(Motion.MICRO)) togetherWith fadeOut(tween(90))).using(null)
+                            } else {
+                                (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                            }
+                        },
+                        label = "storeSummarySubtitle",
+                    ) { shownSubtitle ->
+                        Text(
+                            shownSubtitle,
+                            modifier = Modifier.fillMaxWidth(),
+                            style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
+                            color = scheme.onSurfaceContainerVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 Icon(
                     imageVector = ImageVector.vectorResource(R.drawable.ic_info),
@@ -557,7 +843,6 @@ private fun StoreCheckSummaryCard(
                 )
             }
             if (checking && displayedProgress != null && displayedProgress.total > 0) {
-                val motion = rememberMotionEnabled()
                 val ratio by animateFloatAsState(
                     targetValue = (displayedProgress.completed.toFloat() / displayedProgress.total).coerceIn(0f, 1f),
                     animationSpec = if (motion) tween(Motion.PROGRESS, easing = Motion.Decelerate) else snap(),
@@ -593,8 +878,10 @@ private fun StoreCheckDetailsSheet(
     show: Boolean,
     state: StoreUpdatesUiState,
     checking: Boolean,
+    onClearDownloaded: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scheme = MiuixTheme.colorScheme
     CandySheet(show = show, title = stringResource(R.string.store_check_details), onDismissRequest = onDismiss) {
         Column(
@@ -640,35 +927,64 @@ private fun StoreCheckDetailsSheet(
                     Text(message, style = MiuixTheme.textStyles.body2, color = scheme.onSurfaceContainerVariant)
                 }
             }
+            if (state.downloadedCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(io.candy.tick.ui.common.sheetDividerColor()),
+                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (state.downloadedCacheBytes > 0L) {
+                        Text(
+                            text = stringResource(
+                                R.string.store_cached_apks_summary,
+                                Formatter.formatShortFileSize(context, state.downloadedCacheBytes),
+                            ),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = scheme.onSurfaceContainerVariant,
+                        )
+                    }
+                    DeleteDownloadedApkButton(
+                        bytes = state.downloadedCacheBytes,
+                        label = stringResource(R.string.store_clear_cached_apks),
+                        onClick = onClearDownloaded,
+                    )
+                }
+            }
         }
     }
-}
-
-@Composable
-private fun chipLabel(nameRes: Int, count: Int): String {
-    val name = stringResource(nameRes)
-    return if (count > 0) "$name $count" else name
 }
 
 @Composable
 private fun StoreAppCard(
     row: StoreUpdateRowItem,
     onCardClick: () -> Unit,
+    onRetry: () -> Unit,
     onInstallReady: (StoreTaskState.ReadyToInstall) -> Unit,
     onCancel: () -> Unit,
     onDismissError: () -> Unit,
+    onOpenInMarket: (String) -> Unit,
     onUnskip: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val scheme = MiuixTheme.colorScheme
+    val motion = rememberMotionEnabled()
     val pkg = row.local.packageName
     val icon = rememberAppIcon(pkg)
     PressableCard(
         onClick = onCardClick,
         modifier = modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(
+            modifier = Modifier
+                .then(if (motion) Modifier.animateContentSize(tween(Motion.PHASE, easing = Motion.Decelerate)) else Modifier)
+                .padding(14.dp),
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -711,6 +1027,8 @@ private fun StoreAppCard(
                         )
                     } else {
                         val status = when {
+                            row.isSkipped && row.skippedThrough != null ->
+                                stringResource(R.string.store_skipped_through_code, row.skippedThrough)
                             row.update?.candidates?.isNotEmpty() == true && row.best == null ->
                                 stringResource(R.string.store_signature_incompatible_status)
                             row.sourceChecks.values.any { it?.pending == true } ->
@@ -748,14 +1066,16 @@ private fun StoreAppCard(
                         val canSwitchSource = task.reason == StoreDownloadFailure.SIGNATURE_MISMATCH && row.best != null
                         SecondaryButton(
                             text = when {
+                                task.reason == StoreDownloadFailure.STORE_RESTRICTED -> stringResource(R.string.store_open_in_store)
                                 canSwitchSource -> stringResource(R.string.store_switch_source)
                                 task.reason == StoreDownloadFailure.SIGNATURE_MISMATCH -> stringResource(R.string.store_dismiss_error)
                                 else -> stringResource(R.string.retry)
                             },
-                            onClick = if (task.reason == StoreDownloadFailure.SIGNATURE_MISMATCH && !canSwitchSource) {
-                                onDismissError
-                            } else {
-                                onCardClick
+                            onClick = when {
+                                task.reason == StoreDownloadFailure.STORE_RESTRICTED -> ({ onOpenInMarket(task.storeId) })
+                                task.reason == StoreDownloadFailure.SIGNATURE_MISMATCH && !canSwitchSource -> onDismissError
+                                canSwitchSource || task.reason == StoreDownloadFailure.METERED_CONFIRMATION -> onCardClick
+                                else -> onRetry
                             },
                         )
                     }
@@ -774,7 +1094,16 @@ private fun StoreAppCard(
             }
 
             when (val task = row.recommendedTask) {
-                is StoreTaskState.Downloading -> {
+                is StoreTaskState.Downloading -> if (task.resolving) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.store_resolving_download),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = scheme.onSurfaceContainerVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
                     Spacer(Modifier.height(10.dp))
                     LinearProgressIndicator(progress = task.fraction, modifier = Modifier.fillMaxWidth())
                     if (task.totalBytes > 0L) {
@@ -797,14 +1126,17 @@ private fun StoreAppCard(
                 is StoreTaskState.Failed -> {
                     Spacer(Modifier.height(8.dp))
                     val storeName = StoreCatalog.descriptorOf(task.storeId)?.let { stringResource(it.nameRes) } ?: task.storeId
-                    val msg = when (task.reason) {
+                    val baseMsg = when (task.reason) {
                         StoreDownloadFailure.SIGNATURE_MISMATCH -> stringResource(R.string.store_err_signature_mismatch, storeName)
+                        StoreDownloadFailure.STORE_RESTRICTED -> stringResource(R.string.store_err_download_restricted, storeName)
                         StoreDownloadFailure.VERIFY_HASH -> stringResource(R.string.store_err_verify_hash)
                         StoreDownloadFailure.VERIFY_ARCHIVE -> stringResource(R.string.store_err_verify_archive)
                         StoreDownloadFailure.INSTALL_FAILED -> stringResource(R.string.store_err_install_failed)
+                        StoreDownloadFailure.BUNDLE_INSTALLER_REQUIRED -> stringResource(R.string.bundle_installer_required)
                         StoreDownloadFailure.METERED_CONFIRMATION -> stringResource(R.string.store_confirm_final_size)
                         StoreDownloadFailure.NETWORK -> stringResource(if (task.error == io.candy.tick.data.SourceError.StorageFull) R.string.err_storage_full else R.string.store_err_download_failed)
                     }
+                    val msg = Feedback.withErrorCode(baseMsg, task.errorCode ?: task.error?.errorCode)
                     Text(
                         text = msg,
                         style = MiuixTheme.textStyles.footnote1,

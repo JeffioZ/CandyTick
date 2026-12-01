@@ -1,12 +1,23 @@
 package io.candy.tick.ui.store
 
-import androidx.compose.foundation.border
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +29,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -32,6 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.collectPressTint
 import io.candy.tick.ui.common.rememberMotionEnabled
 import top.yukonga.miuix.kmp.basic.Text
@@ -41,15 +57,20 @@ private val TabInset = 3.dp
 private val TabTrackShape = RoundedCornerShape(16.dp)
 private val TabThumbRadius = 16.dp - TabInset
 
+internal data class StoreTabItem(
+    val label: String,
+    val count: Int,
+)
+
 /**
  * 与详情页 [io.candy.tick.ui.detail.DetailTabs] 统一风格的 3 槽滑动页签：
- * 接收外部共享时钟 [position]，让滑块与下方列表行同拍横向落位。
+ * 接收外部共享时钟 [position]，让滑块与下方列表行同拍横向落位；计数变化带等宽微滚动效。
  */
 @Composable
 internal fun StoreTabs(
     selected: StoreFilterTab,
     position: State<Float>,
-    labels: List<String>,
+    items: List<StoreTabItem>,
     onSelect: (StoreFilterTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -104,21 +125,64 @@ internal fun StoreTabs(
                         .padding(vertical = TabInset, horizontal = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = labels.getOrElse(idx) { "" },
-                        color = if (isSelected) scheme.onSurface else scheme.onBackgroundVariant,
-                        style = MiuixTheme.textStyles.body2.copy(
-                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                        ),
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                    val item = items.getOrNull(idx)
+                    val textColor = if (isSelected) scheme.onSurface else scheme.onBackgroundVariant
+                    val labelStyle = MiuixTheme.textStyles.body2.copy(
+                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                         modifier = Modifier.graphicsLayer {
                             val amount = press.value
                             scaleX = if (motion) 1f - 0.035f * amount else 1f
                             scaleY = scaleX
                         },
-                    )
+                    ) {
+                        Text(
+                            text = item?.label.orEmpty(),
+                            color = textColor,
+                            style = labelStyle,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        val count = item?.count ?: 0
+                        AnimatedVisibility(
+                            visible = count > 0,
+                            enter = if (motion) {
+                                fadeIn(tween(Motion.MICRO)) + expandHorizontally(tween(Motion.MICRO), clip = false)
+                            } else EnterTransition.None,
+                            exit = if (motion) {
+                                fadeOut(tween(Motion.MICRO)) + shrinkHorizontally(tween(Motion.MICRO), clip = false)
+                            } else ExitTransition.None,
+                        ) {
+                            var lastCount by remember { mutableIntStateOf(count.coerceAtLeast(1)) }
+                            if (count > 0) lastCount = count
+                            AnimatedContent(
+                                targetState = lastCount,
+                                transitionSpec = {
+                                    if (motion) {
+                                        val dir = if (targetState >= initialState) 1 else -1
+                                        (fadeIn(tween(Motion.MICRO)) + slideInVertically(tween(Motion.MICRO)) { dir * it / 4 }) togetherWith
+                                            (fadeOut(tween(90)) + slideOutVertically(tween(90)) { -dir * it / 4 })
+                                    } else {
+                                        EnterTransition.None togetherWith ExitTransition.None
+                                    }.using(SizeTransform(clip = false))
+                                },
+                                label = "storeTabCount",
+                            ) { shownCount ->
+                                Text(
+                                    text = shownCount.toString(),
+                                    color = textColor,
+                                    style = labelStyle.copy(fontFeatureSettings = "tnum"),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

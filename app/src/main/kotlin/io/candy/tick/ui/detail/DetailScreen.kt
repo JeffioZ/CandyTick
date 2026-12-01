@@ -51,6 +51,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -564,26 +565,52 @@ fun DetailScreen(
                                 )
                             }
                             Spacer(Modifier.width(8.dp))
-                            Box(Modifier.weight(1f).padding(end = 4.dp)) {
+                            val titleRevealPx = with(LocalDensity.current) { 56.dp.roundToPx() }
+                            val showTopTitle by remember(repo != null, titleRevealPx) {
+                                derivedStateOf {
+                                    repo == null ||
+                                        detailListState.firstVisibleItemIndex > 0 ||
+                                        detailListState.firstVisibleItemScrollOffset > titleRevealPx
+                                }
+                            }
+                            val topTitleProgress by animateFloatAsState(
+                                targetValue = if (showTopTitle) 1f else 0f,
+                                animationSpec = if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap(),
+                                label = "detailTopTitle",
+                            )
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .padding(end = 4.dp)
+                                    .then(if (!showTopTitle) Modifier.clearAndSetSemantics { } else Modifier),
+                            ) {
                                 ScrollToTopTitle(
                                     text = repo?.let { it.noteName ?: it.repo } ?: stringResource(R.string.detail_title),
                                     actionLabel = if (detailAtTop && !commitsTab &&
                                         expandedNotes.count { it in releaseTagNames } > 0
                                     ) R.string.collapse_all else R.string.scroll_to_top,
                                     animateText = true,
-                                    onClick = {
-                                        browsing = true
-                                        // 已在顶部再点一下：收起版本页签全部展开的更新日志。
-                                        // 提交页签无展开内容 → 维持无操作（不碰另一页签的展开——不可见的变更没有反馈）；
-                                        // 门禁只认当前列表里确有展开项——集合可能残留已翻页/刷新掉的 tag，
-                                        // 只剩残留时点了没反应，判空必须用交集
-                                        val visibleNotesExpanded = expandedNotes.count { it in releaseTagNames }
-                                        if (detailAtTop && !commitsTab && visibleNotesExpanded > 0) {
-                                            expandedNotes = emptySet()
-                                        } else {
-                                            scope.launch { detailListState.scrollToTop(motion) }
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .graphicsLayer {
+                                            alpha = topTitleProgress
+                                            translationY = (1f - topTitleProgress) * 6.dp.toPx()
+                                        },
+                                    onClick = if (showTopTitle) {
+                                        {
+                                            browsing = true
+                                            // 已在顶部再点一下：收起版本页签全部展开的更新日志。
+                                            // 提交页签无展开内容 → 维持无操作（不碰另一页签的展开——不可见的变更没有反馈）；
+                                            // 门禁只认当前列表里确有展开项——集合可能残留已翻页/刷新掉的 tag，
+                                            // 只剩残留时点了没反应，判空必须用交集
+                                            val visibleNotesExpanded = expandedNotes.count { it in releaseTagNames }
+                                            if (detailAtTop && !commitsTab && visibleNotesExpanded > 0) {
+                                                expandedNotes = emptySet()
+                                            } else {
+                                                scope.launch { detailListState.scrollToTop(motion) }
+                                            }
                                         }
-                                    },
+                                    } else null,
                                 )
                             }
                             // 一键翻译总开关：开启带主题浅绿圆底，翻译中图标与底圈柔和呼吸

@@ -137,74 +137,119 @@ internal fun rememberMinDwellBusy(busy: Boolean, minDwellMs: Long = 380L): Boole
     return busy || shown
 }
 
+/** 首页标题槽状态：区分 GitHub 同步、结果态与无卡时的商店检查 */
+private sealed interface SyncDotVisual {
+    data object Idle : SyncDotVisual
+    data class RepoRunning(val run: SyncStatus.Running) : SyncDotVisual
+    data class RepoDone(val done: SyncStatus.Done) : SyncDotVisual
+    data object ExtraRunning : SyncDotVisual
+}
+
+/** 渲染字形键：商店检查与仓库同步共用同一 Busy 槽，交接时不重置三点波形 */
+private sealed interface SyncDotGlyph {
+    data object Idle : SyncDotGlyph
+    data object Busy : SyncDotGlyph
+    data class Done(val done: SyncStatus.Done) : SyncDotGlyph
+}
+
 /**
  * 首页标题右侧的三点与完成／失败符。
  * 固定宽度占位槽（宽度由调用方的 modifier 给）——槽常在，标题再长 dots 也不会被挤出/挤进 actions 区；
- * 300ms 延迟防闪（短抖动不点亮），结束后停一拍再收。
+ * 300ms 延迟防闪（短抖动不点亮），结束后停一拍再收；无更新卡片时可复用显示商店检查进行中状态。
  */
 @Composable
 fun SyncDots(
     running: SyncStatus.Running?,
     done: SyncStatus.Done?,
     modifier: Modifier = Modifier,
+    extraBusy: Boolean = false,
+    extraBusyLabel: String? = null,
 ) {
-    var phase by remember { mutableStateOf<SyncStatus>(SyncStatus.Idle) }
+    var visual by remember { mutableStateOf<SyncDotVisual>(SyncDotVisual.Idle) }
     var revealedRun by remember { mutableStateOf<SyncStatus.Running?>(null) }
     var shownAt by remember { mutableLongStateOf(0L) }
     val result = if (running == null) done else null
-    LaunchedEffect(running, result) {
+    LaunchedEffect(running, result, extraBusy) {
         if (running != null) {
-            phase = SyncStatus.Idle
-            revealedRun = null
-            delay(BusyRevealDelayMillis)
-            revealedRun = running
-            shownAt = SystemClock.uptimeMillis()
-            phase = running
+            if (visual is SyncDotVisual.ExtraRunning) {
+                revealedRun = running
+                visual = SyncDotVisual.RepoRunning(running)
+            } else {
+                visual = SyncDotVisual.Idle
+                revealedRun = null
+                delay(BusyRevealDelayMillis)
+                revealedRun = running
+                shownAt = SystemClock.uptimeMillis()
+                visual = SyncDotVisual.RepoRunning(running)
+            }
         } else {
-            if (phase is SyncStatus.Running) waitForMinimumDisplay(shownAt)
+            if (visual is SyncDotVisual.RepoRunning) waitForMinimumDisplay(shownAt)
             // A quick sync can finish before its dots appear. Only conclude a wave the user saw.
             val completed = result?.takeIf { it.run === revealedRun }
-            phase = completed ?: SyncStatus.Idle
             if (completed != null) {
+                visual = SyncDotVisual.RepoDone(completed)
                 // Toast 已接棒播报更新/失败结果，标题图标统一停留 2s 即可利落退场
                 delay(2_000L)
-                phase = SyncStatus.Idle
+                revealedRun = null
+                if (extraBusy) {
+                    shownAt = SystemClock.uptimeMillis()
+                    visual = SyncDotVisual.ExtraRunning
+                } else {
+                    visual = SyncDotVisual.Idle
+                }
+            } else if (extraBusy) {
+                if (visual !is SyncDotVisual.ExtraRunning) {
+                    visual = SyncDotVisual.Idle
+                    delay(BusyRevealDelayMillis)
+                    shownAt = SystemClock.uptimeMillis()
+                    visual = SyncDotVisual.ExtraRunning
+                }
+            } else {
+                if (visual is SyncDotVisual.ExtraRunning) waitForMinimumDisplay(shownAt)
+                visual = SyncDotVisual.Idle
             }
         }
     }
 
     val motionEnabled = rememberMotionEnabled()
-    val label = when (val status = phase) {
-        SyncStatus.Idle -> null
-        is SyncStatus.Running -> stringResource(R.string.notif_syncing_repos)
-        is SyncStatus.Done -> when {
-            status.allFailed -> pluralStringResource(R.plurals.sync_result_all_failed, status.failed, status.failed)
-            status.failed > 0 -> pluralStringResource(R.plurals.sync_result_partial_failed, status.failed, status.failed)
+    val label = when (val current = visual) {
+        SyncDotVisual.Idle -> null
+        is SyncDotVisual.RepoRunning -> stringResource(R.string.notif_syncing_repos)
+        SyncDotVisual.ExtraRunning -> extraBusyLabel ?: stringResource(R.string.loading)
+        is SyncDotVisual.RepoDone -> when {
+            current.done.allFailed -> pluralStringResource(R.plurals.sync_result_all_failed, current.done.failed, current.done.failed)
+            current.done.failed > 0 -> pluralStringResource(R.plurals.sync_result_partial_failed, current.done.failed, current.done.failed)
             else -> stringResource(R.string.refresh_done)
         }
     }
     val scheme = MiuixTheme.colorScheme
+    val isBusy = visual is SyncDotVisual.RepoRunning || visual is SyncDotVisual.ExtraRunning
+    val glyph = when (val current = visual) {
+        SyncDotVisual.Idle -> SyncDotGlyph.Idle
+        is SyncDotVisual.RepoRunning, SyncDotVisual.ExtraRunning -> SyncDotGlyph.Busy
+        is SyncDotVisual.RepoDone -> SyncDotGlyph.Done(current.done)
+    }
     Box(modifier = modifier, contentAlignment = Alignment.CenterStart) {
         // One semantic node describes the target while both glyphs are drawn during the fade.
         Crossfade(
-            targetState = phase,
-            modifier = Modifier.size(18.dp).statusSemantics(label, busy = phase is SyncStatus.Running),
+            targetState = glyph,
+            modifier = Modifier.size(18.dp).statusSemantics(label, busy = isBusy),
             animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
             label = "syncStatus",
         ) { status ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 when (status) {
-                    SyncStatus.Idle -> Unit
-                    is SyncStatus.Running -> LoadingDots(contentDescription = null)
-                    is SyncStatus.Done -> {
+                    SyncDotGlyph.Idle -> Unit
+                    SyncDotGlyph.Busy -> LoadingDots(contentDescription = null)
+                    is SyncDotGlyph.Done -> {
                         val icon = when {
-                            status.allFailed -> R.drawable.ic_close_circle
-                            status.failed > 0 -> R.drawable.ic_info
+                            status.done.allFailed -> R.drawable.ic_close_circle
+                            status.done.failed > 0 -> R.drawable.ic_info
                             else -> R.drawable.ic_check_circle
                         }
                         val tint = when {
-                            status.allFailed -> scheme.onErrorContainer
-                            status.failed > 0 -> scheme.onBackgroundVariant
+                            status.done.allFailed -> scheme.onErrorContainer
+                            status.done.failed > 0 -> scheme.onBackgroundVariant
                             else -> scheme.primaryVariant
                         }
                         Icon(
