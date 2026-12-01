@@ -30,6 +30,7 @@ data class LocalInstalledApp(
     val oppoLegacySignatureMd5: String = "",
     val splits: String = "0",
     val installedByXiaomiMarket: Boolean = false,
+    val hasLauncher: Boolean = true,
 )
 
 /** Real device compatibility fields shared by vendor-specific request formats. */

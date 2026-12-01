@@ -211,6 +211,7 @@ internal fun HeaderCard(
                 isNonDefaultBranch = isNonDefaultBranch,
                 onBranchClick = onSelectBranch,
                 animateTitle = true,
+                copyableTitle = true,
                 // 源明确不可访问时与首页同口径翻「不可访问」徽章（成功刷新经 refresh() 复位）；
                 // 瞬时失败不翻——快照活跃度仍真实
                 badge = {

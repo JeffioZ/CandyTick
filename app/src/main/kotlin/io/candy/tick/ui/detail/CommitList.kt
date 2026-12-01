@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -21,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.common.copyTextWithFeedback
 import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.PressableCard
@@ -47,11 +50,16 @@ fun LazyListScope.commitList(
         val commit = state.commits[index]
         val title = remember(commit.message) { commitTitlePreview(commit.message) }
         val links = rememberExternalUriHandler()
+        val context = LocalContext.current
+        val haptic = LocalHapticFeedback.current
+        val shaLabel = stringResource(R.string.copy_label_commit_sha)
         PressableCard(
             modifier = refreshItemMotion(animateRefreshChanges).then(contentModifier).fillMaxWidth(),
             // 点击跳 GitHub 查 diff/详情（GitHub app 同款延伸）；无浏览器时给出反馈而非静默
             onClick = { links.openUri("$htmlBase/commit/${commit.sha}") },
             onClickLabel = stringResource(R.string.open_in_browser),
+            onLongClick = { copyTextWithFeedback(context, haptic, shaLabel, commit.sha) },
+            onLongClickLabel = stringResource(R.string.action_copy_item, shaLabel),
         ) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

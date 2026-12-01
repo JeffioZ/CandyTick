@@ -17,6 +17,8 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -64,7 +66,9 @@ import io.candy.tick.R
 import io.candy.tick.ui.common.AppPickerSheet
 import io.candy.tick.ui.common.ErrorBanner
 import io.candy.tick.ui.common.Feedback
+import io.candy.tick.ui.common.MeteredDownloadConfirmSheet
 import io.candy.tick.ui.common.rememberExternalUriHandler
+import io.candy.tick.ui.common.shouldPromptMeteredDownload
 import io.candy.tick.ui.common.PressIconButton
 import io.candy.tick.ui.common.ScrollToTopTitle
 import io.candy.tick.ui.common.TopBarActionRow
@@ -223,15 +227,24 @@ fun DetailScreen(
     var showRemoveDialog by remember(repoId) { mutableStateOf(false) }
     var showMoreSheet by remember(repoId) { mutableStateOf(false) }
     var showTranslationDisclosure by rememberSaveable(repoId) { mutableStateOf(false) }
+    var pendingMeteredDownload by remember(repoId) { mutableStateOf<Pair<Long?, () -> Unit>?>(null) }
     LaunchedEffect(showBranchSheet) { if (showBranchSheet) vm.loadBranches() }
     val context = LocalContext.current
+    fun guardMeteredDownload(sizeBytes: Long?, action: () -> Unit) {
+        val policy = app.container.appStateStore.state.value.settings.storePrefs.meteredDownloadPolicy
+        if (shouldPromptMeteredDownload(context, policy, sizeBytes)) {
+            pendingMeteredDownload = sizeBytes to action
+        } else {
+            action()
+        }
+    }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // 列表状态提升：点标题回顶部需要驱动滚动动画（真实滚动让折叠顶栏自动展开）
     val detailListState = androidx.compose.foundation.lazy.rememberLazyListState()
     // 标题「已在顶部」判定：derivedStateOf 只在越过边界时重组标题
     val detailAtTop by remember { derivedStateOf { !detailListState.canScrollBackward && !detailListState.isScrollInProgress } }
     val lookupTag = tag?.takeIf { awaitingTag && pageAvailable && localTarget == null }
-    val obscured = showAppPicker || showBranchSheet || showRemoveDialog || showMoreSheet || showTranslationDisclosure
+    val obscured = showAppPicker || showBranchSheet || showRemoveDialog || showMoreSheet || showTranslationDisclosure || pendingMeteredDownload != null
     val accessibility = remember(context) { context.getSystemService(android.view.accessibility.AccessibilityManager::class.java) }
     val touchExploration by produceState(accessibility?.isTouchExplorationEnabled == true, accessibility) {
         if (accessibility == null) return@produceState
@@ -707,10 +720,57 @@ fun DetailScreen(
                 .padding(bottom = padding.calculateBottomPadding())
                 .then(if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier),
         ) {
+            val swipeEdgePx = with(LocalDensity.current) { 28.dp.toPx() }
+            val swipeThresholdPx = with(LocalDensity.current) { 56.dp.toPx() }
+            val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+            val tabSwipeModifier = if (browsing && !obscured && !touchExploration) {
+                Modifier.pointerInput(tab, swipeEdgePx, swipeThresholdPx, isRtl) {
+                    val touchSlop = viewConfiguration.touchSlop
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val startX = down.position.x
+                        if (startX < swipeEdgePx || startX > size.width - swipeEdgePx) return@awaitEachGesture
+                        var totalDx = 0f
+                        var totalDy = 0f
+                        var prev = down.position
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Main)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            totalDx += change.position.x - prev.x
+                            totalDy += change.position.y - prev.y
+                            prev = change.position
+                            if (kotlin.math.abs(totalDy) > touchSlop &&
+                                kotlin.math.abs(totalDy) >= kotlin.math.abs(totalDx)
+                            ) {
+                                break
+                            }
+                            if (kotlin.math.abs(totalDx) >= swipeThresholdPx &&
+                                kotlin.math.abs(totalDx) > kotlin.math.abs(totalDy) * 1.5f
+                            ) {
+                                val effectiveDx = if (isRtl) -totalDx else totalDx
+                                val next = when {
+                                    effectiveDx < 0f && tab == DetailViewModel.DetailTab.COMMITS -> DetailViewModel.DetailTab.RELEASES
+                                    effectiveDx > 0f && tab == DetailViewModel.DetailTab.RELEASES -> DetailViewModel.DetailTab.COMMITS
+                                    else -> null
+                                }
+                                if (next != null) {
+                                    change.consume()
+                                    interacted = true
+                                    savedTab = next
+                                    vm.setTab(next)
+                                }
+                                break
+                            }
+                        }
+                    }
+                }
+            } else Modifier
             LazyColumn(
                 state = detailListState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(tabSwipeModifier)
                     .candyScrollBar(
                         state = detailListState,
                         trackPadding = PaddingValues(top = topPad, bottom = 32.dp),
@@ -738,7 +798,16 @@ fun DetailScreen(
                             onLinkSuggestion = {
                                 state.linkSuggestion?.let { (pkg, label) -> vm.setLinkedApp(pkg, newLabel = label) }
                             },
-                            onDownloadUpdate = vm::downloadUpdate,
+                            onDownloadUpdate = {
+                                val targetTag = state.snapshot?.currentReleaseTag
+                                val targetRelease = state.releases.firstOrNull { it.tagName == targetTag }
+                                val targetSize = targetRelease?.let { rel ->
+                                    val picked = state.selectedAssets[rel.tagName]
+                                        ?: io.candy.tick.util.ApkPicker.pick(rel.apkAssets, android.os.Build.SUPPORTED_ABIS.toList()).first
+                                    picked?.size
+                                }?.takeIf { it > 0L }
+                                guardMeteredDownload(targetSize) { vm.downloadUpdate() }
+                            },
                             onInstallUpdate = { repo?.downloadedApk?.let { vm.installDownloaded(it, fromHeader = true) } },
                             onCancelDownload = vm::cancelDownload,
                             translatedDescription = if (translateEnabled) {
@@ -871,11 +940,15 @@ fun DetailScreen(
                         },
                         onDownload = { release, asset ->
                             positioned = true
-                            vm.downloadAsset(release, asset)
+                            guardMeteredDownload(asset.size.takeIf { it > 0L }) {
+                                vm.downloadAsset(release, asset)
+                            }
                         },
                         onRetry = { release, asset ->
                             positioned = true
-                            vm.retryDownload(release, asset)
+                            guardMeteredDownload(asset.size.takeIf { it > 0L }) {
+                                vm.retryDownload(release, asset)
+                            }
                         },
                         onInstallDownloaded = { vm.installDownloaded(it) },
                         onDeleteDownloaded = vm::deleteDownloaded,
@@ -961,6 +1034,17 @@ fun DetailScreen(
             translateEnabled = true
         },
         onDismiss = { showTranslationDisclosure = false },
+    )
+    MeteredDownloadConfirmSheet(
+        show = pendingMeteredDownload != null,
+        sizeBytes = pendingMeteredDownload?.first,
+        isBatch = false,
+        onConfirm = {
+            val action = pendingMeteredDownload?.second
+            pendingMeteredDownload = null
+            action?.invoke()
+        },
+        onDismiss = { pendingMeteredDownload = null },
     )
 }
 

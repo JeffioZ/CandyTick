@@ -43,9 +43,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.candy.tick.CandyTickApp
 import io.candy.tick.R
+import io.candy.tick.data.model.MeteredDownloadPolicy
 import io.candy.tick.data.model.ThemeMode
 import io.candy.tick.data.Notifications
 import io.candy.tick.data.SelfUpdater
+import io.candy.tick.ui.common.CandySheet
+import io.candy.tick.ui.common.OptionRow
 import io.candy.tick.ui.common.SecondaryScrollToTopBar
 import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.Feedback
@@ -108,6 +111,7 @@ fun SettingsScreen(
     var showThemeSheet by remember { mutableStateOf(false) }
     var showIconSheet by remember { mutableStateOf(false) }
     var showLanguageSheet by remember { mutableStateOf(false) }
+    var showMeteredSheet by remember { mutableStateOf(false) }
     var showTokenDialog by rememberSaveable { mutableStateOf(false) }
     var tokenVisible by rememberSaveable { mutableStateOf(false) }
 
@@ -449,6 +453,14 @@ fun SettingsScreen(
                     iconTint = ChipGreen,
                 )
                 RowDivider()
+                SettingRow(
+                    icon = ImageVector.vectorResource(R.drawable.ic_wifi),
+                    iconTint = ChipBlue,
+                    title = stringResource(R.string.store_metered_title),
+                    value = meteredPolicyLabel(state.settings.storePrefs.meteredDownloadPolicy),
+                    onClick = { showMeteredSheet = true },
+                )
+                RowDivider()
                 // 安装权限 = 安装功能的先决条件：与自动安装成对呈现
                 SettingRow(
                     icon = ImageVector.vectorResource(R.drawable.ic_unlock),
@@ -632,6 +644,31 @@ fun SettingsScreen(
         },
         onDismiss = { showLanguageSheet = false },
     )
+
+    CandySheet(
+        show = showMeteredSheet,
+        title = stringResource(R.string.store_metered_title),
+        onDismissRequest = { showMeteredSheet = false },
+    ) {
+        val options = listOf(
+            Triple(MeteredDownloadPolicy.ALWAYS_ALLOW, R.string.store_metered_always_allow, R.string.store_metered_always_allow_desc),
+            Triple(MeteredDownloadPolicy.OVER_50MB, R.string.store_metered_over_50, R.string.store_metered_over_50_desc),
+            Triple(MeteredDownloadPolicy.OVER_200MB, R.string.store_metered_over_200, R.string.store_metered_over_200_desc),
+            Triple(MeteredDownloadPolicy.ALWAYS_ASK, R.string.store_metered_always_ask, R.string.store_metered_always_ask_desc),
+        )
+        for ((policy, labelRes, descRes) in options) {
+            OptionRow(
+                label = stringResource(labelRes),
+                summary = stringResource(descRes),
+                selected = state.settings.storePrefs.meteredDownloadPolicy == policy,
+                onClick = {
+                    showMeteredSheet = false
+                    vm.setMeteredDownloadPolicy(policy)
+                },
+            )
+        }
+        Spacer(Modifier.size(8.dp))
+    }
 
     // 导出去向选择浮层（本地文件 / 剪贴板 / 分享给其他应用）：与导入浮层对称
     ExportDestinationDialog(
@@ -859,3 +896,13 @@ private fun versionRowDisplay(
 @Composable
 private fun permText(granted: Boolean): String =
     stringResource(if (granted) R.string.perm_granted else R.string.perm_not_granted)
+
+@Composable
+private fun meteredPolicyLabel(policy: MeteredDownloadPolicy): String = stringResource(
+    when (policy) {
+        MeteredDownloadPolicy.ALWAYS_ALLOW -> R.string.store_metered_always_allow
+        MeteredDownloadPolicy.OVER_50MB -> R.string.store_metered_over_50
+        MeteredDownloadPolicy.OVER_200MB -> R.string.store_metered_over_200
+        MeteredDownloadPolicy.ALWAYS_ASK -> R.string.store_metered_always_ask
+    },
+)

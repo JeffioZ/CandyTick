@@ -3,9 +3,11 @@ package io.candy.tick.ui.common
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -44,12 +46,15 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Shared surface and press indication for tappable repository and commit cards. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PressableCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     interactionModifier: Modifier = Modifier,
     onClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -65,15 +70,28 @@ fun PressableCard(
             contentColor = scheme.onSurfaceContainer,
         ),
     ) {
-        Column(
-            modifier = interactionModifier.fillMaxWidth().clickable(
+        val clickModifier = if (onLongClick == null) {
+            Modifier.clickable(
                 interactionSource = null,
                 indication = indication,
                 // 整卡可点：补按钮语义，TalkBack 播报「点按两次即可…」而不是普通文本
                 role = Role.Button,
                 onClickLabel = onClickLabel,
                 onClick = onClick,
-            ),
+            )
+        } else {
+            Modifier.combinedClickable(
+                interactionSource = null,
+                indication = indication,
+                role = Role.Button,
+                onClickLabel = onClickLabel,
+                onLongClickLabel = onLongClickLabel,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
+        }
+        Column(
+            modifier = interactionModifier.fillMaxWidth().then(clickModifier),
             content = content,
         )
     }

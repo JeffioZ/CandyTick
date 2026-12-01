@@ -92,6 +92,7 @@ data class StoreUpdatesUiState(
     val pinnedSources: Map<String, String> = emptyMap(),
     val downloadedCount: Int = 0,
     val downloadedCacheBytes: Long = 0L,
+    val includeSystemApps: Boolean = false,
 ) {
     val availableCount: Int get() = updatable.count { it.hasAvailableUpdate }
     val pendingCandidateCount: Int get() = updatable.count { it.hasPendingCandidate }
@@ -267,6 +268,7 @@ class StoreUpdatesViewModel(
             pinnedSources = prefs.pinnedSources,
             downloadedCount = clearableDownloads.size,
             downloadedCacheBytes = clearableDownloads.sumOf { it.value.store?.verifiedLengths?.sum() ?: 0L },
+            includeSystemApps = prefs.includeSystemApps,
         )
     }
 
@@ -327,6 +329,58 @@ class StoreUpdatesViewModel(
             if (expected != null && skipped[packageName] != expected) prefs
             else prefs.copy(skippedVersions = if (versionCode == null) skipped - packageName else skipped + (packageName to versionCode))
         }
+    }
+
+    fun skipAllUpdatable(targets: List<Pair<String, Long>>): Map<String, Long?> {
+        if (targets.isEmpty()) return emptyMap()
+        val currentSkipped = stateStore.state.value.settings.storePrefs.skippedVersions
+        val previous = targets.associate { (pkg, _) -> pkg to currentSkipped[pkg] }
+        viewModelScope.launch {
+            stateStore.update { st ->
+                targets.fold(st) { acc, (pkg, code) ->
+                    acc.withStorePreferenceFor(pkg, observed = true) { prefs ->
+                        prefs.copy(skippedVersions = prefs.skippedVersions + (pkg to code))
+                    }
+                }
+            }
+        }
+        return previous
+    }
+
+    fun unskipAll(packages: List<String>): Map<String, Long?> {
+        if (packages.isEmpty()) return emptyMap()
+        val currentSkipped = stateStore.state.value.settings.storePrefs.skippedVersions
+        val previous = packages.mapNotNull { pkg -> currentSkipped[pkg]?.let { pkg to it } }.toMap()
+        if (previous.isEmpty()) return emptyMap()
+        viewModelScope.launch {
+            stateStore.update { st ->
+                previous.keys.fold(st) { acc, pkg ->
+                    acc.withStorePreferenceFor(pkg, observed = true) { prefs ->
+                        prefs.copy(skippedVersions = prefs.skippedVersions - pkg)
+                    }
+                }
+            }
+        }
+        return previous
+    }
+
+    fun restoreSkippedVersions(previous: Map<String, Long?>) {
+        if (previous.isEmpty()) return
+        viewModelScope.launch {
+            stateStore.update { st ->
+                previous.entries.fold(st) { acc, (pkg, code) ->
+                    acc.withStorePreferenceFor(pkg, observed = true) { prefs ->
+                        val next = if (code == null) prefs.skippedVersions - pkg else prefs.skippedVersions + (pkg to code)
+                        prefs.copy(skippedVersions = next)
+                    }
+                }
+            }
+        }
+    }
+
+    fun cancelAllDownloads(packages: List<String>): Int {
+        packages.forEach { downloadHost.cancel(it) }
+        return packages.size
     }
 
     fun excludePackage(packageName: String) {

@@ -48,7 +48,6 @@ import io.candy.tick.CandyTickApp
 import io.candy.tick.R
 import io.candy.tick.data.model.AppState
 import io.candy.tick.data.model.FdroidMirror
-import io.candy.tick.data.model.MeteredDownloadPolicy
 import io.candy.tick.data.model.withStorePreferenceFor
 import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.data.store.StoreDescriptor
@@ -60,6 +59,7 @@ import io.candy.tick.ui.common.SecondaryScrollToTopBar
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.OptionRow
 import io.candy.tick.ui.common.SecondaryButton
+import io.candy.tick.ui.common.longPressCopy
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.ui.common.sheetCardColor
@@ -94,6 +94,7 @@ fun StoreSettingsScreen(
     val stateStore = appContainer.appStateStore
     val installedCache = appContainer.installedAppCache
     val appState by stateStore.state.collectAsStateWithLifecycle()
+    val storeChecking by appContainer.storeUpdateChecker.checking.collectAsStateWithLifecycle()
     val prefs = appState.settings.storePrefs
     val health = appState.storeState.health
     val scope = rememberCoroutineScope()
@@ -122,7 +123,6 @@ fun StoreSettingsScreen(
 
     var showExcludedSheet by remember { mutableStateOf(false) }
     var showMirrorSheet by remember { mutableStateOf(false) }
-    var showMeteredSheet by remember { mutableStateOf(false) }
     var showPrioritySheet by remember { mutableStateOf(false) }
 
     val scheme = MiuixTheme.colorScheme
@@ -213,6 +213,17 @@ fun StoreSettingsScreen(
                 .fillMaxSize()
                 .then(if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier),
         ) {
+            item(key = "home_store_entry") {
+                HomeStoreCard(
+                    prefs = prefs,
+                    storeState = appState.storeState,
+                    checking = storeChecking,
+                    onClick = onOpenStoreUpdates,
+                    alwaysShowWhenEnabled = true,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
+
             item(key = "stores_unified") {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -277,17 +288,6 @@ fun StoreSettingsScreen(
                             Modifier.animateContentSize(tween(Motion.PHASE, easing = Motion.Decelerate))
                         } else Modifier,
                     ) {
-                        AnimatedVisibility(visible = enabledSet.isNotEmpty()) {
-                            Column {
-                                BasicComponent(
-                                    title = stringResource(R.string.store_settings_open_updates),
-                                    summary = stringResource(R.string.store_settings_open_updates_desc),
-                                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                    onClick = onOpenStoreUpdates,
-                                )
-                                StoreRowDivider()
-                            }
-                        }
                         BasicComponent(
                             title = stringResource(R.string.store_settings_hide_home_card),
                             summary = stringResource(R.string.store_settings_hide_home_card_desc),
@@ -322,12 +322,6 @@ fun StoreSettingsScreen(
                             endActions = {
                                 Switch(checked = prefs.includeSystemApps, onCheckedChange = ::setIncludeSystemApps)
                             },
-                        )
-                        StoreRowDivider()
-                        ValueSettingRow(
-                            title = stringResource(R.string.store_metered_title),
-                            value = meteredPolicyLabel(prefs.meteredDownloadPolicy),
-                            onClick = { showMeteredSheet = true },
                         )
                         AnimatedVisibility(visible = fdroidEnabled) {
                             Column {
@@ -378,41 +372,6 @@ fun StoreSettingsScreen(
             }
         },
     )
-
-    CandySheet(
-        show = showMeteredSheet,
-        title = stringResource(R.string.store_metered_title),
-        onDismissRequest = { showMeteredSheet = false },
-    ) {
-        val options = listOf(
-            Triple(MeteredDownloadPolicy.ALWAYS_ALLOW, R.string.store_metered_always_allow, R.string.store_metered_always_allow_desc),
-            Triple(MeteredDownloadPolicy.OVER_50MB, R.string.store_metered_over_50, R.string.store_metered_over_50_desc),
-            Triple(MeteredDownloadPolicy.OVER_200MB, R.string.store_metered_over_200, R.string.store_metered_over_200_desc),
-            Triple(MeteredDownloadPolicy.ALWAYS_ASK, R.string.store_metered_always_ask, R.string.store_metered_always_ask_desc),
-        )
-        for ((policy, labelRes, descRes) in options) {
-            OptionRow(
-                label = stringResource(labelRes),
-                summary = stringResource(descRes),
-                selected = prefs.meteredDownloadPolicy == policy,
-                onClick = {
-                    showMeteredSheet = false
-                    scope.launch {
-                        stateStore.update { st ->
-                            st.copy(
-                                settings = st.settings.copy(
-                                    storePrefs = st.settings.storePrefs.copy(
-                                        meteredDownloadPolicy = policy,
-                                    ),
-                                ),
-                            )
-                        }
-                    }
-                },
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-    }
 
     CandySheet(
         show = showMirrorSheet,
@@ -556,6 +515,7 @@ private fun ExcludedAppRow(
                     color = scheme.onSurfaceContainerVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.longPressCopy(stringResource(R.string.copy_label_package_name), packageName),
                 )
             }
         }
@@ -564,14 +524,6 @@ private fun ExcludedAppRow(
             onClick = onRestore,
         )
     }
-}
-
-@Composable
-private fun meteredPolicyLabel(policy: MeteredDownloadPolicy): String = when (policy) {
-    MeteredDownloadPolicy.ALWAYS_ALLOW -> stringResource(R.string.store_metered_always_allow)
-    MeteredDownloadPolicy.OVER_50MB -> stringResource(R.string.store_metered_over_50)
-    MeteredDownloadPolicy.OVER_200MB -> stringResource(R.string.store_metered_over_200)
-    MeteredDownloadPolicy.ALWAYS_ASK -> stringResource(R.string.store_metered_always_ask)
 }
 
 @Composable

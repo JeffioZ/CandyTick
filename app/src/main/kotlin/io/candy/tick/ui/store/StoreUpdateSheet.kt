@@ -50,6 +50,7 @@ import io.candy.tick.ui.common.CandySheet
 import io.candy.tick.ui.common.LinkText
 import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.SecondaryButton
+import io.candy.tick.ui.common.longPressCopy
 import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.common.rememberRowPressTint
 import io.candy.tick.ui.common.sheetCardColor
@@ -107,6 +108,7 @@ internal fun StoreSheetAppHeader(
                 color = scheme.onSurfaceContainer,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.longPressCopy(stringResource(R.string.copy_label_app_name), displayName),
             )
             Text(
                 text = packageName,
@@ -114,6 +116,7 @@ internal fun StoreSheetAppHeader(
                 color = scheme.onSurfaceContainerVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.longPressCopy(stringResource(R.string.copy_label_package_name), packageName),
             )
         }
     }
@@ -270,6 +273,8 @@ private fun StoreInstalledAppActions(
     singleChecking: Boolean,
     checkingThisApp: Boolean,
     onCheckSingle: () -> Unit,
+    openSystemMarketLabel: String,
+    onOpenInSystemMarket: () -> Unit,
     onUnskipVersion: () -> Unit,
     onDeleteDownloaded: () -> Unit,
     onOpenSystemInfo: () -> Unit,
@@ -296,7 +301,9 @@ private fun StoreInstalledAppActions(
                 color = scheme.onSurfaceContainer,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 12.dp),
+                modifier = Modifier
+                    .padding(start = 12.dp)
+                    .longPressCopy(stringResource(R.string.copy_label_version), item.local.versionName),
             )
         }
         if (item.isSkipped && item.skippedThrough != null) {
@@ -312,6 +319,11 @@ private fun StoreInstalledAppActions(
             text = stringResource(if (checkingThisApp) R.string.store_checking_empty_title else R.string.store_action_check_single),
             onClick = onCheckSingle,
             enabled = !singleChecking && item.sourceChecks.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        SecondaryButton(
+            text = openSystemMarketLabel,
+            onClick = onOpenInSystemMarket,
             modifier = Modifier.fillMaxWidth(),
         )
         if (item.isSkipped) {
@@ -401,6 +413,8 @@ internal fun StoreUpdateSheet(
     onUnskipVersion: () -> Unit,
     onDeleteDownloaded: () -> Unit,
     onOpenInMarket: (String) -> Unit,
+    systemStoreId: String? = null,
+    onOpenInSystemMarket: () -> Unit = {},
     onExcludeApp: () -> Unit,
 ) {
     // 退场动画期间保留最后一次展示的应用与图标，防止下滑瞬间内容变空
@@ -419,6 +433,14 @@ internal fun StoreUpdateSheet(
             current.update?.candidates.orEmpty().sortedByDescending { it.versionCode }
         }
         var resultsExpanded by remember(show, current.local.packageName) { mutableStateOf(false) }
+        val systemStoreName = systemStoreId?.let { id ->
+            StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) }
+        }
+        val openSystemMarketLabel = if (systemStoreName != null) {
+            stringResource(R.string.store_open_in_named_store, systemStoreName)
+        } else {
+            stringResource(R.string.store_open_in_store)
+        }
         if (candidates.isEmpty()) {
             StoreInstalledAppActions(
                 item = current,
@@ -428,6 +450,11 @@ internal fun StoreUpdateSheet(
                 singleChecking = singleChecking,
                 checkingThisApp = checkingThisApp,
                 onCheckSingle = onCheckSingle,
+                openSystemMarketLabel = openSystemMarketLabel,
+                onOpenInSystemMarket = {
+                    onOpenInSystemMarket()
+                    onDismiss()
+                },
                 onUnskipVersion = {
                     onUnskipVersion()
                     onDismiss()
@@ -499,7 +526,9 @@ internal fun StoreUpdateSheet(
                             color = scheme.primaryVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .longPressCopy(stringResource(R.string.copy_label_version), selected.versionName),
                         )
                         if (sizeText.isNotEmpty()) {
                             Text(
@@ -520,6 +549,7 @@ internal fun StoreUpdateSheet(
                         color = scheme.onSurfaceContainerVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.longPressCopy(stringResource(R.string.copy_label_version), current.local.versionName),
                     )
                 }
                 if (selected.changelog.isNotBlank()) {
@@ -530,15 +560,17 @@ internal fun StoreUpdateSheet(
                             .height(1.dp)
                             .background(sheetDividerColor()),
                     )
+                    val trimmedChangelog = selected.changelog.trim()
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 120.dp)
                             .verticalScroll(rememberScrollState())
+                            .longPressCopy(stringResource(R.string.copy_label_changelog), trimmedChangelog)
                             .padding(horizontal = 14.dp, vertical = 11.dp),
                     ) {
                         Text(
-                            text = selected.changelog.trim(),
+                            text = trimmedChangelog,
                             style = MiuixTheme.textStyles.footnote1,
                             color = scheme.onSurfaceContainerVariant,
                         )
@@ -707,6 +739,15 @@ internal fun StoreUpdateSheet(
                     text = stringResource(R.string.store_open_in_named_store, selectedStoreName),
                     onClick = {
                         onOpenInMarket(selected.storeId)
+                        onDismiss()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                SecondaryButton(
+                    text = openSystemMarketLabel,
+                    onClick = {
+                        onOpenInSystemMarket()
                         onDismiss()
                     },
                     modifier = Modifier.fillMaxWidth(),

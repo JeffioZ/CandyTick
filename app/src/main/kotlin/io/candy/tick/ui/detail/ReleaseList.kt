@@ -4,7 +4,9 @@ import io.candy.tick.data.RepoDownloadState
 import io.candy.tick.data.model.DownloadedApk
 import android.os.Build
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.selectable
@@ -44,6 +48,8 @@ import io.candy.tick.data.model.ReleaseRecord
 import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.DownloadProgress
+import io.candy.tick.ui.common.copyTextWithFeedback
+import io.candy.tick.ui.common.longPressCopy
 import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.theme.MonoTokenStyle
 import io.candy.tick.util.ApkPicker
@@ -456,13 +462,22 @@ private fun ReleaseHeader(
             append(noPackage)
         }
     }
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val versionLabel = stringResource(R.string.copy_label_version)
+    val copyVersionLabel = stringResource(R.string.action_copy_item, versionLabel)
+    @OptIn(ExperimentalFoundationApi::class)
     val expandAction = if (hasNotes) {
-        Modifier.clip(RoundedCornerShape(10.dp)).clickable(
+        Modifier.clip(RoundedCornerShape(10.dp)).combinedClickable(
             role = Role.Button,
             onClickLabel = stringResource(if (expanded) R.string.collapse_details else R.string.expand_details),
+            onLongClickLabel = copyVersionLabel,
+            onLongClick = { copyTextWithFeedback(context, haptic, versionLabel, release.tagName) },
             onClick = onToggleNotes,
         ).heightIn(min = 48.dp)
-    } else Modifier
+    } else {
+        Modifier.longPressCopy(versionLabel, release.tagName)
+    }
     Column(
         // 按压块内对称内衬 TextInset（与首页卡片展开行同款）：文字与 chevron 都不贴色块边缘
         Modifier.fillMaxWidth().then(expandAction).padding(start = TextInset, end = TextInset, top = 4.dp, bottom = 4.dp),

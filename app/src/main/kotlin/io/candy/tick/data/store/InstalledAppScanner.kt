@@ -156,6 +156,7 @@ object InstalledAppScanner {
                 oppoLegacySignatureMd5 = sigs.oppoLegacyMd5,
                 splits = extractSplits(pkgInfo),
                 installedByXiaomiMarket = isInstalledByXiaomiMarket(pm, pkg),
+                hasLauncher = hasLauncher,
             )
             if (hasLauncher) launcherList += item else headlessList += item
         }

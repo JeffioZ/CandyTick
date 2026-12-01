@@ -8,6 +8,7 @@ import io.candy.tick.data.RepoRepository
 import io.candy.tick.data.SelfUpdater
 import io.candy.tick.data.SourceException
 import io.candy.tick.data.model.AppIconMode
+import io.candy.tick.data.model.MeteredDownloadPolicy
 import io.candy.tick.data.model.Settings
 import io.candy.tick.data.model.SyncFrequency
 import io.candy.tick.data.model.ThemeMode
@@ -111,6 +112,10 @@ class SettingsViewModel(
 
     fun setWifiOnly(enabled: Boolean) {
         mutateSettings { it.copy(wifiOnly = enabled) }
+    }
+
+    fun setMeteredDownloadPolicy(policy: MeteredDownloadPolicy) {
+        mutateSettings { it.copy(storePrefs = it.storePrefs.copy(meteredDownloadPolicy = policy)) }
     }
 
     fun setNotifications(enabled: Boolean) {

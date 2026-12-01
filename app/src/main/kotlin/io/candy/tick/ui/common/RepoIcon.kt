@@ -242,6 +242,7 @@ internal fun RepoIdentityHeader(
     onBranchClick: (() -> Unit)? = null,
     badge: (@Composable () -> Unit)? = null,
     animateTitle: Boolean = false,
+    copyableTitle: Boolean = false,
     avatar: @Composable () -> Unit,
 ) {
     val titleDuration = if (animateTitle && rememberMotionEnabled()) Motion.PHASE else 0
@@ -259,7 +260,11 @@ internal fun RepoIdentityHeader(
                             color = MiuixTheme.colorScheme.onBackground,
                             maxLines = titleMaxLines,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = titleModifier,
+                            modifier = titleModifier.longPressCopy(
+                                label = stringResource(R.string.copy_label_repo_name),
+                                value = "$owner/$repo",
+                                enabled = copyableTitle,
+                            ),
                         )
                     }
                     if (animateTitle) {
