@@ -110,11 +110,14 @@ internal fun RepoCard(
         },
     ) {
         Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
+                val nonDefaultBranch = item.repo.branch?.takeIf { it != snapshot?.defaultBranch }
                 RepoIdentityHeader(
                     owner = item.repo.owner,
                     repo = item.repo.repo,
                     title = item.repo.noteName ?: item.repo.repo,
                     titleMaxLines = Int.MAX_VALUE,
+                    branch = nonDefaultBranch,
+                    isNonDefaultBranch = nonDefaultBranch != null,
                     // 只有「确实不可访问」（404/Token 无权）才翻徽章；网络/限流等瞬时失败
                     // 不翻——快照状态仍真实（上次成功同步的活跃度），此前一律翻造成与详情页矛盾
                     badge = {

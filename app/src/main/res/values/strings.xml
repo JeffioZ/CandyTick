@@ -196,6 +196,10 @@
     <string name="branch_load_more">Load more branches</string>
     <string name="branch_search_next">Search the next page</string>
     <string name="branch_removed_hint">Branch not found. Tap to switch to the default branch.</string>
+    <string name="branch_default_tag">Default</string>
+    <string name="branch_default_summary">Default · %1$s</string>
+    <string name="branch_switch_a11y">Branch %1$s, tap to switch</string>
+    <string name="branch_current_a11y">Branch %1$s</string>
 
     <!-- 添加页 -->
     <string name="add_input_hint">Paste a link or search</string>

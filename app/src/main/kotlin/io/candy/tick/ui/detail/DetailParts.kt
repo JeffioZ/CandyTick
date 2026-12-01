@@ -150,6 +150,7 @@ private fun <T : Any> HeaderInfoSection(
 internal fun HeaderCard(
     state: DetailViewModel.UiState,
     localVersion: String?,
+    onSelectBranch: () -> Unit,
     onChangeLinked: () -> Unit,
     onUnlink: () -> Unit,
     onLinkSuggestion: () -> Unit,
@@ -160,6 +161,9 @@ internal fun HeaderCard(
 ) {
     val repo = state.repo ?: return
     val snapshot = state.snapshot
+    val defaultBranch = snapshot?.defaultBranch
+    val currentBranch = repo.branch ?: defaultBranch
+    val isNonDefaultBranch = repo.branch != null && repo.branch != defaultBranch
     val scheme = MiuixTheme.colorScheme
     val context = LocalContext.current
     val linked = remember(context, repo.linkedPackage, repo.autoNote, repo.noteName, state.installEpoch) {
@@ -185,6 +189,9 @@ internal fun HeaderCard(
                 repo = repo.repo,
                 title = repo.noteName ?: repo.repo,
                 stars = snapshot?.stars,
+                branch = currentBranch,
+                isNonDefaultBranch = isNonDefaultBranch,
+                onBranchClick = onSelectBranch,
                 // 源明确不可访问时与首页同口径翻「不可访问」徽章（成功刷新经 refresh() 复位）；
                 // 瞬时失败不翻——快照活跃度仍真实
                 badge = {

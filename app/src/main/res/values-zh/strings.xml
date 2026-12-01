@@ -181,6 +181,10 @@
     <string name="branch_load_more">加载更多分支</string>
     <string name="branch_search_next">在下一页继续搜索</string>
     <string name="branch_removed_hint">找不到这个分支，点此切换到默认分支</string>
+    <string name="branch_default_tag">默认</string>
+    <string name="branch_default_summary">默认 · %1$s</string>
+    <string name="branch_switch_a11y">分支 %1$s，点按切换</string>
+    <string name="branch_current_a11y">分支 %1$s</string>
 
     <!-- 添加页 -->
     <string name="add_input_hint">粘贴链接或搜索仓库</string>

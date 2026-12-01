@@ -1,19 +1,33 @@
 package io.candy.tick.ui.common
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -24,13 +38,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -42,6 +62,7 @@ import io.candy.tick.data.model.TrackedRepo
 import io.candy.tick.ui.theme.AvatarPalette
 import io.candy.tick.ui.theme.MonoTokenStyle
 import io.candy.tick.util.CountFormat
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon
@@ -190,7 +211,25 @@ private fun StarCount(count: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** The badge shares the title line. The path can use all the space beside the avatar. */
+/** 计算单行「作者名 + 分支胶囊」弹性宽度配额：总宽够时不限制；单侧超长时短侧完整显示、长侧吃满剩余后省略；两侧超长按 52%/48% 保底分配。 */
+internal fun computeElasticRowWidths(
+    totalWidth: Int,
+    gap: Int,
+    leftNatural: Int,
+    rightNatural: Int,
+): Pair<Int?, Int?> {
+    if (totalWidth <= 0 || leftNatural + gap + rightNatural <= totalWidth) return null to null
+    val available = (totalWidth - gap).coerceAtLeast(0)
+    val halfLeft = (available * 0.52f).roundToInt()
+    val halfRight = (available - halfLeft).coerceAtLeast(0)
+    return when {
+        rightNatural <= halfRight -> (available - rightNatural).coerceAtLeast(0) to rightNatural
+        leftNatural <= halfLeft -> leftNatural to (available - leftNatural).coerceAtLeast(0)
+        else -> halfLeft to halfRight
+    }
+}
+
+/** The badge shares the title line. The author subtitle can use all the space beside the avatar. */
 @Composable
 internal fun RepoIdentityHeader(
     owner: String,
@@ -198,6 +237,9 @@ internal fun RepoIdentityHeader(
     title: String = repo,
     stars: Int? = null,
     titleMaxLines: Int = 1,
+    branch: String? = null,
+    isNonDefaultBranch: Boolean = false,
+    onBranchClick: (() -> Unit)? = null,
     badge: (@Composable () -> Unit)? = null,
     avatar: @Composable () -> Unit,
 ) {
@@ -222,22 +264,181 @@ internal fun RepoIdentityHeader(
                 }
                 badge?.invoke()
             }
-            val path = remember(owner, repo) { AnnotatedString("$owner/$repo") }
-            val displayPath = remember(path) {
-                // Android may move a whole slug past the slash. Offer breaks between its parts.
-                buildString {
-                    for (ch in path.text) {
-                        append(ch)
-                        if (ch == '-' || ch == '_' || ch == '.') append('\u200B')
+            val author = remember(owner) { AnnotatedString(owner) }
+            if (branch != null) {
+                AuthorWithBranchRow(
+                    author = author,
+                    branch = branch,
+                    isNonDefault = isNonDefaultBranch,
+                    onBranchClick = onBranchClick,
+                )
+            } else {
+                val displayAuthor = remember(author) {
+                    // Android may move a whole slug past punctuation. Offer breaks between its parts.
+                    buildString {
+                        for (ch in author.text) {
+                            append(ch)
+                            if (ch == '-' || ch == '_' || ch == '.') append('\u200B')
+                        }
                     }
                 }
+                Text(
+                    text = displayAuthor,
+                    style = MonoTokenStyle.copy(lineBreak = LineBreak.Simple),
+                    color = MiuixTheme.colorScheme.onBackgroundVariant,
+                    modifier = Modifier.clearAndSetSemantics { text = author },
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun AuthorWithBranchRow(
+    author: AnnotatedString,
+    branch: String,
+    isNonDefault: Boolean,
+    onBranchClick: (() -> Unit)?,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val authorStyle = MonoTokenStyle
+    val branchTextStyle = MiuixTheme.textStyles.footnote2
+    val branchStyle = remember(branchTextStyle) {
+        MonoTokenStyle.copy(
+            fontSize = branchTextStyle.fontSize,
+            lineHeight = branchTextStyle.lineHeight,
+        )
+    }
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val gapPx = with(density) { 8.dp.roundToPx() }
+        val branchChromePx = with(density) {
+            val base = if (onBranchClick != null) {
+                7.dp + 12.dp + 4.dp + 2.dp + 11.dp + 6.dp
+            } else {
+                7.dp + 12.dp + 4.dp + 7.dp
+            }
+            base.roundToPx() + 4
+        }
+        val authorNaturalPx = remember(measurer, author.text, authorStyle) {
+            measurer.measure(author.text, authorStyle, maxLines = 1, softWrap = false).size.width
+        }
+        val branchTextPx = remember(measurer, branch, branchStyle) {
+            measurer.measure(branch, branchStyle, maxLines = 1, softWrap = false).size.width
+        }
+        val (authorMaxPx, branchMaxPx) = computeElasticRowWidths(
+            totalWidth = constraints.maxWidth,
+            gap = gapPx,
+            leftNatural = authorNaturalPx,
+            rightNatural = branchTextPx + branchChromePx,
+        )
+        val authorMaxDp = authorMaxPx?.let { with(density) { it.toDp() } }
+        val branchMaxDp = branchMaxPx?.let { with(density) { it.toDp() } }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
             Text(
-                text = displayPath,
-                style = MonoTokenStyle.copy(lineBreak = LineBreak.Simple),
-                color = MiuixTheme.colorScheme.onBackgroundVariant,
-                modifier = Modifier.clearAndSetSemantics { text = path },
+                text = author.text,
+                style = authorStyle,
+                color = scheme.onBackgroundVariant,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = (authorMaxDp?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                    .clearAndSetSemantics { text = author },
             )
+            BranchChip(
+                branch = branch,
+                isNonDefault = isNonDefault,
+                textStyle = branchStyle,
+                onClick = onBranchClick,
+                modifier = branchMaxDp?.let { Modifier.widthIn(max = it) } ?: Modifier,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BranchChip(
+    branch: String,
+    isNonDefault: Boolean,
+    textStyle: TextStyle,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val motion = rememberMotionEnabled()
+    val duration = if (motion) Motion.PHASE else 0
+    val bg by animateColorAsState(
+        targetValue = if (isNonDefault) scheme.primaryContainer else scheme.secondaryVariant,
+        animationSpec = tween(duration),
+        label = "branchChipBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (isNonDefault) scheme.primaryVariant else scheme.onBackgroundVariant,
+        animationSpec = tween(duration),
+        label = "branchChipFg",
+    )
+    val a11y = stringResource(
+        if (onClick != null) R.string.branch_switch_a11y else R.string.branch_current_a11y,
+        branch,
+    )
+    val chipModifier = if (onClick != null) {
+        val (pressSrc, pressBg) = rememberRowPressTint(surface = bg)
+        modifier
+            .clickable(interactionSource = pressSrc, indication = null, role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = a11y }
+            .padding(vertical = 4.dp)
+            .clip(CircleShape)
+            .background(pressBg, CircleShape)
+            .padding(start = 7.dp, top = 2.dp, end = 6.dp, bottom = 2.dp)
+    } else {
+        modifier
+            .semantics(mergeDescendants = true) { contentDescription = a11y }
+            .padding(top = 2.dp)
+            .clip(CircleShape)
+            .background(bg, CircleShape)
+            .padding(horizontal = 7.dp, vertical = 2.dp)
+    }
+    Box(modifier = chipModifier, contentAlignment = Alignment.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.ic_git_branch),
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(12.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            AnimatedContent(
+                targetState = branch,
+                modifier = Modifier.weight(1f, fill = false),
+                transitionSpec = {
+                    (fadeIn(tween(duration)) togetherWith fadeOut(tween(duration)))
+                        .using(SizeTransform(clip = false) { _, _ -> tween(duration, easing = Motion.Decelerate) })
+                },
+                label = "branchChipText",
+            ) { name ->
+                Text(
+                    text = name,
+                    style = textStyle,
+                    color = fg,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (onClick != null) {
+                Spacer(Modifier.width(2.dp))
+                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_down),
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(11.dp),
+                )
+            }
         }
     }
 }

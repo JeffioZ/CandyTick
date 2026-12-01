@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
+import io.candy.tick.data.model.BranchInfo
 import io.candy.tick.ui.common.CandySheet
 import io.candy.tick.ui.common.InlineErrorRow
 import io.candy.tick.ui.common.LoadingDots
@@ -38,12 +39,55 @@ import io.candy.tick.ui.common.SheetScrollToTopTitle
 import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.common.scrollToTop
+import java.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
+internal data class OrderedBranchPickerItems(
+    val branches: List<BranchInfo>,
+    val pinnedCurrent: BranchInfo? = null,
+    val missingSelection: String? = null,
+)
+
+/**
+ * 分支浮层排序：当前选中分支排 #1，其次上游默认分支排 #2，其余保持原序；
+ * 分页尚未加载到当前非默认分支时先置顶合成一行（独立 key 避免提前占用真实页日期请求名额），
+ * 待全部页拉完仍缺失则转到 #1 提示切回默认分支。
+ */
+internal fun orderBranchPickerItems(
+    branches: List<BranchInfo>,
+    explicitBranch: String?,
+    defaultBranch: String?,
+    loaded: Boolean,
+    listReady: Boolean,
+    keyword: String,
+    selectedTipDate: Instant? = null,
+): OrderedBranchPickerItems {
+    val currentViewed = explicitBranch ?: defaultBranch
+    val missingSelection = explicitBranch?.takeIf { name ->
+        listReady && branches.none { it.name == name } && name.contains(keyword, ignoreCase = true)
+    }
+    val pinnedCurrent = explicitBranch?.takeIf { name ->
+        loaded && !listReady && branches.none { it.name == name } && name.contains(keyword, ignoreCase = true)
+    }?.let { BranchInfo(it, selectedTipDate) }
+    val ordered = branches.sortedBy { b ->
+        when (b.name) {
+            currentViewed -> 0
+            defaultBranch -> 1
+            else -> 2
+        }
+    }
+    val filtered = if (keyword.isEmpty()) ordered else ordered.filter { it.name.contains(keyword, ignoreCase = true) }
+    return OrderedBranchPickerItems(
+        branches = filtered,
+        pinnedCurrent = pinnedCurrent,
+        missingSelection = missingSelection,
+    )
+}
+
 /**
  * 分支选择器随窗口限高，列表较长时提供筛选。
- * 默认分支优先显示。浏览的分支在所有页中都找不到时，允许切回默认分支。
+ * 当前选中分支优先显示，默认分支次之。浏览的分支在所有页中都找不到时，允许切回默认分支。
  */
 @Composable
 internal fun BranchPickerSheet(
@@ -64,13 +108,29 @@ internal fun BranchPickerSheet(
     val defaultBranch = state.snapshot?.defaultBranch
     val currentViewed = state.repo?.branch ?: defaultBranch
     val keyword = query.trim()
-    val filtered = remember(branches, keyword) {
-        if (keyword.isEmpty()) branches else branches.filter { it.name.contains(keyword, ignoreCase = true) }
-    }
     val listReady = state.branches != null && state.nextBranchPage == null
-    val missingSelection = state.repo?.branch?.takeIf { name ->
-        listReady && branches.none { it.name == name } && name.contains(keyword, ignoreCase = true)
+    val ordered = remember(
+        branches,
+        state.repo?.branch,
+        defaultBranch,
+        state.branches != null,
+        listReady,
+        keyword,
+        state.snapshot?.lastCommitDate,
+    ) {
+        orderBranchPickerItems(
+            branches = branches,
+            explicitBranch = state.repo?.branch,
+            defaultBranch = defaultBranch,
+            loaded = state.branches != null,
+            listReady = listReady,
+            keyword = keyword,
+            selectedTipDate = state.snapshot?.lastCommitDate,
+        )
     }
+    val filtered = ordered.branches
+    val pinnedCurrent = ordered.pinnedCurrent
+    val missingSelection = ordered.missingSelection
     // show 直通（勿用 if 包裹组件）：关闭时组件仍在组合中，库的退场动画才能播放
     val listState = rememberLazyListState()
     LaunchedEffect(show, listState, onVisibleBranches) {
@@ -112,7 +172,7 @@ internal fun BranchPickerSheet(
                 .then(if (searchable) Modifier.height(maxSheetHeight) else Modifier.heightIn(max = maxSheetHeight)),
         ) {
             PickerList(listState, searchable, query, stringResource(R.string.branch_search_hint), { query = it }) {
-                if (listReady && filtered.isEmpty() && missingSelection == null) {
+                if (listReady && filtered.isEmpty() && pinnedCurrent == null && missingSelection == null) {
                     item(key = "empty") {
                         // fillParentMaxHeight + Center：空态在剩余空间内垂直居中（此前贴顶不居中，
                         // 展示/不展示输入法都有问题——真机反馈；分支+应用选择器同修）
@@ -129,23 +189,46 @@ internal fun BranchPickerSheet(
                         }
                     }
                 }
+                missingSelection?.let { name ->
+                    item(key = "missing-branch:$name") {
+                        OptionRow(name, true, summary = stringResource(R.string.branch_removed_hint)) {
+                            onSelect(null)
+                            onDismiss()
+                        }
+                    }
+                }
+                pinnedCurrent?.let { pinned ->
+                    item(key = "pinned-branch:${pinned.name}") {
+                        val dateText = pinned.tipDate?.let { relTimeString(it) }
+                        val isDefault = pinned.name == defaultBranch
+                        val summary = when {
+                            isDefault && dateText != null -> stringResource(R.string.branch_default_summary, dateText)
+                            isDefault -> stringResource(R.string.branch_default_tag)
+                            dateText != null -> dateText
+                            else -> " "
+                        }
+                        OptionRow(pinned.name, true, summary = summary) {
+                            onSelect(if (pinned.name == defaultBranch) null else pinned.name)
+                            onDismiss()
+                        }
+                    }
+                }
                 items(filtered, key = { "branch:${it.name}" }) { b ->
                     // 点默认分支 = 存 null（保留「跟随默认」语义，上游改名自动跟）。
                     // 副标题 null 时传占位空格：行高恒为「有副标题」高度，日期到达只换文字
                     // 不变高度——标题零位移（animateContentSize 只动画容器尺寸，内部布局
                     // 的标题居中位置变化是瞬时的，真机反馈仍跳——此为根治）
-                    val summary = b.tipDate?.let { relTimeString(it) } ?: " "
+                    val dateText = b.tipDate?.let { relTimeString(it) }
+                    val isDefault = b.name == defaultBranch
+                    val summary = when {
+                        isDefault && dateText != null -> stringResource(R.string.branch_default_summary, dateText)
+                        isDefault -> stringResource(R.string.branch_default_tag)
+                        dateText != null -> dateText
+                        else -> " "
+                    }
                     OptionRow(b.name, b.name == currentViewed, summary = summary) {
                         onSelect(if (b.name == defaultBranch) null else b.name)
                         onDismiss()
-                    }
-                }
-                missingSelection?.let { name ->
-                    item(key = 1) {
-                        OptionRow(name, true, summary = stringResource(R.string.branch_removed_hint)) {
-                            onSelect(null)
-                            onDismiss()
-                        }
                     }
                 }
                 if (state.nextBranchPage != null) item(key = 2) {

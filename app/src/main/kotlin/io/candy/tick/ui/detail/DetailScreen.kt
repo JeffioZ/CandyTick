@@ -632,7 +632,7 @@ fun DetailScreen(
                                     tint = translateTint.copy(alpha = translateTint.alpha * pulseAlpha),
                                 )
                             }
-                            // 低频动作（切分支 / 打开网页 / 复制链接 / 移除订阅）统一收进「更多」，释放顶栏标题空间
+                            // 低频仓库级动作（打开网页 / 复制链接 / 移除订阅）统一收进「更多」，释放顶栏标题空间
                             PressIconButton(
                                 onClick = { showMoreSheet = true },
                                 contentDescription = stringResource(R.string.detail_more_actions),
@@ -685,6 +685,7 @@ fun DetailScreen(
                         HeaderCard(
                             state = state,
                             localVersion = localVersion,
+                            onSelectBranch = { showBranchSheet = true },
                             onChangeLinked = { showAppPicker = true },
                             onUnlink = {
                                 // 不出胶囊：头卡关联行当场消失，视觉已确认
@@ -853,28 +854,36 @@ fun DetailScreen(
         onDismiss = { showAppPicker = false },
     )
 
-    // 分支选择弹层（提交视图浏览分支）：show 直通，退场有动效
+    // 分支选择弹层（头卡胶囊呼出）：show 直通，退场有动效
     BranchPickerSheet(
         show = showBranchSheet,
         state = state,
-        onSelect = {
-            vm.setBranch(it)
+        onSelect = { selected ->
+            val effectiveCurrent = state.repo?.branch ?: state.snapshot?.defaultBranch
+            val effectiveSelected = selected ?: state.snapshot?.defaultBranch
+            val changed = effectiveSelected != effectiveCurrent
+            vm.setBranch(selected)
             showBranchSheet = false
+            if (changed) {
+                interacted = true
+                browsing = true
+                packageTag = null
+                if (!commitsTab) {
+                    savedTab = DetailViewModel.DetailTab.COMMITS
+                    vm.setTab(DetailViewModel.DetailTab.COMMITS)
+                }
+            }
         },
         onDismiss = { showBranchSheet = false },
         onLoadBranches = vm::loadNextBranchPage,
         onVisibleBranches = vm::loadVisibleBranchDates,
     )
 
-    // 更多操作浮层（收拢低频操作：切分支 / 打开网页 / 复制链接 / 移除仓库）
+    // 更多操作浮层（收拢低频仓库级操作：完整路径展示 / 打开网页 / 复制链接 / 移除仓库）
     DetailMoreActionsSheet(
         show = showMoreSheet,
-        showBranch = commitsTab,
+        repoPath = repo?.let { "${it.owner}/${it.repo}" },
         webUrl = webUrl,
-        onSelectBranch = {
-            showMoreSheet = false
-            showBranchSheet = true
-        },
         onRemove = {
             showMoreSheet = false
             showRemoveDialog = true
@@ -918,9 +927,8 @@ private const val RELEASE_LOOKUP_KEY = "notification-release-lookup"
 @Composable
 private fun DetailMoreActionsSheet(
     show: Boolean,
-    showBranch: Boolean,
+    repoPath: String?,
     webUrl: String?,
-    onSelectBranch: () -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -941,67 +949,64 @@ private fun DetailMoreActionsSheet(
         val groupBg = io.candy.tick.ui.common.sheetCardColor()
         val actionBadgeBg = scheme.primaryVariant.copy(alpha = 0.12f)
         val dangerBadgeBg = scheme.error.copy(alpha = if (dark) 0.14f else 0.11f)
-        val hasPrimaryActions = showBranch || webUrl != null
         androidx.compose.foundation.layout.Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(top = 8.dp, bottom = 18.dp),
+                .padding(top = if (repoPath != null) 0.dp else 8.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (hasPrimaryActions) {
+            if (repoPath != null) {
+                top.yukonga.miuix.kmp.basic.Text(
+                    text = repoPath,
+                    style = io.candy.tick.ui.theme.MonoTokenStyle,
+                    color = scheme.onBackgroundVariant,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 4.dp, end = 4.dp, bottom = 2.dp),
+                )
+            }
+            if (webUrl != null) {
                 androidx.compose.foundation.layout.Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(cardShape)
                         .background(groupBg),
                 ) {
-                    if (showBranch) {
-                        DetailSheetActionRow(
-                            icon = R.drawable.ic_git_branch,
-                            title = stringResource(R.string.branch_picker_title),
-                            titleColor = scheme.onSurface,
-                            iconTint = scheme.primaryVariant,
-                            badgeBg = actionBadgeBg,
-                            onClick = onSelectBranch,
-                        )
-                        if (webUrl != null) {
-                            DetailSheetDivider(io.candy.tick.ui.common.sheetDividerColor())
-                        }
-                    }
-                    if (webUrl != null) {
-                        DetailSheetActionRow(
-                            icon = R.drawable.ic_external_link,
-                            title = stringResource(R.string.open_in_browser),
-                            titleColor = scheme.onSurface,
-                            iconTint = scheme.primaryVariant,
-                            badgeBg = actionBadgeBg,
-                            onClick = {
-                                onDismiss()
-                                links.openUri(webUrl)
-                            },
-                        )
-                        DetailSheetDivider(io.candy.tick.ui.common.sheetDividerColor())
-                        DetailSheetActionRow(
-                            icon = R.drawable.ic_link,
-                            title = copyLabel,
-                            titleColor = scheme.onSurface,
-                            iconTint = scheme.primaryVariant,
-                            badgeBg = actionBadgeBg,
-                            onClick = {
-                                onDismiss()
-                                runCatching {
-                                    val clipboard = checkNotNull(context.getSystemService(ClipboardManager::class.java))
-                                    clipboard.setPrimaryClip(ClipData.newPlainText(copyLabel, webUrl))
-                                }.onSuccess {
-                                    Feedback.show(resources.getString(R.string.toast_copied))
-                                }.onFailure {
-                                    Feedback.show(resources.getString(R.string.copy_repo_link_failed), isError = true, errorCode = "E-CLIP")
-                                }
-                            },
-                        )
-                    }
+                    DetailSheetActionRow(
+                        icon = R.drawable.ic_external_link,
+                        title = stringResource(R.string.open_in_browser),
+                        titleColor = scheme.onSurface,
+                        iconTint = scheme.primaryVariant,
+                        badgeBg = actionBadgeBg,
+                        onClick = {
+                            onDismiss()
+                            links.openUri(webUrl)
+                        },
+                    )
+                    DetailSheetDivider(io.candy.tick.ui.common.sheetDividerColor())
+                    DetailSheetActionRow(
+                        icon = R.drawable.ic_link,
+                        title = copyLabel,
+                        titleColor = scheme.onSurface,
+                        iconTint = scheme.primaryVariant,
+                        badgeBg = actionBadgeBg,
+                        onClick = {
+                            onDismiss()
+                            runCatching {
+                                val clipboard = checkNotNull(context.getSystemService(ClipboardManager::class.java))
+                                clipboard.setPrimaryClip(ClipData.newPlainText(copyLabel, webUrl))
+                            }.onSuccess {
+                                Feedback.show(resources.getString(R.string.toast_copied))
+                            }.onFailure {
+                                Feedback.show(resources.getString(R.string.copy_repo_link_failed), isError = true, errorCode = "E-CLIP")
+                            }
+                        },
+                    )
                 }
             }
             androidx.compose.foundation.layout.Column(
