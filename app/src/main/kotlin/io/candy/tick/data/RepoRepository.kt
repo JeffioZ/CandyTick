@@ -108,7 +108,8 @@ class RepoRepository(
     suspend fun markCardReleaseSeen(repo: TrackedRepo, tag: String, displayedUnread: Set<String>) =
         updateActivity(repo.id) { tracked, snapshot ->
             if (tracked.addedAt != repo.addedAt) return@updateActivity snapshot.activity
-            val older = if (snapshot.currentReleaseTag == tag) displayedUnread - tag else emptySet()
+            val linked = tracked.linkedPackage != null
+            val older = if (snapshot.trackedReleaseTag(linked) == tag) displayedUnread - tag else emptySet()
             snapshot.activity.markRead(older, emptySet(), visibleReleaseHead = tag, visibleCommitHead = null)
         }
 
@@ -228,8 +229,9 @@ class RepoRepository(
     suspend fun syncLatestReleaseTag(id: Long, forNotification: Boolean = true): SyncTagOutcome {
         val tracked = trackedOrNull(id) ?: return SyncTagOutcome.Missing
         val baseline = store.state.value.snapshots[id] ?: return SyncTagOutcome.Missing
+        val etag = if (baseline.anyReleaseBaselineKnown) baseline.releasePageEtag else null
         return try {
-            val result = provider(tracked.provider).releasesForSync(tracked.owner, tracked.repo, baseline.releasePageEtag)
+            val result = provider(tracked.provider).releasesForSync(tracked.owner, tracked.repo, etag)
             recordReleasePage(tracked, baseline, result, forNotification)
         } catch (e: SourceException) {
             SyncTagOutcome.Failed(e.error)
@@ -240,7 +242,10 @@ class RepoRepository(
         tracked: TrackedRepo, baseline: RepoSnapshot, result: SyncReleasesResult, forNotification: Boolean,
     ): SyncTagOutcome {
         val page = result as? SyncReleasesResult.Page
-        val releases = page?.releases.orEmpty().filter { it.apkAssets.isNotEmpty() && it.tagName.isNotEmpty() }
+        val allReleases = page?.releases.orEmpty().filter { it.tagName.isNotEmpty() }
+        val latestAny = allReleases.firstOrNull()
+        val allTags = allReleases.map { it.tagName }
+        val releases = allReleases.filter { it.apkAssets.isNotEmpty() }
         val latest = releases.firstOrNull()
         val tags = releases.map { it.tagName }
         val knownTag = baseline.currentReleaseTag
@@ -251,52 +256,77 @@ class RepoRepository(
         val id = tracked.id
         var outcome: SyncTagOutcome = SyncTagOutcome.Missing
         store.update { s ->
+            val currentTracked = s.repos.firstOrNull { it.id == id && it.addedAt == tracked.addedAt } ?: return@update s
             val old = s.snapshots[id] ?: return@update s
-            if (s.repos.none { it.id == id && it.addedAt == tracked.addedAt }) return@update s
-            val moved = old.currentReleaseTag != baseline.currentReleaseTag || old.releasePageEtag != baseline.releasePageEtag
+            val linked = currentTracked.linkedPackage != null
+            val apkMoved = old.currentReleaseTag != baseline.currentReleaseTag || old.releasePageEtag != baseline.releasePageEtag
             // 并发翻到下一版后，迟到的响应只有明确包含该锚点且有更新条目时才能推进。
-            val acceptPage = page != null && (!moved || tags.indexOf(old.currentReleaseTag) > 0)
+            val acceptApkPage = page != null && (!apkMoved || tags.indexOf(old.currentReleaseTag) > 0)
             // A short first page covers the entire history, including releases without an APK.
             // On a full page the previously observed APK might still be on page two.
-            val completePage = acceptPage && page.releases.size < RELEASES_PER_PAGE
-            val clearWithdrawn = withdrawn && !moved
+            val completePage = acceptApkPage && page.releases.size < RELEASES_PER_PAGE
+            val clearWithdrawn = withdrawn && !apkMoved
             val publication = when {
-                acceptPage && latest != null -> ApkPublication(
+                acceptApkPage && latest != null -> ApkPublication(
                     latest.tagName, latest.publishedAt ?: old.latestApk?.takeIf { it.tag == latest.tagName }?.publishedAt,
                 )
                 completePage || clearWithdrawn -> null
                 else -> old.latestApk
             }
+            val anyMoved = old.latestRelease != baseline.latestRelease || old.releasePageEtag != baseline.releasePageEtag
+            val acceptAnyPage = page != null && (!anyMoved || allTags.indexOf(old.latestRelease?.tag) > 0)
+            val anyCompletePage = acceptAnyPage && page.releases.size < RELEASES_PER_PAGE
+            val anyPublication = if (acceptAnyPage) {
+                latestAny?.let {
+                    ApkPublication(it.tagName, it.publishedAt ?: old.latestRelease?.takeIf { cur -> cur.tag == it.tagName }?.publishedAt)
+                }
+            } else old.latestRelease
             val tag = publication?.tag ?: old.latestReleaseTag.takeUnless { completePage || clearWithdrawn }
             val known = !old.importedReleaseBaseline && (old.releaseBaselineKnown || old.latestReleaseTag != null)
             val movedBack = SnapshotDiff.releaseMovedBack(old.latestApk, publication)
-            val stillPublished = if (completePage && old.activity.unreadReleaseTags.any { it !in tags }) {
-                old.activity.copy(unreadReleaseTags = old.activity.unreadReleaseTags.intersect(tags.toSet()))
-            } else if (clearWithdrawn) {
-                old.activity.copy(unreadReleaseTags = old.activity.unreadReleaseTags - requireNotNull(knownTag))
-            } else old.activity
-            val activity = if (acceptPage && !movedBack && SnapshotDiff.releaseChanged(old, tag)) {
-                stillPublished.discoverReleases(tags.newerThan(old.currentReleaseTag))
-            } else stillPublished
+            val anyMovedBack = SnapshotDiff.releaseMovedBack(old.latestRelease, anyPublication)
+            val stillPublished = if (linked) {
+                if (completePage && old.activity.unreadReleaseTags.any { it !in tags }) {
+                    old.activity.copy(unreadReleaseTags = old.activity.unreadReleaseTags.intersect(tags.toSet()))
+                } else if (clearWithdrawn) {
+                    old.activity.copy(unreadReleaseTags = old.activity.unreadReleaseTags - requireNotNull(knownTag))
+                } else old.activity
+            } else {
+                if (anyCompletePage && old.activity.unreadReleaseTags.any { it !in allTags }) {
+                    old.activity.copy(unreadReleaseTags = old.activity.unreadReleaseTags.intersect(allTags.toSet()))
+                } else old.activity
+            }
+            val activity = if (linked) {
+                if (acceptApkPage && !movedBack && SnapshotDiff.releaseChanged(old, tag)) {
+                    stillPublished.discoverReleases(tags.newerThan(old.currentReleaseTag))
+                } else stillPublished
+            } else {
+                if (acceptAnyPage && !anyMovedBack && SnapshotDiff.anyReleaseChanged(old, anyPublication?.tag)) {
+                    stillPublished.discoverReleases(allTags.newerThan(old.latestRelease?.tag))
+                } else stillPublished
+            }
             // 前台先发现新发布时保留通知游标。Worker 收到 304 也能处理它，已经看过则静默。
             val notify = forNotification && known && !movedBack && tag != null && tag != old.latestReleaseTag &&
                 tag in activity.unreadReleaseTags
             val next = old.copy(
                 latestApk = publication,
+                latestRelease = anyPublication,
                 // 已发布较早的版本重新成为首项时同步通知游标，随后 304 也不会把它当成新发布。
                 latestReleaseTag = if (forNotification || !known || movedBack || tag == null) tag else old.latestReleaseTag,
-                releasePageEtag = if (acceptPage) page.etag else old.releasePageEtag,
+                releasePageEtag = if (acceptApkPage && acceptAnyPage) page.etag else old.releasePageEtag,
                 apkSearchNextPage = when {
                     clearWithdrawn -> 2
-                    !acceptPage -> old.apkSearchNextPage
+                    !acceptApkPage -> old.apkSearchNextPage
                     latest != null || completePage || page.etag == null -> null
                     page.etag == old.releasePageEtag -> old.apkSearchNextPage ?: 2
                     else -> 2
                 },
-                releaseBaselineKnown = true, importedReleaseBaseline = false,
+                releaseBaselineKnown = true,
+                anyReleaseBaselineKnown = old.anyReleaseBaselineKnown || acceptAnyPage,
+                importedReleaseBaseline = false,
                 activity = activity,
             )
-            outcome = if (!acceptPage && !notify && !clearWithdrawn) SyncTagOutcome.Unchanged else SyncTagOutcome.Tag(tag, notify)
+            outcome = if (!acceptApkPage && !acceptAnyPage && !notify && !clearWithdrawn) SyncTagOutcome.Unchanged else SyncTagOutcome.Tag(tag, notify)
             if (next == old) s else s.copy(snapshots = s.snapshots + (id to next))
         }
         return outcome
@@ -373,6 +403,7 @@ class RepoRepository(
                             snapshots = s.snapshots + (id to info.toSnapshot().copy(
                                 latestReleaseTag = cur?.latestReleaseTag,
                                 latestApk = cur?.latestApk,
+                                latestRelease = cur?.latestRelease,
                                 lastCommitSha = cur?.lastCommitSha,
                                 commitsEtag = cur?.commitsEtag,
                                 lastCommitDate = cur?.lastCommitDate,
@@ -382,6 +413,7 @@ class RepoRepository(
                                 importedCommitBaseline = cur?.importedCommitBaseline ?: false,
                                 importedReleaseBaseline = cur?.importedReleaseBaseline ?: false,
                                 releaseBaselineKnown = cur?.releaseBaselineKnown ?: false,
+                                anyReleaseBaselineKnown = cur?.anyReleaseBaselineKnown ?: false,
                                 activity = cur?.activity ?: RepoActivity(),
                                 // defaultBranch 取新 info（上游可能改默认分支）
                             )),
@@ -591,15 +623,17 @@ class RepoRepository(
                 if (page < searchPage && (apk == null || (known != null && !onPage && !newer))) return rows
                 val withdrawn = known != null && (page == searchPage || onPage) && apkWithdrawn(t, known, rows)
                 store.update { state ->
+                    val currentTracked = state.repos.firstOrNull { it.id == repoId && it.addedAt == t.addedAt } ?: return@update state
                     val old = state.snapshots[repoId] ?: return@update state
                     if (old.currentReleaseTag != known || old.latestApk != baseline.latestApk ||
-                        old.releasePageEtag != baseline.releasePageEtag || old.apkSearchNextPage != searchPage ||
-                        state.repos.none { it.id == repoId && it.addedAt == t.addedAt }
+                        old.releasePageEtag != baseline.releasePageEtag || old.apkSearchNextPage != searchPage
                     ) return@update state
                     val usePage = known == null || onPage || withdrawn || newer
                     val publication = if (usePage) apk?.let { ApkPublication(it.tagName, it.publishedAt) } else old.latestApk
                     val movedBack = SnapshotDiff.releaseMovedBack(old.latestApk, publication)
+                    val linked = currentTracked.linkedPackage != null
                     val activity = when {
+                        !linked -> old.activity
                         withdrawn -> old.activity.copy(unreadReleaseTags = old.activity.unreadReleaseTags - requireNotNull(known))
                         !movedBack && known != null && publication != null && publication.tag != known ->
                             old.activity.discoverReleases(listOf(publication.tag))

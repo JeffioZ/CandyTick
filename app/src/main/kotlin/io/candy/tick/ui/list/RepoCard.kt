@@ -85,11 +85,13 @@ internal fun RepoCard(
     val pinned = item.repo.pinnedAt != null
     val pinnedDescription = if (pinned) stringResource(R.string.pinned_a11y) else null
     val snapshot = item.snapshot
-    // A successful sync can confirm that the last APK release has been removed.
-    val releaseTag = if (snapshot?.releaseBaselineKnown == true) {
-        snapshot.currentReleaseTag
+    val linked = item.repo.linkedPackage != null
+    val trackedTag = snapshot?.trackedReleaseTag(linked)
+    // A successful sync can confirm that the last tracked release has been removed.
+    val releaseTag = if (snapshot?.trackedReleaseBaselineKnown(linked) == true) {
+        trackedTag
     } else {
-        snapshot?.currentReleaseTag ?: extras?.latestRelease?.tagName
+        trackedTag ?: extras?.latestRelease?.tagName
     }
     val unreadRelease = !snapshot?.activity?.unreadReleaseTags.isNullOrEmpty()
     val unreadCommit = !snapshot?.activity?.unreadCommitShas.isNullOrEmpty()
@@ -463,7 +465,7 @@ private fun ExpandedDetails(
 
                 // 版本行：最新 release vs 本机版本（与详情页头部共用组件，口径一致）
                 if (releaseTag != null) {
-                    val head = releaseTag == item.snapshot?.currentReleaseTag
+                    val head = releaseTag == item.snapshot?.trackedReleaseTag(item.repo.linkedPackage != null)
                     val batch = if (head) activity?.unreadReleaseTags.orEmpty() else emptySet()
                     key(item.repo.addedAt, releaseTag, head) {
                         val observe = activity != null && (batch.isNotEmpty() || releaseTag in activity.unreadReleaseTags ||

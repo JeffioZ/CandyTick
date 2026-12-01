@@ -34,9 +34,12 @@ sealed interface SyncStatus {
  * 只记录不亮灯。
  */
 object SnapshotDiff {
-    fun hasNewActivity(old: RepoSnapshot, new: RepoSnapshot): Boolean =
-        (releaseChanged(old, new.currentReleaseTag) && !releaseMovedBack(old.latestApk, new.latestApk)) ||
-            commitChanged(old, new.lastCommitSha)
+    fun hasNewActivity(old: RepoSnapshot, new: RepoSnapshot, linked: Boolean = true): Boolean =
+        (if (linked) {
+            releaseChanged(old, new.currentReleaseTag) && !releaseMovedBack(old.latestApk, new.latestApk)
+        } else {
+            anyReleaseChanged(old, new.latestRelease?.tag) && !releaseMovedBack(old.latestRelease, new.latestRelease)
+        }) || commitChanged(old, new.lastCommitSha)
 
     fun releaseMovedBack(old: ApkPublication?, current: ApkPublication?): Boolean =
         old?.publishedAt != null && current?.publishedAt != null && old.tag != current.tag &&
@@ -45,6 +48,10 @@ object SnapshotDiff {
     fun releaseChanged(old: RepoSnapshot, tag: String?): Boolean =
         !old.importedReleaseBaseline && (old.releaseBaselineKnown || old.currentReleaseTag != null) &&
             !tag.isNullOrEmpty() && tag != old.currentReleaseTag
+
+    fun anyReleaseChanged(old: RepoSnapshot, tag: String?): Boolean =
+        !old.importedReleaseBaseline && (old.anyReleaseBaselineKnown || old.latestRelease != null) &&
+            !tag.isNullOrEmpty() && tag != old.latestRelease?.tag
 
     fun commitChanged(old: RepoSnapshot, sha: String?): Boolean =
         !old.importedCommitBaseline && old.lastCommitSha != null && !sha.isNullOrEmpty() && sha != old.lastCommitSha

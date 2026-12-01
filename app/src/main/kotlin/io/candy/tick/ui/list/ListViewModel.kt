@@ -80,16 +80,21 @@ class ListViewModel(
         val error: SourceError?,
         val installedVersion: String? = null,
     ) {
+        private val linked get() = repo.linkedPackage != null
         private val releaseComparison = snapshot?.currentReleaseTag?.let { tag ->
             installedVersion?.let { VersionCompare.compare(tag, it) }
         }
         val updateAvailable get() = releaseComparison != null && releaseComparison > 0
-        fun comparisonFor(tag: String): Int? = if (tag == snapshot?.currentReleaseTag) releaseComparison
-            else installedVersion?.let { VersionCompare.compare(tag, it) }
+        fun comparisonFor(tag: String): Int? = when {
+            tag == snapshot?.currentReleaseTag -> releaseComparison
+            linked -> installedVersion?.let { VersionCompare.compare(tag, it) }
+            else -> null
+        }
         val status: RepoStatus get() = snapshot?.statusAt() ?: RepoStatus.UNKNOWN
         private val commitDate = snapshot?.lastCommitDate
-        val releaseIsLatest = snapshot?.latestApk?.publishedAt?.let { commitDate == null || it >= commitDate } == true
-        val activityAt: Instant? = if (releaseIsLatest) snapshot?.latestApk?.publishedAt else commitDate ?: snapshot?.pushedAt
+        private val trackedRelease = snapshot?.trackedRelease(linked)
+        val releaseIsLatest = trackedRelease?.publishedAt?.let { commitDate == null || it >= commitDate } == true
+        val activityAt: Instant? = if (releaseIsLatest) trackedRelease?.publishedAt else commitDate ?: snapshot?.pushedAt
     }
 
     enum class CardLoad { IDLE, INITIAL, USER_REFRESH, BACKGROUND }
@@ -561,7 +566,11 @@ class ListViewModel(
                         commitBranch = branch,
                         commits = commits ?: old.commits,
                         latestRelease = if (acceptReleaseResult && releases != null) {
-                            releases.firstOrNull { it.apkAssets.isNotEmpty() }
+                            if (tracked.linkedPackage != null) {
+                                releases.firstOrNull { it.apkAssets.isNotEmpty() }
+                            } else {
+                                releases.firstOrNull { it.tagName.isNotEmpty() }
+                            }
                         } else active.latestRelease,
                         commitsFailed = commits == null,
                         releasesFailed = if (acceptReleaseResult) releases == null else active.releasesFailed,

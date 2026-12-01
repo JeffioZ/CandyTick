@@ -229,11 +229,15 @@ internal fun HeaderCard(
             // star 挪名称旁，push 时间由首页折叠卡表达）
 
             // ── 版本分区（有 tag 时显示分隔线 + 版本行 + 操作按钮）──
-            val tag = snapshot?.currentReleaseTag
-            val displayedVersion = headerApp.version
-            val version = remember(tag, displayedVersion) {
+            val isLinked = repo.linkedPackage != null
+            val apkTag = snapshot?.currentReleaseTag
+            val tag = snapshot?.trackedReleaseTag(isLinked)
+            val displayedVersion = headerApp.version.takeIf { isLinked }
+            val version = remember(tag, displayedVersion, isLinked, apkTag) {
                 tag?.let { remote ->
-                    val order = displayedVersion?.let { VersionCompare.compare(remote, it) }
+                    val order = if (isLinked && apkTag != null && remote == apkTag) {
+                        displayedVersion?.let { VersionCompare.compare(remote, it) }
+                    } else null
                     HeaderVersion(remote, displayedVersion, order)
                 }
             }
@@ -242,16 +246,16 @@ internal fun HeaderCard(
                 Spacer(Modifier.height(6.dp))
                 LinkedVersionSummary(shown.tag, shown.local, shown.comparison)
             }
-            val hasUpdate = version?.comparison?.let { it > 0 } == true
-            val downloadedMatches = repo.downloadedApk?.version == tag
+            val hasUpdate = isLinked && apkTag != null && version?.comparison?.let { it > 0 } == true
+            val downloadedMatches = apkTag != null && repo.downloadedApk?.version == apkTag
             val updatePhase = when {
                 // 进度必须绑定正在浏览的 tag：下载中改选资产/换版本后，旧传输不得显示到新版本行下
-                state.download is RepoDownloadState.Active &&
-                    state.download.fromHeader && state.download.releaseKey == tag -> "progress"
+                apkTag != null && state.download is RepoDownloadState.Active &&
+                    state.download.fromHeader && state.download.releaseKey == apkTag -> "progress"
                 // 失败相：此前头部无 failed 分支——失败回落"下载"按钮复原 + 错误条只在
                 // 版本 tab 的卡里（停留提交 tab 时不可见）→ 感知"点了没反应"
                 hasUpdate && state.download is RepoDownloadState.Failed &&
-                    state.download.fromHeader && state.download.releaseKey == tag -> "failed"
+                    state.download.fromHeader && state.download.releaseKey == apkTag -> "failed"
                 hasUpdate && downloadedMatches -> "install"
                 hasUpdate -> "download"
                 else -> null // idle 不渲染（零占位）

@@ -156,10 +156,13 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
 
         // 3) 结果：有更新数与首页圆点同口径（SnapshotDiff 共享判定）
-        val after = container.appStateStore.state.value.snapshots
+        val afterState = container.appStateStore.state.value
+        val after = afterState.snapshots
+        val afterRepos = afterState.repos.associateBy { it.id }
         val changedCount = state.repos.count { tracked ->
+            val linked = (afterRepos[tracked.id] ?: tracked).linkedPackage != null
             tracked.id in newReleaseRepos || before[tracked.id]?.let { b ->
-                after[tracked.id]?.let { SnapshotDiff.hasNewActivity(b, it) } == true
+                after[tracked.id]?.let { SnapshotDiff.hasNewActivity(b, it, linked = linked) } == true
             } == true
         }
         // 空仓库（无订阅）不进入信号链：保持 Idle，不弹「已是最新」。

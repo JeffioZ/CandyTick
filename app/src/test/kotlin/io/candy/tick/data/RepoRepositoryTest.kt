@@ -1,5 +1,6 @@
 package io.candy.tick.data
 
+import io.candy.tick.data.model.ApkAsset
 import io.candy.tick.data.model.CommitRecord
 import io.candy.tick.data.model.ReleaseRecord
 import io.candy.tick.data.model.TrackedRepo
@@ -10,6 +11,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -66,13 +68,207 @@ class RepoRepositoryTest {
         assertTrue(SnapshotDiff.hasNewActivity(unknown.copy(releaseBaselineKnown = true), release))
     }
 
-    private fun repository(fetch: suspend () -> RepoInfoResult): RepoRepository {
-        val files = temporary.newFolder("files")
-        val store = AppStateStore(files, temporary.newFolder("noBackup"))
+    @Test fun unlinkedRepoTracksNonApkReleasesAndMarksNewOnesUnread() = runBlocking {
+        var page = SyncReleasesResult.Page(
+            listOf(ReleaseRecord("v1.0.0", null, Instant.parse("2026-11-01T00:00:00Z"))),
+            etag = "etag-1",
+        )
+        val repo = repositoryWithSync(
+            fetchInfo = { RepoInfoResult.Fetched(info) },
+            fetchReleases = { page },
+        )
+        repo.restoreRepo(tracked, info.toSnapshot())
+
+        // Initial sync establishes baseline with no unread tags
+        repo.syncLatestReleaseTag(tracked.id)
+        val initial = repo.state.value.snapshots.getValue(tracked.id)
+        assertTrue(initial.anyReleaseBaselineKnown)
+        assertEquals("v1.0.0", initial.latestRelease?.tag)
+        assertNull(initial.latestApk)
+        assertNull(initial.currentReleaseTag)
+        assertTrue(initial.activity.unreadReleaseTags.isEmpty())
+
+        // Subsequent non-APK release updates latestRelease, marks unread, and reports activity for unlinked
+        page = SyncReleasesResult.Page(
+            listOf(
+                ReleaseRecord("v1.1.0", null, Instant.parse("2026-11-10T00:00:00Z")),
+                ReleaseRecord("v1.0.0", null, Instant.parse("2026-11-01T00:00:00Z")),
+            ),
+            etag = "etag-2",
+        )
+        repo.syncLatestReleaseTag(tracked.id)
+        val updated = repo.state.value.snapshots.getValue(tracked.id)
+        assertEquals("v1.1.0", updated.latestRelease?.tag)
+        assertNull(updated.latestApk)
+        assertNull(updated.currentReleaseTag)
+        assertEquals(setOf("v1.1.0"), updated.activity.unreadReleaseTags)
+        assertTrue(SnapshotDiff.hasNewActivity(initial, updated, linked = false))
+        assertFalse(SnapshotDiff.hasNewActivity(initial, updated, linked = true))
+    }
+
+    @Test fun legacySnapshotWithoutAnyReleaseBaselineSkipsOldEtagOnceWithoutUnread() = runBlocking {
+        val seenEtags = mutableListOf<String?>()
+        val repo = repositoryWithSync(
+            fetchInfo = { RepoInfoResult.Fetched(info) },
+            fetchReleases = { etag ->
+                seenEtags += etag
+                if (etag == null) {
+                    SyncReleasesResult.Page(
+                        listOf(ReleaseRecord("v2.0.0", null, Instant.parse("2026-11-05T00:00:00Z"))),
+                        etag = "new-etag",
+                    )
+                } else {
+                    SyncReleasesResult.NotModified
+                }
+            },
+        )
+        repo.restoreRepo(
+            tracked,
+            info.toSnapshot().copy(releaseBaselineKnown = true, releasePageEtag = "old-etag"),
+        )
+
+        repo.syncLatestReleaseTag(tracked.id)
+        val first = repo.state.value.snapshots.getValue(tracked.id)
+        assertEquals(listOf<String?>(null), seenEtags)
+        assertTrue(first.anyReleaseBaselineKnown)
+        assertEquals("v2.0.0", first.latestRelease?.tag)
+        assertEquals("new-etag", first.releasePageEtag)
+        assertTrue(first.activity.unreadReleaseTags.isEmpty())
+
+        repo.syncLatestReleaseTag(tracked.id)
+        assertEquals(listOf(null, "new-etag"), seenEtags)
+    }
+
+    @Test fun markCardReleaseSeenClearsBatchedUnreadForUnlinkedNonApkRepo() = runBlocking {
+        var page = SyncReleasesResult.Page(
+            listOf(ReleaseRecord("v1.0.0", null, Instant.parse("2026-11-01T00:00:00Z"))),
+            etag = "e1",
+        )
+        val repo = repositoryWithSync(
+            fetchInfo = { RepoInfoResult.Fetched(info) },
+            fetchReleases = { page },
+        )
+        repo.restoreRepo(tracked, info.toSnapshot())
+        repo.syncLatestReleaseTag(tracked.id)
+
+        page = SyncReleasesResult.Page(
+            listOf(
+                ReleaseRecord("v1.2.0", null, Instant.parse("2026-11-03T00:00:00Z")),
+                ReleaseRecord("v1.1.0", null, Instant.parse("2026-11-02T00:00:00Z")),
+                ReleaseRecord("v1.0.0", null, Instant.parse("2026-11-01T00:00:00Z")),
+            ),
+            etag = "e2",
+        )
+        repo.syncLatestReleaseTag(tracked.id)
+        val unread = repo.state.value.snapshots.getValue(tracked.id).activity.unreadReleaseTags
+        assertEquals(setOf("v1.2.0", "v1.1.0"), unread)
+
+        repo.markCardReleaseSeen(tracked, "v1.2.0", unread)
+        assertTrue(repo.state.value.snapshots.getValue(tracked.id).activity.unreadReleaseTags.isEmpty())
+    }
+
+    @Test fun refreshRepoPreservesLatestReleaseAndAnyReleaseBaseline() = runBlocking {
+        val updatedInfo = info.copy(stars = 99, etag = "info-2")
+        val repo = repositoryWithSync(
+            fetchInfo = { RepoInfoResult.Fetched(updatedInfo) },
+            fetchReleases = {
+                SyncReleasesResult.Page(
+                    listOf(ReleaseRecord("v1.0.0", null, Instant.parse("2026-11-01T00:00:00Z"))),
+                    etag = "r1",
+                )
+            },
+        )
+        repo.restoreRepo(tracked, info.toSnapshot())
+        repo.syncLatestReleaseTag(tracked.id)
+
+        repo.refreshRepo(tracked.id)
+        val after = repo.state.value.snapshots.getValue(tracked.id)
+        assertEquals(99, after.stars)
+        assertTrue(after.anyReleaseBaselineKnown)
+        assertEquals("v1.0.0", after.latestRelease?.tag)
+    }
+
+    @Test fun linkedRepoIgnoresNonApkReleases() = runBlocking {
+        val linkedRepo = tracked.copy(linkedPackage = "com.example.app")
+        val apk = listOf(ApkAsset("app.apk", "https://example.com/app.apk", 1024L))
+        var page = SyncReleasesResult.Page(
+            listOf(ReleaseRecord("v1.0.0", null, Instant.parse("2026-11-01T00:00:00Z"), apkAssets = apk)),
+            etag = "e1",
+        )
+        val repo = repositoryWithSync(
+            fetchInfo = { RepoInfoResult.Fetched(info) },
+            fetchReleases = { page },
+        )
+        repo.restoreRepo(linkedRepo, info.toSnapshot())
+        repo.syncLatestReleaseTag(linkedRepo.id)
+        val baseline = repo.state.value.snapshots.getValue(linkedRepo.id)
+
+        page = SyncReleasesResult.Page(
+            listOf(
+                ReleaseRecord("v1.1.0-win", null, Instant.parse("2026-11-10T00:00:00Z")),
+                ReleaseRecord("v1.0.0", null, Instant.parse("2026-11-01T00:00:00Z"), apkAssets = apk),
+            ),
+            etag = "e2",
+        )
+        repo.syncLatestReleaseTag(linkedRepo.id)
+        val after = repo.state.value.snapshots.getValue(linkedRepo.id)
+        assertTrue(after.activity.unreadReleaseTags.isEmpty())
+        assertEquals("v1.0.0", after.currentReleaseTag)
+        assertEquals("v1.1.0-win", after.latestRelease?.tag)
+        assertFalse(SnapshotDiff.hasNewActivity(baseline, after, linked = true))
+    }
+
+    @Test fun nonApkReleaseMoveBackDoesNotMarkUnreadAndCompletePageClearsRemovedTags() = runBlocking {
+        var page = SyncReleasesResult.Page(
+            listOf(
+                ReleaseRecord("v1.0.0", null, Instant.parse("2026-11-01T00:00:00Z")),
+            ),
+            etag = "e1",
+        )
+        val repo = repositoryWithSync(
+            fetchInfo = { RepoInfoResult.Fetched(info) },
+            fetchReleases = { page },
+        )
+        repo.restoreRepo(tracked, info.toSnapshot())
+        repo.syncLatestReleaseTag(tracked.id)
+
+        page = SyncReleasesResult.Page(
+            listOf(
+                ReleaseRecord("v2.0.0", null, Instant.parse("2026-11-10T00:00:00Z")),
+                ReleaseRecord("v1.0.0", null, Instant.parse("2026-11-01T00:00:00Z")),
+            ),
+            etag = "e2",
+        )
+        repo.syncLatestReleaseTag(tracked.id)
+        assertEquals(setOf("v2.0.0"), repo.state.value.snapshots.getValue(tracked.id).activity.unreadReleaseTags)
+
+        // v2.0.0 is deleted so v1.0.0 becomes top again: movedBack suppresses unread, complete page prunes v2.0.0
+        page = SyncReleasesResult.Page(
+            listOf(
+                ReleaseRecord("v1.0.0", null, Instant.parse("2026-11-01T00:00:00Z")),
+            ),
+            etag = "e3",
+        )
+        repo.syncLatestReleaseTag(tracked.id)
+        val afterDelete = repo.state.value.snapshots.getValue(tracked.id)
+        assertEquals("v1.0.0", afterDelete.latestRelease?.tag)
+        assertTrue(afterDelete.activity.unreadReleaseTags.isEmpty())
+    }
+
+    private fun repository(fetch: suspend () -> RepoInfoResult): RepoRepository =
+        repositoryWithSync(fetchInfo = fetch, fetchReleases = { SyncReleasesResult.Page(emptyList(), null) })
+
+    private fun repositoryWithSync(
+        fetchInfo: suspend () -> RepoInfoResult,
+        fetchReleases: suspend (String?) -> SyncReleasesResult,
+    ): RepoRepository {
+        val files = temporary.newFolder()
+        val store = AppStateStore(files, temporary.newFolder())
         val provider = object : SourceProvider {
-            override suspend fun repoInfo(owner: String, repo: String, etag: String?) = fetch()
+            override suspend fun repoInfo(owner: String, repo: String, etag: String?) = fetchInfo()
             override suspend fun commits(owner: String, repo: String, page: Int, sha: String?) = emptyList<CommitRecord>()
             override suspend fun releases(owner: String, repo: String, page: Int, perPage: Int) = emptyList<ReleaseRecord>()
+            override suspend fun releasesForSync(owner: String, repo: String, etag: String?) = fetchReleases(etag)
         }
         return RepoRepository(store, mapOf(PROVIDER_GITHUB to provider), files)
     }

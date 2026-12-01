@@ -291,7 +291,9 @@ class DetailViewModel(
     fun markVisibleActivity(releaseTags: Set<String> = emptySet(), commitShas: Set<String> = emptySet()) {
         if (releaseTags.isEmpty() && commitShas.isEmpty()) return
         val history = _state.value
-        val releaseHead = history.releases.take(RELEASES_PER_PAGE).firstOrNull { it.apkAssets.isNotEmpty() }
+        val linked = history.repo?.linkedPackage != null
+        val releaseHead = history.releases.take(RELEASES_PER_PAGE)
+            .firstOrNull { if (linked) it.apkAssets.isNotEmpty() else it.tagName.isNotEmpty() }
             ?.tagName?.takeIf { it in releaseTags }
         val commitHead = history.commits.firstOrNull()?.sha?.takeIf { it in commitShas }
         viewModelScope.launch {

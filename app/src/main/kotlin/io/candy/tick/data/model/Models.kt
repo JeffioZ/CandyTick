@@ -167,8 +167,10 @@ data class RepoSnapshot(
     val importedCommitBaseline: Boolean = false,
     val importedReleaseBaseline: Boolean = false,
     val releaseBaselineKnown: Boolean = false, // 成功查过空列表后，首次发布也算新版本。
+    val anyReleaseBaselineKnown: Boolean = false, // 成功查过第 1 页任意 Release 后立基线（未关联应用仓库用）。
     val activity: RepoActivity = RepoActivity(),
     val latestApk: ApkPublication? = null,
+    val latestRelease: ApkPublication? = null, // 最新任意 Release（不限 APK 资产）
     // v0.5.1 requires all five keys when reopening the persisted subscription state.
     val forks: Int = 0,
     val openIssues: Int = 0,
@@ -176,7 +178,24 @@ data class RepoSnapshot(
     val ownerAvatar: String? = null,
     val htmlUrl: String = "",
 ) {
+    /** 最新含 APK 的可安装发布标签，仅用于更新比较、下载与系统通知。 */
     val currentReleaseTag: String? get() = latestApk?.tag ?: latestReleaseTag
+
+    /** 首页活动时间与展开卡使用的最新发布：已关联本机应用只看 APK，未关联看任意 Release。 */
+    fun trackedRelease(linked: Boolean): ApkPublication? = when {
+        linked -> latestApk
+        anyReleaseBaselineKnown -> latestRelease
+        else -> latestRelease ?: latestApk
+    }
+
+    fun trackedReleaseTag(linked: Boolean): String? = when {
+        linked -> currentReleaseTag
+        anyReleaseBaselineKnown -> latestRelease?.tag
+        else -> latestRelease?.tag ?: currentReleaseTag
+    }
+
+    fun trackedReleaseBaselineKnown(linked: Boolean): Boolean =
+        if (linked) releaseBaselineKnown else anyReleaseBaselineKnown
 }
 
 /** 分支选择器条目：name + 分支 tip 提交时间（纯 per-branch 拉取，上限 ~20） */
