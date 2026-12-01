@@ -67,6 +67,7 @@ import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.PressIconButton
 import io.candy.tick.ui.common.ScrollToTopTitle
 import io.candy.tick.ui.common.TopBarActionRow
+import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.data.InstallManager
 import io.candy.tick.data.SourceError
@@ -681,7 +682,12 @@ fun DetailScreen(
         ) {
             LazyColumn(
                 state = detailListState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .candyScrollBar(
+                        state = detailListState,
+                        trackPadding = PaddingValues(top = topPad, bottom = 32.dp),
+                    ),
                 // 底部 32：全 App 滚动终止留白统一档（footer 元素上下间距见 FooterText v8 + 此 32）
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPad, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(HistoryItemSpacing),

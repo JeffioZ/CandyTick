@@ -89,6 +89,7 @@ import io.candy.tick.R
 import io.candy.tick.ui.common.ErrorBanner
 import io.candy.tick.ui.common.ScrollToTopTitle
 import io.candy.tick.ui.common.TextFieldActionButton
+import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.clearTextFieldAction
 import io.candy.tick.ui.common.scrollToTop
 import top.yukonga.miuix.kmp.basic.Icon
@@ -693,19 +694,27 @@ fun ListScreen(
                             topAppBarScrollBehavior = scrollBehavior,
                             topOffset = if (hasTopInsetBlock) 0.dp else topPad,
                         ) {
+                        val listTopPad = (if (hasTopInsetBlock) 0.dp else topPad) + 5.dp
                         LazyColumn(
                             state = listState,
-                            modifier = Modifier.fillMaxSize().layoutBounds(readViewport.bounds).then(
-                                if (openingListHeight > 0 && !searchVisibility.isIdle) {
-                                    Modifier.holdOpeningViewport(openingListHeight)
-                                } else Modifier,
-                            ),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .candyScrollBar(
+                                    state = listState,
+                                    trackPadding = PaddingValues(top = listTopPad, bottom = 32.dp),
+                                )
+                                .layoutBounds(readViewport.bounds)
+                                .then(
+                                    if (openingListHeight > 0 && !searchVisibility.isIdle) {
+                                        Modifier.holdOpeningViewport(openingListHeight)
+                                    } else Modifier,
+                                ),
                             contentPadding = PaddingValues(
                                 start = 16.dp,
                                 end = 16.dp,
                                 // 5 + spacedBy(8) = 13：第 0 项为常驻横幅槽（隐藏时 0dp），
                                 // 无横幅时与首张卡片总顶隙保持 13dp，横幅出入场零瞬跳且随列表滚入顶栏渐进模糊
-                                top = (if (hasTopInsetBlock) 0.dp else topPad) + 5.dp,
+                                top = listTopPad,
                                 bottom = 32.dp,
                             ),
                             verticalArrangement = Arrangement.spacedBy(8.dp),

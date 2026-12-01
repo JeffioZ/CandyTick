@@ -39,6 +39,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.CandyTick">
 
+        <!-- 应用已完整支持深浅双主题：关闭 OriginOS 强制深色二次反色，避免扭曲配色与着色器（仍正常跟随系统深色） -->
+        <meta-data
+            android:name="android.vivo_nightmode_support"
+            android:value="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

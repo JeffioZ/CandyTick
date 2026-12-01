@@ -75,6 +75,7 @@ import io.candy.tick.ui.common.PressableCard
 import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.SecondaryButton
 import io.candy.tick.ui.common.StatusPage
+import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.refreshRotation
 import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.common.rememberMotionEnabled
@@ -253,17 +254,23 @@ fun StoreUpdatesScreen(
                     .padding(bottom = padding.calculateBottomPadding())
                     .then(if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier),
             ) {
+                val listTopPad = topPad + 4.dp
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
                         // 顶栏自身底部自带约 6dp 视觉留白：+4dp 与下方 spacedBy(10dp) 严格对称
-                        top = topPad + 4.dp,
+                        top = listTopPad,
                         bottom = 32.dp,
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .candyScrollBar(
+                            state = listState,
+                            trackPadding = PaddingValues(top = listTopPad, bottom = 32.dp),
+                        ),
                 ) {
                     item(key = "filter_tabs") {
                         StoreTabs(

@@ -1,6 +1,7 @@
 package io.candy.tick.ui.common
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,7 +42,15 @@ internal fun PickerList(
     }
     Column {
         if (searchable && !scrollSearch) searchField()
-        LazyColumn(state = state, modifier = Modifier.weight(1f, fill = false)) {
+        LazyColumn(
+            state = state,
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .candyScrollBar(
+                    state = state,
+                    trackPadding = PaddingValues(vertical = 4.dp),
+                ),
+        ) {
             if (searchable && scrollSearch) item(key = 0) { searchField() }
             content()
         }

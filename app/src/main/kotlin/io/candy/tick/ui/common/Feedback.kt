@@ -261,8 +261,8 @@ fun FeedbackHost() {
                     )
                 }
                 val surfaceModifier = if (backdrop != null) {
-                    // 使用 miuix-blur 的 drawBackdrop + blur（与 GlassBottomSheet 同引擎，规避 0.9.5-rc02
-                    // glassPanel/kVogel[25] 着色器在 Android 13/14 AGSL 上的编译崩溃）
+                    // 使用 miuix-blur 的 drawBackdrop + blur（0.9.5-rc03 已修复 kVogel AGSL 崩溃，但瞬时胶囊
+                    // 带 AnimatedContent 尺寸形变，纯模糊比折射 glassPanel 更轻量且无形变折射畸变）
                     Modifier
                         .clip(feedbackShape)
                         .drawBackdrop(

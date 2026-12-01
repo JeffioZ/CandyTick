@@ -68,8 +68,8 @@ internal fun sheetDividerColor(): Color {
     }
 }
 
-/** 对齐 Miuix 0.9.5 GlassTopAppBarKt.TopBarProgressiveGradient 官方衰减曲线（pow(x, 0.25)） */
-private val TopBarProgressiveGradient = ProgressiveBlur.Top.copy(curve = 0.25f)
+/** 对齐 Miuix 0.9.5-rc03 GlassTopAppBarKt 的渐进衰减曲线（pow(x, 0.6)） */
+private val TopBarProgressiveGradient = ProgressiveBlur.Top.copy(curve = 0.6f)
 
 /** 对齐 Miuix 0.9.5 TopAppBarBandBrush 的 16 段 Perlin smootherstep 渐变遮罩，首尾一二阶导数归零消除马赫带 */
 private fun topBarSmootherstepBrush(bg: Color, strength: Float): Brush {
@@ -82,9 +82,9 @@ private fun topBarSmootherstepBrush(bg: Color, strength: Float): Brush {
 }
 
 /**
- * 顶栏背后渐进模糊层（API 33+）：完全对齐 miuix 0.9.5 GlassTopAppBar 官方参数
+ * 顶栏背后渐进模糊层（API 33+）：对齐 miuix 0.9.5-rc03 GlassTopAppBar 官方参数
  * （[top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults.ProgressiveBlurRadius] 32dp +
- * `ProgressiveBlur.Top.copy(curve = 0.25f)` + 16 段 Perlin smootherstep 遮罩）；
+ * `ProgressiveBlur.Top.copy(curve = 0.6f)` + 16 段 Perlin smootherstep 遮罩）；
  * 仅在列表离开顶部（[active] = true）时平滑渐入，静止在顶部零离屏采样开销；
  * API 29-32（[backdrop] 为 null）自动降级为不透明页面底色，防止列表滚到透明顶栏下与标题文字重叠；
  * 只走 miuix-blur 引擎，不触发 glassPanel 着色器。

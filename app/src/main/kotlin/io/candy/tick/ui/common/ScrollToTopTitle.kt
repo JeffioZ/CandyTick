@@ -9,10 +9,12 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,6 +54,8 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
+import top.yukonga.miuix.kmp.basic.verticalScrollBar
+import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -222,3 +226,19 @@ internal suspend fun ScrollState.scrollToTop(animated: Boolean) {
     if (value == 0 && !isScrollInProgress) return
     if (animated) animateScrollTo(0) else scrollTo(0)
 }
+
+/**
+ * 长列表右侧轻量滚动指示条（miuix 0.9.5 零重组 Modifier.Node 实现）：
+ * 显式关闭交互（interactive = false），避免右缘 24dp 触控区与系统返回手势、
+ * 卡片滑删及右侧动作钮竞争；3.64dp 宽 + 3.46dp 右边距落在列表行右侧留白内，不超一屏自动隐藏。
+ */
+@OptIn(ExperimentalScrollBarApi::class)
+@Composable
+internal fun Modifier.candyScrollBar(
+    state: ScrollableState,
+    trackPadding: PaddingValues = PaddingValues(0.dp),
+): Modifier = verticalScrollBar(
+    state = state,
+    trackPadding = trackPadding,
+    interactive = false,
+)
