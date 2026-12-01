@@ -126,8 +126,16 @@ fun DetailScreen(
     // 从安装器返回（ON_RESUME）：本机版本可能已变（装完新 APK），通知 VM 重算版本对比
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        var paused = false
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vm.onAppResume()
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> paused = true
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> if (paused) {
+                    paused = false
+                    vm.onAppResume()
+                }
+                else -> Unit
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -340,38 +348,40 @@ fun DetailScreen(
         state.repo?.let { io.candy.tick.util.installedVersionName(context, it) }
     }
 
-    LaunchedEffect(vm, releaseRequestId) {
-        vm.events.collect { event ->
-            when (event) {
-                is DetailViewModel.Event.InstallResultEvent -> when (val r = event.result) {
-                    is InstallManager.InstallResult.Success -> io.candy.tick.ui.common.Feedback.show(doneMsg)
-                    is InstallManager.InstallResult.Failed -> io.candy.tick.ui.common.Feedback.show(
-                        text = when {
-                            r.signatureMismatch -> mismatchMsg
-                            r.message.isNullOrBlank() -> failedMsg
-                            else -> failedWithReason.format(r.message)
-                        },
-                        isError = true,
-                        errorCode = when {
-                            r.signatureMismatch -> "E-APK-SIG"
-                            r.statusCode != null -> "E-APK-${r.statusCode}"
-                            else -> "E-APK"
-                        },
-                    )
-                    InstallManager.InstallResult.PendingUserAction -> Unit // 系统确认界面已接管
-                    InstallManager.InstallResult.Cancelled -> Unit // 用户取消≠失败（design.md:180）
-                    InstallManager.InstallResult.NeedsInstallPermission ->
-                        io.candy.tick.ui.common.Feedback.show(text = needPermMsg, isError = true, errorCode = "E-PERM")
-                }
-                is DetailViewModel.Event.AutoLinked -> io.candy.tick.ui.common.Feedback.show(autoLinkedFmt.format(event.displayName))
-                DetailViewModel.Event.DownloadMissing ->
-                    io.candy.tick.ui.common.Feedback.show(missingDownloadMsg, isError = true, errorCode = "E-FILE")
-                is DetailViewModel.Event.ChoosePackage -> {
-                    browsing = false
-                    positioned = false
-                    savedTab = DetailViewModel.DetailTab.RELEASES
-                    packageTag = event.tag
-                    attempt++
+    LaunchedEffect(vm, releaseRequestId, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            vm.events.collect { event ->
+                when (event) {
+                    is DetailViewModel.Event.InstallResultEvent -> when (val r = event.result) {
+                        is InstallManager.InstallResult.Success -> io.candy.tick.ui.common.Feedback.show(doneMsg)
+                        is InstallManager.InstallResult.Failed -> io.candy.tick.ui.common.Feedback.show(
+                            text = when {
+                                r.signatureMismatch -> mismatchMsg
+                                r.message.isNullOrBlank() -> failedMsg
+                                else -> failedWithReason.format(r.message)
+                            },
+                            isError = true,
+                            errorCode = when {
+                                r.signatureMismatch -> "E-APK-SIG"
+                                r.statusCode != null -> "E-APK-${r.statusCode}"
+                                else -> "E-APK"
+                            },
+                        )
+                        InstallManager.InstallResult.PendingUserAction -> Unit // 系统确认界面已接管
+                        InstallManager.InstallResult.Cancelled -> Unit // 用户取消≠失败（design.md:180）
+                        InstallManager.InstallResult.NeedsInstallPermission ->
+                            io.candy.tick.ui.common.Feedback.show(text = needPermMsg, isError = true, errorCode = "E-PERM")
+                    }
+                    is DetailViewModel.Event.AutoLinked -> io.candy.tick.ui.common.Feedback.show(autoLinkedFmt.format(event.displayName))
+                    DetailViewModel.Event.DownloadMissing ->
+                        io.candy.tick.ui.common.Feedback.show(missingDownloadMsg, isError = true, errorCode = "E-FILE")
+                    is DetailViewModel.Event.ChoosePackage -> {
+                        browsing = false
+                        positioned = false
+                        savedTab = DetailViewModel.DetailTab.RELEASES
+                        packageTag = event.tag
+                        attempt++
+                    }
                 }
             }
         }
@@ -559,6 +569,7 @@ fun DetailScreen(
                                     actionLabel = if (detailAtTop && !commitsTab &&
                                         expandedNotes.count { it in releaseTagNames } > 0
                                     ) R.string.collapse_all else R.string.scroll_to_top,
+                                    animateText = true,
                                     onClick = {
                                         browsing = true
                                         // 已在顶部再点一下：收起版本页签全部展开的更新日志。

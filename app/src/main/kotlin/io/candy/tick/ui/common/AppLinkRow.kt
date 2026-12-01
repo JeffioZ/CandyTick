@@ -1,7 +1,12 @@
 package io.candy.tick.ui.common
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -27,6 +32,14 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val LinkActionSize = 48.dp
 
+private enum class LinkTrailingMode { CHEVRON, SUGGESTED, CHANGE_ONLY, CHANGE_AND_UNLINK }
+
+private sealed interface LinkLeadingState {
+    data object Pending : LinkLeadingState
+    data object Placeholder : LinkLeadingState
+    data class App(val bitmap: ImageBitmap) : LinkLeadingState
+}
+
 @Composable
 internal fun AppLinkRow(
     appIcon: ImageBitmap?,
@@ -40,6 +53,7 @@ internal fun AppLinkRow(
 ) {
     val scheme = MiuixTheme.colorScheme
     val motionEnabled = rememberMotionEnabled()
+    val duration = if (motionEnabled) Motion.PHASE else 0
     val surface by animateColorAsState(
         if (suggested) scheme.tertiaryContainer else scheme.surfaceContainer,
         tween(if (motionEnabled) Motion.MICRO else 0),
@@ -52,6 +66,17 @@ internal fun AppLinkRow(
         role = Role.Button,
         onClick = onClick,
     )
+    val leadingState = when {
+        appIcon != null -> LinkLeadingState.App(appIcon)
+        iconPending -> LinkLeadingState.Pending
+        else -> LinkLeadingState.Placeholder
+    }
+    val trailingMode = when {
+        onChangeApp == null -> LinkTrailingMode.CHEVRON
+        suggested -> LinkTrailingMode.SUGGESTED
+        onUnlink != null -> LinkTrailingMode.CHANGE_AND_UNLINK
+        else -> LinkTrailingMode.CHANGE_ONLY
+    }
     Row(
         // 圆角同卡内其他色块（版本卡标题行、APK 行、首页展开行）：10dp
         modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(tint)
@@ -59,35 +84,60 @@ internal fun AppLinkRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(LinkActionSize), contentAlignment = Alignment.Center) {
-            if (appIcon != null) {
-                AppIconImage(appIcon, 22.dp, 6.dp)
-            } else if (!iconPending) {
-                LinkGlyph(R.drawable.ic_link)
+            AnimatedContent(
+                targetState = leadingState,
+                contentAlignment = Alignment.Center,
+                transitionSpec = {
+                    (fadeIn(tween(duration)) togetherWith fadeOut(tween(duration / 2))).using(null)
+                },
+                label = "linkLeadingIcon",
+            ) { state ->
+                when (state) {
+                    is LinkLeadingState.App -> AppIconImage(state.bitmap, 22.dp, 6.dp)
+                    LinkLeadingState.Pending -> Box(Modifier.size(22.dp))
+                    LinkLeadingState.Placeholder -> LinkGlyph(R.drawable.ic_link)
+                }
             }
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { label() }
-        if (onChangeApp == null) {
-            Box(Modifier.size(LinkActionSize), contentAlignment = Alignment.Center) {
-                LinkGlyph(R.drawable.ic_chevron_right)
+        AnimatedContent(
+            targetState = trailingMode,
+            contentAlignment = Alignment.CenterEnd,
+            transitionSpec = {
+                (fadeIn(tween(duration)) togetherWith fadeOut(tween(duration / 2)))
+                    .using(SizeTransform(clip = true) { _, _ -> tween(duration, easing = Motion.Decelerate) })
+            },
+            label = "linkTrailingActions",
+        ) { mode ->
+            val currentMode = mode == trailingMode
+            @Composable
+            fun changeButton(icon: Int, descRes: Int) {
+                PressIconButton(
+                    onClick = { onChangeApp?.invoke() },
+                    enabled = currentMode && onChangeApp != null,
+                    contentDescription = stringResource(descRes),
+                    tintInset = 6.dp,
+                    containerColor = surface,
+                ) { LinkGlyph(icon) }
             }
-        } else {
-            PressIconButton(
-                onClick = onChangeApp,
-                contentDescription = stringResource(
-                    if (suggested) R.string.detail_link_app_other else R.string.detail_link_change,
-                ),
-                tintInset = 6.dp,
-                containerColor = surface,
-            ) { LinkGlyph(if (suggested) R.drawable.ic_more else R.drawable.ic_link) }
-        }
-        if (onUnlink != null) {
-            PressIconButton(
-                onClick = onUnlink,
-                contentDescription = stringResource(R.string.detail_unlink),
-                tintInset = 6.dp,
-                containerColor = surface,
-            ) {
-                LinkGlyph(R.drawable.ic_unlink)
+            when (mode) {
+                LinkTrailingMode.CHEVRON -> Box(Modifier.size(LinkActionSize), contentAlignment = Alignment.Center) {
+                    LinkGlyph(R.drawable.ic_chevron_right)
+                }
+                LinkTrailingMode.SUGGESTED -> changeButton(R.drawable.ic_more, R.string.detail_link_app_other)
+                LinkTrailingMode.CHANGE_ONLY -> changeButton(R.drawable.ic_link, R.string.detail_link_change)
+                LinkTrailingMode.CHANGE_AND_UNLINK -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    changeButton(R.drawable.ic_link, R.string.detail_link_change)
+                    PressIconButton(
+                        onClick = { onUnlink?.invoke() },
+                        enabled = currentMode && onUnlink != null,
+                        contentDescription = stringResource(R.string.detail_unlink),
+                        tintInset = 6.dp,
+                        containerColor = surface,
+                    ) {
+                        LinkGlyph(R.drawable.ic_unlink)
+                    }
+                }
             }
         }
     }

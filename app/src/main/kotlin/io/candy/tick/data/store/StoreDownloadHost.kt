@@ -33,10 +33,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class StoreDownloadFailure {
     NETWORK,
@@ -101,6 +103,7 @@ class StoreDownloadHost(
     private val checker: StoreUpdateChecker,
     private val sources: Map<String, StoreSource>,
     private val isAppVisible: () -> Boolean = { true },
+    private val isAppResumed: StateFlow<Boolean> = MutableStateFlow(true),
 ) {
     private val _states = MutableStateFlow<Map<String, StoreTaskState>>(emptyMap())
     val states: StateFlow<Map<String, StoreTaskState>> = _states.asStateFlow()
@@ -287,7 +290,7 @@ class StoreDownloadHost(
                 _states.update { it + (pkg to ready(original)) }
                 return
             }
-            installManager.installStoreFiles(files, key) { id ->
+            installManager.installStoreFiles(files, key, displayName = original.displayAssetName) { id ->
                 val code = installedCode(pkg)
                 val pending = original.copy(store = details.copy(sessionId = id))
                 if (code == null || code >= details.versionCode || !canSubmit()) false else {
@@ -295,6 +298,12 @@ class StoreDownloadHost(
                     if (stateStore.state.value.storeState.downloaded[pkg] == pending) current = pending
                     saved && canSubmit()
                 }
+            }
+        }
+        if (result == InstallManager.InstallResult.PendingUserAction) {
+            val leftApp = withTimeoutOrNull(1_500L) { isAppResumed.first { !it } } != null
+            if (leftApp) {
+                isAppResumed.first { it }
             }
         }
         if (stateStore.state.value.storeState.downloaded[pkg] != current) return
@@ -313,6 +322,16 @@ class StoreDownloadHost(
             showFailure(pkg, details.sourceId, details.versionCode, StoreDownloadFailure.SIGNATURE_MISMATCH)
         } else if (result is InstallManager.InstallResult.Failed) {
             showFailure(pkg, details.sourceId, details.versionCode, StoreDownloadFailure.INSTALL_FAILED)
+        } else if (result == InstallManager.InstallResult.NeedsInstallPermission) {
+            val readyState = ready(original)
+            _states.update { it + (pkg to readyState) }
+            if (allowUnknownSignature && isAppVisible()) {
+                val pending = pkg to readyState
+                if (awaitingPermission.compareAndSet(null, pending) && !installManager.openInstallPermissionSettings()) {
+                    awaitingPermission.compareAndSet(pending, null)
+                    showFailure(pkg, details.sourceId, details.versionCode, StoreDownloadFailure.INSTALL_FAILED)
+                }
+            }
         } else {
             _states.update { it + (pkg to ready(original)) }
         }
@@ -429,7 +448,7 @@ class StoreDownloadHost(
             scope.launch(Dispatchers.IO) { reconcileFiles(packageName) }
             return false
         }
-        if (installManager.canRequestInstalls()) {
+        if (details.splits.isEmpty() || installManager.canRequestInstalls()) {
             if (requestPermission || canAutoInstall(details)) {
                 return enqueue(packageName, record, target, allowUnknownSignature = requestPermission)
             }
@@ -450,7 +469,8 @@ class StoreDownloadHost(
     }
 
     private fun canAutoInstall(details: StoreApkDetails) = !details.warn32Bit && details.signatureVerified &&
-        isAppVisible() && stateStore.state.value.settings.autoInstallDownload && installManager.canRequestInstalls()
+        isAppVisible() && stateStore.state.value.settings.autoInstallDownload &&
+        (details.splits.isEmpty() || installManager.canRequestInstalls())
 
     @Synchronized
     fun cancel(packageName: String) {

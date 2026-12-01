@@ -22,6 +22,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -114,7 +115,13 @@ internal fun DetailConfirmationSheet(
 }
 
 private data class LinkRow(val packageName: String, val label: String, val suggested: Boolean)
-private data class HeaderApp(val icon: AppIconResult?, val version: String?)
+private data class HeaderApp(
+    val icon: AppIconResult?,
+    val version: String?,
+    val title: String,
+    val link: LinkRow?,
+    val linkIcon: AppIconResult?,
+)
 private data class HeaderVersion(val tag: String, val local: String?, val comparison: Int?)
 
 /** Only the changed section takes up or releases space, including its gap above. */
@@ -175,10 +182,21 @@ internal fun HeaderCard(
     val link = linked ?: state.linkSuggestion?.let { LinkRow(it.first, it.second, true) }
     val iconResult = rememberAppIconResult(link?.packageName, refreshKey = state.installEpoch)
     val avatar = repoAvatarIcon(linked?.packageName, iconResult.takeIf { linked != null })
-    // Keep the previous avatar and local version together while another app's icon is being read.
+    val targetTitle = repo.noteName?.takeIf { it.isNotBlank() } ?: repo.repo
+    // Keep the previous avatar, title, local version, and link row together while another app's icon is being read.
     val headerApp by key(repo.id) {
-        produceState(HeaderApp(avatar, localVersion), linked?.packageName, localVersion, avatar) {
-            if (avatar != null) value = HeaderApp(avatar, localVersion)
+        produceState(
+            HeaderApp(avatar, localVersion, targetTitle, link, iconResult),
+            linked?.packageName,
+            localVersion,
+            targetTitle,
+            link,
+            avatar,
+            iconResult,
+        ) {
+            if (avatar != null && (link == null || iconResult != null)) {
+                value = HeaderApp(avatar, localVersion, targetTitle, link, iconResult)
+            }
         }
     }
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -187,11 +205,12 @@ internal fun HeaderCard(
             RepoIdentityHeader(
                 owner = repo.owner,
                 repo = repo.repo,
-                title = repo.noteName ?: repo.repo,
+                title = headerApp.title,
                 stars = snapshot?.stars,
                 branch = currentBranch,
                 isNonDefaultBranch = isNonDefaultBranch,
                 onBranchClick = onSelectBranch,
+                animateTitle = true,
                 // 源明确不可访问时与首页同口径翻「不可访问」徽章（成功刷新经 refresh() 复位）；
                 // 瞬时失败不翻——快照活跃度仍真实
                 badge = {
@@ -206,7 +225,7 @@ internal fun HeaderCard(
                     owner = repo.owner,
                     repo = repo.repo,
                     icon = headerApp.icon,
-                    label = repo.noteName?.takeIf { it.isNotBlank() } ?: repo.repo,
+                    label = headerApp.title,
                 )
             }
 
@@ -236,7 +255,7 @@ internal fun HeaderCard(
             // star 挪名称旁，push 时间由首页折叠卡表达）
 
             // ── 版本分区（有 tag 时显示分隔线 + 版本行 + 操作按钮）──
-            val isLinked = repo.linkedPackage != null
+            val isLinked = headerApp.link?.let { !it.suggested } == true
             val apkTag = snapshot?.currentReleaseTag
             val tag = snapshot?.trackedReleaseTag(isLinked)
             val displayedVersion = headerApp.version.takeIf { isLinked }
@@ -308,7 +327,7 @@ internal fun HeaderCard(
             // ── 关联分区（始终存在，固定卡底）；前置 8dp 与上方版本区呼吸对称 ──
             Spacer(Modifier.height(8.dp))
             SectionDivider()
-            LinkedAppRow(link, iconResult, onChangeLinked, onLinkSuggestion, onUnlink)
+            LinkedAppRow(headerApp.link, headerApp.linkIcon, onChangeLinked, onLinkSuggestion, onUnlink)
         }
     }
 }
@@ -322,8 +341,14 @@ private fun LinkedAppRow(
     onUnlink: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val duration = if (rememberMotionEnabled()) Motion.PHASE else 0
     val suggested = link?.suggested == true
     val linked = link != null && !suggested
+    val rowText = when {
+        link == null -> stringResource(R.string.detail_link_app)
+        suggested -> stringResource(R.string.detail_auto_link_hint, link.label)
+        else -> stringResource(R.string.detail_linked_app, link.label)
+    }
     AppLinkRow(
         appIcon = icon?.bitmap,
         iconPending = link != null && icon == null,
@@ -337,16 +362,22 @@ private fun LinkedAppRow(
         onChangeApp = if (link == null) null else onChangeLinked,
         onUnlink = if (linked) onUnlink else null,
     ) {
-        Text(
-            text = when {
-                link == null -> stringResource(R.string.detail_link_app)
-                suggested -> stringResource(R.string.detail_auto_link_hint, link.label)
-                else -> stringResource(R.string.detail_linked_app, link.label)
+        AnimatedContent(
+            targetState = rowText to suggested,
+            contentAlignment = Alignment.CenterStart,
+            transitionSpec = {
+                (fadeIn(tween(duration)) togetherWith fadeOut(tween(duration / 2)))
+                    .using(SizeTransform(clip = false) { _, _ -> tween(duration, easing = Motion.Decelerate) })
             },
-            style = MiuixTheme.textStyles.footnote1,
-            color = if (suggested) scheme.onPrimaryContainer else scheme.onBackgroundVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+            label = "linkedAppLabel",
+        ) { (text, isSuggested) ->
+            Text(
+                text = text,
+                style = MiuixTheme.textStyles.footnote1,
+                color = if (isSuggested) scheme.onPrimaryContainer else scheme.onBackgroundVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

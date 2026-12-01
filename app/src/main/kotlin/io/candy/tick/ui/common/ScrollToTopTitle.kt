@@ -1,5 +1,11 @@
 package io.candy.tick.ui.common
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,21 +61,39 @@ internal fun ScrollToTopTitle(
     modifier: Modifier = Modifier,
     actionLabel: Int = R.string.scroll_to_top,
     style: TextStyle = MiuixTheme.textStyles.title4,
+    animateText: Boolean = false,
 ) {
-    Box(
-        modifier = modifier
-            .titleAction(onClick, actionLabel)
-            .sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-        contentAlignment = Alignment.Center,
-    ) {
+    val duration = if (animateText && rememberMotionEnabled()) Motion.PHASE else 0
+    @Composable
+    fun titleText(value: String) {
         Text(
-            text = text,
+            text = value,
             style = style,
             color = MiuixTheme.colorScheme.onBackground,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+    Box(
+        modifier = modifier
+            .titleAction(onClick, actionLabel)
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (animateText) {
+            AnimatedContent(
+                targetState = text,
+                contentAlignment = Alignment.Center,
+                transitionSpec = {
+                    (fadeIn(tween(duration)) togetherWith fadeOut(tween(duration / 2)))
+                        .using(SizeTransform(clip = false) { _, _ -> tween(duration, easing = Motion.Decelerate) })
+                },
+                label = "scrollToTopTitle",
+            ) { titleText(it) }
+        } else {
+            titleText(text)
+        }
     }
 }
 

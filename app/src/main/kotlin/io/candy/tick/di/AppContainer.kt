@@ -38,9 +38,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /** 手动 DI（design.md：页面少，框架是负资产） */
-class AppContainer(context: Context, internal val isAppVisible: () -> Boolean) {
+class AppContainer(
+    context: Context,
+    internal val isAppVisible: () -> Boolean,
+    internal val isAppResumed: StateFlow<Boolean> = MutableStateFlow(true),
+) {
 
     /** 安装结果与更新任务跨页面存活。 */
     internal val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -146,6 +151,7 @@ class AppContainer(context: Context, internal val isAppVisible: () -> Boolean) {
             installManager = installManager,
             checker = storeUpdateChecker,
             isAppVisible = isAppVisible,
+            isAppResumed = isAppResumed,
             sources = storeSources,
         )
     }

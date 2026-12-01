@@ -15,8 +15,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -74,6 +77,9 @@ class RepoDownloadHost(
     private val _states = MutableStateFlow<Map<Long, RepoDownloadState>>(emptyMap())
     val states: StateFlow<Map<Long, RepoDownloadState>> = _states.asStateFlow()
 
+    private val _autoLinked = MutableSharedFlow<Pair<Long, String>>(extraBufferCapacity = 8)
+    val autoLinked: SharedFlow<Pair<Long, String>> = _autoLinked.asSharedFlow()
+
     private val jobs = ConcurrentHashMap<Long, Job>()
     private val jobGens = ConcurrentHashMap<Long, Long>()
     private val nextGen = AtomicLong(0)
@@ -84,24 +90,42 @@ class RepoDownloadHost(
             installManager.packageInstalled.collect { pkg ->
                 val repos = repository.state.value.repos
                 val matching = repos.mapNotNull { repo ->
-                    repo.downloadedApk?.takeIf { it.packageName == pkg }?.let { repo.id to it }
+                    repo.downloadedApk?.takeIf { it.packageName == pkg }?.let { repo to it }
                 }
                 if (matching.isNotEmpty()) {
                     val pm = appContext.packageManager
                     val installed = runCatching { pm.getPackageInfo(pkg, 0) }.getOrNull()
-                    if (installed != null) for ((id, record) in matching) {
+                    if (installed != null) for ((repo, record) in matching) {
+                        val id = repo.id
                         val file = File(appContext.filesDir, "apks/$id/${record.fileName}")
                         val archive = runCatching { pm.getPackageArchiveInfo(file.absolutePath, 0) }.getOrNull()
                         if (archive != null && archive.packageName == pkg &&
                             archive.longVersionCode == installed.longVersionCode && archive.versionName == installed.versionName
-                        ) deleteRecord(id, record)
+                        ) {
+                            if (repo.linkedPackage == null && !repo.autoLinkDismissed) {
+                                val label = io.candy.tick.util.labelOf(appContext, pkg) ?: io.candy.tick.util.apkLabelOf(appContext, file)
+                                if (repository.setLinkedPackage(id, pkg, newLabel = label, onlyIfUnlinked = true, expectedDownload = record)) {
+                                    _autoLinked.tryEmit(id to (label?.takeIf { it.isNotBlank() } ?: pkg))
+                                }
+                            }
+                            deleteRecord(id, record)
+                        }
                     }
                 }
-                if (repos.any { it.linkedPackage == pkg }) {
+                if (repository.state.value.repos.any { it.linkedPackage == pkg }) {
                     Notifications.reconcileRepoNotifications(appContext, repository.state.value)
                 }
             }
         }
+    }
+
+    private fun isPackageInstalled(pkg: String): Boolean = try {
+        appContext.packageManager.getPackageInfo(pkg, 0)
+        true
+    } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        true
     }
 
     fun download(
@@ -109,7 +133,6 @@ class RepoDownloadHost(
         release: ReleaseRecord,
         asset: ApkAsset,
         fromHeader: Boolean = false,
-        onAutoLinked: (String) -> Unit = {},
     ) {
         if (jobs[repoId]?.isActive == true) return
         val subscription = repository.state.value.repos.find { it.id == repoId } ?: return
@@ -148,11 +171,11 @@ class RepoDownloadHost(
                 if (jobGens[repoId] != gen) return@launch
                 val repo = repository.state.value.repos.find { it.id == repoId } ?: return@launch
                 if (repo.downloadedApk?.fileName != dest.name) return@launch
-                if (!pkg.isNullOrBlank() && repo.linkedPackage == null && !repo.autoLinkDismissed) {
-                    val label = io.candy.tick.util.apkLabelOf(appContext, dest)
+                if (!pkg.isNullOrBlank() && repo.linkedPackage == null && !repo.autoLinkDismissed && isPackageInstalled(pkg)) {
+                    val label = io.candy.tick.util.labelOf(appContext, pkg) ?: io.candy.tick.util.apkLabelOf(appContext, dest)
                     if (jobGens[repoId] != gen) return@launch
                     if (repository.setLinkedPackage(repoId, pkg, newLabel = label, onlyIfUnlinked = true, expectedDownload = record)) {
-                        onAutoLinked(label?.takeIf { it.isNotBlank() } ?: pkg)
+                        _autoLinked.tryEmit(repoId to (label?.takeIf { it.isNotBlank() } ?: pkg))
                     }
                 }
                 // Decide on the same thread as Activity visibility changes, after the file is saved.

@@ -28,6 +28,8 @@ class CandyTickApp : Application() {
 
     private var startedActivities = 0
     private val visible = MutableStateFlow(false)
+    private var resumedActivities = 0
+    private val resumed = MutableStateFlow(false)
 
     override fun onCreate() {
         super.onCreate()
@@ -52,7 +54,7 @@ class CandyTickApp : Application() {
             }
             defaultHandler?.uncaughtException(thread, throwable)
         }
-        container = AppContainer(this) { visible.value }
+        container = AppContainer(this, isAppVisible = { visible.value }, isAppResumed = resumed)
         // 状态文件损坏重置：向用户明说，而不是表现为「订阅悄悄变空」
         container.appScope.launch {
             container.appStateStore.corruptResetNotices.collect {
@@ -195,8 +197,13 @@ class CandyTickApp : Application() {
 
             override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) {}
             override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) {}
-            override fun onActivityResumed(activity: Activity) {}
-            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivityResumed(activity: Activity) {
+                if (++resumedActivities == 1) resumed.value = true
+            }
+
+            override fun onActivityPaused(activity: Activity) {
+                if (--resumedActivities == 0) resumed.value = false
+            }
             override fun onActivityDestroyed(activity: Activity) {}
         })
     }

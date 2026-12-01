@@ -241,22 +241,41 @@ internal fun RepoIdentityHeader(
     isNonDefaultBranch: Boolean = false,
     onBranchClick: (() -> Unit)? = null,
     badge: (@Composable () -> Unit)? = null,
+    animateTitle: Boolean = false,
     avatar: @Composable () -> Unit,
 ) {
+    val titleDuration = if (animateTitle && rememberMotionEnabled()) Motion.PHASE else 0
     Row(verticalAlignment = Alignment.CenterVertically) {
         avatar()
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = title,
-                        style = MiuixTheme.textStyles.title4,
-                        color = MiuixTheme.colorScheme.onBackground,
-                        maxLines = titleMaxLines,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
+                    @Composable
+                    fun headerTitle(value: String, titleModifier: Modifier = Modifier) {
+                        Text(
+                            text = value,
+                            style = MiuixTheme.textStyles.title4,
+                            color = MiuixTheme.colorScheme.onBackground,
+                            maxLines = titleMaxLines,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = titleModifier,
+                        )
+                    }
+                    if (animateTitle) {
+                        AnimatedContent(
+                            targetState = title,
+                            contentAlignment = Alignment.CenterStart,
+                            modifier = Modifier.weight(1f, fill = false),
+                            transitionSpec = {
+                                (fadeIn(tween(titleDuration)) togetherWith fadeOut(tween(titleDuration / 2)))
+                                    .using(SizeTransform(clip = false) { _, _ -> tween(titleDuration, easing = Motion.Decelerate) })
+                            },
+                            label = "repoHeaderTitle",
+                        ) { headerTitle(it) }
+                    } else {
+                        headerTitle(title, Modifier.weight(1f, fill = false))
+                    }
                     if (stars != null) {
                         Spacer(Modifier.width(8.dp))
                         StarCount(CountFormat.format(stars))

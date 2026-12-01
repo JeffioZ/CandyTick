@@ -19,6 +19,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -174,22 +175,10 @@ class InstallManager(private val context: Context, private val scope: CoroutineS
         // Older downloads may have a generated .apk filename even for a split archive.
         val extension = ApkPicker.packageExtension(displayName) ?: file.extension.lowercase()
         val isApk = extension == "apk"
-        val uri = runCatching {
-            androidx.core.content.FileProvider.getUriForFile(
-                context, "${context.packageName}.fileprovider", file, File(displayName).name,
-            )
-        }.getOrNull()
-        val view = uri?.let {
-            Intent(Intent.ACTION_VIEW)
-                .setDataAndType(it, if (isApk) "application/vnd.android.package-archive" else "application/octet-stream")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        if (view != null) {
-            runCatching { context.startActivity(view) }.onSuccess {
-                // 安装流程已交外部接管（第三方或系统安装器 UI），结果不再回调本应用
-                results.tryEmit(Event(key, InstallResult.PendingUserAction))
-                return
-            }
+        if (launchActionView(file, displayName, isApk)) {
+            // 安装流程已交外部接管（第三方或系统安装器 UI），结果不再回调本应用
+            results.tryEmit(Event(key, InstallResult.PendingUserAction))
+            return
         }
         if (isApk) {
             scope.launch(Dispatchers.IO) {
@@ -201,6 +190,21 @@ class InstallManager(private val context: Context, private val scope: CoroutineS
         }
     }
 
+    private fun launchActionView(file: File, displayName: String, isApk: Boolean): Boolean {
+        val safeDisplayName = displayName.replace('/', '_').replace('\\', '_')
+            .let { File(it).name }
+            .ifBlank { file.name }
+        val uri = runCatching {
+            androidx.core.content.FileProvider.getUriForFile(
+                context, "${context.packageName}.fileprovider", file, safeDisplayName,
+            )
+        }.getOrNull() ?: return false
+        val view = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, if (isApk) "application/vnd.android.package-archive" else "application/octet-stream")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching { context.startActivity(view) }.isSuccess
+    }
+
     /** Keeps the worker alive until PackageInstaller accepts (or rejects) the commit. */
     suspend fun submitSelfUpdate(file: File): Boolean =
         submitFiles(listOf(file), DownloadKey.SelfUpdate, true, beforeCommit = { true }) {
@@ -208,8 +212,21 @@ class InstallManager(private val context: Context, private val scope: CoroutineS
         } != null
 
     suspend fun installStoreFiles(
-        files: List<File>, key: DownloadKey.Store, beforeCommit: suspend (Int) -> Boolean,
+        files: List<File>,
+        key: DownloadKey.Store,
+        displayName: String = files.firstOrNull()?.name.orEmpty(),
+        beforeCommit: suspend (Int) -> Boolean,
     ): InstallResult {
+        if (files.size == 1) {
+            val singleResult = withContext(Dispatchers.Main.immediate) {
+                if (!isAppVisible()) return@withContext InstallResult.Cancelled
+                val file = files.first()
+                if (launchActionView(file, displayName.ifBlank { file.name }, isApk = true)) {
+                    InstallResult.PendingUserAction
+                } else null
+            }
+            if (singleResult != null) return singleResult
+        }
         var immediate: InstallResult = InstallResult.Failed(null, false)
         val id = submitFiles(files, key, false, beforeCommit) { immediate = it } ?: return immediate
         return awaitStoreSession(id, recovering = false)

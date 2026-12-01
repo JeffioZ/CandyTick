@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.map
@@ -208,9 +210,12 @@ class DetailViewModel(
             }
         }
         viewModelScope.launch {
-            repository.state.map { state ->
-                state.repos.find { it.id == repoId }?.linkKey()
-            }.distinctUntilChanged().collect { key ->
+            combine(
+                repository.state.map { state ->
+                    state.repos.find { it.id == repoId }?.linkKey()
+                }.distinctUntilChanged(),
+                _state.map { it.installEpoch }.distinctUntilChanged(),
+            ) { key, _ -> key }.conflate().collect { key ->
                 if (key == null) return@collect
                 if (key.pkg != null) {
                     val installed = withContext(Dispatchers.IO) {
@@ -243,7 +248,13 @@ class DetailViewModel(
         }
         viewModelScope.launch {
             installManager.packageInstalled.collect { pkg ->
-                if (repository.state.value.repos.any { it.id == repoId && it.linkedPackage == pkg }) onAppResume()
+                val repo = repository.state.value.repos.find { it.id == repoId } ?: return@collect
+                if (repo.linkedPackage == pkg || repo.linkedPackage == null) onAppResume()
+            }
+        }
+        viewModelScope.launch {
+            downloadHost.autoLinked.collect { (id, displayName) ->
+                if (id == repoId) _events.send(Event.AutoLinked(displayName))
             }
         }
         viewModelScope.launch {
@@ -517,9 +528,6 @@ class DetailViewModel(
             release = release,
             asset = asset,
             fromHeader = fromHeader,
-            onAutoLinked = { displayName ->
-                viewModelScope.launch { _events.send(Event.AutoLinked(displayName)) }
-            },
         )
     }
 

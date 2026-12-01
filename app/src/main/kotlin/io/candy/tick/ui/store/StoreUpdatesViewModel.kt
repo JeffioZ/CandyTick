@@ -108,7 +108,7 @@ internal fun StoreUpdatesUiState.batchPlan(canInstall: Boolean): StoreBatchPlan 
         if (row.isSkipped) continue
         when (val task = row.recommendedTask) {
             null, is StoreTaskState.Failed -> if (row.isConfirmed(release)) downloads += row.local to release
-            is StoreTaskState.ReadyToInstall -> if (canInstall && autoInstall && task.signatureVerified && !task.is32BitWarning) {
+            is StoreTaskState.ReadyToInstall -> if ((canInstall || task.extraFileNames.isEmpty()) && autoInstall && task.signatureVerified && !task.is32BitWarning) {
                 ready += row.local.packageName to task
             }
             else -> Unit

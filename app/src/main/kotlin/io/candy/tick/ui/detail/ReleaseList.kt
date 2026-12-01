@@ -489,7 +489,16 @@ private fun ReleaseHeader(
                     if (details.isNotEmpty()) {
                         Text(details, style = MiuixTheme.textStyles.footnote2, color = scheme.onBackgroundVariant)
                     }
-                    if (current) {
+                    val currentDur = if (io.candy.tick.ui.common.rememberMotionEnabled()) Motion.PHASE else 0
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = current,
+                        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(currentDur)) +
+                            androidx.compose.animation.scaleIn(
+                                initialScale = 0.88f,
+                                animationSpec = androidx.compose.animation.core.tween(currentDur, easing = Motion.Decelerate),
+                            ),
+                        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(currentDur / 2)),
+                    ) {
                         Text(
                             text = stringResource(R.string.release_current),
                             style = MiuixTheme.textStyles.footnote2,
