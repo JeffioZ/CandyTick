@@ -239,6 +239,8 @@ class SettingsViewModel(
         val cleaning: Boolean = false,
     ) {
         val scanning: Boolean get() = scan == null
+        val apkBytes: Long get() = scan?.apkBytes ?: 0L
+        val otherBytes: Long get() = scan?.otherBytes ?: 0L
         val totalBytes: Long get() = scan?.totalBytes ?: 0L
     }
 
@@ -282,6 +284,7 @@ class SettingsViewModel(
             withContext(NonCancellable + Dispatchers.IO) {
                 val freed = scan.clean()
                 repository.clearMissingDownloads()
+                repository.clearDiscoverCache()
                 selfUpdater.clearMissingDownload()
                 reconcileStoreDownloads()
                 refreshed = cacheManager.scan()

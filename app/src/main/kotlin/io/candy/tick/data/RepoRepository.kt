@@ -30,10 +30,12 @@ class RepoRepository(
     private val providers: Map<String, SourceProvider>,
     private val filesDir: File,
     private val hasUsableToken: () -> Boolean = { false },
+    private val cacheDir: File = filesDir,
 ) {
 
     val state: StateFlow<AppState> get() = store.state
     private val releaseCheckOrder = AtomicLong()
+    private val discoverMemory = ConcurrentHashMap<DiscoverCategory, Pair<Long, List<RepoInfo>>>()
 
     internal fun beginReleaseCheck(addedAt: Instant): RepoReleaseCheck =
         RepoReleaseCheck(addedAt, releaseCheckOrder.incrementAndGet())
@@ -346,6 +348,92 @@ class RepoRepository(
     /** 添加页搜索辅助 */
     suspend fun search(query: String): RepoSearchPage =
         provider(PROVIDER_GITHUB).search(query)
+
+    /** 清空进程内榜单内存缓存（配合设置页「清理缓存」一并清理干净） */
+    fun clearDiscoverCache() {
+        discoverMemory.clear()
+    }
+
+    /** 进程内新鲜内存缓存快速读取（无 IO），避免切换已加载分类时闪烁加载态 */
+    fun cachedDiscoverIfFresh(
+        category: DiscoverCategory,
+        nowEpochMs: Long = System.currentTimeMillis(),
+    ): List<RepoInfo>? {
+        val cached = discoverMemory[category] ?: return null
+        return cached.second.takeIf { nowEpochMs - cached.first < DISCOVER_CACHE_TTL_MS }
+    }
+
+    /** 添加页空态榜单：内存 + 磁盘 TTL 缓存（30 分钟），网络失败且有旧缓存时优雅降级 */
+    suspend fun loadDiscover(
+        category: DiscoverCategory,
+        forceRefresh: Boolean = false,
+        nowEpochMs: Long = System.currentTimeMillis(),
+    ): DiscoverResult {
+        val cached = readDiscoverCache(category)
+        if (!forceRefresh && cached != null && nowEpochMs - cached.first < DISCOVER_CACHE_TTL_MS) {
+            return DiscoverResult(cached.second, isStale = false)
+        }
+        return try {
+            val page = provider(PROVIDER_GITHUB).search(
+                query = category.buildQuery(),
+                sort = category.sort,
+                order = category.order,
+                perPage = DISCOVER_PAGE_SIZE,
+            )
+            writeDiscoverCache(category, nowEpochMs, page.repositories)
+            DiscoverResult(page.repositories, isStale = false)
+        } catch (e: SourceException) {
+            if (cached != null && cached.second.isNotEmpty()) {
+                DiscoverResult(cached.second, isStale = true)
+            } else {
+                throw e
+            }
+        }
+    }
+
+    private suspend fun readDiscoverCache(category: DiscoverCategory): Pair<Long, List<RepoInfo>>? {
+        discoverMemory[category]?.let { return it }
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val file = discoverCacheFile(category)
+            if (!file.isFile) return@withContext null
+            val parsed = runCatching { DiscoverCacheCodec.decode(file.readText()) }.getOrNull()
+            if (parsed == null) {
+                runCatching { file.delete() }
+                null
+            } else {
+                discoverMemory[category] = parsed
+                parsed
+            }
+        }
+    }
+
+    private suspend fun writeDiscoverCache(
+        category: DiscoverCategory,
+        fetchedAtEpochMs: Long,
+        items: List<RepoInfo>,
+    ) {
+        discoverMemory[category] = fetchedAtEpochMs to items
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val file = discoverCacheFile(category)
+                file.parentFile?.mkdirs()
+                val tmp = File(file.parentFile, "${file.name}.tmp")
+                tmp.writeText(DiscoverCacheCodec.encode(fetchedAtEpochMs, items))
+                if (!tmp.renameTo(file)) {
+                    file.writeText(tmp.readText())
+                    tmp.delete()
+                }
+            }
+        }
+    }
+
+    private fun discoverCacheFile(category: DiscoverCategory): File =
+        File(File(cacheDir, "discover"), "${category.name.lowercase()}.json")
+
+    companion object {
+        internal const val DISCOVER_CACHE_TTL_MS = 30 * 60 * 1000L
+        internal const val DISCOVER_PAGE_SIZE = 30
+    }
 
     /** 添加页信息预览（不落库） */
     suspend fun addPreview(owner: String, repo: String): RepoInfoResult =

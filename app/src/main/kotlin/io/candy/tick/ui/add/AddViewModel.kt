@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import io.candy.tick.data.DiscoverCategory
+import io.candy.tick.data.DiscoverResult
 import io.candy.tick.data.RepoInfo
 import io.candy.tick.data.RepoInfoResult
 import io.candy.tick.data.RepoRepository
@@ -61,10 +63,22 @@ class AddViewModel(
     }
 
     @Immutable
+    data class DiscoverState(
+        val category: DiscoverCategory = DiscoverCategory.ANDROID,
+        val loading: Boolean = false,
+        val error: SourceError? = null,
+        val isStale: Boolean = false,
+        val trending: List<RepoInfo> = emptyList(),
+        val randomPicks: List<RepoInfo> = emptyList(),
+        val randomAllSubscribed: Boolean = false,
+    )
+
+    @Immutable
     data class UiState(
         val input: String = "",
         val parseError: Boolean = false, // 无法识别的 GitHub 链接
         val preview: PreviewState = PreviewState.Idle,
+        val previewFromList: Boolean = false,
         val duplicate: Boolean = false,
         val searching: Boolean = false,
         val searched: Boolean = false, // 已完成过一次搜索（区分「还没搜」与「无结果」）
@@ -72,6 +86,9 @@ class AddViewModel(
         val resultPackages: Map<Long, String> = emptyMap(),
         val searchError: SourceError? = null,
         val adding: Boolean = false,
+        val discover: DiscoverState = DiscoverState(),
+        val discoverPackages: Map<Long, String> = emptyMap(),
+        val subscribedIds: Set<Long> = emptySet(),
     )
 
     sealed interface Event {
@@ -92,6 +109,9 @@ class AddViewModel(
     private var lookupJob: Job? = null
     private var addJob: Job? = null
     private var linkJob: Job? = null
+    private var discoverJob: Job? = null
+    private var activeDiscoverCategory: DiscoverCategory = DiscoverCategory.ANDROID
+    private val seenRandomByCategory = mutableMapOf<DiscoverCategory, MutableSet<Long>>()
     private data class SavedLink(val packageName: String?, val label: String?, val dismissed: Boolean)
     private var previewSavedLink: SavedLink? = null
 
@@ -101,13 +121,34 @@ class AddViewModel(
             lookupJob = viewModelScope.launch { fetchPreview(preview.first, preview.second) }
         } else if (savedState.get<Boolean>("submitted") == true) {
             submit()
+        } else {
+            loadDiscover(DiscoverCategory.ANDROID)
         }
         viewModelScope.launch {
             repository.state.map { it.repos }.distinctUntilChanged().collect { repos ->
                 val current = state.value
-                if (current.results.repositories.isNotEmpty()) {
-                    val packages = current.results.linkedPackages(repos)
-                    if (packages != current.resultPackages) _state.update { it.copy(resultPackages = packages) }
+                val subscribed = repos.mapTo(HashSet()) { it.id }
+                val resultPkgs = if (current.results.repositories.isNotEmpty()) {
+                    current.results.repositories.linkedPackages(repos)
+                } else current.resultPackages
+                val discoverPkgs = if (current.discover.trending.isNotEmpty()) {
+                    current.discover.trending.linkedPackages(repos)
+                } else current.discoverPackages
+                val allSubscribed = current.discover.trending.isNotEmpty() &&
+                    current.discover.trending.all { it.githubId in subscribed }
+                if (subscribed != current.subscribedIds ||
+                    resultPkgs != current.resultPackages ||
+                    discoverPkgs != current.discoverPackages ||
+                    allSubscribed != current.discover.randomAllSubscribed
+                ) {
+                    _state.update {
+                        it.copy(
+                            subscribedIds = subscribed,
+                            resultPackages = resultPkgs,
+                            discoverPackages = discoverPkgs,
+                            discover = it.discover.copy(randomAllSubscribed = allSubscribed),
+                        )
+                    }
                 }
                 val preview = current.preview as? PreviewState.Loaded ?: return@collect
                 val saved = repos.savedLink(preview.info.githubId)
@@ -123,11 +164,11 @@ class AddViewModel(
         }
     }
 
-    private fun RepoSearchPage.linkedPackages(repos: List<TrackedRepo>): Map<Long, String> {
-        val resultIds = repositories.mapTo(HashSet()) { it.githubId }
+    private fun List<RepoInfo>.linkedPackages(repos: List<TrackedRepo>): Map<Long, String> {
+        val ids = mapTo(HashSet()) { it.githubId }
         return buildMap {
             for (repo in repos) {
-                if (repo.id in resultIds) repo.linkedPackage?.let { put(repo.id, it) }
+                if (repo.id in ids) repo.linkedPackage?.let { put(repo.id, it) }
             }
         }
     }
@@ -154,9 +195,16 @@ class AddViewModel(
                 results = RepoSearchPage(), resultPackages = emptyMap(), duplicate = false, adding = false,
                 parseError = parsed == null && UrlParser.looksLikeUrl(text),
                 preview = PreviewState.Idle,
+                previewFromList = false,
             )
         }
-        if (parsed == null) return
+        if (parsed == null) {
+            val discover = _state.value.discover
+            if (text.isEmpty() && discover.trending.isEmpty() && !discover.loading && discover.error == null) {
+                loadDiscover(discover.category)
+            }
+            return
+        }
         // 250ms debounce：裸 owner/repo 逐字输入的中间态不再各发一次请求（匿名限额 60/h 很贵）
         lookupJob = viewModelScope.launch {
             delay(250)
@@ -187,7 +235,7 @@ class AddViewModel(
             }
             try {
                 val results = repository.search(text)
-                val packages = results.linkedPackages(repository.state.value.repos)
+                val packages = results.repositories.linkedPackages(repository.state.value.repos)
                 _state.update { it.copy(searching = false, searched = true, results = results, resultPackages = packages) }
             } catch (e: SourceException) {
                 _state.update { it.copy(searching = false, searchError = e.error) }
@@ -204,8 +252,15 @@ class AddViewModel(
         savedState.remove<String>("preview")
         savedState.remove<Long>("editedRepo")
         savedState.remove<String>("editedPackage")
-        _state.update { it.copy(preview = PreviewState.Idle, duplicate = false, adding = false) }
-        if (savedState.get<Boolean>("submitted") == true && !_state.value.searched) submit()
+        _state.update { it.copy(preview = PreviewState.Idle, previewFromList = false, duplicate = false, adding = false) }
+        if (savedState.get<Boolean>("submitted") == true && !_state.value.searched) {
+            submit()
+        } else {
+            val d = _state.value.discover
+            if (_state.value.input.isEmpty() && d.trending.isEmpty() && !d.loading && d.error == null) {
+                loadDiscover(d.category)
+            }
+        }
     }
 
     fun retryPreview() {
@@ -219,6 +274,7 @@ class AddViewModel(
         lookupJob?.cancel()
         linkEdited = false
         savedState["preview"] = "${info.owner}/${info.repo}"
+        _state.update { it.copy(previewFromList = true) }
         showPreview(info)
         lookupJob = viewModelScope.launch {
             try {
@@ -333,4 +389,146 @@ class AddViewModel(
             }
         }
     }
+
+    // ---- 空态发现流（热门榜单 + 随机推荐） ----
+
+    fun selectDiscoverCategory(category: DiscoverCategory) {
+        if (_state.value.discover.category == category && _state.value.discover.trending.isNotEmpty()) return
+        loadDiscover(category)
+    }
+
+    fun retryDiscover(forceRefresh: Boolean = false) {
+        loadDiscover(_state.value.discover.category, forceRefresh = forceRefresh)
+    }
+
+    fun shuffleRandomPicks() {
+        val current = _state.value
+        val d = current.discover
+        if (d.trending.isEmpty()) {
+            if (!d.loading) loadDiscover(d.category)
+            return
+        }
+        val seen = seenRandomByCategory.getOrPut(d.category) { mutableSetOf() }
+        val currentIds = d.randomPicks.mapTo(HashSet()) { it.githubId }
+        val (picks, allSubscribed) = pickRandomRepos(
+            trending = d.trending,
+            subscribedIds = current.subscribedIds,
+            currentIds = currentIds,
+            seenIds = seen,
+        )
+        _state.update {
+            it.copy(
+                discover = it.discover.copy(
+                    randomPicks = picks,
+                    randomAllSubscribed = allSubscribed,
+                ),
+            )
+        }
+    }
+
+    private fun loadDiscover(category: DiscoverCategory, forceRefresh: Boolean = false) {
+        discoverJob?.cancel()
+        activeDiscoverCategory = category
+        if (forceRefresh) {
+            seenRandomByCategory[category]?.clear()
+        } else {
+            val fast = repository.cachedDiscoverIfFresh(category)
+            if (fast != null) {
+                applyDiscoverLoaded(category, DiscoverResult(fast, isStale = false))
+                return
+            }
+        }
+        discoverJob = viewModelScope.launch {
+            _state.update { state ->
+                val sameCategory = state.discover.category == category
+                state.copy(
+                    discover = DiscoverState(
+                        category = category,
+                        loading = true,
+                        error = null,
+                        isStale = if (sameCategory) state.discover.isStale else false,
+                        trending = if (sameCategory) state.discover.trending else emptyList(),
+                        randomPicks = if (sameCategory) state.discover.randomPicks else emptyList(),
+                        randomAllSubscribed = false,
+                    ),
+                )
+            }
+            try {
+                val result = repository.loadDiscover(category, forceRefresh = forceRefresh)
+                applyDiscoverLoaded(category, result)
+            } catch (e: SourceException) {
+                if (category == activeDiscoverCategory) {
+                    _state.update { state ->
+                        if (state.discover.category != category) state
+                        else state.copy(
+                            discover = state.discover.copy(loading = false, error = e.error),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun applyDiscoverLoaded(category: DiscoverCategory, result: DiscoverResult) {
+        if (category != activeDiscoverCategory) return
+        val repos = repository.state.value.repos
+        val subscribed = repos.mapTo(HashSet()) { it.id }
+        val packages = result.repositories.linkedPackages(repos)
+        val seen = seenRandomByCategory.getOrPut(category) { mutableSetOf() }
+        val (picks, allSubscribed) = pickRandomRepos(
+            trending = result.repositories,
+            subscribedIds = subscribed,
+            currentIds = emptySet(),
+            seenIds = seen,
+        )
+        _state.update { state ->
+            state.copy(
+                subscribedIds = subscribed,
+                discoverPackages = packages,
+                discover = DiscoverState(
+                    category = category,
+                    loading = false,
+                    error = null,
+                    isStale = result.isStale,
+                    trending = result.repositories,
+                    randomPicks = picks,
+                    randomAllSubscribed = allSubscribed,
+                ),
+            )
+        }
+    }
+}
+
+/**
+ * 从榜单池抽取随机推荐：
+ * 1. 排除所有已订阅仓库；
+ * 2. 优先避开榜单前 3 名，避免与下方榜单首屏撞车；
+ * 3. 优先从未在本轮展示过的候选中抽取，全部轮完一圈后再重置。
+ */
+internal fun pickRandomRepos(
+    trending: List<RepoInfo>,
+    subscribedIds: Set<Long>,
+    currentIds: Set<Long>,
+    seenIds: MutableSet<Long>,
+    count: Int = 2,
+): Pair<List<RepoInfo>, Boolean> {
+    if (trending.isEmpty()) return emptyList<RepoInfo>() to false
+    val unsubscribed = trending.filterNot { it.githubId in subscribedIds }
+    if (unsubscribed.isEmpty()) return emptyList<RepoInfo>() to true
+
+    val topIds = trending.take(3).mapTo(HashSet()) { it.githubId }
+    val nonTopUnsubscribed = unsubscribed.filterNot { it.githubId in topIds }
+    val pool = if (nonTopUnsubscribed.size >= count) nonTopUnsubscribed else unsubscribed
+
+    var candidates = pool.filter { it.githubId !in currentIds && it.githubId !in seenIds }
+    if (candidates.size < count) {
+        seenIds.clear()
+        candidates = pool.filter { it.githubId !in currentIds }
+        if (candidates.size < count) {
+            candidates = pool
+        }
+    }
+    val picks = candidates.shuffled().take(count)
+    picks.forEach { seenIds.add(it.githubId) }
+    return picks to false
 }

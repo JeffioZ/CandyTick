@@ -110,11 +110,6 @@ internal fun CacheCleanupSheet(
             label = "cacheSummaryBadgeTint",
         )
         val cardBg = io.candy.tick.ui.common.sheetCardColor()
-        val sizeText = when {
-            state.scanning -> "—"
-            state.totalBytes == 0L -> stringResource(R.string.settings_cache_none)
-            else -> formatBytes(state.totalBytes)
-        }
         Column(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
@@ -122,56 +117,32 @@ internal fun CacheCleanupSheet(
                 .padding(top = 8.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(cardBg)
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .background(cardBg),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(badgeBg),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_package),
-                        contentDescription = null,
-                        tint = badgeTint,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_cache_apk),
-                        style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
-                        color = scheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_cache_apk_note),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = scheme.onSurfaceContainerVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    text = sizeText,
-                    style = MiuixTheme.textStyles.body2.copy(
-                        fontWeight = if (hasCache) FontWeight.SemiBold else FontWeight.Medium,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = if (hasCache) scheme.onSurface else scheme.onSurfaceContainerVariant,
-                    maxLines = 1,
+                CacheCategoryRow(
+                    iconRes = R.drawable.ic_package,
+                    title = stringResource(R.string.settings_cache_apk),
+                    subtitle = stringResource(R.string.settings_cache_apk_note),
+                    bytes = state.apkBytes,
+                    scanning = state.scanning,
+                    badgeBg = badgeBg,
+                    badgeTint = badgeTint,
+                    neutralBadgeBg = neutralBadgeBg,
+                )
+                io.candy.tick.ui.common.SectionDivider()
+                CacheCategoryRow(
+                    iconRes = R.drawable.ic_file,
+                    title = stringResource(R.string.settings_cache_other),
+                    subtitle = stringResource(R.string.settings_cache_other_note),
+                    bytes = state.otherBytes,
+                    scanning = state.scanning,
+                    badgeBg = badgeBg,
+                    badgeTint = badgeTint,
+                    neutralBadgeBg = neutralBadgeBg,
                 )
             }
             val action = stringResource(R.string.settings_cache_clean_action)
@@ -201,6 +172,76 @@ internal fun CacheCleanupSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+}
+
+@Composable
+private fun CacheCategoryRow(
+    iconRes: Int,
+    title: String,
+    subtitle: String,
+    bytes: Long,
+    scanning: Boolean,
+    badgeBg: androidx.compose.ui.graphics.Color,
+    badgeTint: androidx.compose.ui.graphics.Color,
+    neutralBadgeBg: androidx.compose.ui.graphics.Color,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val hasItems = !scanning && bytes > 0L
+    val sizeText = when {
+        scanning -> "—"
+        bytes == 0L -> stringResource(R.string.settings_cache_none)
+        else -> formatBytes(bytes)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(if (hasItems) badgeBg else neutralBadgeBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(iconRes),
+                contentDescription = null,
+                tint = if (hasItems) badgeTint else scheme.onSurfaceContainerVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
+                color = scheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MiuixTheme.textStyles.footnote1,
+                color = scheme.onSurfaceContainerVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = sizeText,
+            style = MiuixTheme.textStyles.body2.copy(
+                fontWeight = if (hasItems) FontWeight.SemiBold else FontWeight.Medium,
+                fontFeatureSettings = "tnum",
+            ),
+            color = if (hasItems) scheme.onSurface else scheme.onSurfaceContainerVariant,
+            maxLines = 1,
+        )
     }
 }
 

@@ -19,8 +19,12 @@ class CacheManager(private val context: Context, private val protectedStorePacka
             if (!isProtected() && file.lastModified() == modifiedAt && file.length() == bytes && file.delete()) bytes else 0L
     }
 
-    internal class CacheInfo(private val files: List<ScannedFile>) {
-        val totalBytes = files.sumOf { it.bytes }
+    internal class CacheInfo(
+        private val files: List<ScannedFile>,
+        val apkBytes: Long = files.sumOf { it.bytes },
+        val otherBytes: Long = 0L,
+    ) {
+        val totalBytes = apkBytes + otherBytes
 
         fun clean(): Long = files.sumOf { it.delete() }
     }
@@ -29,6 +33,7 @@ class CacheManager(private val context: Context, private val protectedStorePacka
     private val updatesDir: File get() = File(context.filesDir, "updates")
     private val sharesDir: File get() = File(context.cacheDir, "shares")
     private val storeIndexDir: File get() = File(context.cacheDir, "store-index")
+    private val discoverDir: File get() = File(context.cacheDir, "discover")
     private val crashLogFile: File
         get() = File(context.getExternalFilesDir(null) ?: context.filesDir, "crash.log")
 
@@ -36,14 +41,28 @@ class CacheManager(private val context: Context, private val protectedStorePacka
     internal fun scan(): CacheInfo {
         val storeRoot = File(apksRoot, "store")
         val busy = protectedStorePackages()
-        val files = sequenceOf(apksRoot, updatesDir, sharesDir, storeIndexDir).flatMap { it.walkTopDown() }
-            .filter { it.isFile && !it.isDownloadPart() }.mapNotNull { file ->
+        var apkBytes = 0L
+        var otherBytes = 0L
+        val files = buildList {
+            for (file in sequenceOf(apksRoot, updatesDir).flatMap { it.walkTopDown() }) {
+                if (!file.isFile || file.isDownloadPart()) continue
                 val pkg = file.parentFile?.takeIf { it.parentFile == storeRoot }?.name
-                if (pkg == null) ScannedFile(file)
-                else if (pkg in busy) null
-                else ScannedFile(file) { pkg in protectedStorePackages() }
-            }.toList()
-        return CacheInfo(files)
+                val scanned = when {
+                    pkg == null -> ScannedFile(file)
+                    pkg in busy -> null
+                    else -> ScannedFile(file) { pkg in protectedStorePackages() }
+                } ?: continue
+                add(scanned)
+                apkBytes += scanned.bytes
+            }
+            for (file in sequenceOf(sharesDir, storeIndexDir, discoverDir).flatMap { it.walkTopDown() }) {
+                if (!file.isFile || file.isDownloadPart()) continue
+                val scanned = ScannedFile(file)
+                add(scanned)
+                otherBytes += scanned.bytes
+            }
+        }
+        return CacheInfo(files = files, apkBytes = apkBytes, otherBytes = otherBytes)
     }
 
     internal fun crashLogBytes(): Long = crashLogFile.takeIf { it.isFile }?.length() ?: 0L

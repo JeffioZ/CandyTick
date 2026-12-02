@@ -272,13 +272,24 @@ class GitHubApi(private val tokenProvider: () -> String?) {
         }
 
     /** 搜索辅助（添加页；Search API） */
-    suspend fun search(query: String): RepoSearchPage = withContext(Dispatchers.IO) {
+    suspend fun search(
+        query: String,
+        sort: String? = null,
+        order: String = "desc",
+        perPage: Int = 20,
+    ): RepoSearchPage = withContext(Dispatchers.IO) {
         try {
             val url = BASE_URL.toHttpUrl().newBuilder()
                 .addPathSegment("search")
                 .addPathSegment("repositories")
                 .addQueryParameter("q", query.trim())
-                .addQueryParameter("per_page", "20")
+                .apply {
+                    if (!sort.isNullOrBlank()) {
+                        addQueryParameter("sort", sort)
+                        addQueryParameter("order", order)
+                    }
+                }
+                .addQueryParameter("per_page", perPage.coerceIn(1, 50).toString())
                 .build()
             readAuthenticated(request(url, etag = null)) {
                 checkHttp(it)

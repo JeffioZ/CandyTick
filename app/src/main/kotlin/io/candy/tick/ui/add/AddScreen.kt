@@ -40,7 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -98,9 +97,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import io.candy.tick.data.DiscoverCategory
 import io.candy.tick.ui.common.Motion
 
-private data class ResultIcon(val repoId: Long, val packageName: String, val icon: AppIconResult)
+internal data class ResultIcon(val repoId: Long, val packageName: String, val icon: AppIconResult)
 
 @Composable
 fun AddScreen(
@@ -124,21 +126,12 @@ fun AddScreen(
     val overlay = updateTransition(state.takeIf { showPreview }, label = "repoPreview")
     val resultsCovered = showPreview || overlay.currentState != null || overlay.isRunning
     val resultsScroll = if (state.results.repositories.isNotEmpty()) rememberLazyListState() else null
+    var discoverScroll by remember { mutableStateOf<LazyListState?>(null) }
     var previewScroll by remember { mutableStateOf<ScrollState?>(null) }
     val scope = rememberCoroutineScope()
     val animateScroll = rememberMotionEnabled()
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    var initialFocusPending by rememberSaveable { mutableStateOf(true) }
     val inputFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(showPreview) {
-        if (showPreview) {
-            initialFocusPending = false
-        } else if (initialFocusPending) {
-            initialFocusPending = false
-            kotlinx.coroutines.delay(100)
-            runCatching { inputFocus.requestFocus() }
-        }
-    }
 
     fun goBack() {
         if (showAppPicker) {
@@ -188,8 +181,11 @@ fun AddScreen(
                 onBack = ::goBack,
                 onTitleClick = {
                     scope.launch {
-                        if (showPreview) previewScroll?.scrollToTop(animateScroll)
-                        else resultsScroll?.scrollToTop(animateScroll)
+                        when {
+                            showPreview -> previewScroll?.scrollToTop(animateScroll)
+                            resultsScroll != null -> resultsScroll.scrollToTop(animateScroll)
+                            else -> discoverScroll?.scrollToTop(animateScroll)
+                        }
                     }
                 },
             )
@@ -239,7 +235,19 @@ fun AddScreen(
                 Box(
                     modifier = if (resultsCovered) Modifier.clearAndSetSemantics { } else Modifier,
                 ) {
-                    SearchContent(state, resultsScroll, iconRevision, onRetry = vm::submit) { info, icon ->
+                    SearchContent(
+                        state = state,
+                        resultsScroll = resultsScroll,
+                        onActiveDiscoverListState = { discoverScroll = it },
+                        onReleaseDiscoverListState = { releasing ->
+                            if (discoverScroll === releasing) discoverScroll = null
+                        },
+                        iconRevision = iconRevision,
+                        onRetry = vm::submit,
+                        onSelectDiscoverCategory = vm::selectDiscoverCategory,
+                        onShuffleDiscover = vm::shuffleRandomPicks,
+                        onRetryDiscover = vm::retryDiscover,
+                    ) { info, icon ->
                         if (!resultsCovered) {
                             selectedIcon = icon
                             keyboardController?.hide()
@@ -277,8 +285,15 @@ fun AddScreen(
                             .then(if (showPreview) Modifier else Modifier.clearAndSetSemantics { })
                             .verticalScroll(scroll),
                     ) {
-                        if (shown.results.repositories.isNotEmpty()) {
-                            BackToResultsButton(onClick = ::goBack)
+                        if (shown.previewFromList || shown.results.repositories.isNotEmpty()) {
+                            BackToResultsButton(
+                                labelRes = if (shown.results.repositories.isNotEmpty()) {
+                                    R.string.add_back_to_results
+                                } else {
+                                    R.string.add_back_to_list
+                                },
+                                onClick = ::goBack,
+                            )
                         }
                         val phaseDuration = if (animateScroll) Motion.PHASE else 0
                         AnimatedContent(
@@ -337,8 +352,13 @@ fun AddScreen(
 private fun SearchContent(
     state: AddViewModel.UiState,
     resultsScroll: LazyListState?,
+    onActiveDiscoverListState: (LazyListState) -> Unit,
+    onReleaseDiscoverListState: (LazyListState) -> Unit,
     iconRevision: Int,
     onRetry: () -> Unit,
+    onSelectDiscoverCategory: (DiscoverCategory) -> Unit,
+    onShuffleDiscover: () -> Unit,
+    onRetryDiscover: (Boolean) -> Unit,
     onPick: (io.candy.tick.data.RepoInfo, ResultIcon?) -> Unit,
 ) {
     when {
@@ -379,35 +399,13 @@ private fun SearchContent(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(state.results.repositories, key = { it.githubId }) { info ->
-                        val pkg = state.resultPackages[info.githubId]
-                        val icon = rememberAppIconResult(pkg, refreshKey = iconRevision)
-                        io.candy.tick.ui.common.PressableCard(
-                            // 点按只打开预览卡（确认后才入库），标签如实（DSH 双 review：add_repo 与实际动作不符）
-                            onClickLabel = stringResource(R.string.preview_repo_a11y),
-                            onClick = {
-                                val selected = if (pkg != null && icon?.bitmap != null) {
-                                    ResultIcon(info.githubId, pkg, icon)
-                                } else null
-                                onPick(info, selected)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                                RepoIdentityHeader(owner = info.owner, repo = info.repo, stars = info.stars) {
-                                    RepoAvatar(info.owner, info.repo, repoAvatarIcon(pkg, icon), 48.dp, 12.dp)
-                                }
-                                if (!info.description.isNullOrBlank()) {
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = info.description,
-                                        style = MiuixTheme.textStyles.body2,
-                                        color = MiuixTheme.colorScheme.onBackgroundVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
+                        RepoResultCard(
+                            info = info,
+                            linkedPackage = state.resultPackages[info.githubId],
+                            iconRevision = iconRevision,
+                            subscribed = info.githubId in state.subscribedIds,
+                            onPick = onPick,
+                        )
                     }
                     item(key = "search-end") {
                         val label = if (state.results.isComplete) R.plurals.footer_search_complete else R.plurals.footer_search_results
@@ -425,18 +423,95 @@ private fun SearchContent(
                 .fillMaxSize().verticalScroll(rememberScrollState()).wrapContentHeight().padding(vertical = 16.dp),
         )
         state.parseError -> Unit
-        else -> io.candy.tick.ui.common.StatusPage(
-            icon = ImageVector.vectorResource(R.drawable.ic_link),
-            compact = true,
-            title = stringResource(R.string.add_guide_title),
-            subtitle = stringResource(R.string.add_guide_formats),
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).wrapContentHeight().padding(vertical = 16.dp),
+        else -> AddDiscoverSection(
+            discover = state.discover,
+            discoverPackages = state.discoverPackages,
+            subscribedIds = state.subscribedIds,
+            onActiveListStateChange = onActiveDiscoverListState,
+            onReleaseListState = onReleaseDiscoverListState,
+            iconRevision = iconRevision,
+            onSelectCategory = onSelectDiscoverCategory,
+            onShuffle = onShuffleDiscover,
+            onRetry = onRetryDiscover,
+            onPick = onPick,
         )
     }
 }
 
 @Composable
-private fun BackToResultsButton(onClick: () -> Unit) {
+internal fun RepoResultCard(
+    info: io.candy.tick.data.RepoInfo,
+    linkedPackage: String?,
+    iconRevision: Int,
+    rank: Int? = null,
+    subscribed: Boolean = false,
+    onPick: (io.candy.tick.data.RepoInfo, ResultIcon?) -> Unit,
+) {
+    val icon = rememberAppIconResult(linkedPackage, refreshKey = iconRevision)
+    val scheme = MiuixTheme.colorScheme
+    io.candy.tick.ui.common.PressableCard(
+        // 点按只打开预览卡（确认后才入库），标签如实（DSH 双 review：add_repo 与实际动作不符）
+        onClickLabel = stringResource(R.string.preview_repo_a11y),
+        onClick = {
+            val selected = if (linkedPackage != null && icon?.bitmap != null) {
+                ResultIcon(info.githubId, linkedPackage, icon)
+            } else null
+            onPick(info, selected)
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (rank != null) {
+                    Text(
+                        text = rank.toString(),
+                        style = MiuixTheme.textStyles.footnote1,
+                        fontWeight = if (rank <= 3) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (rank <= 3) scheme.primaryVariant else scheme.onBackgroundVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.width(22.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    RepoIdentityHeader(
+                        owner = info.owner,
+                        repo = info.repo,
+                        stars = info.stars,
+                        badge = if (subscribed) {
+                            {
+                                Text(
+                                    text = stringResource(R.string.add_discover_subscribed),
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = scheme.primaryVariant,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(scheme.primaryVariant.copy(alpha = 0.12f))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        } else null,
+                    ) {
+                        RepoAvatar(info.owner, info.repo, repoAvatarIcon(linkedPackage, icon), 48.dp, 12.dp)
+                    }
+                }
+            }
+            if (!info.description.isNullOrBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = info.description,
+                    style = MiuixTheme.textStyles.body2,
+                    color = scheme.onBackgroundVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackToResultsButton(labelRes: Int, onClick: () -> Unit) {
     CompactTextAction(
         onClick = onClick,
         // Match the gap below the input while keeping this space inside the tap target.
@@ -449,7 +524,7 @@ private fun BackToResultsButton(onClick: () -> Unit) {
             modifier = Modifier.size(14.dp),
         )
         Text(
-            text = stringResource(R.string.add_back_to_results),
+            text = stringResource(labelRes),
             style = MiuixTheme.textStyles.footnote1,
             color = MiuixTheme.colorScheme.primaryVariant,
         )

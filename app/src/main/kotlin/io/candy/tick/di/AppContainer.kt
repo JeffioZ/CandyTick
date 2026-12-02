@@ -90,6 +90,7 @@ class AppContainer(
             providers = mapOf(PROVIDER_GITHUB to GitHubProvider(githubApi)),
             filesDir = context.filesDir,
             hasUsableToken = { githubApi.hasToken },
+            cacheDir = context.cacheDir,
         )
     }
 

@@ -218,6 +218,18 @@
     <string name="add_confirm">Add repository</string>
     <string name="add_matching_app">Looking for a matching app</string>
     <string name="add_saving">Adding repository</string>
+    <string name="add_back_to_list">Back to list</string>
+    <string name="add_discover_random_title">Random picks</string>
+    <string name="add_discover_shuffle">Shuffle</string>
+    <string name="add_discover_trending_title">Trending</string>
+    <string name="add_discover_cat_android">Android</string>
+    <string name="add_discover_cat_trending">Rising</string>
+    <string name="add_discover_cat_rising">New</string>
+    <string name="add_discover_subscribed">Subscribed</string>
+    <string name="add_discover_all_subscribed">You’ve subscribed to all picks in this category. Try another one.</string>
+    <string name="add_discover_load_failed">Couldn’t load recommendations</string>
+    <string name="add_discover_empty">No repositories found</string>
+    <string name="add_discover_stale_hint">Showing earlier recommendations</string>
 
     <!-- 详情页 -->
     <string name="detail_commits">Commit history</string>
@@ -403,10 +415,12 @@
     <string name="settings_about_group">About</string>
     <string name="settings_github_repo">GitHub repository</string>
     <string name="settings_license">License</string>
-    <string name="settings_cache_summary">Downloaded packages</string>
+    <string name="settings_cache_summary">Packages and other cache</string>
     <string name="settings_cache_cleanup">Clear cache</string>
     <string name="settings_cache_apk">Downloaded packages</string>
     <string name="settings_cache_apk_note">Subscriptions and settings stay intact</string>
+    <string name="settings_cache_other">Other cache</string>
+    <string name="settings_cache_other_note">Recommendations, store index, and temp files</string>
     <string name="settings_cache_scanning">Scanning cache</string>
     <string name="settings_cache_cleaning">Clearing cache</string>
     <string name="settings_cache_clean_action">Clear</string>

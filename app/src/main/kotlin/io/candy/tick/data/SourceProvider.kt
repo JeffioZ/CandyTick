@@ -42,7 +42,12 @@ interface SourceProvider {
     suspend fun branchTipDate(owner: String, repo: String, branch: String): Instant? = null
 
     /** 搜索（添加页辅助；无对应能力的源返回空） */
-    suspend fun search(query: String): RepoSearchPage = RepoSearchPage()
+    suspend fun search(
+        query: String,
+        sort: String? = null,
+        order: String = "desc",
+        perPage: Int = 20,
+    ): RepoSearchPage = RepoSearchPage()
 }
 
 data class RepoSearchPage(val repositories: List<RepoInfo> = emptyList(), val isComplete: Boolean = false)
@@ -162,5 +167,6 @@ class GitHubProvider(private val api: GitHubApi) : SourceProvider {
     override suspend fun branchTipDate(owner: String, repo: String, branch: String) =
         api.branchTipDate(owner, repo, branch)
 
-    override suspend fun search(query: String) = api.search(query)
+    override suspend fun search(query: String, sort: String?, order: String, perPage: Int) =
+        api.search(query, sort, order, perPage)
 }

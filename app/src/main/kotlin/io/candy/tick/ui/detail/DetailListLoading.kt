@@ -2,12 +2,7 @@ package io.candy.tick.ui.detail
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.EaseInOutSine
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -51,6 +46,8 @@ import io.candy.tick.ui.common.LoadingDots
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.rememberMotionEnabled
+import io.candy.tick.ui.common.rememberSkeletonPulseState
+import io.candy.tick.ui.common.skeletonBaseColor
 import io.candy.tick.ui.detail.DetailViewModel.DetailTab
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Card
@@ -86,8 +83,8 @@ internal fun historyPlaceholderCount(list: LazyListState, tab: DetailTab, preced
                     ?: return@derivedStateOf 1
             }
             val available = layout.viewportEndOffset - layout.afterContentPadding - maxOf(top, layout.viewportStartOffset)
-            val limit = if (tab == DetailTab.COMMITS) 4 else 2
-            ((available + gap) / (cardHeight + gap)).coerceIn(1, limit)
+            // 铺满首屏可见区域（含底部自然延展一张），与添加页骨架图视觉节奏统一
+            ((available + gap) / (cardHeight + gap) + 1).coerceAtLeast(1)
         }
     }
     return count
@@ -128,23 +125,11 @@ private fun Modifier.historyLoadingSemantics(index: Int): Modifier {
 
 @Composable
 private fun HistorySkeletonLines(tab: DetailTab, index: Int, modifier: Modifier) {
-    val baseColor = MiuixTheme.colorScheme.onSurface
-    val maxAlpha = if (io.candy.tick.ui.theme.LocalDarkTheme.current) 0.11f else 0.08f
-    val motionEnabled = rememberMotionEnabled()
-    val pulseState = if (motionEnabled) {
-        rememberInfiniteTransition(label = "skeletonPulse").animateFloat(
-            initialValue = 0.45f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1200, easing = EaseInOutSine),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "skeletonAlpha",
-        )
-    } else null
+    val baseColor = skeletonBaseColor()
+    val pulseState = rememberSkeletonPulseState()
     Canvas(modifier.padding(horizontal = 16.dp)) {
         // 在 draw 阶段读动画值，零重组开销；系统关闭动画时静态显示
-        val color = baseColor.copy(alpha = maxAlpha * (pulseState?.value ?: 0.85f))
+        val color = baseColor.copy(alpha = baseColor.alpha * (pulseState?.value ?: 0.85f))
         val gap = 8.dp.toPx()
         val meta = 8.dp.toPx()
         val title = if (tab == DetailTab.COMMITS) 12.dp.toPx() else 14.dp.toPx()
@@ -173,8 +158,7 @@ internal fun LazyListScope.historyPlaceholders(tab: DetailTab, count: Int, motio
             placementSpec = null,
             fadeOutSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
         ) else Modifier
-        // Existing rows retain their tone when more complete cards fit in the viewport.
-        Card(reveal.fillMaxWidth().historyLoadingSemantics(index).alpha(0.88f - 0.1f * index)) {
+        Card(reveal.fillMaxWidth().historyLoadingSemantics(index)) {
             HistorySkeletonLines(tab, index, Modifier.fillMaxWidth().height(tab.placeholderHeight))
         }
     }

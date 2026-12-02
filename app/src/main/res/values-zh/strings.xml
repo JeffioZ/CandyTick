@@ -203,6 +203,18 @@
     <string name="add_confirm">添加仓库</string>
     <string name="add_matching_app">正在匹配本机应用</string>
     <string name="add_saving">正在添加仓库</string>
+    <string name="add_back_to_list">返回列表</string>
+    <string name="add_discover_random_title">随机推荐</string>
+    <string name="add_discover_shuffle">换一批</string>
+    <string name="add_discover_trending_title">热门榜单</string>
+    <string name="add_discover_cat_android">Android</string>
+    <string name="add_discover_cat_trending">飙升</string>
+    <string name="add_discover_cat_rising">新秀</string>
+    <string name="add_discover_subscribed">已订阅</string>
+    <string name="add_discover_all_subscribed">当前分类的推荐项目已全部订阅，试试切换其他分类</string>
+    <string name="add_discover_load_failed">暂时无法加载推荐</string>
+    <string name="add_discover_empty">暂无推荐项目</string>
+    <string name="add_discover_stale_hint">暂未获取到最新内容，当前展示历史推荐</string>
 
     <!-- 详情页 -->
     <string name="detail_commits">提交历史</string>
@@ -381,10 +393,12 @@
     <string name="settings_about_group">关于</string>
     <string name="settings_github_repo">GitHub 仓库</string>
     <string name="settings_license">开源许可</string>
-    <string name="settings_cache_summary">已下载的安装包</string>
+    <string name="settings_cache_summary">安装包与其他缓存</string>
     <string name="settings_cache_cleanup">清理缓存</string>
     <string name="settings_cache_apk">已下载的安装包</string>
     <string name="settings_cache_apk_note">不影响订阅与设置</string>
+    <string name="settings_cache_other">其他缓存</string>
+    <string name="settings_cache_other_note">榜单推荐、商店索引与临时文件</string>
     <string name="settings_cache_scanning">正在扫描缓存</string>
     <string name="settings_cache_cleaning">正在清理缓存</string>
     <string name="settings_cache_clean_action">清理</string>
