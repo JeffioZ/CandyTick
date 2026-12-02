@@ -10,7 +10,8 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
-[未发布]: https://github.com/JeffioZ/CandyTick/compare/v0.8.0...main
+[未发布]: https://github.com/JeffioZ/CandyTick/compare/v0.9.0-beta.1...main
+[0.9.0-beta.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.1
 [0.8.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.8.0
 [0.7.2]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.7.2
 [0.7.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.7.1
@@ -27,6 +28,34 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [0.9.0-beta.1]
+
+### 新增
+
+- 新增「本机应用更新」监控：支持 13 家主流应用商店（小米、华为、荣耀、OPPO、vivo、三星、酷安、应用宝、豌豆荚、TapTap、应用汇、F-Droid、IzzyOnDroid），支持签名兼容性校验、Split APK / `.apks` / `.xapk` / `.apkm` 安装、渠道优先级排序、跳过版本与排除应用。
+- 本机应用更新页签支持整体左右滑动切换（与页签滑块 1:1 跟手并独立记忆滚动位置）；右上角 `...` 菜单按当前页签上下文收纳批量操作（全部更新、取消全部下载、全部忽略、全部取消忽略，均支持撤销）与本机应用更新设置。
+- 已安装页签新增「全部 / 用户应用 / 系统应用 / 后台组件」筛选胶囊，应用详情浮层支持按设备品牌一键跳转本机系统应用商店对应页面（小米/华为/荣耀/OPPO/vivo/三星及通用 `market://` 回退）。
+- 新增全局长按复制与触觉 + 顶栏胶囊反馈，覆盖包名、应用名、版本号、更新日志、仓库名与 Commit SHA 等高频信息。
+- 未关联本机应用的仓库支持追踪不含 APK 资产的普通 Release 更新；详情页支持左右滑动切换「提交 / 发布」，并在首页与详情页展示当前分支信息。
+
+### 优化
+
+- 升级 Miuix 至 `0.9.5-rc03` 并接入长列表滚动指示条，统一顶栏标题与滚动渐显体验。
+- 将「流量下载提醒」合并至主设置「更新与安装」组，同步覆盖本机应用更新与 GitHub Release 下载确认；本机应用更新设置页顶部直接复用实时状态入口卡片。
+- 统一更新浮层日志软底卡片、优化详情骨架呼吸动效与分支浮层排序。
+
+### 修复
+
+- 修复商店网络瞬断重试、三星应用商店协议适配、批量安装队列与仓库装后自动关联过渡等边界问题。
+
+### English summary
+
+- Added installed app update tracking across 13 major app stores with signature verification, Split APK / bundle installation, custom source priority, version skipping, and per-app exclusions.
+- Added horizontal swipe paging (`HorizontalPager`) for store update tabs, tab-aware overflow batch actions (update all, cancel downloads, ignore/unignore all with Undo), installed app type filters (All / User / System / Background), and direct jump to the device's OEM app store page.
+- Added unified long-press copy with haptic and top-capsule feedback across package names, app names, versions, changelogs, repository names, and commit SHAs.
+- Added Release tracking for repositories without APK assets, current branch display on Home and Detail screens, horizontal swipe tab switching on Detail screens, and promoted "Mobile data prompt" into main Settings for both store and GitHub downloads.
+- Upgraded to Miuix `0.9.5-rc03` with scrollbar indicators, refined top-bar scroll reveal, and improved store retry/install queue reliability.
 
 ## [0.8.0]
 
