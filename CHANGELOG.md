@@ -10,7 +10,8 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
-[未发布]: https://github.com/JeffioZ/CandyTick/compare/v0.9.0-beta.1...main
+[未发布]: https://github.com/JeffioZ/CandyTick/compare/v0.9.0-beta.2...main
+[0.9.0-beta.2]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.2
 [0.9.0-beta.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.1
 [0.8.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.8.0
 [0.7.2]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.7.2
@@ -28,6 +29,28 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [0.9.0-beta.2]
+
+### 优化
+
+- 重构本机应用更新设置页：统一设置行与语义图标徽章，区分设备品牌与第三方/开源应用商店分组，精简来源优先级文案，优化数据说明与已排除应用浮层。
+- 精简本机应用更新 App 浮层：移除冗余调试卡片与重复入口，多来源切换支持行内图钉快捷固定来源，底部次级操作整合为自动折行链接栏，删除安装包按钮改为平滑收起过渡。
+- 优化已安装页签筛选胶囊态色与触感反馈，修复无变化切换时的列表闪烁并收敛批量筛选切换动效。
+- 详情页恢复简洁的「提交 / 发布」页签切换过渡，移除易误触的自定义横滑手势。
+
+### 修复
+
+- 对齐小米应用商店协议参数、请求头与完整签名白名单，提升下载元数据获取兼容性。
+- 修复使用第三方安装器装完应用后直接打开或返回桌面时安装包未自动清理的问题，同步支持仓库 `.apks` / `.xapk` / `.apkm` 安装后清理。
+
+### English summary
+
+- Redesigned the Store Update Settings screen with semantic icon chips, grouped OEM vs. third-party/open-source stores, concise source-priority copy, and refined info/exclusions sheets.
+- Streamlined the app update bottom sheet with inline source pinning, a wrapping secondary link row, and smooth collapse animation when deleting downloaded APKs.
+- Polished installed-app filter chips and list transitions to eliminate flicker when results are unchanged and remove overlapping ghost frames on bulk filter switches; restored clean tab transitions on the Detail screen.
+- Aligned Xiaomi App Store protocol parameters, headers, and full signing key whitelist for better download compatibility.
+- Fixed automatic post-install APK cleanup when using third-party installers (including `.apks`/`.xapk`/`.apkm` bundles in repository downloads).
 
 ## [0.9.0-beta.1]
 
