@@ -980,7 +980,7 @@ private fun StoreMoreSheet(
             ) {
                 StoreSheetActionRow(
                     icon = R.drawable.ic_settings,
-                    title = stringResource(R.string.store_settings_title),
+                    title = stringResource(R.string.store_more_settings),
                     summary = null,
                     titleColor = scheme.onSurface,
                     iconTint = scheme.primaryVariant,

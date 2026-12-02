@@ -2,11 +2,7 @@ package io.candy.tick.ui.store
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import io.candy.tick.data.store.needsInstalledAppsPermission
-import io.candy.tick.data.store.PERM_GET_INSTALLED_APPS
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,10 +16,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,40 +33,58 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.candy.tick.util.openAppSettings
 import io.candy.tick.CandyTickApp
 import io.candy.tick.R
 import io.candy.tick.data.model.AppState
 import io.candy.tick.data.model.FdroidMirror
 import io.candy.tick.data.model.withStorePreferenceFor
+import io.candy.tick.data.store.PERM_GET_INSTALLED_APPS
 import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.data.store.StoreDescriptor
 import io.candy.tick.data.store.StoreQuerySpeed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
+import io.candy.tick.data.store.StoreSystemAppPolicy
+import io.candy.tick.data.store.needsInstalledAppsPermission
 import io.candy.tick.ui.common.CandySheet
-import io.candy.tick.ui.common.SecondaryScrollToTopBar
-import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.OptionRow
 import io.candy.tick.ui.common.SecondaryButton
+import io.candy.tick.ui.common.SecondaryScrollToTopBar
 import io.candy.tick.ui.common.longPressCopy
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.common.topBarProgressiveBlur
+import io.candy.tick.ui.settings.RowDivider
+import io.candy.tick.ui.settings.SettingRow
+import io.candy.tick.ui.settings.SettingsGroup
+import io.candy.tick.ui.settings.SwitchRow
+import io.candy.tick.ui.theme.ChipBlue
+import io.candy.tick.ui.theme.ChipOrange
+import io.candy.tick.ui.theme.ChipSlate
+import io.candy.tick.ui.theme.ChipTeal
+import io.candy.tick.ui.theme.ChipViolet
+import io.candy.tick.util.openAppSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
@@ -80,9 +95,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 「设置 › 本机应用更新」子页：
- * - 直接观察内存 AppState（零 PackageManager 扫描，进出流畅）；
- * - 商店来源统一在一张卡片内按固定顺序展示，纯白/深色卡片底色不叠灰，优先级在独立拖动浮层中调整；
- * - F-Droid 镜像源收进「检查与下载」卡片，点击弹出纯文字单选浮层。
+ * - 复用主设置页统一视觉体系（SettingsGroup + 语义色图标芯片 + 缩进分隔线）；
+ * - 商店来源拆为「手机厂商商店」与「第三方与开源商店」两张紧凑卡片，隐私说明收敛为右上「数据说明」弹层；
+ * - 「来源优先级」下沉为带实时顺序预览的正式设置行；「已排除的应用」提供精致空态与全部恢复。
  */
 @Composable
 fun StoreSettingsScreen(
@@ -90,6 +105,7 @@ fun StoreSettingsScreen(
     onOpenStoreUpdates: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val appContainer = remember(context) { (context.applicationContext as CandyTickApp).container }
     val stateStore = appContainer.appStateStore
     val installedCache = appContainer.installedAppCache
@@ -124,6 +140,7 @@ fun StoreSettingsScreen(
     var showExcludedSheet by remember { mutableStateOf(false) }
     var showMirrorSheet by remember { mutableStateOf(false) }
     var showPrioritySheet by remember { mutableStateOf(false) }
+    var showPrivacySheet by remember { mutableStateOf(false) }
 
     val scheme = MiuixTheme.colorScheme
     val listState = rememberLazyListState()
@@ -132,7 +149,12 @@ fun StoreSettingsScreen(
 
     val enabledSet = remember(prefs.enabledStores) { prefs.enabledStores.toSet() }
     val fdroidEnabled = StoreCatalog.ID_FDROID in enabledSet
-    val orderedStores = StoreCatalog.all
+    val oemStores = remember { StoreCatalog.all.filter { it.id in StoreSystemAppPolicy.OEM_STORE_IDS } }
+    val otherStores = remember { StoreCatalog.all.filter { it.id !in StoreSystemAppPolicy.OEM_STORE_IDS } }
+
+    val priorityPreview = prefs.enabledStores.take(3).map { id ->
+        StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } ?: id
+    }.joinToString(" → ") + if (prefs.enabledStores.size > 3) " → …" else ""
 
     fun updateCheckScope(transform: (AppState) -> AppState) {
         scope.launch {
@@ -224,130 +246,155 @@ fun StoreSettingsScreen(
                 )
             }
 
-            item(key = "stores_unified") {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 12.dp, top = 20.dp, bottom = 8.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.store_settings_stores_section),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = scheme.onBackgroundVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (prefs.enabledStores.size >= 2) {
-                        Text(
-                            text = stringResource(R.string.store_priority_action),
-                            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
-                            color = scheme.primaryVariant,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(role = androidx.compose.ui.semantics.Role.Button) {
-                                    showPrioritySheet = true
-                                }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
+            if (permissionDenied && enabledSet.isNotEmpty() && needsInstalledAppsPermission(context)) {
+                item(key = "permission_warning") {
+                    Card(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                        SettingRow(
+                            title = stringResource(R.string.store_permission_needed),
+                            summary = stringResource(R.string.store_permission_settings),
+                            icon = ImageVector.vectorResource(R.drawable.ic_shield),
+                            iconTint = ChipOrange,
+                            onClick = {
+                                context.openAppSettings(
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        android.net.Uri.fromParts("package", context.packageName, null),
+                                    ),
+                                )
+                            },
                         )
-                    }
-                }
-                Text(
-                    text = stringResource(R.string.store_settings_privacy_note),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = scheme.onBackgroundVariant,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-                )
-                if (permissionDenied && enabledSet.isNotEmpty() && needsInstalledAppsPermission(context)) {
-                    BasicComponent(
-                        title = stringResource(R.string.store_permission_needed),
-                        summary = stringResource(R.string.store_permission_settings),
-                        onClick = { context.openAppSettings(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))) },
-                    )
-                }
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column {
-                        orderedStores.forEachIndexed { idx, desc ->
-                            val isOn = desc.id in enabledSet
-                            if (idx > 0) StoreRowDivider()
-                            StoreToggleRow(
-                                desc = desc,
-                                checked = isOn,
-                                autoDisabled = !isOn && health[desc.id]?.autoDisabled == true,
-                                onCheckedChange = { toggleStore(desc.id, it) },
-                            )
-                        }
                     }
                 }
             }
 
-            item(key = "check_download_group") {
-                SectionLabel(stringResource(R.string.store_settings_behavior_section))
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = if (motionEnabled) {
-                            Modifier.animateContentSize(tween(Motion.PHASE, easing = Motion.Decelerate))
-                        } else Modifier,
+            item(key = "stores_oem") {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 8.dp, top = 20.dp, bottom = 8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.store_settings_oem_stores_section),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = scheme.onBackgroundVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button) { showPrivacySheet = true }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
                     ) {
-                        BasicComponent(
-                            title = stringResource(R.string.store_settings_hide_home_card),
-                            summary = stringResource(R.string.store_settings_hide_home_card_desc),
-                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            onClick = {
-                                val next = !prefs.hideHomeCardWhenUpToDate
-                                scope.launch {
-                                    stateStore.update { st ->
-                                        st.copy(settings = st.settings.copy(storePrefs = st.settings.storePrefs.copy(hideHomeCardWhenUpToDate = next)))
-                                    }
-                                }
-                            },
-                            endActions = {
-                                Switch(
-                                    checked = prefs.hideHomeCardWhenUpToDate,
-                                    onCheckedChange = { checked ->
-                                        scope.launch {
-                                            stateStore.update { st ->
-                                                st.copy(settings = st.settings.copy(storePrefs = st.settings.storePrefs.copy(hideHomeCardWhenUpToDate = checked)))
-                                            }
-                                        }
-                                    },
-                                )
-                            },
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_info),
+                            contentDescription = null,
+                            tint = scheme.onBackgroundVariant,
+                            modifier = Modifier.size(14.dp),
                         )
-                        StoreRowDivider()
-                        BasicComponent(
-                            title = stringResource(R.string.store_settings_system_apps),
-                            summary = stringResource(R.string.store_settings_system_apps_desc),
-                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                            onClick = { setIncludeSystemApps(!prefs.includeSystemApps) },
-                            endActions = {
-                                Switch(checked = prefs.includeSystemApps, onCheckedChange = ::setIncludeSystemApps)
-                            },
-                        )
-                        AnimatedVisibility(visible = fdroidEnabled) {
-                            Column {
-                                StoreRowDivider()
-                                ValueSettingRow(
-                                    title = stringResource(R.string.store_fdroid_mirror_title),
-                                    value = if (prefs.fdroidMirror == FdroidMirror.TUNA) {
-                                        stringResource(R.string.store_fdroid_mirror_tuna_short)
-                                    } else {
-                                        stringResource(R.string.store_fdroid_mirror_official)
-                                    },
-                                    onClick = { showMirrorSheet = true },
-                                )
-                            }
-                        }
-                        StoreRowDivider()
-                        ValueSettingRow(
-                            title = stringResource(R.string.store_settings_excluded_apps),
-                            value = if (prefs.excludedPackages.isEmpty()) {
-                                stringResource(R.string.store_settings_none)
-                            } else {
-                                stringResource(R.string.store_settings_excluded_short, prefs.excludedPackages.size)
-                            },
-                            onClick = { showExcludedSheet = true },
+                        Text(
+                            text = stringResource(R.string.store_settings_data_note_action),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = scheme.onBackgroundVariant,
                         )
                     }
+                }
+                StoreListCard(
+                    stores = oemStores,
+                    enabledSet = enabledSet,
+                    health = health,
+                    onToggle = ::toggleStore,
+                )
+            }
+
+            item(key = "stores_other") {
+                Text(
+                    text = stringResource(R.string.store_settings_other_stores_section),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = scheme.onBackgroundVariant,
+                    modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp),
+                )
+                StoreListCard(
+                    stores = otherStores,
+                    enabledSet = enabledSet,
+                    health = health,
+                    onToggle = ::toggleStore,
+                )
+            }
+
+            item(key = "check_settings_group") {
+                SettingsGroup(title = stringResource(R.string.store_settings_behavior_section)) {
+                    AnimatedVisibility(visible = prefs.enabledStores.size >= 2) {
+                        Column {
+                            SettingRow(
+                                title = stringResource(R.string.store_priority_title),
+                                summary = priorityPreview,
+                                value = stringResource(R.string.store_priority_action),
+                                icon = ImageVector.vectorResource(R.drawable.ic_sort),
+                                iconTint = ChipViolet,
+                                onClick = { showPrioritySheet = true },
+                            )
+                            RowDivider()
+                        }
+                    }
+                    SwitchRow(
+                        title = stringResource(R.string.store_settings_hide_home_card),
+                        summary = stringResource(R.string.store_settings_hide_home_card_desc),
+                        checked = prefs.hideHomeCardWhenUpToDate,
+                        icon = ImageVector.vectorResource(R.drawable.ic_hide),
+                        iconTint = ChipSlate,
+                        onChange = { checked ->
+                            scope.launch {
+                                stateStore.update { st ->
+                                    st.copy(
+                                        settings = st.settings.copy(
+                                            storePrefs = st.settings.storePrefs.copy(hideHomeCardWhenUpToDate = checked),
+                                        ),
+                                    )
+                                }
+                            }
+                        },
+                    )
+                    RowDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.store_settings_system_apps),
+                        summary = stringResource(R.string.store_settings_system_apps_desc),
+                        checked = prefs.includeSystemApps,
+                        icon = ImageVector.vectorResource(R.drawable.ic_package),
+                        iconTint = ChipBlue,
+                        onChange = ::setIncludeSystemApps,
+                    )
+                    AnimatedVisibility(visible = fdroidEnabled) {
+                        Column {
+                            RowDivider()
+                            SettingRow(
+                                title = stringResource(R.string.store_fdroid_mirror_title),
+                                value = if (prefs.fdroidMirror == FdroidMirror.TUNA) {
+                                    stringResource(R.string.store_fdroid_mirror_tuna_short)
+                                } else {
+                                    stringResource(R.string.store_fdroid_mirror_official)
+                                },
+                                icon = ImageVector.vectorResource(R.drawable.ic_globe),
+                                iconTint = ChipTeal,
+                                onClick = { showMirrorSheet = true },
+                            )
+                        }
+                    }
+                    RowDivider()
+                    SettingRow(
+                        title = stringResource(R.string.store_settings_excluded_apps),
+                        summary = stringResource(R.string.store_settings_excluded_apps_desc),
+                        value = if (prefs.excludedPackages.isEmpty()) {
+                            stringResource(R.string.store_settings_none)
+                        } else {
+                            stringResource(R.string.store_settings_excluded_short, prefs.excludedPackages.size)
+                        },
+                        icon = ImageVector.vectorResource(R.drawable.ic_close_circle),
+                        iconTint = ChipOrange,
+                        onClick = { showExcludedSheet = true },
+                    )
                 }
             }
         }
@@ -372,6 +419,33 @@ fun StoreSettingsScreen(
             }
         },
     )
+
+    CandySheet(
+        show = showPrivacySheet,
+        title = stringResource(R.string.store_settings_data_note_title),
+        onDismissRequest = { showPrivacySheet = false },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(top = 4.dp, bottom = 18.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(sheetCardColor())
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.store_settings_privacy_note),
+                    style = MiuixTheme.textStyles.body2,
+                    color = scheme.onSurfaceContainerVariant,
+                )
+            }
+        }
+    }
 
     CandySheet(
         show = showMirrorSheet,
@@ -420,6 +494,11 @@ fun StoreSettingsScreen(
         }
     }
 
+    // 退场动画期间保留最后一次排除列表快照，避免点击「全部恢复」后滑出瞬间闪现空态
+    var cachedExcluded by remember { mutableStateOf(prefs.excludedPackages) }
+    if (showExcludedSheet) cachedExcluded = prefs.excludedPackages
+    val shownExcluded = if (showExcludedSheet) prefs.excludedPackages else cachedExcluded
+
     CandySheet(
         show = showExcludedSheet,
         title = stringResource(R.string.store_settings_excluded_apps),
@@ -429,21 +508,42 @@ fun StoreSettingsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 16.dp),
+                .padding(top = 4.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (prefs.excludedPackages.isEmpty()) {
-                Box(
+            if (shownExcluded.isEmpty()) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(sheetCardColor())
-                        .padding(vertical = 24.dp, horizontal = 16.dp),
-                    contentAlignment = Alignment.Center,
+                        .padding(horizontal = 16.dp, vertical = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(scheme.secondaryVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_hide),
+                            contentDescription = null,
+                            tint = scheme.onSurfaceContainerVariant,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                     Text(
                         text = stringResource(R.string.store_settings_excluded_empty),
-                        style = MiuixTheme.textStyles.body2,
+                        style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
+                        color = scheme.onSurfaceContainer,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        text = stringResource(R.string.store_settings_excluded_empty_desc),
+                        style = MiuixTheme.textStyles.footnote1,
                         color = scheme.onSurfaceContainerVariant,
+                        textAlign = TextAlign.Center,
                     )
                 }
             } else {
@@ -455,7 +555,7 @@ fun StoreSettingsScreen(
                         .background(sheetCardColor())
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    val sortedExcluded = prefs.excludedPackages.sortedBy { excludedLabels[it] ?: it }
+                    val sortedExcluded = shownExcluded.sortedBy { excludedLabels[it] ?: it }
                     sortedExcluded.forEachIndexed { idx, pkg ->
                         if (idx > 0) {
                             Box(
@@ -479,6 +579,59 @@ fun StoreSettingsScreen(
                         )
                     }
                 }
+                if (shownExcluded.size >= 2) {
+                    SecondaryButton(
+                        text = stringResource(R.string.store_settings_restore_all),
+                        onClick = {
+                            val previous = prefs.excludedPackages
+                            showExcludedSheet = false
+                            scope.launch {
+                                stateStore.update { st ->
+                                    previous.fold(st) { acc, pkg ->
+                                        acc.withStorePreferenceFor(pkg) { p -> p.copy(excludedPackages = p.excludedPackages - pkg) }
+                                    }
+                                }
+                            }
+                            Feedback.show(
+                                text = resources.getString(R.string.store_settings_restored_all_toast, previous.size),
+                                actionLabel = resources.getString(R.string.undo),
+                                onAction = {
+                                    scope.launch {
+                                        stateStore.update { st ->
+                                            previous.fold(st) { acc, pkg ->
+                                                acc.withStorePreferenceFor(pkg) { p -> p.copy(excludedPackages = p.excludedPackages + pkg) }
+                                            }
+                                        }
+                                    }
+                                },
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StoreListCard(
+    stores: List<StoreDescriptor>,
+    enabledSet: Set<String>,
+    health: Map<String, io.candy.tick.data.model.StoreHealth>,
+    onToggle: (String, Boolean) -> Unit,
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column {
+            stores.forEachIndexed { idx, desc ->
+                val isOn = desc.id in enabledSet
+                if (idx > 0) StoreRowDivider()
+                StoreToggleRow(
+                    desc = desc,
+                    checked = isOn,
+                    autoDisabled = !isOn && health[desc.id]?.autoDisabled == true,
+                    onCheckedChange = { onToggle(desc.id, it) },
+                )
             }
         }
     }
@@ -497,7 +650,7 @@ private fun ExcludedAppRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
     ) {
         StoreAppIconSlot(icon = icon, size = 36.dp, corner = 10.dp)
         Column(modifier = Modifier.weight(1f)) {
@@ -519,43 +672,23 @@ private fun ExcludedAppRow(
                 )
             }
         }
-        SecondaryButton(
-            text = stringResource(R.string.store_settings_restore),
-            onClick = onRestore,
-        )
-    }
-}
-
-@Composable
-private fun ValueSettingRow(
-    title: String,
-    value: String,
-    onClick: () -> Unit,
-) {
-    BasicComponent(
-        title = title,
-        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        onClick = onClick,
-        endActions = {
+        Box(
+            modifier = Modifier
+                .heightIn(min = 44.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(role = Role.Button, onClick = onRestore)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             Text(
-                text = value,
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onBackgroundVariant,
+                text = stringResource(R.string.store_settings_restore),
+                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                color = scheme.primaryVariant,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
             )
-        },
-    )
-}
-
-@Composable
-private fun SectionLabel(title: String) {
-    Text(
-        text = title,
-        style = MiuixTheme.textStyles.footnote1,
-        color = MiuixTheme.colorScheme.onBackgroundVariant,
-        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp),
-    )
+        }
+    }
 }
 
 @Composable
@@ -576,12 +709,13 @@ private fun StoreToggleRow(
     autoDisabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    val scheme = MiuixTheme.colorScheme
     val summary = when {
         !desc.implemented -> stringResource(R.string.store_tag_coming_soon)
         autoDisabled -> stringResource(R.string.store_tag_auto_paused)
-        desc.speed == StoreQuerySpeed.FAST_BATCH -> stringResource(R.string.store_tag_fast)
         desc.speed == StoreQuerySpeed.LOCAL_INDEX -> stringResource(R.string.store_tag_local_index)
-        else -> stringResource(R.string.store_tag_per_app)
+        desc.speed == StoreQuerySpeed.SLOW_PER_APP -> stringResource(R.string.store_tag_per_app)
+        else -> null
     }
     BasicComponent(
         modifier = Modifier
@@ -589,6 +723,11 @@ private fun StoreToggleRow(
             .alpha(if (desc.implemented) 1f else 0.45f),
         title = stringResource(desc.nameRes),
         summary = summary,
+        summaryColor = if (autoDisabled) {
+            BasicComponentDefaults.summaryColor(color = scheme.error)
+        } else {
+            BasicComponentDefaults.summaryColor()
+        },
         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         enabled = desc.implemented,
         onClick = if (desc.implemented) ({ onCheckedChange(!checked) }) else null,

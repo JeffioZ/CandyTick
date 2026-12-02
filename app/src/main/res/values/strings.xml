@@ -464,16 +464,19 @@
     <string name="store_settings_off">Off</string>
     <string name="store_settings_enabled_count">%1$d enabled</string>
     <string name="store_settings_privacy_note">F-Droid and IzzyOnDroid catalogs are downloaded for on-device version checks. Other sources receive app package names, and some also receive installed versions, signing certificate hashes, or device information.</string>
-    <string name="store_settings_stores_section">Update sources</string>
+    <string name="store_settings_oem_stores_section">Device brand stores</string>
+    <string name="store_settings_other_stores_section">Third-party &amp; open-source stores</string>
+    <string name="store_settings_data_note_action">Data info</string>
+    <string name="store_settings_data_note_title">Data &amp; privacy</string>
     <string name="store_settings_hide_home_card">Hide home card when no updates are found</string>
     <string name="store_settings_hide_home_card_desc">Update checks continue</string>
     <string name="store_sources_multi">%1$s · %2$d sources</string>
     <string name="list_separator">, </string>
-    <string name="store_settings_behavior_section">Check &amp; download</string>
+    <string name="store_settings_behavior_section">Check settings</string>
     <string name="store_settings_system_apps">Check system apps</string>
     <string name="store_settings_system_apps_desc">Filter sources by device brand</string>
-    <string name="store_priority_action">Priority</string>
-    <string name="store_priority_title">Priority</string>
+    <string name="store_priority_action">Reorder</string>
+    <string name="store_priority_title">Source priority</string>
     <string name="store_priority_desc">Drag the handles to reorder sources. A pinned source takes priority when available. Automatic selection prefers higher versions, then matching signatures, then this order. Candidates with known signature mismatches are excluded.</string>
     <string name="store_metered_title">Mobile data prompt</string>
     <string name="store_metered_confirm_title">Download on mobile data</string>
@@ -486,10 +489,14 @@
     <string name="store_metered_always_ask">Always</string>
     <string name="store_metered_always_ask_desc">Always confirm before downloading on mobile data</string>
     <string name="store_settings_excluded_apps">Excluded apps</string>
+    <string name="store_settings_excluded_apps_desc">Skipped during update checks</string>
     <string name="store_settings_excluded_short">%1$d</string>
     <string name="store_settings_none">None</string>
     <string name="store_settings_excluded_empty">No excluded apps</string>
+    <string name="store_settings_excluded_empty_desc">Tap \"Exclude this app\" in an app\'s update sheet to stop checking it</string>
     <string name="store_settings_restore">Restore</string>
+    <string name="store_settings_restore_all">Restore all</string>
+    <string name="store_settings_restored_all_toast">Restored %1$d apps</string>
     <string name="store_fdroid_mirror_title">F-Droid mirror</string>
     <string name="store_fdroid_mirror_tuna_short">Tsinghua mirror</string>
     <string name="store_fdroid_mirror_tuna_desc">Faster in mainland China (recommended)</string>
@@ -510,7 +517,6 @@
     <string name="store_name_huawei">Huawei AppGallery</string>
     <string name="store_name_honor">Honor App Market</string>
 
-    <string name="store_tag_fast">Batch check · fast</string>
     <string name="store_tag_per_app">Checks one by one · slower</string>
     <string name="store_tag_local_index">Syncs index for local check</string>
     <string name="store_tag_coming_soon">Not supported yet</string>
@@ -565,9 +571,9 @@
     <string name="store_download_and_install_size">Download &amp; install · %1$s</string>
     <string name="store_skip_version">Ignore this version</string>
     <string name="store_unskip_version">Stop ignoring</string>
-    <string name="store_exclude_app">Stop checking this app</string>
+    <string name="store_exclude_app">Exclude this app</string>
     <string name="store_skipped_toast">Ignored this version</string>
-    <string name="store_excluded_toast">Added to excluded apps</string>
+    <string name="store_excluded_toast">App excluded</string>
     <string name="store_metered_confirm">You are on mobile data (%1$s). Continue downloading?</string>
     <string name="store_metered_confirm_unknown">You are on mobile data. Continue downloading?</string>
     <string name="store_metered_confirm_all">The selected updates will use about %1$s of mobile data. Continue?</string>
@@ -638,6 +644,7 @@
     <string name="store_cached_apks_summary">Downloaded installers · %1$s</string>
     <string name="store_clear_cached_apks">Clear downloaded installers</string>
     <string name="store_more_actions">More actions</string>
+    <string name="store_more_settings">More settings</string>
     <string name="store_batch_count">%1$d apps</string>
     <string name="store_cancel_all_downloads">Cancel all downloads</string>
     <string name="store_cancel_all_downloads_toast">Canceled %1$d downloads</string>
