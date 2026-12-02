@@ -521,11 +521,9 @@
     <string name="store_action_check_single">检查此应用更新</string>
     <string name="store_current_version_label">当前版本</string>
     <string name="store_open_app_info">应用信息</string>
-    <string name="store_checking_single">正在检查 %1$s…</string>
     <string name="store_single_found">发现 %1$s 有新版本</string>
     <string name="store_single_up_to_date">已启用的来源未提供 %1$s 的可安装更新</string>
     <string name="store_last_checked">上次检查 %1$s</string>
-    <string name="store_update_all_started">正在依次下载并安装更新</string>
     <string name="store_empty_no_source_title">尚未启用更新来源</string>
     <string name="store_empty_no_source_desc">启用来源后，可检查已安装应用的新版本。</string>
     <string name="store_choose_stores">选择更新来源</string>
@@ -556,14 +554,14 @@
     <string name="store_metered_confirm_unknown">正在使用移动数据，确定继续下载吗？</string>
     <string name="store_metered_confirm_all">正在使用移动数据，所选更新共约 %1$s，继续下载吗？</string>
     <string name="store_metered_continue">继续下载</string>
-    <string name="store_32bit_warning">这个安装包是旧款 32 位版本，可能不如 64 位流畅。如仍要更新，请点右侧「安装」。</string>
+    <string name="store_32bit_warning">这个安装包是旧款 32 位版本，可能不如 64 位流畅。如仍要更新，请点击「安装」。</string>
     <string name="store_err_signature_mismatch">来自 %1$s 的安装包与已安装应用的签名不同，无法覆盖更新。请尝试其他来源。</string>
     <string name="store_err_verify_hash">安装包下载不完整或已损坏，请重试。</string>
     <string name="store_err_verify_archive">下载的安装包无效，或版本未高于本机。</string>
     <string name="store_err_install_failed">安装没有成功，请重试。</string>
     <string name="store_err_download_failed">下载失败，请检查网络后重试。</string>
     <string name="store_err_download_restricted">%1$s限制外部直接下载，请前往商店更新或切换其他来源。</string>
-    <string name="store_open_in_store">去商店</string>
+    <string name="store_open_in_store">商店查看</string>
     <string name="store_open_in_named_store">在%1$s中打开</string>
     <string name="store_open_market_unavailable">未找到可打开的应用商店</string>
 
@@ -598,17 +596,10 @@
     <string name="store_available_count">%1$d 个应用可更新</string>
     <string name="store_incomplete_source_count">%1$d 个来源未查完</string>
     <string name="store_check_details">检查详情</string>
-    <string name="store_source_results">各来源检查结果</string>
-    <string name="store_source_results_expanded">已展开</string>
-    <string name="store_source_results_collapsed">已收起</string>
     <string name="store_pending_review">待复查</string>
     <plurals name="store_pending_candidate_count">
         <item quantity="other">%1$d 个应用待复查</item>
     </plurals>
-    <string name="store_source_not_checked">尚未检查</string>
-    <string name="store_source_no_newer">未发现新版</string>
-    <string name="store_source_found_version">发现新版 %1$s</string>
-    <string name="store_source_last_confirmed">上次确认 %1$s</string>
     <string name="store_signature_incompatible_status">签名不兼容</string>
     <string name="store_action_recheck_single">复查此应用</string>
     <string name="store_last_full_check">上次完整检查 %1$s</string>

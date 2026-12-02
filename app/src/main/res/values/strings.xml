@@ -544,11 +544,9 @@
     <string name="store_action_check_single">Check for update</string>
     <string name="store_current_version_label">Installed version</string>
     <string name="store_open_app_info">App info</string>
-    <string name="store_checking_single">Checking %1$s…</string>
     <string name="store_single_found">Found a new version for %1$s</string>
     <string name="store_single_up_to_date">No installable update for %1$s was found in the enabled sources</string>
     <string name="store_last_checked">Checked %1$s</string>
-    <string name="store_update_all_started">Downloading and installing updates one by one</string>
     <string name="store_empty_no_source_title">No update sources enabled</string>
     <string name="store_empty_no_source_desc">Enable a source to check your installed apps for updates.</string>
     <string name="store_choose_stores">Choose update sources</string>
@@ -586,7 +584,7 @@
     <string name="store_err_install_failed">Installation failed. Please try again.</string>
     <string name="store_err_download_failed">Download failed. Check your connection and try again.</string>
     <string name="store_err_download_restricted">%1$s restricts direct external downloads. Open the store app or switch sources.</string>
-    <string name="store_open_in_store">Open store</string>
+    <string name="store_open_in_store">View in store</string>
     <string name="store_open_in_named_store">Open in %1$s</string>
     <string name="store_open_market_unavailable">No compatible app store installed</string>
 
@@ -622,18 +620,11 @@
     <string name="store_available_count">Updates available · %1$d</string>
     <string name="store_incomplete_source_count">Incomplete sources: %1$d</string>
     <string name="store_check_details">Check details</string>
-    <string name="store_source_results">Results by source</string>
-    <string name="store_source_results_expanded">Expanded</string>
-    <string name="store_source_results_collapsed">Collapsed</string>
     <string name="store_pending_review">Needs recheck</string>
     <plurals name="store_pending_candidate_count">
         <item quantity="one">%1$d app needs rechecking</item>
         <item quantity="other">%1$d apps need rechecking</item>
     </plurals>
-    <string name="store_source_not_checked">Not checked yet</string>
-    <string name="store_source_no_newer">No newer version found</string>
-    <string name="store_source_found_version">New version found: %1$s</string>
-    <string name="store_source_last_confirmed">Last confirmed %1$s</string>
     <string name="store_signature_incompatible_status">Incompatible signature</string>
     <string name="store_action_recheck_single">Recheck this app</string>
     <string name="store_last_full_check">Last complete check %1$s</string>
