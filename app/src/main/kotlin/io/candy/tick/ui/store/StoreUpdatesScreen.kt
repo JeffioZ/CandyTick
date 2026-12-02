@@ -11,8 +11,8 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -124,6 +124,7 @@ import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.collectPressTint
 import io.candy.tick.ui.common.copyTextWithFeedback
+import io.candy.tick.ui.common.downloadActionTransition
 import io.candy.tick.ui.common.refreshRotation
 import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.common.rememberMotionEnabled
@@ -1368,6 +1369,57 @@ private fun StoreCheckDetailsSheet(
     }
 }
 
+private sealed interface StoreCardRightAction {
+    data object Downloading : StoreCardRightAction
+    data object Verifying : StoreCardRightAction
+    data object Installing : StoreCardRightAction
+    data class Ready(val ready: StoreTaskState.ReadyToInstall) : StoreCardRightAction
+    data class Failed(
+        val reason: StoreDownloadFailure,
+        val storeId: String,
+        val canSwitchSource: Boolean,
+    ) : StoreCardRightAction
+    data object Skipped : StoreCardRightAction
+    data class Update(val pendingRecheck: Boolean) : StoreCardRightAction
+    data object None : StoreCardRightAction
+
+    val phaseKey: Any
+        get() = when (this) {
+            is Ready -> "ready"
+            is Failed -> "failed:${reason.name}:$canSwitchSource"
+            is Update -> "update:$pendingRecheck"
+            else -> this
+        }
+}
+
+private enum class StoreCardFooterPhase {
+    RESOLVING, PROGRESS, WARNING_32BIT, FAILED, NONE,
+}
+
+@Composable
+private fun StoreCardStatusPill(
+    text: String,
+    accent: Boolean,
+) {
+    val scheme = MiuixTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .heightIn(min = 36.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (accent) scheme.primary.copy(alpha = 0.12f) else scheme.secondaryVariant)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+            color = if (accent) scheme.primaryVariant else scheme.onSurfaceContainerVariant,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
 @Composable
 private fun StoreAppCard(
     row: StoreUpdateRowItem,
@@ -1386,17 +1438,37 @@ private fun StoreAppCard(
     val motion = rememberMotionEnabled()
     val pkg = row.local.packageName
     val icon = rememberAppIcon(pkg)
+    val task = row.recommendedTask
+    val rightAction = when (task) {
+        is StoreTaskState.Downloading -> StoreCardRightAction.Downloading
+        is StoreTaskState.Verifying -> StoreCardRightAction.Verifying
+        is StoreTaskState.Installing -> StoreCardRightAction.Installing
+        is StoreTaskState.ReadyToInstall -> StoreCardRightAction.Ready(task)
+        is StoreTaskState.Failed -> StoreCardRightAction.Failed(
+            reason = task.reason,
+            storeId = task.storeId,
+            canSwitchSource = task.reason == StoreDownloadFailure.SIGNATURE_MISMATCH && row.best != null,
+        )
+        null -> when {
+            row.isSkipped -> StoreCardRightAction.Skipped
+            row.best != null -> StoreCardRightAction.Update(pendingRecheck = row.hasPendingCandidate)
+            else -> StoreCardRightAction.None
+        }
+    }
+    val footerPhase = when (task) {
+        is StoreTaskState.Downloading -> if (task.resolving) StoreCardFooterPhase.RESOLVING else StoreCardFooterPhase.PROGRESS
+        is StoreTaskState.ReadyToInstall -> if (task.is32BitWarning) StoreCardFooterPhase.WARNING_32BIT else StoreCardFooterPhase.NONE
+        is StoreTaskState.Failed -> StoreCardFooterPhase.FAILED
+        else -> StoreCardFooterPhase.NONE
+    }
+    val phaseDuration = if (motion) Motion.PHASE else 0
     PressableCard(
         onClick = onCardClick,
         onLongClick = onCardLongClick,
         onLongClickLabel = stringResource(R.string.action_copy_item, stringResource(R.string.copy_label_package_name)),
         modifier = modifier.fillMaxWidth(),
     ) {
-        Column(
-            modifier = Modifier
-                .then(if (motion) Modifier.animateContentSize(tween(Motion.PHASE, easing = Motion.Decelerate)) else Modifier)
-                .padding(14.dp),
-        ) {
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1411,7 +1483,6 @@ private fun StoreAppCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    val task = row.recommendedTask
                     val release = row.displayedRelease
                     val needsReview = task == null && release?.let { !row.isConfirmed(it) } == true
                     val sourceId = task?.storeId ?: release?.storeId
@@ -1455,107 +1526,150 @@ private fun StoreAppCard(
                         )
                     }
                 }
-                when (val task = row.recommendedTask) {
-                    is StoreTaskState.Downloading -> SecondaryButton(
-                        text = stringResource(R.string.cancel),
-                        onClick = onCancel,
-                    )
-                    is StoreTaskState.Verifying -> Text(
-                        text = stringResource(R.string.store_verifying),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = scheme.onSurfaceContainerVariant,
-                    )
-                    is StoreTaskState.Installing -> Text(
-                        text = stringResource(R.string.store_installing),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = scheme.primaryVariant,
-                    )
-                    is StoreTaskState.ReadyToInstall -> PrimaryButton(
-                        text = stringResource(R.string.store_install_now),
-                        onClick = { onInstallReady(task) },
-                    )
-                    is StoreTaskState.Failed -> {
-                        val canSwitchSource = task.reason == StoreDownloadFailure.SIGNATURE_MISMATCH && row.best != null
-                        SecondaryButton(
+                AnimatedContent(
+                    targetState = rightAction,
+                    contentKey = { it.phaseKey },
+                    contentAlignment = Alignment.CenterEnd,
+                    transitionSpec = {
+                        if (motion) {
+                            (fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
+                                scaleIn(tween(Motion.MICRO, easing = Motion.Decelerate), initialScale = 0.94f))
+                                .togetherWith(fadeOut(tween(90)))
+                                .using(SizeTransform(clip = false) { _, _ -> tween(Motion.MICRO, easing = Motion.Decelerate) })
+                        } else {
+                            (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                        }
+                    },
+                    label = "storeCardAction",
+                ) { shown ->
+                    val isCurrent = shown.phaseKey == rightAction.phaseKey
+                    when (shown) {
+                        StoreCardRightAction.Downloading -> SecondaryButton(
+                            text = stringResource(R.string.cancel),
+                            onClick = { if (isCurrent) onCancel() },
+                        )
+                        StoreCardRightAction.Verifying -> StoreCardStatusPill(
+                            text = stringResource(R.string.store_verifying),
+                            accent = false,
+                        )
+                        StoreCardRightAction.Installing -> StoreCardStatusPill(
+                            text = stringResource(R.string.store_installing),
+                            accent = true,
+                        )
+                        is StoreCardRightAction.Ready -> PrimaryButton(
+                            text = stringResource(R.string.store_install_now),
+                            onClick = { if (isCurrent) onInstallReady(shown.ready) },
+                        )
+                        is StoreCardRightAction.Failed -> SecondaryButton(
                             text = when {
-                                task.reason == StoreDownloadFailure.STORE_RESTRICTED -> stringResource(R.string.store_open_in_store)
-                                canSwitchSource -> stringResource(R.string.store_switch_source)
-                                task.reason == StoreDownloadFailure.SIGNATURE_MISMATCH -> stringResource(R.string.store_dismiss_error)
+                                shown.reason == StoreDownloadFailure.STORE_RESTRICTED -> stringResource(R.string.store_open_in_store)
+                                shown.canSwitchSource -> stringResource(R.string.store_switch_source)
+                                shown.reason == StoreDownloadFailure.SIGNATURE_MISMATCH -> stringResource(R.string.store_dismiss_error)
                                 else -> stringResource(R.string.retry)
                             },
-                            onClick = when {
-                                task.reason == StoreDownloadFailure.STORE_RESTRICTED -> ({ onOpenInMarket(task.storeId) })
-                                task.reason == StoreDownloadFailure.SIGNATURE_MISMATCH && !canSwitchSource -> onDismissError
-                                canSwitchSource || task.reason == StoreDownloadFailure.METERED_CONFIRMATION -> onCardClick
-                                else -> onRetry
+                            onClick = {
+                                if (!isCurrent) return@SecondaryButton
+                                when {
+                                    shown.reason == StoreDownloadFailure.STORE_RESTRICTED -> onOpenInMarket(shown.storeId)
+                                    shown.reason == StoreDownloadFailure.SIGNATURE_MISMATCH && !shown.canSwitchSource -> onDismissError()
+                                    shown.canSwitchSource || shown.reason == StoreDownloadFailure.METERED_CONFIRMATION -> onCardClick()
+                                    else -> onRetry()
+                                }
                             },
                         )
-                    }
-                    null -> when {
-                        row.isSkipped -> SecondaryButton(
+                        StoreCardRightAction.Skipped -> SecondaryButton(
                             text = stringResource(R.string.store_unskip),
-                            onClick = onUnskip,
+                            onClick = { if (isCurrent) onUnskip() },
                         )
-                        row.best != null -> SecondaryButton(
-                            text = stringResource(if (row.hasPendingCandidate) R.string.store_action_recheck_single else R.string.store_action_update),
-                            onClick = onCardClick,
+                        is StoreCardRightAction.Update -> SecondaryButton(
+                            text = stringResource(if (shown.pendingRecheck) R.string.store_action_recheck_single else R.string.store_action_update),
+                            onClick = { if (isCurrent) onCardClick() },
                         )
-                        else -> Unit
+                        StoreCardRightAction.None -> Unit
                     }
                 }
             }
 
-            when (val task = row.recommendedTask) {
-                is StoreTaskState.Downloading -> if (task.resolving) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.store_resolving_download),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = scheme.onSurfaceContainerVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                } else {
-                    Spacer(Modifier.height(10.dp))
-                    LinearProgressIndicator(progress = task.fraction, modifier = Modifier.fillMaxWidth())
-                    if (task.totalBytes > 0L) {
-                        Spacer(Modifier.height(4.dp))
+            AnimatedContent(
+                targetState = footerPhase to task,
+                contentKey = { (phase, currentTask) ->
+                    if (phase == StoreCardFooterPhase.FAILED) phase to (currentTask as? StoreTaskState.Failed)?.reason
+                    else phase
+                },
+                modifier = Modifier.fillMaxWidth(),
+                transitionSpec = { downloadActionTransition(duration = phaseDuration, clip = true) },
+                label = "storeCardFooter",
+            ) { (phase, footerTask) ->
+                when (phase) {
+                    StoreCardFooterPhase.RESOLVING -> Column(Modifier.fillMaxWidth()) {
+                        Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "${Formatter.formatShortFileSize(context, task.bytesRead)} / ${Formatter.formatShortFileSize(context, task.totalBytes)}",
+                            text = stringResource(R.string.store_resolving_download),
                             style = MiuixTheme.textStyles.footnote1,
                             color = scheme.onSurfaceContainerVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                }
-                is StoreTaskState.ReadyToInstall -> if (task.is32BitWarning) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.store_32bit_warning),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = scheme.error,
-                    )
-                }
-                is StoreTaskState.Failed -> {
-                    Spacer(Modifier.height(8.dp))
-                    val storeName = StoreCatalog.descriptorOf(task.storeId)?.let { stringResource(it.nameRes) } ?: task.storeId
-                    val baseMsg = when (task.reason) {
-                        StoreDownloadFailure.SIGNATURE_MISMATCH -> stringResource(R.string.store_err_signature_mismatch, storeName)
-                        StoreDownloadFailure.STORE_RESTRICTED -> stringResource(R.string.store_err_download_restricted, storeName)
-                        StoreDownloadFailure.VERIFY_HASH -> stringResource(R.string.store_err_verify_hash)
-                        StoreDownloadFailure.VERIFY_ARCHIVE -> stringResource(R.string.store_err_verify_archive)
-                        StoreDownloadFailure.INSTALL_FAILED -> stringResource(R.string.store_err_install_failed)
-                        StoreDownloadFailure.BUNDLE_INSTALLER_REQUIRED -> stringResource(R.string.bundle_installer_required)
-                        StoreDownloadFailure.METERED_CONFIRMATION -> stringResource(R.string.store_confirm_final_size)
-                        StoreDownloadFailure.NETWORK -> stringResource(if (task.error == io.candy.tick.data.SourceError.StorageFull) R.string.err_storage_full else R.string.store_err_download_failed)
+                    StoreCardFooterPhase.PROGRESS -> {
+                        val dl = footerTask as? StoreTaskState.Downloading ?: return@AnimatedContent
+                        Column(Modifier.fillMaxWidth()) {
+                            Spacer(Modifier.height(10.dp))
+                            val fraction = dl.fraction
+                            if (fraction != null) {
+                                val smoothProgress by animateFloatAsState(
+                                    targetValue = fraction.coerceIn(0f, 1f),
+                                    animationSpec = tween(if (motion) Motion.PROGRESS else 0, easing = LinearEasing),
+                                    label = "storeCardProgress",
+                                )
+                                LinearProgressIndicator(progress = smoothProgress, modifier = Modifier.fillMaxWidth())
+                            } else {
+                                LinearProgressIndicator(progress = null, modifier = Modifier.fillMaxWidth())
+                            }
+                            if (dl.totalBytes > 0L) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "${Formatter.formatShortFileSize(context, dl.bytesRead)} / ${Formatter.formatShortFileSize(context, dl.totalBytes)}",
+                                    style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
+                                    color = scheme.onSurfaceContainerVariant,
+                                )
+                            }
+                        }
                     }
-                    val msg = Feedback.withErrorCode(baseMsg, task.errorCode ?: task.error?.errorCode)
-                    Text(
-                        text = msg,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = scheme.error,
-                    )
+                    StoreCardFooterPhase.WARNING_32BIT -> Column(Modifier.fillMaxWidth()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.store_32bit_warning),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = scheme.error,
+                        )
+                    }
+                    StoreCardFooterPhase.FAILED -> {
+                        val failed = footerTask as? StoreTaskState.Failed ?: return@AnimatedContent
+                        Column(Modifier.fillMaxWidth()) {
+                            Spacer(Modifier.height(8.dp))
+                            val storeName = StoreCatalog.descriptorOf(failed.storeId)?.let { stringResource(it.nameRes) } ?: failed.storeId
+                            val baseMsg = when (failed.reason) {
+                                StoreDownloadFailure.SIGNATURE_MISMATCH -> stringResource(R.string.store_err_signature_mismatch, storeName)
+                                StoreDownloadFailure.STORE_RESTRICTED -> stringResource(R.string.store_err_download_restricted, storeName)
+                                StoreDownloadFailure.VERIFY_HASH -> stringResource(R.string.store_err_verify_hash)
+                                StoreDownloadFailure.VERIFY_ARCHIVE -> stringResource(R.string.store_err_verify_archive)
+                                StoreDownloadFailure.INSTALL_FAILED -> stringResource(R.string.store_err_install_failed)
+                                StoreDownloadFailure.BUNDLE_INSTALLER_REQUIRED -> stringResource(R.string.bundle_installer_required)
+                                StoreDownloadFailure.METERED_CONFIRMATION -> stringResource(R.string.store_confirm_final_size)
+                                StoreDownloadFailure.NETWORK -> stringResource(if (failed.error == io.candy.tick.data.SourceError.StorageFull) R.string.err_storage_full else R.string.store_err_download_failed)
+                            }
+                            val msg = Feedback.withErrorCode(baseMsg, failed.errorCode ?: failed.error?.errorCode)
+                            Text(
+                                text = msg,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = scheme.error,
+                            )
+                        }
+                    }
+                    // 零高满宽占位：收起时仅纵向收缩高度，避免宽度同步缩零导致进度条被横向裁切
+                    StoreCardFooterPhase.NONE -> Spacer(Modifier.fillMaxWidth())
                 }
-                else -> Unit
             }
         }
     }

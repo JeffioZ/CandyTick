@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import io.candy.tick.ui.common.downloadActionTransition
+import io.candy.tick.ui.common.rememberMotionEnabled
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -340,10 +341,11 @@ private fun ReleaseCard(
                 // 容器尺寸单源化：外挂 animateContentSize 与 AnimatedContent 内置默认 spring
                 // SizeTransform 双层打架 = 切相卡顿根源（取消时高度变化发闷）；收敛为显式
                 // SizeTransform 180 与 fade 同拍；clip=false 容许过渡期两相叠影，由 fade 收尾
+                val actionDuration = if (rememberMotionEnabled()) Motion.PHASE else 0
                 androidx.compose.animation.AnimatedContent(
                     targetState = actionPhase to releaseTransfer,
                     contentKey = { it.first },
-                    transitionSpec = { downloadActionTransition() },
+                    transitionSpec = { downloadActionTransition(duration = actionDuration) },
                     label = "releaseAction",
                 ) { (phase, transfer) ->
                     val current = phase == actionPhase
