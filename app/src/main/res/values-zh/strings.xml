@@ -455,7 +455,8 @@
     <string name="store_settings_system_apps_desc">按设备品牌筛选更新来源</string>
     <string name="store_priority_action">调整</string>
     <string name="store_priority_title">来源优先级</string>
-    <string name="store_priority_desc">拖动右侧把手调整顺序。固定的来源可用时优先使用。自动选择优先较高版本，同一版本先看签名是否已匹配，再按此顺序选择。已确认签名不一致的候选会被排除。</string>
+    <string name="store_priority_summary">同版本时的来源选用顺序</string>
+    <string name="store_priority_desc">拖动右侧把手调整顺序。多来源版本相同时，优先采用排在前面的来源（单应用已固定来源时不受影响）。</string>
     <string name="store_metered_title">流量下载提醒</string>
     <string name="store_metered_confirm_title">使用移动数据下载</string>
     <string name="store_metered_always_allow">不提醒</string>
@@ -582,6 +583,10 @@
     <string name="store_batch_started">正在处理更新</string>
     <string name="store_pin_source">始终使用此来源</string>
     <string name="store_use_automatic">恢复自动选择来源</string>
+    <string name="store_pin_source_toast">已固定来源：%1$s</string>
+    <string name="store_unpin_source_toast">已恢复自动选择</string>
+    <string name="store_pinned_suffix">（已固定）</string>
+    <string name="store_skipped_badge">已忽略</string>
     <string name="store_download_size">下载 · %1$s</string>
     <string name="store_confirm_final_size">请确认流量用量后继续下载。</string>
     <string name="store_permission_needed">需要读取应用列表权限</string>

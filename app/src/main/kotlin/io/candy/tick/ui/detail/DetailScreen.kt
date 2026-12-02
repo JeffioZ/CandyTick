@@ -17,8 +17,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,6 +24,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -53,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
@@ -98,6 +98,7 @@ import androidx.compose.ui.Alignment
 import io.candy.tick.ui.theme.LocalDarkTheme
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.rememberMotionEnabled
+import kotlin.math.roundToInt
 
 @Composable
 fun DetailScreen(
@@ -198,39 +199,19 @@ fun DetailScreen(
     val commitsTab = tab == DetailViewModel.DetailTab.COMMITS
     val motion = rememberMotionEnabled()
     val targetPosition = if (commitsTab) 0f else 1f
-    val tabPositionAnim = remember { androidx.compose.animation.core.Animatable(targetPosition) }
-    val swipeOffsetAnim = remember { androidx.compose.animation.core.Animatable(0f) }
-    val swipeActive = remember { mutableStateOf(false) }
-    val activeDragPx = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    val activeTabPos = remember { androidx.compose.runtime.mutableFloatStateOf(targetPosition) }
-    LaunchedEffect(targetPosition, motion) {
-        if (!swipeActive.value) {
-            if (motion) {
-                tabPositionAnim.animateTo(targetPosition, tween(Motion.PHASE, easing = Motion.Decelerate))
-            } else {
-                tabPositionAnim.snapTo(targetPosition)
-            }
-        }
-    }
-    val tabPosition = remember(tabPositionAnim) {
-        derivedStateOf { if (swipeActive.value) activeTabPos.floatValue else tabPositionAnim.value }
-    }
+    val tabPosition = animateFloatAsState(
+        targetPosition, tween(if (motion) Motion.PHASE else 0, easing = Motion.Decelerate), label = "detailTab",
+    )
     val tabMoving by remember(tabPosition, targetPosition) {
-        derivedStateOf { tabPosition.value != targetPosition || swipeActive.value || swipeOffsetAnim.value != 0f }
+        derivedStateOf { tabPosition.value != targetPosition }
     }
     val tabReloading = if (commitsTab) state.commitsReloading else state.releasesReloading
     val tabEmpty = if (commitsTab) state.commits.isEmpty() else releases.isEmpty()
-    // 页签滑块与下方列表行同拍 1:1 跟手；静息时不挂额外图层，空态/错误态保持居中不晃动
+    // The selected plate and all incoming rows follow one clock. A fetch, scroll or page entry
+    // doesn't trigger it, idle rows need no offset layer, and centered empty/error states stay still.
     val tabContentModifier = if (motion && tabMoving && !tabEmpty) {
-        Modifier.graphicsLayer {
-            val dragPx = if (swipeActive.value) activeDragPx.floatValue else swipeOffsetAnim.value
-            if (dragPx != 0f) {
-                translationX = dragPx
-                val width = size.width.coerceAtLeast(1f)
-                alpha = (1f - (kotlin.math.abs(dragPx) / width) * 0.45f).coerceIn(0.55f, 1f)
-            } else {
-                translationX = 16.dp.toPx() * (targetPosition - tabPosition.value)
-            }
+        Modifier.offset {
+            IntOffset((12.dp.toPx() * (targetPosition - tabPosition.value)).roundToInt(), 0)
         }
     } else Modifier
     // The download notification can outlive the in-memory release page or the remote release itself.
@@ -737,121 +718,10 @@ fun DetailScreen(
                 .padding(bottom = padding.calculateBottomPadding())
                 .then(if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier),
         ) {
-            val swipeEdgePx = with(LocalDensity.current) { 28.dp.toPx() }
-            val flingVelocityPx = with(LocalDensity.current) { 360.dp.toPx() }
-            val incomingSlidePx = with(LocalDensity.current) { 36.dp.toPx() }
-            val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-            val tabSwipeModifier = if (browsing && !obscured && !touchExploration) {
-                Modifier.pointerInput(tab, swipeEdgePx, flingVelocityPx, isRtl, motion) {
-                    val touchSlop = viewConfiguration.touchSlop
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val startX = down.position.x
-                        if (startX < swipeEdgePx || startX > size.width - swipeEdgePx) return@awaitEachGesture
-                        val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
-                        tracker.addPosition(down.uptimeMillis, down.position)
-                        var totalDx = 0f
-                        var totalDy = 0f
-                        var prev = down.position
-                        var lockedHorizontal = false
-                        val pageWidth = size.width.toFloat().coerceAtLeast(1f)
-                        try {
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Main)
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) break
-                                val stepDx = change.position.x - prev.x
-                                val stepDy = change.position.y - prev.y
-                                totalDx += stepDx
-                                totalDy += stepDy
-                                prev = change.position
-                                tracker.addPosition(change.uptimeMillis, change.position)
-                                if (!lockedHorizontal) {
-                                    if (kotlin.math.abs(totalDy) > touchSlop &&
-                                        kotlin.math.abs(totalDy) >= kotlin.math.abs(totalDx)
-                                    ) {
-                                        break
-                                    }
-                                    if (kotlin.math.abs(totalDx) > touchSlop &&
-                                        kotlin.math.abs(totalDx) > kotlin.math.abs(totalDy) * 1.2f
-                                    ) {
-                                        lockedHorizontal = true
-                                        activeDragPx.floatValue = 0f
-                                        activeTabPos.floatValue = if (tab == DetailViewModel.DetailTab.COMMITS) 0f else 1f
-                                        swipeActive.value = true
-                                    }
-                                }
-                                if (lockedHorizontal) {
-                                    change.consume()
-                                    val effectiveDx = if (isRtl) -totalDx else totalDx
-                                    val canSwitch = (effectiveDx < 0f && tab == DetailViewModel.DetailTab.COMMITS) ||
-                                        (effectiveDx > 0f && tab == DetailViewModel.DetailTab.RELEASES)
-                                    val visualDx = if (canSwitch) totalDx * 0.55f else totalDx * 0.14f
-                                    val progress = if (canSwitch) (-effectiveDx / pageWidth).coerceIn(-1f, 1f) else 0f
-                                    val basePos = if (tab == DetailViewModel.DetailTab.COMMITS) 0f else 1f
-                                    activeDragPx.floatValue = visualDx
-                                    activeTabPos.floatValue = (basePos + progress).coerceIn(0f, 1f)
-                                }
-                            }
-                        } finally {
-                            if (lockedHorizontal) {
-                                val releaseDragPx = activeDragPx.floatValue
-                                val releaseTabPos = activeTabPos.floatValue
-                                val effectiveDx = if (isRtl) -totalDx else totalDx
-                                val rawVx = tracker.calculateVelocity().x
-                                val effectiveVx = if (isRtl) -rawVx else rawVx
-                                val next = when {
-                                    tab == DetailViewModel.DetailTab.COMMITS &&
-                                        (-effectiveDx >= pageWidth * 0.20f || effectiveVx <= -flingVelocityPx) ->
-                                        DetailViewModel.DetailTab.RELEASES
-                                    tab == DetailViewModel.DetailTab.RELEASES &&
-                                        (effectiveDx >= pageWidth * 0.20f || effectiveVx >= flingVelocityPx) ->
-                                        DetailViewModel.DetailTab.COMMITS
-                                    else -> null
-                                }
-                                if (next != null) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    interacted = true
-                                    savedTab = next
-                                    val enterFrom = if (next == DetailViewModel.DetailTab.RELEASES) {
-                                        if (isRtl) -incomingSlidePx else incomingSlidePx
-                                    } else {
-                                        if (isRtl) incomingSlidePx else -incomingSlidePx
-                                    }
-                                    scope.launch {
-                                        tabPositionAnim.snapTo(releaseTabPos)
-                                        swipeOffsetAnim.snapTo(if (motion) enterFrom else 0f)
-                                        swipeActive.value = false
-                                        vm.setTab(next)
-                                        if (motion) {
-                                            swipeOffsetAnim.animateTo(0f, tween(Motion.PHASE, easing = Motion.Decelerate))
-                                        }
-                                    }
-                                } else {
-                                    val basePos = if (tab == DetailViewModel.DetailTab.COMMITS) 0f else 1f
-                                    scope.launch {
-                                        swipeOffsetAnim.snapTo(releaseDragPx)
-                                        tabPositionAnim.snapTo(releaseTabPos)
-                                        swipeActive.value = false
-                                        if (motion) {
-                                            launch { swipeOffsetAnim.animateTo(0f, tween(Motion.PHASE, easing = Motion.Decelerate)) }
-                                            launch { tabPositionAnim.animateTo(basePos, tween(Motion.PHASE, easing = Motion.Decelerate)) }
-                                        } else {
-                                            swipeOffsetAnim.snapTo(0f)
-                                            tabPositionAnim.snapTo(basePos)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            } else Modifier
             LazyColumn(
                 state = detailListState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(tabSwipeModifier)
                     .candyScrollBar(
                         state = detailListState,
                         trackPadding = PaddingValues(top = topPad, bottom = 32.dp),

@@ -99,9 +99,17 @@ class RepoDownloadHost(
                         val id = repo.id
                         val file = File(appContext.filesDir, "apks/$id/${record.fileName}")
                         val archive = runCatching { pm.getPackageArchiveInfo(file.absolutePath, 0) }.getOrNull()
-                        if (archive != null && archive.packageName == pkg &&
-                            archive.longVersionCode == installed.longVersionCode && archive.versionName == installed.versionName
-                        ) {
+                        val isBundleArchive = ApkPicker.packageExtension(record.displayAssetName)
+                            ?.let { it != "apk" } == true
+                        val installedMatches = if (archive != null) {
+                            archive.packageName == pkg && (
+                                archive.longVersionCode <= installed.longVersionCode ||
+                                    (archive.versionName != null && archive.versionName == installed.versionName)
+                                )
+                        } else if (isBundleArchive) {
+                            io.candy.tick.util.VersionCompare.installedIsUpToDate(record.version, installed.versionName)
+                        } else false
+                        if (installedMatches) {
                             if (repo.linkedPackage == null && !repo.autoLinkDismissed) {
                                 val label = io.candy.tick.util.labelOf(appContext, pkg) ?: io.candy.tick.util.apkLabelOf(appContext, file)
                                 if (repository.setLinkedPackage(id, pkg, newLabel = label, onlyIfUnlinked = true, expectedDownload = record)) {

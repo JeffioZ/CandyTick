@@ -78,6 +78,7 @@ class XiaomiStore(
         val body = XiaomiProtocol.encodeForm(fields).toRequestBody(FORM_MEDIA)
         val request = Request.Builder()
             .url(XiaomiProtocol.UPDATE_URL)
+            .header("User-Agent", XiaomiProtocol.userAgent())
             .post(body)
             .build()
         return StoreHttp.execute(request, httpClient = httpClient) { response ->
@@ -92,8 +93,13 @@ class XiaomiStore(
     ): StoreDownloadSpec {
         if (release.appId <= 0L) throw SourceException(SourceError.NotFound, detailCode = "MI:NO_APP_ID")
         ensureDctx()
+        val currentDctx = dctx
         val primary = try {
-            fetchDownloadSpec(XiaomiProtocol.buildDownloadMetaUrl(app, release, instanceId), release.versionCode)
+            fetchDownloadSpec(
+                metaUrl = XiaomiProtocol.buildDownloadMetaUrl(app, release, instanceId, dctx = currentDctx),
+                expectedVersion = release.versionCode,
+                ref = "upgrade",
+            )
         } catch (e: SourceException) {
             if (e.error == SourceError.NotFound || e.error == SourceError.Http(404)) {
                 XiaomiProtocol.DownloadSpecResult.Failed("HTTP_404")
@@ -105,7 +111,11 @@ class XiaomiStore(
             return primary.spec.withFallbackSize(release.sizeBytes)
         }
         // 小米系统应用或部分升级接口走 upgrade 场景常返回空 apks[] 或 404，回退到 detail 场景再取完整包体
-        val detail = fetchDownloadSpec(XiaomiProtocol.buildDetailDownloadMetaUrl(app, release, instanceId), release.versionCode)
+        val detail = fetchDownloadSpec(
+            metaUrl = XiaomiProtocol.buildDetailDownloadMetaUrl(app, release, instanceId, dctx = currentDctx),
+            expectedVersion = release.versionCode,
+            ref = "detail",
+        )
         return when (detail) {
             is XiaomiProtocol.DownloadSpecResult.Ok -> detail.spec.withFallbackSize(release.sizeBytes)
             is XiaomiProtocol.DownloadSpecResult.Failed -> throw SourceException(SourceError.NotFound, detailCode = "MI:${detail.reason}")
@@ -119,7 +129,11 @@ class XiaomiStore(
         if (dctx.isNotBlank()) return
         StoreHttp.runCatchingCancellable {
             val url = XiaomiProtocol.signUrl("${XiaomiProtocol.MARKET_BASE}/expId?${XiaomiProtocol.encodeForm(XiaomiProtocol.commonParams(instanceId))}")
-            val request = Request.Builder().url(url).get().build()
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", XiaomiProtocol.userAgent())
+                .get()
+                .build()
             StoreHttp.execute(request, httpClient = httpClient) { response ->
                 if (!response.isSuccessful) return@execute
                 val text = response.body.string()
@@ -129,11 +143,24 @@ class XiaomiStore(
         }
     }
 
-    private suspend fun fetchDownloadSpec(metaUrl: String, expectedVersion: Long): XiaomiProtocol.DownloadSpecResult {
-        val request = Request.Builder().url(metaUrl).get().build()
+    private suspend fun fetchDownloadSpec(
+        metaUrl: String,
+        expectedVersion: Long,
+        ref: String,
+    ): XiaomiProtocol.DownloadSpecResult {
+        val ua = XiaomiProtocol.userAgent()
+        val request = Request.Builder()
+            .url(metaUrl)
+            .header("User-Agent", ua)
+            .get()
+            .build()
+        val headers = mapOf(
+            "User-Agent" to ua,
+            "ref" to ref,
+        )
         return StoreHttp.execute(request, httpClient = httpClient) { response ->
             if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-            XiaomiProtocol.parseDownloadSpecResult(response.body.string(), headers = DOWNLOAD_HEADERS, expectedVersion = expectedVersion)
+            XiaomiProtocol.parseDownloadSpecResult(response.body.string(), headers = headers, expectedVersion = expectedVersion)
         }
     }
 
@@ -159,8 +186,5 @@ class XiaomiStore(
         private val INSTANCE_ID_REGEX = Regex("^[0-9a-f]{32}$")
         private const val FILE_INSTANCE_ID = "instance-id"
         private val FORM_MEDIA = "application/x-www-form-urlencoded; charset=utf-8".toMediaType()
-        private val DOWNLOAD_HEADERS = mapOf(
-            "User-Agent" to "Dalvik/2.1.0 (Linux; U; Android 15; Xiaomi)",
-        )
     }
 }

@@ -327,10 +327,30 @@ class StoreDownloadHost(
                 }
             }
         }
-        if (result == InstallManager.InstallResult.PendingUserAction) {
-            val leftApp = withTimeoutOrNull(1_500L) { isAppResumed.first { !it } } != null
-            if (leftApp) {
-                isAppResumed.first { it }
+        if (result == InstallManager.InstallResult.PendingUserAction &&
+            installedCode(pkg)?.let { it >= details.versionCode } != true
+        ) {
+            // 第三方安装器可能由用户装完后直接点「打开」或回桌面而不切回本应用：
+            // 并行监听系统 PACKAGE_REPLACED 广播与前台恢复，任意满足即立刻结束等待并删包
+            val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+            kotlinx.coroutines.coroutineScope {
+                val pkgWatch = launch {
+                    installManager.packageInstalled.first { it == pkg }
+                    done.complete(Unit)
+                }
+                val resumeWatch = launch {
+                    val leftApp = withTimeoutOrNull(1_500L) { isAppResumed.first { !it } } != null
+                    if (leftApp) {
+                        isAppResumed.first { it }
+                    }
+                    done.complete(Unit)
+                }
+                if (installedCode(pkg)?.let { it >= details.versionCode } == true) {
+                    done.complete(Unit)
+                }
+                done.await()
+                pkgWatch.cancel()
+                resumeWatch.cancel()
             }
         }
         if (stateStore.state.value.storeState.downloaded[pkg] != current) return

@@ -10,7 +10,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -28,6 +30,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -81,7 +84,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
@@ -117,6 +122,7 @@ import io.candy.tick.ui.common.SecondaryButton
 import io.candy.tick.ui.common.SecondaryScrollToTopBar
 import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.candyScrollBar
+import io.candy.tick.ui.common.collectPressTint
 import io.candy.tick.ui.common.copyTextWithFeedback
 import io.candy.tick.ui.common.refreshRotation
 import io.candy.tick.ui.common.relTimeString
@@ -531,6 +537,13 @@ fun StoreUpdatesScreen(
 
                                 if (pageItems.isEmpty() && (pageTab != StoreFilterTab.UPDATABLE || state.lastCheckComplete == true)) {
                                     item(key = "empty_tab") {
+                                        val emptyMod = if (motionEnabled && pageTab == StoreFilterTab.ALL_INSTALLED) {
+                                            Modifier.animateItem(
+                                                fadeInSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
+                                                fadeOutSpec = null,
+                                                placementSpec = null,
+                                            )
+                                        } else Modifier
                                         when (pageTab) {
                                             StoreFilterTab.UPDATABLE -> StatusPage(
                                                 icon = ImageVector.vectorResource(R.drawable.ic_check_circle),
@@ -549,7 +562,7 @@ fun StoreUpdatesScreen(
                                                     subtitle = stringResource(R.string.store_system_apps_off_desc),
                                                     actionLabel = stringResource(R.string.store_open_settings),
                                                     onAction = onOpenStoreSettings,
-                                                    modifier = Modifier.fillParentMaxHeight(0.55f).fillMaxWidth(),
+                                                    modifier = emptyMod.fillParentMaxHeight(0.55f).fillMaxWidth(),
                                                 )
                                             } else {
                                                 StatusPage(
@@ -559,7 +572,7 @@ fun StoreUpdatesScreen(
                                                         checking && state.lastCheckComplete == null -> R.string.store_reading_apps
                                                         else -> R.string.store_empty_all
                                                     }),
-                                                    modifier = Modifier.fillParentMaxHeight(0.55f).fillMaxWidth(),
+                                                    modifier = emptyMod.fillParentMaxHeight(0.55f).fillMaxWidth(),
                                                 )
                                             }
                                             StoreFilterTab.SKIPPED -> StatusPage(
@@ -571,13 +584,33 @@ fun StoreUpdatesScreen(
                                         }
                                     }
                                 } else {
-                                    items(pageItems, key = { it.local.packageName }) { row ->
+                                    items(
+                                        pageItems,
+                                        key = { it.local.packageName },
+                                    ) { row ->
                                         val task = if (row.task is StoreTaskState.Downloading) {
                                             val taskFlow = remember(row.local.packageName, vm) {
                                                 vm.tasks.map { it[row.local.packageName] }.distinctUntilChanged()
                                             }
                                             taskFlow.collectAsStateWithLifecycle(initialValue = row.task).value
                                         } else row.task
+                                        val itemAnimMod = if (!motionEnabled) {
+                                            Modifier
+                                        } else if (pageTab == StoreFilterTab.ALL_INSTALLED) {
+                                            // 「已安装」支持筛选切换与搜索过滤：批量替换时禁用 fadeOut/placement，
+                                            // 避免旧卡片残影叠在新卡片上或大量项跨行乱飞，仅新入场项轻淡入。
+                                            Modifier.animateItem(
+                                                fadeInSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
+                                                fadeOutSpec = null,
+                                                placementSpec = null,
+                                            )
+                                        } else {
+                                            Modifier.animateItem(
+                                                fadeInSpec = tween(Motion.PHASE, easing = Motion.Decelerate),
+                                                fadeOutSpec = tween(Motion.MICRO),
+                                                placementSpec = tween(Motion.PHASE, easing = Motion.Decelerate),
+                                            )
+                                        }
                                         StoreAppCard(
                                             row = if (task == row.task) row else row.copy(task = task),
                                             onCardClick = { sheetPackage = row.local.packageName },
@@ -597,11 +630,7 @@ fun StoreUpdatesScreen(
                                             onDismissError = { vm.clearFailure(row.local.packageName) },
                                             onOpenInMarket = { storeId -> openInMarket(storeId, row.local.packageName) },
                                             onUnskip = { vm.setSkippedVersion(row.local.packageName, null) },
-                                            modifier = Modifier.animateItem(
-                                                fadeInSpec = if (motionEnabled) tween(Motion.PHASE, easing = Motion.Decelerate) else null,
-                                                fadeOutSpec = if (motionEnabled) tween(Motion.MICRO) else null,
-                                                placementSpec = if (motionEnabled) tween(Motion.PHASE, easing = Motion.Decelerate) else null,
-                                            ),
+                                            modifier = itemAnimMod,
                                         )
                                     }
                                 }
@@ -677,7 +706,6 @@ fun StoreUpdatesScreen(
             val pkg = sheetItem?.local?.packageName ?: return@StoreUpdateSheet
             openInMarket(storeId, pkg)
         },
-        systemStoreId = systemStoreId,
         onOpenInSystemMarket = {
             val pkg = sheetItem?.local?.packageName ?: return@StoreUpdateSheet
             openInMarket(systemStoreId, pkg)
@@ -788,6 +816,8 @@ private fun InstalledFilterBar(
     onSelect: (AllInstalledFilter) -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val motion = rememberMotionEnabled()
+    val haptic = LocalHapticFeedback.current
     val entries = buildList {
         add(Triple(AllInstalledFilter.ALL, stringResource(R.string.store_filter_all), allCount))
         add(Triple(AllInstalledFilter.USER, stringResource(R.string.store_filter_user), userCount))
@@ -806,17 +836,40 @@ private fun InstalledFilterBar(
     ) {
         entries.forEach { (filter, label, count) ->
             val isSelected = filter == selected
-            val bg = if (isSelected) scheme.primaryContainer else scheme.surfaceContainer
-            val fg = if (isSelected) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant
+            val source = remember(filter) { MutableInteractionSource() }
+            val press = remember(filter) { Animatable(0f) }
+            LaunchedEffect(source) { collectPressTint(source, press) {} }
+            val bg by animateColorAsState(
+                targetValue = if (isSelected) scheme.primary.copy(alpha = 0.14f) else scheme.secondaryVariant,
+                animationSpec = if (motion) tween(Motion.MICRO) else snap(),
+                label = "filterChipBg",
+            )
+            val fg by animateColorAsState(
+                targetValue = if (isSelected) scheme.primaryVariant else scheme.onBackgroundVariant,
+                animationSpec = if (motion) tween(Motion.MICRO) else snap(),
+                label = "filterChipFg",
+            )
             val shape = RoundedCornerShape(12.dp)
             Row(
                 modifier = Modifier
+                    .graphicsLayer {
+                        val s = if (motion) 1f - 0.035f * press.value else 1f
+                        scaleX = s
+                        scaleY = s
+                    }
                     .clip(shape)
                     .background(bg)
                     .selectable(
                         selected = isSelected,
+                        interactionSource = source,
+                        indication = null,
                         role = androidx.compose.ui.semantics.Role.Tab,
-                        onClick = { if (!isSelected) onSelect(filter) },
+                        onClick = {
+                            if (!isSelected) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(filter)
+                            }
+                        },
                     )
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -824,9 +877,7 @@ private fun InstalledFilterBar(
             ) {
                 Text(
                     text = label,
-                    style = MiuixTheme.textStyles.footnote1.copy(
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    ),
+                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
                     color = fg,
                     maxLines = 1,
                     softWrap = false,
@@ -835,10 +886,10 @@ private fun InstalledFilterBar(
                     Text(
                         text = count.toString(),
                         style = MiuixTheme.textStyles.footnote2.copy(
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            fontWeight = FontWeight.Medium,
                             fontFeatureSettings = "tnum",
                         ),
-                        color = fg.copy(alpha = if (isSelected) 0.85f else 0.72f),
+                        color = fg.copy(alpha = if (isSelected) 0.90f else 0.72f),
                         maxLines = 1,
                         softWrap = false,
                     )

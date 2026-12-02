@@ -477,7 +477,8 @@
     <string name="store_settings_system_apps_desc">Filter sources by device brand</string>
     <string name="store_priority_action">Reorder</string>
     <string name="store_priority_title">Source priority</string>
-    <string name="store_priority_desc">Drag the handles to reorder sources. A pinned source takes priority when available. Automatic selection prefers higher versions, then matching signatures, then this order. Candidates with known signature mismatches are excluded.</string>
+    <string name="store_priority_summary">Preferred order when versions match</string>
+    <string name="store_priority_desc">Drag the handles to reorder sources. When versions match, higher-ranked sources are preferred (pinned sources still take precedence).</string>
     <string name="store_metered_title">Mobile data prompt</string>
     <string name="store_metered_confirm_title">Download on mobile data</string>
     <string name="store_metered_always_allow">Never</string>
@@ -606,6 +607,10 @@
     <string name="store_batch_started">Processing updates</string>
     <string name="store_pin_source">Always use this source</string>
     <string name="store_use_automatic">Use automatic source selection</string>
+    <string name="store_pin_source_toast">Pinned source: %1$s</string>
+    <string name="store_unpin_source_toast">Restored automatic source</string>
+    <string name="store_pinned_suffix"> (pinned)</string>
+    <string name="store_skipped_badge">Ignored</string>
     <string name="store_download_size">Download · %1$s</string>
     <string name="store_confirm_final_size">Confirm mobile data use to continue this download.</string>
     <string name="store_permission_needed">App list access needed</string>

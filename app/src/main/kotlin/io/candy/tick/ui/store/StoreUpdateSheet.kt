@@ -1,13 +1,21 @@
 package io.candy.tick.ui.store
 
 import android.text.format.Formatter
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -25,33 +33,39 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
+import io.candy.tick.data.download.SignatureVerdict
 import io.candy.tick.data.model.StoreReleaseInfo
+import io.candy.tick.data.model.StoreSignatureRecord
 import io.candy.tick.data.store.LocalInstalledApp
+import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.data.store.StoreDownloadFailure
 import io.candy.tick.data.store.StoreTaskState
-import io.candy.tick.data.download.SignatureVerdict
-import io.candy.tick.data.model.StoreSignatureRecord
-import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.ui.common.AppIconImage
 import io.candy.tick.ui.common.CandySheet
+import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.LinkText
+import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.SecondaryButton
 import io.candy.tick.ui.common.longPressCopy
-import io.candy.tick.ui.common.relTimeString
+import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.rememberRowPressTint
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
@@ -86,7 +100,7 @@ internal fun StoreAppIconSlot(
 
 /**
  * 本机应用浮层共享头部（可更新浮层 / 已安装浮层 100% 对齐）：
- * 左侧 44dp 圆角应用图标，右侧应用名称 + 包名。
+ * 左侧 44dp 圆角应用图标，右侧应用名称 + 包名（均支持长按复制）。
  */
 @Composable
 internal fun StoreSheetAppHeader(
@@ -123,144 +137,62 @@ internal fun StoreSheetAppHeader(
 }
 
 /**
- * 本机应用浮层共享信息胶囊条（对齐全局 UpdateSheet 去线框柔和实色层）。
+ * 浮层底部共享轻量化次级链接栏：常规屏居中单行细竖线分隔，窄屏/大字体自动优雅折行防截断。
  */
 @Composable
-internal fun StoreSheetInfoBar(
-    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+internal fun StoreSheetLinkRow(
+    actions: List<Pair<String, () -> Unit>>,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(sheetCardColor())
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        content = content,
-    )
-}
-
-/**
- * 浮层底部共享轻量化次级链接行（与空态「导入订阅」同款 LinkText，居中并排、淡竖线分隔）。
- */
-@Composable
-internal fun StoreSheetLinkActions(
-    leftText: String,
-    onLeftClick: () -> Unit,
-    rightText: String,
-    onRightClick: () -> Unit,
-) {
-    Row(
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+    if (actions.isEmpty()) return
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(0.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        LinkText(
-            text = leftText,
-            onClick = onLeftClick,
-            alignment = Alignment.Center,
-        )
-        Box(
-            modifier = Modifier
-                .padding(horizontal = 12.dp)
-                .width(1.dp)
-                .height(12.dp)
-                .background(sheetDividerColor()),
-        )
-        LinkText(
-            text = rightText,
-            onClick = onRightClick,
-            alignment = Alignment.Center,
-        )
+        actions.forEachIndexed { idx, (label, onClick) ->
+            if (idx > 0) {
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 10.dp)
+                        .width(1.dp)
+                        .height(12.dp)
+                        .background(sheetDividerColor()),
+                )
+            }
+            LinkText(
+                text = label,
+                onClick = onClick,
+                alignment = Alignment.Center,
+            )
+        }
     }
 }
 
-/**
- * 本机应用更新确认弹层（对齐全局 UpdateSheet 审美与动效）：
- * - `show` 直通 [CandySheet]（常驻组合树），关闭时播放完整液态玻璃退场动画；
- * - 去线框柔和实色层（sheetCardColor）、单行版本胶囊条、统一勾选态，避免粗描边和底部拥挤。
- */
 @Composable
-private fun StoreSourceResults(
-    item: StoreUpdateRowItem,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    signatureOf: (StoreReleaseInfo) -> SignatureVerdict = { SignatureVerdict.UNKNOWN },
+private fun PinSourceIconButton(
+    pinned: Boolean,
+    contentDescription: String,
+    onClick: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val stateLabel = stringResource(if (expanded) R.string.store_source_results_expanded else R.string.store_source_results_collapsed)
-    Column(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(sheetCardColor()),
+    val bg = if (pinned) scheme.primary.copy(alpha = 0.14f) else Color.Transparent
+    val tint = if (pinned) scheme.primaryVariant else scheme.onSurfaceContainerVariant
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .semantics { stateDescription = stateLabel }
-                .clickable(role = Role.Button, onClick = onToggle)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                stringResource(R.string.store_source_results),
-                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
-                color = scheme.onSurfaceContainer,
-            )
-            Icon(
-                ImageVector.vectorResource(if (expanded) R.drawable.ic_chevron_down else R.drawable.ic_chevron_right),
-                contentDescription = null,
-                tint = scheme.onSurfaceContainerVariant,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-        if (!expanded) return@Column
-        if (item.sourceChecks.isEmpty()) {
-            Text(
-                stringResource(R.string.store_no_eligible_source),
-                style = MiuixTheme.textStyles.footnote1,
-                color = scheme.onSurfaceContainerVariant,
-                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
-            )
-        }
-        item.sourceChecks.forEach { (id, result) ->
-            val candidate = item.update?.candidates?.firstOrNull { it.storeId == id }
-            val pending = result?.pending == true || candidate != null && !item.isConfirmed(candidate)
-            val status = when {
-                pending -> stringResource(R.string.store_pending_review)
-                result?.confirmedAt == null -> stringResource(R.string.store_source_not_checked)
-                result.versionCode == null -> stringResource(R.string.store_source_no_newer)
-                else -> stringResource(R.string.store_source_found_version, candidate?.versionName ?: result.versionCode.toString())
-            }
-            Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(sheetDividerColor()))
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                val name = StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } ?: id
-                Text(name, style = MiuixTheme.textStyles.body2, color = scheme.onSurfaceContainer)
-                Text(status, style = MiuixTheme.textStyles.footnote1, color = scheme.onSurfaceContainerVariant)
-                result?.confirmedAt?.let {
-                    Text(
-                        stringResource(R.string.store_source_last_confirmed, relTimeString(it)),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = scheme.onSurfaceContainerVariant,
-                    )
-                }
-                candidate?.let {
-                    val signature = signatureOf(it)
-                    val label = when (signature) {
-                        SignatureVerdict.MATCH -> R.string.store_sig_compatible
-                        SignatureVerdict.DIFFERENT -> R.string.store_signature_incompatible_status
-                        SignatureVerdict.UNKNOWN -> R.string.store_sig_verify_after_download
-                    }
-                    Text(
-                        stringResource(label),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = if (signature == SignatureVerdict.DIFFERENT) scheme.error else scheme.onSurfaceContainerVariant,
-                    )
-                }
-            }
-        }
+        Icon(
+            imageVector = ImageVector.vectorResource(R.drawable.ic_pin),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 
@@ -268,12 +200,9 @@ private fun StoreSourceResults(
 private fun StoreInstalledAppActions(
     item: StoreUpdateRowItem,
     icon: ImageBitmap?,
-    resultsExpanded: Boolean,
-    onToggleResults: () -> Unit,
     singleChecking: Boolean,
     checkingThisApp: Boolean,
     onCheckSingle: () -> Unit,
-    openSystemMarketLabel: String,
     onOpenInSystemMarket: () -> Unit,
     onUnskipVersion: () -> Unit,
     onDeleteDownloaded: () -> Unit,
@@ -284,66 +213,113 @@ private fun StoreInstalledAppActions(
     val canDeleteDownloaded = item.downloadedBytes > 0L && item.task !is StoreTaskState.Downloading &&
         item.task !is StoreTaskState.Verifying && item.task !is StoreTaskState.Installing
     Column(
-        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(top = 4.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         StoreSheetAppHeader(icon, item.local.displayName, item.local.packageName)
-        StoreSheetInfoBar {
-            Text(
-                stringResource(R.string.store_current_version_label),
-                style = MiuixTheme.textStyles.footnote1,
-                color = scheme.onBackgroundVariant,
-            )
-            Text(
-                item.local.versionName,
-                style = MonoTokenStyle.copy(fontWeight = FontWeight.Medium),
-                color = scheme.onSurfaceContainer,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .padding(start = 12.dp)
-                    .longPressCopy(stringResource(R.string.copy_label_version), item.local.versionName),
-            )
-        }
-        if (item.isSkipped && item.skippedThrough != null) {
-            Text(
-                text = stringResource(R.string.store_skipped_through_code, item.skippedThrough),
-                style = MiuixTheme.textStyles.footnote1,
-                color = scheme.onSurfaceContainerVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-        }
-        StoreSourceResults(item, resultsExpanded, onToggleResults)
-        PrimaryButton(
-            text = stringResource(if (checkingThisApp) R.string.store_checking_empty_title else R.string.store_action_check_single),
-            onClick = onCheckSingle,
-            enabled = !singleChecking && item.sourceChecks.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        SecondaryButton(
-            text = openSystemMarketLabel,
-            onClick = onOpenInSystemMarket,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (item.isSkipped) {
-            SecondaryButton(
-                text = stringResource(R.string.store_unskip_version),
-                onClick = {
-                    onUnskipVersion()
-                },
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(sheetCardColor())
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
                 modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    stringResource(R.string.store_current_version_label),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = scheme.onBackgroundVariant,
+                )
+                Text(
+                    item.local.versionName,
+                    style = MonoTokenStyle.copy(fontWeight = FontWeight.Medium),
+                    color = scheme.onSurfaceContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(start = 12.dp)
+                        .longPressCopy(stringResource(R.string.copy_label_version), item.local.versionName),
+                )
+            }
+            if (item.isSkipped && item.skippedThrough != null) {
+                Text(
+                    text = stringResource(R.string.store_skipped_through_code, item.skippedThrough),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = scheme.onSurfaceContainerVariant,
+                )
+            }
+        }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (item.isSkipped) {
+                PrimaryButton(
+                    text = stringResource(R.string.store_unskip_version),
+                    onClick = onUnskipVersion,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                PrimaryButton(
+                    text = stringResource(if (checkingThisApp) R.string.store_checking_empty_title else R.string.store_action_check_single),
+                    onClick = onCheckSingle,
+                    enabled = !singleChecking && item.sourceChecks.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            AnimatedDeleteDownloadedApkRow(
+                visible = canDeleteDownloaded,
+                bytes = item.downloadedBytes,
+                onClick = onDeleteDownloaded,
             )
         }
-        if (canDeleteDownloaded) {
-            DeleteDownloadedApkButton(bytes = item.downloadedBytes, onClick = onDeleteDownloaded)
-        }
-        StoreSheetLinkActions(
-            leftText = stringResource(R.string.store_open_app_info),
-            onLeftClick = onOpenSystemInfo,
-            rightText = stringResource(R.string.store_exclude_app),
-            onRightClick = onExcludeApp,
+        StoreSheetLinkRow(
+            actions = listOf(
+                stringResource(R.string.store_open_in_store) to onOpenInSystemMarket,
+                stringResource(R.string.store_open_app_info) to onOpenSystemInfo,
+                stringResource(R.string.store_exclude_app) to onExcludeApp,
+            ),
         )
+    }
+}
+
+@Composable
+private fun AnimatedDeleteDownloadedApkRow(
+    visible: Boolean,
+    bytes: Long,
+    onClick: () -> Unit,
+) {
+    val motion = rememberMotionEnabled()
+    val haptic = LocalHapticFeedback.current
+    // 退场动画期间保留最后一次展示的体积，避免点击删除瞬间按钮硬消失或文案跳变
+    var cachedBytes by remember { mutableStateOf(bytes) }
+    if (visible && bytes > 0L) cachedBytes = bytes
+    val displayBytes = if (visible) bytes else cachedBytes
+    AnimatedVisibility(
+        visible = visible,
+        enter = if (motion) {
+            expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
+        } else EnterTransition.None,
+        exit = if (motion) {
+            shrinkVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeOut(tween(Motion.MICRO))
+        } else ExitTransition.None,
+        label = "deleteDownloadedApk",
+    ) {
+        Box(modifier = Modifier.padding(top = 12.dp)) {
+            DeleteDownloadedApkButton(
+                bytes = displayBytes,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onClick()
+                },
+            )
+        }
     }
 }
 
@@ -413,7 +389,6 @@ internal fun StoreUpdateSheet(
     onUnskipVersion: () -> Unit,
     onDeleteDownloaded: () -> Unit,
     onOpenInMarket: (String) -> Unit,
-    systemStoreId: String? = null,
     onOpenInSystemMarket: () -> Unit = {},
     onExcludeApp: () -> Unit,
 ) {
@@ -432,25 +407,13 @@ internal fun StoreUpdateSheet(
         val candidates = remember(current.local.packageName, current.update?.candidates) {
             current.update?.candidates.orEmpty().sortedByDescending { it.versionCode }
         }
-        var resultsExpanded by remember(show, current.local.packageName) { mutableStateOf(false) }
-        val systemStoreName = systemStoreId?.let { id ->
-            StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) }
-        }
-        val openSystemMarketLabel = if (systemStoreName != null) {
-            stringResource(R.string.store_open_in_named_store, systemStoreName)
-        } else {
-            stringResource(R.string.store_open_in_store)
-        }
         if (candidates.isEmpty()) {
             StoreInstalledAppActions(
                 item = current,
                 icon = displayIcon,
-                resultsExpanded = resultsExpanded,
-                onToggleResults = { resultsExpanded = !resultsExpanded },
                 singleChecking = singleChecking,
                 checkingThisApp = checkingThisApp,
                 onCheckSingle = onCheckSingle,
-                openSystemMarketLabel = openSystemMarketLabel,
                 onOpenInSystemMarket = {
                     onOpenInSystemMarket()
                     onDismiss()
@@ -476,6 +439,8 @@ internal fun StoreUpdateSheet(
         val needsReview = ready == null && !current.isConfirmed(selected)
         var askMeteredConfirm by remember(current.local.packageName, selected, ready, show) { mutableStateOf(false) }
         val context = LocalContext.current
+        val resources = LocalResources.current
+        val haptic = LocalHapticFeedback.current
         val scheme = MiuixTheme.colorScheme
         val sizeText = if (selected.sizeBytes > 0L) Formatter.formatShortFileSize(context, selected.sizeBytes) else ""
         fun signatureOf(candidate: StoreReleaseInfo) = io.candy.tick.data.store.StoreUpdateChecker.validSignatureVerdict(
@@ -483,6 +448,15 @@ internal fun StoreUpdateSheet(
             current.local.signatureSha256, candidate,
         )
         val selectedSig = signatureOf(selected)
+        fun togglePin(storeId: String, storeName: String) {
+            val isPinned = storeId == pinnedStoreId
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onPinSource(if (isPinned) null else storeId)
+            Feedback.show(
+                if (isPinned) resources.getString(R.string.store_unpin_source_toast)
+                else resources.getString(R.string.store_pin_source_toast, storeName),
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -492,65 +466,89 @@ internal fun StoreUpdateSheet(
                 .padding(top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 1. 头部：应用图标 + 名称 + 包名（与已安装浮层共用组件）
+            // 1. 头部：应用图标 + 名称 + 包名
             StoreSheetAppHeader(
                 icon = displayIcon,
                 displayName = current.local.displayName,
                 packageName = current.local.packageName,
             )
 
-            // 2. 统一信息卡：新版本号优先展示（不被长旧版本号截断）+ 当前版本/单源信息 + 可滚更新日志
+            // 2. 核心版本 + 更新日志单卡
             val singleStoreName = if (candidates.size == 1) {
                 StoreCatalog.descriptorOf(selected.storeId)?.let { stringResource(it.nameRes) } ?: selected.storeId
             } else ""
+            val singlePinned = candidates.size == 1 && pinnedStoreId == selected.storeId
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(sheetCardColor()),
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = selected.versionName,
+                                style = MonoTokenStyle.copy(fontWeight = FontWeight.Bold),
+                                color = scheme.primaryVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .longPressCopy(stringResource(R.string.copy_label_version), selected.versionName),
+                            )
+                            if (sizeText.isNotEmpty()) {
+                                Text(
+                                    text = sizeText,
+                                    style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+                                    color = scheme.onBackgroundVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
+                        }
+                        val currentLine = buildString {
+                            append(stringResource(R.string.store_sheet_current_ver, current.local.versionName))
+                            if (singleStoreName.isNotBlank()) {
+                                append(" · ")
+                                append(singleStoreName)
+                                if (singlePinned) append(stringResource(R.string.store_pinned_suffix))
+                            }
+                            if (selectedIsSkipped) {
+                                append(" · ")
+                                append(stringResource(R.string.store_skipped_badge))
+                            }
+                        }
                         Text(
-                            text = selected.versionName,
-                            style = MonoTokenStyle.copy(fontWeight = FontWeight.Bold),
-                            color = scheme.primaryVariant,
+                            text = currentLine,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = scheme.onSurfaceContainerVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .longPressCopy(stringResource(R.string.copy_label_version), selected.versionName),
+                            modifier = Modifier.longPressCopy(stringResource(R.string.copy_label_version), current.local.versionName),
                         )
-                        if (sizeText.isNotEmpty()) {
-                            Text(
-                                text = sizeText,
-                                style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
-                                color = scheme.onBackgroundVariant,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
                     }
-                    val currentLine = stringResource(R.string.store_sheet_current_ver, current.local.versionName) +
-                        if (singleStoreName.isNotBlank()) " · $singleStoreName" else ""
-                    Text(
-                        text = currentLine,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = scheme.onSurfaceContainerVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.longPressCopy(stringResource(R.string.copy_label_version), current.local.versionName),
-                    )
+                    if (singlePinned) {
+                        PinSourceIconButton(
+                            pinned = true,
+                            contentDescription = stringResource(R.string.store_use_automatic),
+                            onClick = { togglePin(selected.storeId, singleStoreName) },
+                        )
+                    }
                 }
                 if (selected.changelog.isNotBlank()) {
                     Box(
@@ -578,7 +576,7 @@ internal fun StoreUpdateSheet(
                 }
             }
 
-            // 3. 多渠道切换卡片（仅 >= 2 个来源时展示，单源不额外多画框）
+            // 3. 多渠道单选卡（仅 >= 2 源显示；固定来源收为选中行右侧图钉按钮）
             if (candidates.size > 1) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -604,6 +602,7 @@ internal fun StoreUpdateSheet(
                                 )
                             }
                             val isSelected = cand.storeId == selected.storeId
+                            val isPinned = cand.storeId == pinnedStoreId
                             val desc = StoreCatalog.descriptorOf(cand.storeId)
                             val storeName = desc?.let { stringResource(it.nameRes) } ?: cand.storeId
                             val sigRecord = signatureOf(cand)
@@ -615,12 +614,13 @@ internal fun StoreUpdateSheet(
                             val candSize = if (cand.sizeBytes > 0L) Formatter.formatShortFileSize(context, cand.sizeBytes) + " · " else ""
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable(role = Role.RadioButton) {
                                         selectedStoreId = cand.storeId
                                     }
-                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                    .padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
@@ -643,6 +643,11 @@ internal fun StoreUpdateSheet(
                                     )
                                 }
                                 if (isSelected) {
+                                    PinSourceIconButton(
+                                        pinned = isPinned,
+                                        contentDescription = stringResource(if (isPinned) R.string.store_use_automatic else R.string.store_pin_source),
+                                        onClick = { togglePin(cand.storeId, storeName) },
+                                    )
                                     Icon(
                                         imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
                                         contentDescription = null,
@@ -656,13 +661,6 @@ internal fun StoreUpdateSheet(
                 }
             }
 
-            if (candidates.size > 1 || pinnedStoreId != null) {
-                val isPinned = selected.storeId == pinnedStoreId
-                io.candy.tick.ui.common.LinkText(
-                    text = stringResource(if (isPinned) R.string.store_use_automatic else R.string.store_pin_source),
-                    onClick = { onPinSource(if (isPinned) null else selected.storeId) },
-                )
-            }
             val changedDownloadSize = (current.task as? StoreTaskState.Failed)?.let {
                 it.reason == StoreDownloadFailure.METERED_CONFIRMATION && it.storeId == selected.storeId && it.versionCode == selected.versionCode
             } == true
@@ -685,20 +683,17 @@ internal fun StoreUpdateSheet(
                 )
             }
 
-            // 4. 主按钮 + 轻量化次级链接（与空态「导入订阅」同款 LinkText）
+            // 4. 唯一主按钮 + 仅必要时的兜底条 + 底部 1 行轻量次级链接
             val isIncompatible = selectedSig == SignatureVerdict.DIFFERENT
-            StoreSourceResults(
-                current, resultsExpanded, onToggle = { resultsExpanded = !resultsExpanded },
-                signatureOf = ::signatureOf,
-            )
-            if (resultsExpanded && !needsReview) {
-                SecondaryButton(
-                    text = stringResource(if (checkingThisApp) R.string.store_checking_empty_title else R.string.store_action_recheck_single),
-                    onClick = onCheckSingle,
-                    enabled = !singleChecking,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            val isStoreRestricted = (current.task as? StoreTaskState.Failed)?.let {
+                it.reason == StoreDownloadFailure.STORE_RESTRICTED &&
+                    it.storeId == selected.storeId &&
+                    it.versionCode == selected.versionCode
+            } == true
+            val canDeleteDownloaded = current.downloadedBytes > 0L &&
+                current.task !is StoreTaskState.Downloading &&
+                current.task !is StoreTaskState.Verifying &&
+                current.task !is StoreTaskState.Installing
             val btnLabel = when {
                 needsReview -> stringResource(if (checkingThisApp) R.string.store_checking_empty_title else R.string.store_action_recheck_single)
                 isIncompatible -> stringResource(R.string.store_sig_different_short)
@@ -709,78 +704,64 @@ internal fun StoreUpdateSheet(
                 sizeText.isNotBlank() -> stringResource(R.string.store_download_and_install_size, sizeText)
                 else -> stringResource(R.string.store_download_and_install)
             }
-            PrimaryButton(
-                text = btnLabel,
-                enabled = if (needsReview) !singleChecking else !isIncompatible,
-                onClick = {
-                    if (needsReview) {
-                        onCheckSingle()
-                    } else if (ready != null) {
-                        onInstallReady(current.local.packageName, ready)
-                        onDismiss()
-                    } else if (!askMeteredConfirm && needsMeteredConsent) {
-                        askMeteredConfirm = true
-                    } else {
-                        onDownload(current.local, selected, askMeteredConfirm)
-                        onDismiss()
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            val isStoreRestricted = (current.task as? StoreTaskState.Failed)?.let {
-                it.reason == StoreDownloadFailure.STORE_RESTRICTED &&
-                    it.storeId == selected.storeId &&
-                    it.versionCode == selected.versionCode
-            } == true
-            if (isStoreRestricted) {
-                val selectedStoreName = StoreCatalog.descriptorOf(selected.storeId)?.let { stringResource(it.nameRes) }
-                    ?: selected.storeId
-                SecondaryButton(
-                    text = stringResource(R.string.store_open_in_named_store, selectedStoreName),
+            Column(modifier = Modifier.fillMaxWidth()) {
+                PrimaryButton(
+                    text = btnLabel,
+                    enabled = if (needsReview) !singleChecking else !isIncompatible,
                     onClick = {
-                        onOpenInMarket(selected.storeId)
-                        onDismiss()
+                        if (needsReview) {
+                            onCheckSingle()
+                        } else if (ready != null) {
+                            onInstallReady(current.local.packageName, ready)
+                            onDismiss()
+                        } else if (!askMeteredConfirm && needsMeteredConsent) {
+                            askMeteredConfirm = true
+                        } else {
+                            onDownload(current.local, selected, askMeteredConfirm)
+                            onDismiss()
+                        }
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
-            } else {
-                SecondaryButton(
-                    text = openSystemMarketLabel,
-                    onClick = {
-                        onOpenInSystemMarket()
-                        onDismiss()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
+                if (isStoreRestricted) {
+                    val selectedStoreName = StoreCatalog.descriptorOf(selected.storeId)?.let { stringResource(it.nameRes) }
+                        ?: selected.storeId
+                    SecondaryButton(
+                        text = stringResource(R.string.store_open_in_named_store, selectedStoreName),
+                        onClick = {
+                            onOpenInMarket(selected.storeId)
+                            onDismiss()
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    )
+                }
+                AnimatedDeleteDownloadedApkRow(
+                    visible = canDeleteDownloaded,
+                    bytes = current.downloadedBytes,
+                    onClick = onDeleteDownloaded,
                 )
-            }
-            val canDeleteDownloaded = current.downloadedBytes > 0L &&
-                current.task !is StoreTaskState.Downloading &&
-                current.task !is StoreTaskState.Verifying &&
-                current.task !is StoreTaskState.Installing
-            if (canDeleteDownloaded) {
-                DeleteDownloadedApkButton(bytes = current.downloadedBytes, onClick = onDeleteDownloaded)
             }
 
-            StoreSheetLinkActions(
-                leftText = if (selectedIsSkipped) {
-                    stringResource(R.string.store_unskip_version)
-                } else {
-                    stringResource(R.string.store_skip_version)
-                },
-                onLeftClick = {
-                    if (selectedIsSkipped) {
-                        onUnskipVersion()
-                    } else {
-                        onSkipVersion(selected.versionCode)
-                    }
-                    onDismiss()
-                },
-                rightText = stringResource(R.string.store_exclude_app),
-                onRightClick = {
-                    onExcludeApp()
-                    onDismiss()
-                },
-            )
+            val skipLabel = stringResource(if (selectedIsSkipped) R.string.store_unskip_version else R.string.store_skip_version)
+            val skipAction: () -> Unit = {
+                if (selectedIsSkipped) onUnskipVersion() else onSkipVersion(selected.versionCode)
+                onDismiss()
+            }
+            val excludeAction: () -> Unit = {
+                onExcludeApp()
+                onDismiss()
+            }
+            val bottomActions = buildList {
+                if (!isStoreRestricted) {
+                    add(stringResource(R.string.store_open_in_store) to {
+                        onOpenInSystemMarket()
+                        onDismiss()
+                    })
+                }
+                add(skipLabel to skipAction)
+                add(stringResource(R.string.store_exclude_app) to excludeAction)
+            }
+            StoreSheetLinkRow(actions = bottomActions)
         }
     }
 }

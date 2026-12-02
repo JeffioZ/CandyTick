@@ -37,10 +37,20 @@ internal object XiaomiProtocol {
     private const val DEFAULT_USE_EXP_ID =
         "2023001,2311551,2398789,2398846,2346056,2075312,2362289,2378691,2403435,2263575,2404589,2333160,2286434,1411227,1978999,2368587,2362073,2059056"
     private val signedKeys = setOf(
-        "ad", "appId", "co", "cpuArchitecture", "device", "deviceType", "id", "la", "lo",
-        "marketVersion", "model", "_n", "network", "oldApkHash", "os", "packageName",
-        "pageRef", "pos", "ref", "refPosition", "resolution", "ro", "sdk", "sid",
-        "sourcePackage", "targetVersionCode", "versionCode", "webResVersion",
+        "activedTimeInterval", "ad", "adExchangeFlag", "adFlag", "apkChannel", "appId",
+        "bottomTab", "carrier", "clientId", "co", "count", "cpuArchitecture", "device",
+        "deviceType", "digestParams", "downloadingAppInfo", "excludedAppIds", "ext_apkChannel",
+        "ext_marketType", "flag", "folderName", "get", "gpId", "h5", "id", "imei",
+        "installDay", "installError", "instance_id", "international", "keyword", "la",
+        "launchDay", "lo", "marketVersion", "miuiBigVersionCode", "miuiBigVersionName",
+        "model", "_n", "needLruCache", "network", "newUser", "oldApkHash", "oldVersionCode",
+        "os", "packageName", "packageNameList", "page", "pageConfigVersion", "pageRef",
+        "pageSize", "pageTag", "params", "pos", "posChain", "previousAppIds",
+        "proxyTimeout", "query", "reason", "recentInstallCompleteAppInfo", "ref",
+        "refPosition", "refresh", "refs", "resolution", "ro", "sco", "sdk", "searchScope",
+        "shouldNativeInterceptRequest", "sid", "sla", "sourcePackage", "stamp",
+        "targetVersionCode", "type", "update", "versionCode", "webResVersion", "zoneSuffix",
+        "aiQuery",
     )
 
     private data class XiaomiOsFingerprint(
@@ -74,11 +84,19 @@ internal object XiaomiProtocol {
         (method.invoke(null, key, "") as? String)?.trim().orEmpty()
     }.getOrDefault("")
 
+    fun userAgent(): String {
+        val androidVersion = Build.VERSION.RELEASE.orEmpty().ifBlank { "15" }
+        val model = Build.MODEL.orEmpty().ifBlank { "24129PN74C" }
+        val buildId = Build.ID.orEmpty().ifBlank { "AQ3A.240812.002" }
+        return "Dalvik/2.1.0 (Linux; U; Android $androidVersion; $model Build/$buildId)"
+    }
+
     fun commonParams(instanceId: String, dctx: String = ""): MutableMap<String, String> {
         val fp = osFingerprint
         val abis = runCatching { Build.SUPPORTED_ABIS?.joinToString(",") }.getOrNull()
             ?.takeIf { it.isNotBlank() } ?: "arm64-v8a"
         return linkedMapOf(
+            "activedTimeInterval" to "1",
             "co" to (Locale.getDefault().country.ifBlank { "CN" }),
             "la" to (Locale.getDefault().language.ifBlank { "zh" }),
             "lo" to fp.region,
@@ -95,13 +113,25 @@ internal object XiaomiProtocol {
             "deviceType" to "0",
             "cpuArchitecture" to abis,
             "resolution" to "1080*2400",
-            "marketVersion" to "4005012",
+            "marketVersion" to "40007460",
+            "clientConfigVersion" to "447",
+            "installDay" to "1",
+            "launchDay" to "1",
+            "oaId" to "6f24320b1e9596bf",
             "network" to "unknown",
             "ro" to "unknown",
             "newUser" to "false",
+            "childMode" to "0",
+            "minorsMode" to "false",
+            "debugMode" to "false",
             "clientFlag" to "2",
+            "downloadRestriction" to "1",
+            "downloadRestrictionMode" to "0",
+            "privacyCompliance" to "true",
+            "rankTypeV2" to "true",
             "isMiuiLite" to "false",
             "supportBundle" to "1",
+            "supportDownloaderUpdate" to "1",
             "supportSmallApk" to "true",
             "supportPatchVer" to "0,1,2,3",
             "useExpId" to DEFAULT_USE_EXP_ID,
@@ -151,24 +181,37 @@ internal object XiaomiProtocol {
         release: StoreReleaseInfo,
         instanceId: String,
         nowMillis: Long = System.currentTimeMillis(),
+        dctx: String = "",
     ): String {
-        val params = commonParams(instanceId).apply {
+        val params = commonParams(instanceId, dctx).apply {
             put("ad", "0")
             put("appId", release.appId.toString())
             put("autoUpdateEnabled", "false")
             put("bundleType", "main")
             put("downloadGrantType", "0")
+            put("kcgsdk", "false")
+            put("lastUseTime", "0")
             put("oldApkHash", "0")
             put("pName", app.packageName)
             put("pageRef", "com.miui.home")
             put("ref", "upgrade")
             put("refPosition", "0")
             put("sourcePackage", "com.miui.home")
+            put("supportCloudProfile", "true")
+            put("supportCloudVerify", "true")
+            put("supportCompressType", "1")
+            put("supportModifyUrl", "true")
+            put("supportSdm", "true")
+            put("supportSpeedInstall", "true")
             put("taskStartTime", nowMillis.toString())
             put("useCache", "false")
             put("versionCode", app.versionCode.toString())
             put("versionName", app.versionName)
             put("targetVersionCode", release.versionCode.toString())
+            put("card_position", "0")
+            put("item_position", "0")
+            put("pre_rerank_card_position", "0")
+            put("pre_rerank_item_position", "0")
             put("session_id", instanceId + nowMillis)
         }
         val raw = "$MARKET_BASE/download/${release.appId}?${encodeForm(params)}"
@@ -180,8 +223,9 @@ internal object XiaomiProtocol {
         release: StoreReleaseInfo,
         instanceId: String,
         nowMillis: Long = System.currentTimeMillis(),
+        dctx: String = "",
     ): String {
-        val params = commonParams(instanceId).apply {
+        val params = commonParams(instanceId, dctx).apply {
             put("ad", "0")
             put("appId", release.appId.toString())
             put("bundleType", "main")
@@ -214,6 +258,7 @@ internal object XiaomiProtocol {
             put("isLightToFull", "false")
             put("useCache", "false")
             put("previousFromRef", "detailInstallBtn")
+            put("targetVersionCode", release.versionCode.toString())
             put("versionCode", (app.versionCode - 1L).coerceAtLeast(1L).toString())
         }
         val raw = "$MARKET_BASE/download/${release.appId}?${encodeForm(params)}"

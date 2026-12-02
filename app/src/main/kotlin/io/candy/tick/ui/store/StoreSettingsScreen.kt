@@ -152,10 +152,6 @@ fun StoreSettingsScreen(
     val oemStores = remember { StoreCatalog.all.filter { it.id in StoreSystemAppPolicy.OEM_STORE_IDS } }
     val otherStores = remember { StoreCatalog.all.filter { it.id !in StoreSystemAppPolicy.OEM_STORE_IDS } }
 
-    val priorityPreview = prefs.enabledStores.take(3).map { id ->
-        StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } ?: id
-    }.joinToString(" → ") + if (prefs.enabledStores.size > 3) " → …" else ""
-
     fun updateCheckScope(transform: (AppState) -> AppState) {
         scope.launch {
             stateStore.update { old ->
@@ -330,7 +326,7 @@ fun StoreSettingsScreen(
                         Column {
                             SettingRow(
                                 title = stringResource(R.string.store_priority_title),
-                                summary = priorityPreview,
+                                summary = stringResource(R.string.store_priority_summary),
                                 value = stringResource(R.string.store_priority_action),
                                 icon = ImageVector.vectorResource(R.drawable.ic_sort),
                                 iconTint = ChipViolet,
