@@ -10,7 +10,8 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
-[未发布]: https://github.com/JeffioZ/CandyTick/compare/v0.9.0-beta.3...main
+[未发布]: https://github.com/JeffioZ/CandyTick/compare/v0.9.0-beta.4...main
+[0.9.0-beta.4]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.4
 [0.9.0-beta.3]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.3
 [0.9.0-beta.2]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.2
 [0.9.0-beta.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.1
@@ -30,6 +31,26 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [0.9.0-beta.4]
+
+### 新增
+
+- 仓库详情页新增「README」页签：支持原生渲染 GitHub README（含图片、表格、代码块与深浅色适配）、页内多语言 README 切换、文档内 Release/下载链接直达应用内下载，以及本地缓存与弱网兜底。
+- 新增自定义 AI 翻译服务（BYOK）：支持在设置页配置 OpenAI 兼容接口（内置 DeepSeek、通义千问、智谱 GLM 及自定义端点），API Key 端侧加密存储且不随备份导出；支持仓库简介、更新日志与 README 一键翻译（含进度显示、随时中止与译文缓存）。
+- 自身更新支持手动检测测试版（后台自动检查与自动下载保持仅检测正式版）：手动命中测试版时浮层标题标示「发现测试版」并附温和提示。
+- 设置页「关于」新增「更新日志」入口，在线拉取并展示当前安装版本的 GitHub Release 说明（含进程内缓存、空态与失败重试）。
+
+### 优化
+
+- 优化详情页与本机应用更新页签样式，以及添加页热门榜单交互细节。
+
+### English summary
+
+- Added a README tab on the repository detail screen with styled GitHub README rendering, in-page multi-language README switching, in-app handling for release/download links, and local caching with stale fallback.
+- Added BYOK AI translation in Settings (OpenAI-compatible providers including DeepSeek, Qwen, Zhipu GLM, and custom endpoints) with on-device encrypted key storage and one-tap translation for repo descriptions, release notes, and READMEs.
+- Manual self-update checks now include GitHub pre-releases with a clear "Pre-release available" title and gentle notice, while background auto-check and auto-download remain stable-only.
+- Added a "Changelog" entry under Settings → About to view the current version's GitHub Release notes online with in-memory caching, empty/error states, and retry support.
 
 ## [0.9.0-beta.3]
 
