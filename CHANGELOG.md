@@ -10,7 +10,8 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
-[未发布]: https://github.com/JeffioZ/CandyTick/compare/v0.9.0-beta.2...main
+[未发布]: https://github.com/JeffioZ/CandyTick/compare/v0.9.0-beta.3...main
+[0.9.0-beta.3]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.3
 [0.9.0-beta.2]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.2
 [0.9.0-beta.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.1
 [0.8.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.8.0
@@ -29,6 +30,27 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [0.9.0-beta.3]
+
+### 新增
+
+- 添加页空态新增 GitHub 热门榜单与随机推荐：支持「Android / 飙升 / 新秀」3 槽带图标页签及左右跟手滑动切换，支持分类内「换一批」随机抽样（自动过滤已订阅项目并优先避开榜单前 3 名），点击卡片复用原有预览与本机应用匹配流程；内置 30 分钟内存与磁盘缓存，支持弱网/限流降级兜底。
+- 设置页「清理缓存」拆分为「已下载的安装包」与「其他缓存（榜单推荐、商店索引与临时文件）」，清理时同步清空进程内榜单内存缓存。
+
+### 优化
+
+- 统一详情页与添加页骨架屏呼吸规范与首屏铺满布局，复用真实标题行消除加载前后的位置跳跃与空白闪烁。
+- 优化榜单排名徽章样式与左对齐排布，并为软件更新页签补充统一风格图标。
+- 平滑本机应用更新卡片按钮与下载进度状态过渡，优化商店浮层文案并清理废弃字符串资源。
+- 升级 UI 库 `miuix` 至 `0.9.5-rc04`。
+
+### English summary
+
+- Added GitHub trending lists and random picks to the Add Repository empty state with an icon-equipped 3-tab swipeable pager (`Android / Rising / New`), local-pool shuffle (excluding subscribed repos and top-3 duplicates), 30-minute memory/disk caching with stale-cache fallback, and shared preview/app-matching flow.
+- Split Settings cache cleanup into "Downloaded packages" and "Other cache" (discover recommendations, store index, and temp files), also clearing in-memory discover cache on cleanup.
+- Unified skeleton loading pulse and full-viewport layout across Detail and Add screens with zero-shift section headers and smoother transitions.
+- Polished ranking badges with consistent left alignment, added matching icons to Store Update tabs, smoothed store update card button/progress transitions, and upgraded `miuix` to `0.9.5-rc04`.
 
 ## [0.9.0-beta.2]
 
