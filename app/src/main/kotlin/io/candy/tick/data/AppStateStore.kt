@@ -385,7 +385,7 @@ private fun AppState.mergeSystemRestore(restored: AppState, restoreId: String): 
         settings = incoming.settings.copy(
             githubToken = settings.githubToken,
             githubUsername = settings.githubUsername,
-            translationDisclosureAccepted = settings.translationDisclosureAccepted,
+            translationConfig = settings.translationConfig,
         ),
         appliedRestoreId = restoreId,
     )
@@ -394,7 +394,11 @@ private fun AppState.mergeSystemRestore(restored: AppState, restoreId: String): 
 private fun AppState.portable() = AppState(
     repos = repos.map { if (it.downloadedApk == null) it else it.copy(downloadedApk = null) },
     snapshots = snapshots,
-    settings = settings.copy(githubToken = null, githubUsername = null, translationDisclosureAccepted = false),
+    settings = settings.copy(
+        githubToken = null,
+        githubUsername = null,
+        translationConfig = io.candy.tick.data.model.TranslationConfig(),
+    ),
 )
 
 /** Full-backup restores (including historical full-state files) apply device-independent data only. */

@@ -115,7 +115,7 @@ fun DetailScreen(
     // 版本更新日志的展开集合（页面级持有：滚出屏保持、跨页签保持，标题「已在顶部再点一下」可全收起）
     var expandedNotes by rememberSaveable(repoId) { mutableStateOf(setOf<String>()) }
     var savedTab by rememberSaveable(repoId, releaseRequestId) {
-        mutableStateOf(if (releaseRequestId == null) DetailViewModel.DetailTab.COMMITS else DetailViewModel.DetailTab.RELEASES)
+        mutableStateOf(if (releaseRequestId == null) DetailViewModel.DetailTab.README else DetailViewModel.DetailTab.RELEASES)
     }
     val vm: DetailViewModel = viewModel(key = "detail-$repoId") {
         DetailViewModel(
@@ -191,22 +191,46 @@ fun DetailScreen(
     // History travels with the page. Only acknowledgement, auto-scroll and refresh animations wait for entry.
     val entrySettled = entryTransition.currentState == EnterExitState.Visible &&
         entryTransition.targetState == EnterExitState.Visible
+    val isExiting = entryTransition.targetState == EnterExitState.PostExit
+    // WebView 延迟到进场转场完全落定后再挂载，并在页面生命周期内跨 Tab 复用（切回 README 0ms 无闪烁）
+    var webViewAllowed by remember(repoId) { mutableStateOf(false) }
+    val readmeWebViewHolder = remember(repoId) { ReadmeWebViewHolder() }
+    androidx.compose.runtime.DisposableEffect(repoId) {
+        onDispose { readmeWebViewHolder.dispose() }
+    }
+    LaunchedEffect(entrySettled) {
+        if (entrySettled) webViewAllowed = true
+    }
     val scheme = MiuixTheme.colorScheme
     val pullSettled by remember(pullState) {
         derivedStateOf { pullState.refreshState == RefreshState.Idle && pullState.dragOffset <= 0f }
     }
     val pullIdle = !state.refreshing && pullSettled
+    val readmeTab = tab == DetailViewModel.DetailTab.README
     val commitsTab = tab == DetailViewModel.DetailTab.COMMITS
+    val releasesTab = tab == DetailViewModel.DetailTab.RELEASES
     val motion = rememberMotionEnabled()
-    val targetPosition = if (commitsTab) 0f else 1f
+    val targetPosition = when (tab) {
+        DetailViewModel.DetailTab.README -> 0f
+        DetailViewModel.DetailTab.RELEASES -> 1f
+        DetailViewModel.DetailTab.COMMITS -> 2f
+    }
     val tabPosition = animateFloatAsState(
         targetPosition, tween(if (motion) Motion.PHASE else 0, easing = Motion.Decelerate), label = "detailTab",
     )
     val tabMoving by remember(tabPosition, targetPosition) {
         derivedStateOf { tabPosition.value != targetPosition }
     }
-    val tabReloading = if (commitsTab) state.commitsReloading else state.releasesReloading
-    val tabEmpty = if (commitsTab) state.commits.isEmpty() else releases.isEmpty()
+    val tabReloading = when (tab) {
+        DetailViewModel.DetailTab.README -> state.readmeReloading
+        DetailViewModel.DetailTab.RELEASES -> state.releasesReloading
+        DetailViewModel.DetailTab.COMMITS -> state.commitsReloading
+    }
+    val tabEmpty = when (tab) {
+        DetailViewModel.DetailTab.README -> state.readme == null
+        DetailViewModel.DetailTab.RELEASES -> releases.isEmpty()
+        DetailViewModel.DetailTab.COMMITS -> state.commits.isEmpty()
+    }
     // The selected plate and all incoming rows follow one clock. A fetch, scroll or page entry
     // doesn't trigger it, idle rows need no offset layer, and centered empty/error states stay still.
     val tabContentModifier = if (motion && tabMoving && !tabEmpty) {
@@ -215,19 +239,32 @@ fun DetailScreen(
         }
     } else Modifier
     // The download notification can outlive the in-memory release page or the remote release itself.
-    val localTarget = state.repo?.downloadedApk?.takeIf { packageTag == null && !commitsTab && it.version == tag && releaseIndex < 0 }
+    val localTarget = state.repo?.downloadedApk?.takeIf { packageTag == null && releasesTab && it.version == tag && releaseIndex < 0 }
+    val readmePending = state.readmeLoading && state.readme == null && !state.readmeNotFound && state.readmeError == null
     val commitsPending = state.commitsLoading && state.commits.isEmpty() && !state.commitsEnd && !state.commitsFailed
     val releasesPending = state.releasesLoading && releases.isEmpty() && localTarget == null && !state.releasesEnd && !state.releasesFailed
-    val firstPagePending = if (commitsTab) commitsPending else releasesPending
+    val firstPagePending = when (tab) {
+        DetailViewModel.DetailTab.README -> readmePending
+        DetailViewModel.DetailTab.RELEASES -> releasesPending
+        DetailViewModel.DetailTab.COMMITS -> commitsPending
+    }
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     var showAppPicker by rememberSaveable(repoId) { mutableStateOf(false) }
     var showBranchSheet by rememberSaveable(repoId) { mutableStateOf(false) }
     var showRemoveDialog by remember(repoId) { mutableStateOf(false) }
     var showMoreSheet by remember(repoId) { mutableStateOf(false) }
-    var showTranslationDisclosure by rememberSaveable(repoId) { mutableStateOf(false) }
     var pendingMeteredDownload by remember(repoId) { mutableStateOf<Pair<Long?, () -> Unit>?>(null) }
+    var pendingReadmeDownload by remember(repoId) { mutableStateOf<io.candy.tick.util.ReadmeLinkAction.DirectPackageDownload?>(null) }
     LaunchedEffect(showBranchSheet) { if (showBranchSheet) vm.loadBranches() }
     val context = LocalContext.current
+    val externalUriHandler = rememberExternalUriHandler()
+    val readmeResolvingMsg = stringResource(R.string.readme_download_resolving)
+    val readmeNotFoundMsg = stringResource(R.string.readme_download_not_found)
+    androidx.activity.compose.BackHandler(
+        enabled = readmeTab && (state.readmeStack.isNotEmpty() || state.readmeTargetPath != null),
+    ) {
+        vm.navigateReadmeBack()
+    }
     fun guardMeteredDownload(sizeBytes: Long?, action: () -> Unit) {
         val policy = app.container.appStateStore.state.value.settings.storePrefs.meteredDownloadPolicy
         if (shouldPromptMeteredDownload(context, policy, sizeBytes)) {
@@ -242,7 +279,8 @@ fun DetailScreen(
     // 标题「已在顶部」判定：derivedStateOf 只在越过边界时重组标题
     val detailAtTop by remember { derivedStateOf { !detailListState.canScrollBackward && !detailListState.isScrollInProgress } }
     val lookupTag = tag?.takeIf { awaitingTag && pageAvailable && localTarget == null }
-    val obscured = showAppPicker || showBranchSheet || showRemoveDialog || showMoreSheet || showTranslationDisclosure || pendingMeteredDownload != null
+    val obscured = showAppPicker || showBranchSheet || showRemoveDialog || showMoreSheet ||
+        pendingMeteredDownload != null || pendingReadmeDownload != null
     val accessibility = remember(context) { context.getSystemService(android.view.accessibility.AccessibilityManager::class.java) }
     val touchExploration by produceState(accessibility?.isTouchExplorationEnabled == true, accessibility) {
         if (accessibility == null) return@produceState
@@ -261,10 +299,15 @@ fun DetailScreen(
             animateRefreshChanges = false
         }
     }
-    // Both requests start on entry, so switching tabs should not restart either grace period.
+    // Requests start on entry/tab selection, so switching tabs should not restart each grace period.
+    val readmePlaceholderReady = key(repoId, state.repo?.branch, state.readmeTargetPath) { firstPagePlaceholderReady(readmePending) }
     val commitsPlaceholderReady = key(repoId, state.repo?.branch) { firstPagePlaceholderReady(commitsPending) }
     val releasesPlaceholderReady = key(repoId) { firstPagePlaceholderReady(releasesPending) }
-    val showPlaceholders = if (commitsTab) commitsPlaceholderReady else releasesPlaceholderReady
+    val showPlaceholders = when (tab) {
+        DetailViewModel.DetailTab.README -> readmePlaceholderReady
+        DetailViewModel.DetailTab.RELEASES -> releasesPlaceholderReady
+        DetailViewModel.DetailTab.COMMITS -> commitsPlaceholderReady
+    }
     val placeholderCount = if (showPlaceholders) {
         historyPlaceholderCount(detailListState, tab, if (lookupTag != null) RELEASE_LOOKUP_KEY else HISTORY_TABS_KEY)
     } else 0
@@ -287,7 +330,7 @@ fun DetailScreen(
     }
     val protectBrowsing = browsing && (interacted || touchExploration)
     LaunchedEffect(vm, tab, tabReloading, state.manualRefresh, protectBrowsing, browsing, positioned, tag) {
-        if (!tabReloading || state.manualRefresh) return@LaunchedEffect
+        if (readmeTab || !tabReloading || state.manualRefresh) return@LaunchedEffect
         val notificationTarget = tag?.takeIf { !browsing && positioned }
         if (!protectBrowsing && notificationTarget == null) return@LaunchedEffect
         val prefix = if (commitsTab) "commits:" else "releases:"
@@ -340,10 +383,10 @@ fun DetailScreen(
             }.collect { keys ->
                 if (!browsing) {
                     if (tag != null && "releases:$tag" in keys) vm.markVisibleActivity(releaseTags = setOf(tag))
-                } else if (commitsTab) {
-                    vm.markVisibleActivity(commitShas = keys.historyIds("commits:"))
-                } else {
-                    vm.markVisibleActivity(releaseTags = keys.historyIds("releases:"))
+                } else when (tab) {
+                    DetailViewModel.DetailTab.COMMITS -> vm.markVisibleActivity(commitShas = keys.historyIds("commits:"))
+                    DetailViewModel.DetailTab.RELEASES -> vm.markVisibleActivity(releaseTags = keys.historyIds("releases:"))
+                    DetailViewModel.DetailTab.README -> Unit
                 }
             }
         }
@@ -404,13 +447,19 @@ fun DetailScreen(
     val webUrl = remember(repo?.owner, repo?.repo) {
         repo?.let { "https://github.com/${Uri.encode(it.owner)}/${Uri.encode(it.repo)}" }
     }
-    // ── 一键翻译（总开关，仅翻译当前可见/已展开内容，跟随应用语言）──
+    // ── 一键翻译（BYOK：未配置 API 密钥时隐藏按钮，配置后按需翻译可见内容与 README）──
     val appState by app.container.appStateStore.state.collectAsStateWithLifecycle()
+    val hasTranslationKey by app.container.translator.isConfigured.collectAsStateWithLifecycle()
     val targetLang = remember(appState.settings.language) {
         app.container.translator.resolveTargetLanguage(appState.settings.language)
     }
     var translateEnabled by rememberSaveable(repoId) { mutableStateOf(false) }
+    LaunchedEffect(hasTranslationKey) {
+        if (!hasTranslationKey) translateEnabled = false
+    }
     var translating by remember { mutableStateOf(false) }
+    var readmeTranslating by remember { mutableStateOf(false) }
+    val anyTranslating = translating || readmeTranslating
     var failedBodies by remember(repoId, targetLang) { mutableStateOf<Set<String>>(emptySet()) }
     var translations by remember(repoId, targetLang) { mutableStateOf<Map<String, String>>(emptyMap()) }
     val translateFailedMsg = stringResource(R.string.detail_translate_failed)
@@ -419,9 +468,9 @@ fun DetailScreen(
     }
     LaunchedEffect(
         translateEnabled,
-        appState.settings.translationDisclosureAccepted,
+        hasTranslationKey,
         targetLang,
-        commitsTab,
+        tab,
         repo?.id,
         state.snapshot?.description,
         state.commits,
@@ -429,7 +478,7 @@ fun DetailScreen(
         expandedNotes,
         visibleItemKeys,
     ) {
-        if (!translateEnabled || !appState.settings.translationDisclosureAccepted) {
+        if (!translateEnabled || !hasTranslationKey) {
             translating = false
             failedBodies = emptySet()
             return@LaunchedEffect
@@ -449,42 +498,46 @@ fun DetailScreen(
         // 1) 仓库简介
         collectShort(state.snapshot?.description)
 
-        // 2) 当前页签可见内容（不展示的不翻）
-        if (commitsTab) {
-            val visibleIndices = state.commits.indices.filter { "commits:${state.commits[it].sha}" in visibleItemKeys }
-            val start = ((visibleIndices.minOrNull() ?: 0) - 2).coerceAtLeast(0)
-            val end = ((visibleIndices.maxOrNull() ?: (state.commits.size.coerceAtMost(12) - 1)) + 3)
-                .coerceAtMost(state.commits.lastIndex)
-            if (start <= end) {
-                for (i in start..end) {
-                    collectShort(commitTitlePreview(state.commits[i].message))
-                }
-            }
-        } else {
-            val visibleIndices = releases.indices.filter { "releases:${releases[it].tagName}" in visibleItemKeys }
-            val start = ((visibleIndices.minOrNull() ?: 0) - 1).coerceAtLeast(0)
-            val end = ((visibleIndices.maxOrNull() ?: (releases.size.coerceAtMost(8) - 1)) + 2)
-                .coerceAtMost(releases.lastIndex)
-            if (start <= end) {
-                for (i in start..end) {
-                    val rel = releases[i]
-                    val customName = rel.name?.trim()?.takeIf {
-                        it.isNotEmpty() && !io.candy.tick.util.VersionCompare.displayVersion(it)
-                            .equals(io.candy.tick.util.VersionCompare.displayVersion(rel.tagName), ignoreCase = true)
+        // 2) 当前页签可见内容（不展示的不翻；README 正文由 WebView DOM 桥独立批量翻译）
+        when (tab) {
+            DetailViewModel.DetailTab.COMMITS -> {
+                val visibleIndices = state.commits.indices.filter { "commits:${state.commits[it].sha}" in visibleItemKeys }
+                val start = ((visibleIndices.minOrNull() ?: 0) - 2).coerceAtLeast(0)
+                val end = ((visibleIndices.maxOrNull() ?: (state.commits.size.coerceAtMost(12) - 1)) + 3)
+                    .coerceAtMost(state.commits.lastIndex)
+                if (start <= end) {
+                    for (i in start..end) {
+                        collectShort(commitTitlePreview(state.commits[i].message))
                     }
-                    collectShort(customName)
                 }
             }
-            for (rel in releases) {
-                if (rel.tagName in expandedNotes &&
-                    rel.body.isNotBlank() &&
-                    rel.body !in translations &&
-                    rel.body !in failedBodies
-                ) {
-                    val cached = translator.getCached(rel.body, targetLang)
-                    if (cached != null) cachedHits[rel.body] = cached else markdownMissing.add(rel.body)
+            DetailViewModel.DetailTab.RELEASES -> {
+                val visibleIndices = releases.indices.filter { "releases:${releases[it].tagName}" in visibleItemKeys }
+                val start = ((visibleIndices.minOrNull() ?: 0) - 1).coerceAtLeast(0)
+                val end = ((visibleIndices.maxOrNull() ?: (releases.size.coerceAtMost(8) - 1)) + 2)
+                    .coerceAtMost(releases.lastIndex)
+                if (start <= end) {
+                    for (i in start..end) {
+                        val rel = releases[i]
+                        val customName = rel.name?.trim()?.takeIf {
+                            it.isNotEmpty() && !io.candy.tick.util.VersionCompare.displayVersion(it)
+                                .equals(io.candy.tick.util.VersionCompare.displayVersion(rel.tagName), ignoreCase = true)
+                        }
+                        collectShort(customName)
+                    }
+                }
+                for (rel in releases) {
+                    if (rel.tagName in expandedNotes &&
+                        rel.body.isNotBlank() &&
+                        rel.body !in translations &&
+                        rel.body !in failedBodies
+                    ) {
+                        val cached = translator.getCached(rel.body, targetLang)
+                        if (cached != null) cachedHits[rel.body] = cached else markdownMissing.add(rel.body)
+                    }
                 }
             }
+            DetailViewModel.DetailTab.README -> Unit
         }
 
         if (cachedHits.isNotEmpty()) {
@@ -536,6 +589,9 @@ fun DetailScreen(
     val pageBackdrop = if (top.yukonga.miuix.kmp.material.isRuntimeShaderSupported()) {
         top.yukonga.miuix.kmp.blur.rememberLayerBackdrop(backgroundColor = scheme.background)
     } else null
+    // Chromium WebView 硬件绘制层与 Compose 离屏 GraphicsLayer（layerBackdrop 模糊采样）冲突，
+    // 滚动或转场时会导致图块闪烁与掉帧；README Tab 下停用模糊层（顶栏回退纯色底），发布/提交 Tab 保持不变
+    val activeBackdrop = pageBackdrop?.takeIf { !readmeTab }
     Scaffold(
         modifier = Modifier
             .onPreviewKeyEvent {
@@ -556,7 +612,7 @@ fun DetailScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .topBarProgressiveBlur(pageBackdrop, active = detailScrolled),
+                    .topBarProgressiveBlur(activeBackdrop, active = detailScrolled),
             ) {
                 SmallTopAppBar(
                     color = androidx.compose.ui.graphics.Color.Transparent,
@@ -597,7 +653,7 @@ fun DetailScreen(
                             ) {
                                 ScrollToTopTitle(
                                     text = repo?.let { it.noteName ?: it.repo } ?: stringResource(R.string.detail_title),
-                                    actionLabel = if (detailAtTop && !commitsTab &&
+                                    actionLabel = if (detailAtTop && releasesTab &&
                                         expandedNotes.count { it in releaseTagNames } > 0
                                     ) R.string.collapse_all else R.string.scroll_to_top,
                                     animateText = true,
@@ -615,7 +671,7 @@ fun DetailScreen(
                                             // 门禁只认当前列表里确有展开项——集合可能残留已翻页/刷新掉的 tag，
                                             // 只剩残留时点了没反应，判空必须用交集
                                             val visibleNotesExpanded = expandedNotes.count { it in releaseTagNames }
-                                            if (detailAtTop && !commitsTab && visibleNotesExpanded > 0) {
+                                            if (detailAtTop && releasesTab && visibleNotesExpanded > 0) {
                                                 expandedNotes = emptySet()
                                             } else {
                                                 scope.launch { detailListState.scrollToTop(motion) }
@@ -624,63 +680,61 @@ fun DetailScreen(
                                     } else null,
                                 )
                             }
-                            // 一键翻译总开关：开启带主题浅绿圆底，翻译中图标与底圈柔和呼吸
-                            val translateTint by androidx.compose.animation.animateColorAsState(
-                                targetValue = if (translateEnabled) scheme.primaryVariant else scheme.onBackground,
-                                animationSpec = if (motion) tween(Motion.PHASE) else snap(),
-                                label = "translateTint",
-                            )
-                            val translateBg by androidx.compose.animation.animateColorAsState(
-                                targetValue = if (translateEnabled) {
-                                    scheme.primaryVariant.copy(alpha = 0.14f)
-                                } else {
-                                    androidx.compose.ui.graphics.Color.Transparent
-                                },
-                                animationSpec = if (motion) tween(Motion.PHASE) else snap(),
-                                label = "translateBg",
-                            )
-                            val pulseAlpha = if (translating && motion) {
-                                val infinite = androidx.compose.animation.core.rememberInfiniteTransition(label = "translatePulse")
-                                infinite.animateFloat(
-                                    initialValue = 1f,
-                                    targetValue = 0.28f,
-                                    animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                                        animation = tween(
-                                            durationMillis = 1000,
-                                            easing = androidx.compose.animation.core.EaseInOutSine,
-                                        ),
-                                        repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
-                                    ),
-                                    label = "translatePulseAlpha",
-                                ).value
-                            } else if (translating) {
-                                0.55f
-                            } else 1f
-                            PressIconButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    failedBodies = emptySet()
-                                    if (translateEnabled || appState.settings.translationDisclosureAccepted) {
-                                        translateEnabled = !translateEnabled
-                                    } else {
-                                        showTranslationDisclosure = true
-                                    }
-                                },
-                                contentDescription = stringResource(
-                                    if (translateEnabled) R.string.detail_show_original else R.string.detail_translate,
-                                ),
-                                containerColor = if (translateEnabled) {
-                                    translateBg.copy(alpha = translateBg.alpha * pulseAlpha)
-                                } else {
-                                    androidx.compose.ui.graphics.Color.Unspecified
-                                },
-                                glass = true,
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_translate),
-                                    contentDescription = null,
-                                    tint = translateTint.copy(alpha = translateTint.alpha * pulseAlpha),
+                            // 一键翻译总开关：仅在用户配置了 BYOK API 密钥后展示，翻译中图标与底圈柔和呼吸
+                            if (hasTranslationKey) {
+                                val translateTint by androidx.compose.animation.animateColorAsState(
+                                    targetValue = if (translateEnabled) scheme.primaryVariant else scheme.onBackground,
+                                    animationSpec = if (motion) tween(Motion.PHASE) else snap(),
+                                    label = "translateTint",
                                 )
+                                val translateBg by androidx.compose.animation.animateColorAsState(
+                                    targetValue = if (translateEnabled) {
+                                        scheme.primaryVariant.copy(alpha = 0.14f)
+                                    } else {
+                                        androidx.compose.ui.graphics.Color.Transparent
+                                    },
+                                    animationSpec = if (motion) tween(Motion.PHASE) else snap(),
+                                    label = "translateBg",
+                                )
+                                val pulseAlpha = if (anyTranslating && motion) {
+                                    val infinite = androidx.compose.animation.core.rememberInfiniteTransition(label = "translatePulse")
+                                    infinite.animateFloat(
+                                        initialValue = 1f,
+                                        targetValue = 0.28f,
+                                        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                                            animation = tween(
+                                                durationMillis = 1000,
+                                                easing = androidx.compose.animation.core.EaseInOutSine,
+                                            ),
+                                            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+                                        ),
+                                        label = "translatePulseAlpha",
+                                    ).value
+                                } else if (anyTranslating) {
+                                    0.55f
+                                } else 1f
+                                PressIconButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        failedBodies = emptySet()
+                                        translateEnabled = !translateEnabled
+                                    },
+                                    contentDescription = stringResource(
+                                        if (translateEnabled) R.string.detail_show_original else R.string.detail_translate,
+                                    ),
+                                    containerColor = if (translateEnabled) {
+                                        translateBg.copy(alpha = translateBg.alpha * pulseAlpha)
+                                    } else {
+                                        androidx.compose.ui.graphics.Color.Unspecified
+                                    },
+                                    glass = true,
+                                ) {
+                                    Icon(
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_translate),
+                                        contentDescription = null,
+                                        tint = translateTint.copy(alpha = translateTint.alpha * pulseAlpha),
+                                    )
+                                }
                             }
                             // 低频仓库级动作（打开网页 / 复制链接 / 移除订阅）统一收进「更多」，释放顶栏标题空间
                             PressIconButton(
@@ -716,7 +770,7 @@ fun DetailScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = padding.calculateBottomPadding())
-                .then(if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier),
+                .then(if (activeBackdrop != null) Modifier.layerBackdrop(activeBackdrop) else Modifier),
         ) {
             LazyColumn(
                 state = detailListState,
@@ -857,57 +911,145 @@ fun DetailScreen(
                 val animateChanges = entrySettled && animateRefreshChanges && !tabMoving && !historyFading &&
                     !detailListState.isScrollInProgress && releaseRequestId == null
                 val activeTranslations = if (translateEnabled) translations else emptyMap()
-                if (commitsTab) {
-                    commitList(
-                        state = state,
-                        contentModifier = historyRowModifier,
-                        htmlBase = htmlBase,
-                        showPagingIndicator = pullIdle,
-                        animateRefreshChanges = animateChanges,
-                        onLoadMore = vm::loadCommits,
-                        translatedTexts = activeTranslations,
-                    )
-                } else {
-                    releaseList(
-                        state = state,
-                        releases = releases,
-                        localTarget = localTarget,
-                        notificationTag = if (packageTag == null && (!browsing || extraRelease != null)) tag else null,
-                        contentModifier = historyRowModifier,
-                        localVersion = localVersion,
-                        htmlBase = htmlBase,
-                        expandedNotes = expandedNotes,
-                        onToggleNotes = { tag ->
-                            expandedNotes = if (tag in expandedNotes) expandedNotes - tag else expandedNotes + tag
-                        },
-                        showPagingIndicator = pullIdle,
-                        animateRefreshChanges = animateChanges,
-                        onLoadMore = vm::loadReleases,
-                        onSelectAsset = vm::selectAsset,
-                        onRead = {
-                            interacted = true
-                            positioned = true
-                            vm.markVisibleActivity(releaseTags = setOf(it))
-                        },
-                        onDownload = { release, asset ->
-                            positioned = true
-                            guardMeteredDownload(asset.size.takeIf { it > 0L }) {
-                                vm.downloadAsset(release, asset)
-                            }
-                        },
-                        onRetry = { release, asset ->
-                            positioned = true
-                            guardMeteredDownload(asset.size.takeIf { it > 0L }) {
-                                vm.retryDownload(release, asset)
-                            }
-                        },
-                        onInstallDownloaded = { vm.installDownloaded(it) },
-                        onDeleteDownloaded = vm::deleteDownloaded,
-                        onCancelDownload = vm::cancelDownload,
-                        translatedTexts = activeTranslations,
-                        translateEnabled = translateEnabled,
-                        failedBodies = failedBodies,
-                    )
+                when (tab) {
+                    DetailViewModel.DetailTab.README -> {
+                        val currentRepo = repo ?: return@LazyColumn
+                        readmeSection(
+                            state = state,
+                            owner = currentRepo.owner,
+                            repo = currentRepo.repo,
+                            githubApi = app.container.githubApi,
+                            webViewHolder = readmeWebViewHolder,
+                            contentModifier = historyRowModifier,
+                            allowWebView = webViewAllowed,
+                            isExiting = isExiting,
+                            translateEnabled = translateEnabled && hasTranslationKey,
+                            targetLang = targetLang,
+                            onRequestTranslateBlocks = { blocks, onChunk ->
+                                val ok = app.container.translator.translateHtmlBlocks(blocks, targetLang, onChunk)
+                                if (!ok && blocks.isNotEmpty()) {
+                                    io.candy.tick.ui.common.Feedback.show(
+                                        text = translateFailedMsg,
+                                        isError = true,
+                                        errorCode = app.container.translator.lastErrorCode,
+                                    )
+                                }
+                                ok
+                            },
+                            onStopTranslate = { translateEnabled = false },
+                            onTranslatingChange = { readmeTranslating = it },
+                            onLinkClick = { action ->
+                                when (action) {
+                                    is io.candy.tick.util.ReadmeLinkAction.Anchor -> {
+                                        vm.triggerReadmeAnchor(action.slug)
+                                    }
+                                    is io.candy.tick.util.ReadmeLinkAction.InRepoMarkdown -> {
+                                        vm.openReadmeFile(action.path, action.ref, action.anchor)
+                                        if (action.anchor == null) {
+                                            scope.launch { detailListState.animateScrollToItem(HISTORY_TABS_INDEX) }
+                                        }
+                                    }
+                                    is io.candy.tick.util.ReadmeLinkAction.InRepoReleases -> {
+                                        interacted = true
+                                        savedTab = DetailViewModel.DetailTab.RELEASES
+                                        vm.setTab(DetailViewModel.DetailTab.RELEASES)
+                                        val targetTag = action.tag
+                                        if (targetTag != null) {
+                                            expandedNotes = expandedNotes + targetTag
+                                            scope.launch {
+                                                val idx = releases.indexOfFirst { it.tagName == targetTag }
+                                                if (idx >= 0) {
+                                                    detailListState.animateScrollToItem(HISTORY_TABS_INDEX + 1 + idx)
+                                                } else {
+                                                    packageTag = targetTag
+                                                    if (vm.findRelease(targetTag) == null) {
+                                                        detailListState.animateScrollToItem(HISTORY_TABS_INDEX + 1)
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            scope.launch { detailListState.animateScrollToItem(HISTORY_TABS_INDEX) }
+                                        }
+                                    }
+                                    io.candy.tick.util.ReadmeLinkAction.InRepoCommits -> {
+                                        interacted = true
+                                        savedTab = DetailViewModel.DetailTab.COMMITS
+                                        vm.setTab(DetailViewModel.DetailTab.COMMITS)
+                                        scope.launch { detailListState.animateScrollToItem(HISTORY_TABS_INDEX) }
+                                    }
+                                    is io.candy.tick.util.ReadmeLinkAction.DirectPackageDownload -> {
+                                        pendingReadmeDownload = action
+                                    }
+                                    is io.candy.tick.util.ReadmeLinkAction.ExternalUrl -> {
+                                        externalUriHandler.openUri(action.url)
+                                    }
+                                }
+                            },
+                            onScrollToWebOffsetPx = { webOffsetPx ->
+                                scope.launch {
+                                    detailListState.animateScrollToItem(HISTORY_TABS_INDEX + 1, scrollOffset = webOffsetPx)
+                                }
+                            },
+                            onAnchorConsumed = vm::consumePendingReadmeAnchor,
+                            onNavigateBack = vm::navigateReadmeBack,
+                            onResetToMain = vm::resetToDefaultReadme,
+                            onRetry = vm::retryReadme,
+                            onOpenOnGitHub = { url -> externalUriHandler.openUri(url) },
+                        )
+                    }
+                    DetailViewModel.DetailTab.COMMITS -> {
+                        commitList(
+                            state = state,
+                            contentModifier = historyRowModifier,
+                            htmlBase = htmlBase,
+                            showPagingIndicator = pullIdle,
+                            animateRefreshChanges = animateChanges,
+                            onLoadMore = vm::loadCommits,
+                            translatedTexts = activeTranslations,
+                        )
+                    }
+                    DetailViewModel.DetailTab.RELEASES -> {
+                        releaseList(
+                            state = state,
+                            releases = releases,
+                            localTarget = localTarget,
+                            notificationTag = if (packageTag == null && (!browsing || extraRelease != null)) tag else null,
+                            contentModifier = historyRowModifier,
+                            localVersion = localVersion,
+                            htmlBase = htmlBase,
+                            expandedNotes = expandedNotes,
+                            onToggleNotes = { tag ->
+                                expandedNotes = if (tag in expandedNotes) expandedNotes - tag else expandedNotes + tag
+                            },
+                            showPagingIndicator = pullIdle,
+                            animateRefreshChanges = animateChanges,
+                            onLoadMore = vm::loadReleases,
+                            onSelectAsset = vm::selectAsset,
+                            onRead = {
+                                interacted = true
+                                positioned = true
+                                vm.markVisibleActivity(releaseTags = setOf(it))
+                            },
+                            onDownload = { release, asset ->
+                                positioned = true
+                                guardMeteredDownload(asset.size.takeIf { it > 0L }) {
+                                    vm.downloadAsset(release, asset)
+                                }
+                            },
+                            onRetry = { release, asset ->
+                                positioned = true
+                                guardMeteredDownload(asset.size.takeIf { it > 0L }) {
+                                    vm.retryDownload(release, asset)
+                                }
+                            },
+                            onInstallDownloaded = { vm.installDownloaded(it) },
+                            onDeleteDownloaded = vm::deleteDownloaded,
+                            onCancelDownload = vm::cancelDownload,
+                            translatedTexts = activeTranslations,
+                            translateEnabled = translateEnabled,
+                            failedBodies = failedBodies,
+                        )
+                    }
                 }
             }
         }
@@ -936,7 +1078,8 @@ fun DetailScreen(
                 interacted = true
                 browsing = true
                 packageTag = null
-                if (!commitsTab) {
+                // 发布列表不随分支变化：在发布 Tab 切分支时自动切至提交；在 README / 提交 Tab 则留在当前页签并重载新分支内容
+                if (releasesTab) {
                     savedTab = DetailViewModel.DetailTab.COMMITS
                     vm.setTab(DetailViewModel.DetailTab.COMMITS)
                 }
@@ -974,18 +1117,6 @@ fun DetailScreen(
         },
         onDismiss = { showRemoveDialog = false },
     )
-    DetailConfirmationSheet(
-        show = showTranslationDisclosure,
-        title = stringResource(R.string.translation_disclosure_title),
-        message = stringResource(R.string.translation_disclosure_body),
-        confirmText = stringResource(R.string.translation_disclosure_accept),
-        onConfirm = {
-            vm.acceptTranslationDisclosure()
-            showTranslationDisclosure = false
-            translateEnabled = true
-        },
-        onDismiss = { showTranslationDisclosure = false },
-    )
     MeteredDownloadConfirmSheet(
         show = pendingMeteredDownload != null,
         sizeBytes = pendingMeteredDownload?.first,
@@ -997,6 +1128,79 @@ fun DetailScreen(
         },
         onDismiss = { pendingMeteredDownload = null },
     )
+    ReadmeDownloadSheet(
+        download = pendingReadmeDownload,
+        onDownloadInApp = { dl ->
+            pendingReadmeDownload = null
+            scope.launch {
+                io.candy.tick.ui.common.Feedback.show(readmeResolvingMsg)
+                val resolved = vm.resolveReleaseAssetForDownload(dl.tag, dl.fileName)
+                if (resolved != null) {
+                    val (rel, asset) = resolved
+                    guardMeteredDownload(asset.size.takeIf { it > 0L }) {
+                        vm.downloadAsset(rel, asset)
+                    }
+                } else {
+                    io.candy.tick.ui.common.Feedback.show(readmeNotFoundMsg)
+                    externalUriHandler.openUri(dl.url)
+                }
+            }
+        },
+        onOpenInBrowser = { dl ->
+            pendingReadmeDownload = null
+            externalUriHandler.openUri(dl.url)
+        },
+        onDismiss = { pendingReadmeDownload = null },
+    )
+}
+
+@Composable
+private fun ReadmeDownloadSheet(
+    download: io.candy.tick.util.ReadmeLinkAction.DirectPackageDownload?,
+    onDownloadInApp: (io.candy.tick.util.ReadmeLinkAction.DirectPackageDownload) -> Unit,
+    onOpenInBrowser: (io.candy.tick.util.ReadmeLinkAction.DirectPackageDownload) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    var lastDownload by remember { mutableStateOf(download) }
+    if (download != null) lastDownload = download
+    val active = lastDownload
+    io.candy.tick.ui.common.CandySheet(
+        show = download != null,
+        title = stringResource(R.string.readme_download_sheet_title),
+        onDismissRequest = onDismiss,
+    ) {
+        if (active != null) {
+            androidx.compose.foundation.layout.Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 4.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                top.yukonga.miuix.kmp.basic.Text(
+                    text = active.fileName,
+                    style = io.candy.tick.ui.theme.MonoTokenStyle,
+                    color = scheme.onBackgroundVariant,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                top.yukonga.miuix.kmp.basic.TextButton(
+                    text = stringResource(R.string.readme_download_via_app),
+                    onClick = { onDownloadInApp(active) },
+                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                top.yukonga.miuix.kmp.basic.TextButton(
+                    text = stringResource(R.string.readme_download_via_browser),
+                    onClick = { onOpenInBrowser(active) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
 }
 
 private const val HISTORY_TABS_INDEX = 1

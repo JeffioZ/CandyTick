@@ -55,7 +55,12 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal val HistoryItemSpacing = 10.dp
 private const val FIRST_PAGE_GRACE_MILLIS = 100L
-private val DetailTab.placeholderHeight get() = if (this == DetailTab.COMMITS) 60.dp else 88.dp
+private val DetailTab.placeholderHeight
+    get() = when (this) {
+        DetailTab.README -> 240.dp
+        DetailTab.COMMITS -> 60.dp
+        DetailTab.RELEASES -> 88.dp
+    }
 
 /** A quick response skips the skeleton. Completing the request immediately disposes its timer. */
 @Composable
@@ -139,20 +144,38 @@ private fun HistorySkeletonLines(tab: DetailTab, index: Int, modifier: Modifier)
         fun bar(x: Float, y: Float, width: Float, height: Float) {
             drawRoundRect(color, Offset(x, y), Size(width, height), radius)
         }
-        if (tab == DetailTab.COMMITS) {
-            bar(0f, top, size.width * 0.34f, meta)
-            val time = minOf(36.dp.toPx(), size.width * 0.22f)
-            bar(size.width - time, top, time, meta)
-            bar(0f, top + meta + gap, titleWidth, title)
-        } else {
-            bar(0f, top, titleWidth, title)
-            bar(0f, top + title + gap, size.width * 0.38f, meta)
+        when (tab) {
+            DetailTab.README -> {
+                val heading = 18.dp.toPx()
+                val body = 11.dp.toPx()
+                val lineGap = 11.dp.toPx()
+                var y = 18.dp.toPx()
+                bar(0f, y, size.width * 0.56f, heading)
+                y += heading + 16.dp.toPx()
+                val widths = floatArrayOf(0.96f, 0.88f, 0.72f, 0.94f, 0.64f)
+                for (w in widths) {
+                    if (y + body > size.height - 16.dp.toPx()) break
+                    bar(0f, y, size.width * w, body)
+                    y += body + lineGap
+                }
+            }
+            DetailTab.COMMITS -> {
+                bar(0f, top, size.width * 0.34f, meta)
+                val time = minOf(36.dp.toPx(), size.width * 0.22f)
+                bar(size.width - time, top, time, meta)
+                bar(0f, top + meta + gap, titleWidth, title)
+            }
+            DetailTab.RELEASES -> {
+                bar(0f, top, titleWidth, title)
+                bar(0f, top + title + gap, size.width * 0.38f, meta)
+            }
         }
     }
 }
 
 internal fun LazyListScope.historyPlaceholders(tab: DetailTab, count: Int, motionEnabled: Boolean) {
-    items(count, key = { "placeholder:${tab.name}:$it" }, contentType = { tab }) { index ->
+    val actualCount = if (tab == DetailTab.README) 1 else count
+    items(actualCount, key = { "placeholder:${tab.name}:$it" }, contentType = { tab }) { index ->
         val reveal = if (motionEnabled) Modifier.animateItem(
             fadeInSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
             placementSpec = null,

@@ -7,17 +7,17 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-/** 添加页空态榜单分类：基于动态时间窗构造 Search Query，避免老牌开发库永久霸榜。 */
+/** 添加页空态榜单分类：Android 高星应用 / 近半年新应用 / 全站近两周热榜（互不撞车）。 */
 enum class DiscoverCategory {
     ANDROID,
+    NEW_APPS,
     TRENDING,
-    RISING,
     ;
 
     fun buildQuery(today: LocalDate = LocalDate.now(ZoneOffset.UTC)): String = when (this) {
-        ANDROID -> "topic:android-app pushed:>=${today.minusDays(90)} stars:>50"
+        ANDROID -> "topic:android-app pushed:>=${today.minusDays(90)} stars:>100"
+        NEW_APPS -> "topic:android-app created:>=${today.minusDays(180)} stars:30..5000"
         TRENDING -> "created:>=${today.minusDays(14)} stars:>100"
-        RISING -> "created:>=${today.minusDays(60)} stars:>300"
     }
 
     val sort: String get() = "stars"

@@ -417,12 +417,15 @@ private fun DiscoverHeaderBar(
     motionEnabled: Boolean,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
+    val trackColor = if (dark) scheme.surface else scheme.secondary
+    val thumbColor = if (dark) scheme.secondary else scheme.surface
     val tabs = DiscoverCategory.entries
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(scheme.secondaryVariant, DiscoverTabTrackShape)
+            .background(trackColor, DiscoverTabTrackShape)
             .padding(horizontal = DiscoverTabInset),
     ) {
         Row(
@@ -436,7 +439,7 @@ private fun DiscoverHeaderBar(
                     val left = if (layoutDirection == LayoutDirection.Ltr) start else size.width - start - tabWidth
                     val inset = DiscoverTabInset.toPx()
                     drawRoundRect(
-                        color = scheme.surface,
+                        color = thumbColor,
                         topLeft = Offset(left, inset),
                         size = Size(tabWidth, size.height - 2 * inset),
                         cornerRadius = CornerRadius(DiscoverTabThumbRadius.toPx()),
@@ -452,8 +455,8 @@ private fun DiscoverHeaderBar(
                 LaunchedEffect(source) { collectPressTint(source, press) { focused = it } }
                 val (labelRes, iconRes) = when (cat) {
                     DiscoverCategory.ANDROID -> R.string.add_discover_cat_android to R.drawable.ic_package
-                    DiscoverCategory.TRENDING -> R.string.add_discover_cat_trending to R.drawable.ic_star
-                    DiscoverCategory.RISING -> R.string.add_discover_cat_rising to R.drawable.ic_globe
+                    DiscoverCategory.NEW_APPS -> R.string.add_discover_cat_new_apps to R.drawable.ic_star
+                    DiscoverCategory.TRENDING -> R.string.add_discover_cat_trending to R.drawable.ic_globe
                 }
                 val foreground = if (isSelected) scheme.onSurface else scheme.onBackgroundVariant
                 Box(

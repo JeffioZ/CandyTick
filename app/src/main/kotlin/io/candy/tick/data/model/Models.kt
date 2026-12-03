@@ -229,6 +229,14 @@ data class ApkAsset(
 )
 
 @Serializable
+data class TranslationConfig(
+    val providerId: String = "deepseek",
+    val baseUrl: String = "https://api.deepseek.com/v1",
+    val model: String = "deepseek-chat",
+    val totalTokens: Long = 0L,
+)
+
+@Serializable
 data class Settings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val appIconMode: AppIconMode = AppIconMode.SYSTEM,
@@ -243,7 +251,7 @@ data class Settings(
     val language: String = "", // 应用内语言（空 = 跟随系统；"zh" / "en"）
     val sortMode: String = "LAST_PUSH", // 首页排序（持久化，重启保留）
     val storePrefs: StorePreferences = StorePreferences(),
-    val translationDisclosureAccepted: Boolean = false,
+    val translationConfig: TranslationConfig = TranslationConfig(),
 ) {
     val canAutoDownloadUpdate: Boolean get() = selfUpdateCheck && selfUpdateAutoDownload
 }

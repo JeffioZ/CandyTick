@@ -66,32 +66,36 @@ internal fun DetailTabs(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
+    val trackColor = if (dark) scheme.surface else scheme.secondary
+    val thumbColor = if (dark) scheme.secondary else scheme.surface
     BoxWithConstraints(
-        modifier.fillMaxWidth().background(scheme.secondaryVariant, TabTrackShape).padding(horizontal = TabInset),
+        modifier.fillMaxWidth().background(trackColor, TabTrackShape).padding(horizontal = TabInset),
     ) {
         val density = LocalDensity.current
         val measurer = rememberTextMeasurer()
         val style = MiuixTheme.textStyles.body2
-        // Both tabs use the narrower half when an odd pixel is left over.
+        val tabCount = DetailViewModel.DetailTab.entries.size
         val textSpace = with(density) {
-            (constraints.maxWidth / 2 - 2 * TabHorizontalPadding.roundToPx()).coerceAtLeast(1)
+            (constraints.maxWidth / tabCount - 2 * TabHorizontalPadding.roundToPx()).coerceAtLeast(1)
         }
         val iconSpace = with(density) { TabIconWidth.roundToPx() + TabIconGap.roundToPx() }
-        fun fitsWithIcons(first: String, second: String): Boolean = maxOf(
-            measurer.measure(first, style, softWrap = false).size.width,
-            measurer.measure(second, style, softWrap = false).size.width,
-        ) + iconSpace <= textSpace
+        fun fitsWithIcons(vararg labels: String): Boolean =
+            labels.maxOf { measurer.measure(it, style, softWrap = false).size.width } + iconSpace <= textSpace
 
-        val commits = stringResource(R.string.detail_commits)
+        val readme = stringResource(R.string.detail_readme)
         val releases = stringResource(R.string.detail_releases)
-        val useFullNames = fitsWithIcons(commits, releases)
-        val commitLabel = if (useFullNames) commits else stringResource(R.string.detail_commits_short)
+        val commits = stringResource(R.string.detail_commits)
+        val useFullNames = fitsWithIcons(readme, releases, commits)
+        val readmeLabel = readme
         val releaseLabel = if (useFullNames) releases else stringResource(R.string.detail_releases_short)
-        val showIcons = useFullNames || fitsWithIcons(commitLabel, releaseLabel)
-        val textBounds = Constraints(maxWidth = if (showIcons) textSpace - iconSpace else textSpace)
+        val commitLabel = if (useFullNames) commits else stringResource(R.string.detail_commits_short)
+        val showIcons = useFullNames || fitsWithIcons(readmeLabel, releaseLabel, commitLabel)
+        val textBounds = Constraints(maxWidth = (if (showIcons) textSpace - iconSpace else textSpace).coerceAtLeast(1))
         val textHeight = maxOf(
-            measurer.measure(commitLabel, style, constraints = textBounds).size.height,
+            measurer.measure(readmeLabel, style, constraints = textBounds).size.height,
             measurer.measure(releaseLabel, style, constraints = textBounds).size.height,
+            measurer.measure(commitLabel, style, constraints = textBounds).size.height,
         )
         val tabHeight = with(density) {
             maxOf(48.dp, (textHeight + 2 * (TabInset.roundToPx() + TabVerticalPadding.roundToPx())).toDp())
@@ -99,16 +103,12 @@ internal fun DetailTabs(
         Row(
             Modifier.fillMaxWidth()
                 .drawBehind {
-                    // Match the two equally weighted Row children, including an odd remaining pixel.
-                    val firstWidth = (size.width.toInt() / 2).toFloat()
-                    val secondWidth = size.width - firstWidth
-                    val fraction = position.value
-                    val start = firstWidth * fraction
-                    val width = firstWidth + (secondWidth - firstWidth) * fraction
+                    val width = size.width / tabCount
+                    val start = width * position.value
                     val left = if (layoutDirection == LayoutDirection.Ltr) start else size.width - start - width
                     val inset = TabInset.toPx()
                     drawRoundRect(
-                        color = scheme.surface,
+                        color = thumbColor,
                         topLeft = Offset(left, inset),
                         size = Size(width, size.height - 2 * inset),
                         cornerRadius = CornerRadius(TabThumbRadius.toPx()),
@@ -117,12 +117,10 @@ internal fun DetailTabs(
                 .selectableGroup(),
         ) {
             DetailTab(
-                isSelected = selected == DetailViewModel.DetailTab.COMMITS,
-                icon = if (showIcons) R.drawable.ic_git_commit else null,
-                label = commitLabel,
-                // The thin commit line carries less visual weight than its label.
-                contentOffsetX = if (showIcons) (-3).dp else 0.dp,
-                onClick = { onSelect(DetailViewModel.DetailTab.COMMITS) },
+                isSelected = selected == DetailViewModel.DetailTab.README,
+                icon = if (showIcons) R.drawable.ic_book_open else null,
+                label = readmeLabel,
+                onClick = { onSelect(DetailViewModel.DetailTab.README) },
                 modifier = Modifier.weight(1f).heightIn(min = tabHeight),
             )
             DetailTab(
@@ -130,6 +128,15 @@ internal fun DetailTabs(
                 icon = if (showIcons) R.drawable.ic_tag else null,
                 label = releaseLabel,
                 onClick = { onSelect(DetailViewModel.DetailTab.RELEASES) },
+                modifier = Modifier.weight(1f).heightIn(min = tabHeight),
+            )
+            DetailTab(
+                isSelected = selected == DetailViewModel.DetailTab.COMMITS,
+                icon = if (showIcons) R.drawable.ic_git_commit else null,
+                label = commitLabel,
+                // The thin commit line carries less visual weight than its label.
+                contentOffsetX = if (showIcons) (-3).dp else 0.dp,
+                onClick = { onSelect(DetailViewModel.DetailTab.COMMITS) },
                 modifier = Modifier.weight(1f).heightIn(min = tabHeight),
             )
         }
@@ -183,7 +190,14 @@ private fun DetailTab(
                     tint = foreground,
                 )
             }
-            Text(label, color = foreground, style = MiuixTheme.textStyles.body2, textAlign = TextAlign.Center)
+            Text(
+                text = label,
+                color = foreground,
+                style = MiuixTheme.textStyles.body2.copy(
+                    fontWeight = if (isSelected) androidx.compose.ui.text.font.FontWeight.Medium else androidx.compose.ui.text.font.FontWeight.Normal,
+                ),
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

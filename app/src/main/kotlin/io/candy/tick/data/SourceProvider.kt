@@ -48,6 +48,23 @@ interface SourceProvider {
         order: String = "desc",
         perPage: Int = 20,
     ): RepoSearchPage = RepoSearchPage()
+
+    /** 仓库默认 README（返回源渲染后的 HTML + 真实路径；支持 ETag 条件请求） */
+    suspend fun readme(
+        owner: String,
+        repo: String,
+        ref: String? = null,
+        etag: String? = null,
+    ): ReadmeResult = ReadmeResult.NotFound
+
+    /** 同仓库指定 Markdown 文件（用于多语言 README 等页内切换；支持 ETag 条件请求） */
+    suspend fun markdownFile(
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String? = null,
+        etag: String? = null,
+    ): ReadmeResult = ReadmeResult.NotFound
 }
 
 data class RepoSearchPage(val repositories: List<RepoInfo> = emptyList(), val isComplete: Boolean = false)
@@ -102,6 +119,33 @@ sealed interface SyncReleasesResult {
 sealed interface SyncCommitTipResult {
     data class Tip(val sha: String, val etag: String?, val date: Instant? = null) : SyncCommitTipResult
     data object NotModified : SyncCommitTipResult
+}
+
+/** GitHub 服务端渲染后的 README / Markdown 文档 */
+data class ReadmeDocument(
+    val path: String,
+    val branch: String,
+    val html: String,
+    val htmlUrl: String,
+    val etag: String? = null,
+)
+
+/** README 拉取结果：304 复用缓存，404/空仓视为正常空态 */
+sealed interface ReadmeResult {
+    data class Fetched(val document: ReadmeDocument) : ReadmeResult
+    data object NotModified : ReadmeResult
+    data object NotFound : ReadmeResult
+}
+
+/** Repository 聚合缓存后的 README 加载结果 */
+sealed interface ReadmeLoadResult {
+    data class Loaded(
+        val document: ReadmeDocument,
+        val isStale: Boolean = false,
+        val error: SourceError? = null,
+    ) : ReadmeLoadResult
+    data object NotFound : ReadmeLoadResult
+    data class Failed(val error: SourceError) : ReadmeLoadResult
 }
 
 /** 失败分类（design.md「状态与反馈」；UI 分文案，错误可行动） */
@@ -169,4 +213,10 @@ class GitHubProvider(private val api: GitHubApi) : SourceProvider {
 
     override suspend fun search(query: String, sort: String?, order: String, perPage: Int) =
         api.search(query, sort, order, perPage)
+
+    override suspend fun readme(owner: String, repo: String, ref: String?, etag: String?) =
+        api.readme(owner, repo, ref, etag)
+
+    override suspend fun markdownFile(owner: String, repo: String, path: String, ref: String?, etag: String?) =
+        api.markdownFile(owner, repo, path, ref, etag)
 }

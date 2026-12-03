@@ -88,6 +88,7 @@ fun SettingsScreen(
             selfUpdater = app.container.selfUpdater,
             cacheManager = app.container.cacheManager,
             reconcileStoreDownloads = { app.container.storeDownloadHost.reconcileFiles() },
+            clearTranslationMemoryCache = app.container.translator::clearMemoryCache,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -143,6 +144,8 @@ fun SettingsScreen(
     var showCrashLogDialog by rememberSaveable { mutableStateOf(false) }
     var crashLogSizeBytes by rememberSaveable { mutableStateOf(0L) }
     var showCacheCleanup by remember { mutableStateOf(false) }
+    var showTranslationSheet by rememberSaveable { mutableStateOf(false) }
+    val hasTranslationKey by app.container.translator.isConfigured.collectAsStateWithLifecycle()
     // 仅用户手动点击「检查更新」时行尾显示「正在检查…」；后台静默检查不打扰版本号显示
     var manualChecking by remember { mutableStateOf(false) }
     // 空态「导入已有订阅」直达：等页面滑入转场落稳（entrySettled）再拉起玻璃浮层，
@@ -394,6 +397,26 @@ fun SettingsScreen(
                         tokenVisible = false
                         showTokenDialog = true
                     },
+                )
+                RowDivider()
+                val transCfg = state.settings.translationConfig
+                val transValue = if (hasTranslationKey) {
+                    translationProviderLabel(transCfg.providerId)
+                } else {
+                    stringResource(R.string.token_unset)
+                }
+                val transSummary = if (hasTranslationKey && transCfg.model.isNotBlank()) {
+                    transCfg.model
+                } else {
+                    stringResource(R.string.settings_translation_summary_unset)
+                }
+                SettingRow(
+                    title = stringResource(R.string.settings_translation_row),
+                    summary = transSummary,
+                    value = transValue,
+                    icon = ImageVector.vectorResource(R.drawable.ic_translate),
+                    iconTint = ChipBlue,
+                    onClick = { showTranslationSheet = true },
                 )
                 RowDivider()
                 // 通知 = 同步的结果输出，并入同步组（原孤组收敛）
@@ -758,6 +781,20 @@ fun SettingsScreen(
             showTokenDialog = false
             vm.resetTokenDraft() // 退出=放弃未保存编辑：重置为已保存值，消灭幽灵草稿
         },
+    )
+
+    TranslationSettingsSheet(
+        show = showTranslationSheet,
+        config = state.settings.translationConfig,
+        hasKey = hasTranslationKey,
+        keyStore = app.container.translationKeyStore,
+        translator = app.container.translator,
+        onSaveConfig = { nextCfg ->
+            scope.launch {
+                app.container.repoRepository.updateSettings { it.copy(translationConfig = nextCfg) }
+            }
+        },
+        onDismiss = { showTranslationSheet = false },
     )
 
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current

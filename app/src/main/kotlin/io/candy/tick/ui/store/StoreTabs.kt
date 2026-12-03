@@ -80,13 +80,16 @@ internal fun StoreTabs(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
+    val trackColor = if (dark) scheme.surface else scheme.secondary
+    val thumbColor = if (dark) scheme.secondary else scheme.surface
     val motion = rememberMotionEnabled()
     val tabs = StoreFilterTab.entries
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(scheme.secondaryVariant, TabTrackShape)
+            .background(trackColor, TabTrackShape)
             .padding(horizontal = TabInset),
     ) {
         Row(
@@ -100,7 +103,7 @@ internal fun StoreTabs(
                     val left = if (layoutDirection == LayoutDirection.Ltr) start else size.width - start - tabWidth
                     val inset = TabInset.toPx()
                     drawRoundRect(
-                        color = scheme.surface,
+                        color = thumbColor,
                         topLeft = Offset(left, inset),
                         size = Size(tabWidth, size.height - 2 * inset),
                         cornerRadius = CornerRadius(TabThumbRadius.toPx()),

@@ -1,64 +1,138 @@
 package io.candy.tick.data
 
+import io.candy.tick.data.model.TranslationConfig
+import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 import okhttp3.Call
 import okhttp3.Callback
-import okhttp3.FormBody
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 
 /**
- * 轻量端侧翻译（三级免费通道自动降级 + 进程内缓存）。
- * 1) translate.googleapis.com (client=gtx)
- * 2) translate.google.com (client=at，独立配额池)
- * 3) api.mymemory.translated.net（非 Google 独立兜底）
- * 单通道遇 429 自动冷却 5 分钟，无感切换至下一健康通道。
+ * 一线官方模型厂商预设（均原生支持标准 OpenAI `/v1/chat/completions` 兼容协议）。
  */
-class Translator {
+data class TranslationPreset(
+    val id: String,
+    val baseUrl: String,
+    val defaultModel: String,
+    val supportsBalance: Boolean = false,
+)
 
-    private class HttpStatusException(val code: Int) : IOException("HTTP $code")
+object TranslationPresets {
+    const val ID_DEEPSEEK = "deepseek"
+    const val ID_QWEN = "qwen"
+    const val ID_ZHIPU = "zhipu"
+    const val ID_OPENAI = "openai"
+    const val ID_GEMINI = "gemini"
+    const val ID_CUSTOM = "custom"
+
+    val all: List<TranslationPreset> = listOf(
+        TranslationPreset(
+            id = ID_DEEPSEEK,
+            baseUrl = "https://api.deepseek.com/v1",
+            defaultModel = "deepseek-chat",
+            supportsBalance = true,
+        ),
+        TranslationPreset(
+            id = ID_QWEN,
+            baseUrl = "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            defaultModel = "qwen-turbo",
+        ),
+        TranslationPreset(
+            id = ID_ZHIPU,
+            baseUrl = "https://open.bigmodel.cn/api/paas/v4",
+            defaultModel = "glm-4-flash",
+        ),
+        TranslationPreset(
+            id = ID_OPENAI,
+            baseUrl = "https://api.openai.com/v1",
+            defaultModel = "gpt-4o-mini",
+        ),
+        TranslationPreset(
+            id = ID_GEMINI,
+            baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai",
+            defaultModel = "gemini-2.5-flash-lite",
+        ),
+        TranslationPreset(
+            id = ID_CUSTOM,
+            baseUrl = "",
+            defaultModel = "",
+        ),
+    )
+
+    fun find(id: String): TranslationPreset =
+        all.firstOrNull { it.id == id } ?: all.last()
+}
+
+/**
+ * BYOK OpenAI 兼容翻译引擎（纯 OkHttp + 本地两级缓存 + 按块流式翻译 + DeepSeek 余额查询）。
+ * 零第三方 SDK 依赖；API Key 仅由 [TranslationKeyStore] 硬件加密保存在本机 `noBackupFilesDir`。
+ */
+class Translator(
+    private val configProvider: () -> TranslationConfig = { TranslationConfig() },
+    private val apiKeyProvider: () -> String? = { null },
+    val isConfigured: StateFlow<Boolean> = MutableStateFlow(false),
+    cacheDir: File? = null,
+    private val onTokensUsed: (Long) -> Unit = {},
+) {
+
+    sealed interface VerifyResult {
+        data object Valid : VerifyResult
+        data object InvalidKey : VerifyResult
+        data object ModelNotFound : VerifyResult
+        data object RateLimited : VerifyResult
+        data class NetworkError(val code: String) : VerifyResult
+    }
 
     @Volatile
     var lastErrorCode: String? = null
         private set
 
-    @Volatile
-    private var gtxCooldownUntilMs: Long = 0L
+    private val cache = TranslationCache(cacheDir)
+    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
-    @Volatile
-    private var atCooldownUntilMs: Long = 0L
-
-    @Volatile
-    private var myMemoryCooldownUntilMs: Long = 0L
-
-    private data class CacheKey(val targetLang: String, val text: String)
-
-    private val cache = ConcurrentHashMap<CacheKey, String>()
-    private val json = Json { ignoreUnknownKeys = true }
     private val client = OkHttpClient.Builder()
         .connectTimeout(TIMEOUT_S, TimeUnit.SECONDS)
-        .readTimeout(TIMEOUT_S, TimeUnit.SECONDS)
+        .readTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)
         .writeTimeout(TIMEOUT_S, TimeUnit.SECONDS)
-        .callTimeout(TIMEOUT_S, TimeUnit.SECONDS)
+        .callTimeout(CALL_TIMEOUT_S, TimeUnit.SECONDS)
         .build()
+
+    private val quickClient = OkHttpClient.Builder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(6, TimeUnit.SECONDS)
+        .writeTimeout(5, TimeUnit.SECONDS)
+        .callTimeout(8, TimeUnit.SECONDS)
+        .build()
+
+    fun clearMemoryCache() {
+        cache.clearMemory()
+    }
 
     /** 根据应用内语言设置推导目标语言码 */
     fun resolveTargetLanguage(appLanguage: String): String = when (appLanguage.lowercase(Locale.ROOT)) {
@@ -70,314 +144,402 @@ class Translator {
         }
     }
 
-    fun getCached(text: String, targetLang: String): String? =
-        cache[CacheKey(targetLang, text)]
+    fun getCached(text: String, targetLang: String): String? {
+        val model = configProvider().model
+        return cache.peek(targetLang, model, text)
+    }
 
-    private fun putCache(key: CacheKey, value: String) {
-        if (cache.size >= MAX_CACHE_ENTRIES) cache.clear()
-        cache[key] = value
+    /** 验证 API Key + Base URL + Model 连通性（极轻 4 token 探测请求） */
+    suspend fun verifyConfig(baseUrl: String, model: String, apiKey: String): VerifyResult =
+        withContext(Dispatchers.IO) {
+            val endpoint = chatCompletionsUrl(baseUrl) ?: return@withContext VerifyResult.NetworkError("E-URL")
+            val body = buildJsonObject {
+                put("model", model.trim())
+                put("max_tokens", 4)
+                put("temperature", 0)
+                put("messages", buildJsonArray {
+                    add(buildJsonObject {
+                        put("role", "user")
+                        put("content", "Hi")
+                    })
+                })
+            }.toString().toRequestBody(jsonMediaType)
+
+            try {
+                val request = Request.Builder()
+                    .url(endpoint)
+                    .header("Authorization", "Bearer ${apiKey.trim()}")
+                    .header("Accept", "application/json")
+                    .post(body)
+                    .build()
+                executeAsync(request, quickClient) { response ->
+                    when (response.code) {
+                        in 200..299 -> VerifyResult.Valid
+                        401, 403 -> VerifyResult.InvalidKey
+                        404 -> VerifyResult.ModelNotFound
+                        429 -> VerifyResult.RateLimited
+                        else -> VerifyResult.NetworkError("HTTP ${response.code}")
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: IllegalArgumentException) {
+                VerifyResult.InvalidKey
+            } catch (_: InterruptedIOException) {
+                VerifyResult.NetworkError("E-TIME")
+            } catch (_: IOException) {
+                VerifyResult.NetworkError("E-NET")
+            } catch (_: Exception) {
+                VerifyResult.NetworkError("E-TR")
+            }
+        }
+
+    /**
+     * 查余额（当前仅 DeepSeek 官方端点提供公开 API Key 级余额接口 `GET /user/balance`；
+     * 严格校验 host 为 `api.deepseek.com`，防止代理 Key 被误发往官方；异常静默返回 null）。
+     */
+    suspend fun fetchBalance(providerId: String, baseUrl: String, apiKey: String): String? {
+        val host = baseUrl.trim().toHttpUrlOrNull()?.host
+        if (!host.equals("api.deepseek.com", ignoreCase = true) || apiKey.isBlank()) return null
+        return withContext(Dispatchers.IO) {
+            try {
+                val request = Request.Builder()
+                    .url("https://api.deepseek.com/user/balance")
+                    .header("Authorization", "Bearer ${apiKey.trim()}")
+                    .header("Accept", "application/json")
+                    .get()
+                    .build()
+                executeAsync(request, quickClient) { response ->
+                    if (response.code !in 200..299) return@executeAsync null
+                    parseDeepSeekBalance(response.body.string())
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
     }
 
     /** 单条文本翻译（命中缓存直接返回；失败返回 null） */
     suspend fun translateText(text: String, targetLang: String): String? {
         if (text.isBlank()) return text
-        val key = CacheKey(targetLang, text)
-        cache[key]?.let { return it }
-        return withContext(Dispatchers.IO) {
-            safeTranslate(text, targetLang)?.also { putCache(key, it) }
-        }
+        val cfg = activeCredentials() ?: return null
+        cache.get(targetLang, cfg.model, text)?.let { return it }
+        val systemPrompt = buildTextSystemPrompt(targetLang, preserveMarkdown = false)
+        val translated = callChatCompletion(cfg, systemPrompt, text) ?: return null
+        cache.put(targetLang, cfg.model, text, translated)
+        return translated
     }
 
-    /** 批量短文本翻译（用于 Commit 列表，多条合并减少请求数；拆分不对齐时自动降级逐条翻） */
+    /** 批量短文本翻译（用于 Commit 列表与版本标题，JSON 键值映射一次返回） */
     suspend fun translateBatch(texts: List<String>, targetLang: String): Map<String, String> {
         val unique = texts.filter { it.isNotBlank() }.distinct()
+        if (unique.isEmpty()) return emptyMap()
+        val cfg = activeCredentials() ?: return emptyMap()
         val result = LinkedHashMap<String, String>()
         val missing = ArrayList<String>()
         for (item in unique) {
-            val cached = cache[CacheKey(targetLang, item)]
-            if (cached != null) result[item] = cached else missing.add(item)
+            val hit = cache.get(targetLang, cfg.model, item)
+            if (hit != null) result[item] = hit else missing.add(item)
         }
         if (missing.isEmpty()) return result
 
-        withContext(Dispatchers.IO) {
-            var idx = 0
-            while (idx < missing.size) {
-                val chunk = ArrayList<String>()
-                var charCount = 0
-                while (idx < missing.size) {
-                    val next = missing[idx]
-                    if (chunk.isNotEmpty() && charCount + next.length > BATCH_MAX_CHARS) break
-                    chunk.add(next)
-                    charCount += next.length + BATCH_SEPARATOR.length
-                    idx++
-                }
-                if (chunk.size == 1) {
-                    val item = chunk[0]
-                    safeTranslate(item, targetLang)?.let { translated ->
-                        putCache(CacheKey(targetLang, item), translated)
-                        result[item] = translated
-                    }
-                } else {
-                    val joined = chunk.joinToString(BATCH_SEPARATOR)
-                    val merged = safeTranslate(joined, targetLang)
-                    val parts = merged?.split(BATCH_SPLIT_REGEX)
-                    if (parts != null && parts.size == chunk.size) {
-                        for (i in chunk.indices) {
-                            val translated = parts[i].trim()
-                            putCache(CacheKey(targetLang, chunk[i]), translated)
-                            result[chunk[i]] = translated
-                        }
-                    } else {
-                        for (item in chunk) {
-                            safeTranslate(item, targetLang)?.let { translated ->
-                                putCache(CacheKey(targetLang, item), translated)
-                                result[item] = translated
-                            }
-                        }
-                    }
-                }
+        var idx = 0
+        while (idx < missing.size) {
+            val chunk = ArrayList<String>()
+            var chars = 0
+            while (idx < missing.size && chunk.size < BATCH_MAX_ITEMS) {
+                val next = missing[idx]
+                if (chunk.isNotEmpty() && chars + next.length > BATCH_MAX_CHARS) break
+                chunk.add(next)
+                chars += next.length
+                idx++
+            }
+            val payload = buildJsonObject {
+                chunk.forEachIndexed { i, s -> put(i.toString(), s) }
+            }.toString()
+            val raw = callChatCompletion(cfg, buildJsonMapPrompt(targetLang, isHtml = false), payload)
+            if (raw == null) {
+                if (isFatalError(lastErrorCode)) break
+                continue
+            }
+            val map = parseIndexedJsonMap(raw)
+            for (i in chunk.indices) {
+                val translated = map[i]?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+                cache.put(targetLang, cfg.model, chunk[i], translated)
+                result[chunk[i]] = translated
             }
         }
         return result
     }
 
-    /** Markdown 轻量保结构翻译：保护围栏代码块，按段落分块翻译再拼回 */
+    /** Markdown 保结构翻译（用于 Release Notes） */
     suspend fun translateMarkdown(markdown: String, targetLang: String): String? {
         if (markdown.isBlank()) return markdown
-        val key = CacheKey(targetLang, markdown)
-        cache[key]?.let { return it }
-
-        return withContext(Dispatchers.IO) {
-            val codeBlocks = ArrayList<String>()
-            val protected = FENCED_CODE_REGEX.replace(markdown) { match ->
-                val token = "⟦CB${codeBlocks.size}⟧"
-                codeBlocks.add(match.value)
-                token
-            }
-            val chunks = splitChunks(protected, MARKDOWN_CHUNK_CHARS)
-            val translatedChunks = ArrayList<String>(chunks.size)
-            for (chunk in chunks) {
-                if (chunk.isBlank()) {
-                    translatedChunks.add(chunk)
-                    continue
-                }
-                val translated = safeTranslate(chunk, targetLang)
-                    ?: return@withContext null
-                translatedChunks.add(translated)
-            }
-            var merged = translatedChunks.joinToString("\n\n")
-            codeBlocks.forEachIndexed { index, block ->
-                merged = merged.replace("⟦CB$index⟧", block)
-            }
-            putCache(key, merged)
-            merged
-        }
+        val cfg = activeCredentials() ?: return null
+        cache.get(targetLang, cfg.model, markdown)?.let { return it }
+        val systemPrompt = buildTextSystemPrompt(targetLang, preserveMarkdown = true)
+        val translated = callChatCompletion(cfg, systemPrompt, markdown) ?: return null
+        cache.put(targetLang, cfg.model, markdown, translated)
+        return translated
     }
 
-    private suspend fun safeTranslate(text: String, targetLang: String): String? {
-        val now = System.currentTimeMillis()
-        var lastErr: Exception? = null
-
-        // 1) Google gtx
-        if (now >= gtxCooldownUntilMs) {
-            try {
-                return requestGoogleSingle(ENDPOINT_GTX, "gtx", text, targetLang).also { lastErrorCode = null }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: HttpStatusException) {
-                if (e.code == 429) gtxCooldownUntilMs = System.currentTimeMillis() + COOLDOWN_MS
-                lastErr = e
-            } catch (e: Exception) {
-                lastErr = e
-            }
-        }
-
-        // 2) Google at（独立配额池）
-        if (now >= atCooldownUntilMs) {
-            try {
-                return requestGoogleSingle(ENDPOINT_AT, "at", text, targetLang).also { lastErrorCode = null }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: HttpStatusException) {
-                if (e.code == 429) atCooldownUntilMs = System.currentTimeMillis() + COOLDOWN_MS
-                lastErr = e
-            } catch (e: Exception) {
-                lastErr = e
-            }
-        }
-
-        // 3) MyMemory（非 Google 独立免费兜底）
-        if (now >= myMemoryCooldownUntilMs) {
-            try {
-                return requestMyMemory(text, targetLang).also { lastErrorCode = null }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: HttpStatusException) {
-                if (e.code == 429) myMemoryCooldownUntilMs = System.currentTimeMillis() + COOLDOWN_MS
-                lastErr = e
-            } catch (e: Exception) {
-                lastErr = e
-            }
-        }
-
-        lastErrorCode = lastErr?.let(::mapErrorCode) ?: "E-TR-429"
-        return null
-    }
-
-    private fun mapErrorCode(e: Exception): String = when (e) {
-        is HttpStatusException -> "E-TR-${e.code}"
-        is InterruptedIOException -> "E-TR-TIME"
-        else -> "E-TR-NET"
-    }
-
-    private fun splitChunks(text: String, maxChars: Int): List<String> {
-        if (text.length <= maxChars) return listOf(text)
-        val paragraphs = text.split("\n\n").flatMap { para ->
-            if (para.length <= maxChars) {
-                listOf(para)
-            } else {
-                val subChunks = ArrayList<String>()
-                val lineBuf = StringBuilder()
-                for (rawLine in para.split("\n")) {
-                    // 兜底：无换行的超长单行按空格/长度进一步切分，防止超出 MyMemory 500 字符上限
-                    val pieces = splitOverlongLine(rawLine, maxChars)
-                    for (line in pieces) {
-                        if (lineBuf.isNotEmpty() && lineBuf.length + line.length + 1 > maxChars) {
-                            subChunks.add(lineBuf.toString())
-                            lineBuf.setLength(0)
-                        }
-                        if (lineBuf.isNotEmpty()) lineBuf.append('\n')
-                        lineBuf.append(line)
-                    }
-                }
-                if (lineBuf.isNotEmpty()) subChunks.add(lineBuf.toString())
-                subChunks
-            }
-        }
-        val chunks = ArrayList<String>()
-        val current = StringBuilder()
-        for (paragraph in paragraphs) {
-            if (current.isNotEmpty() && current.length + paragraph.length + 2 > maxChars) {
-                chunks.add(current.toString())
-                current.setLength(0)
-            }
-            if (current.isNotEmpty()) current.append("\n\n")
-            current.append(paragraph)
-        }
-        if (current.isNotEmpty()) chunks.add(current.toString())
-        return chunks
-    }
-
-    private fun splitOverlongLine(line: String, maxChars: Int): List<String> {
-        if (line.length <= maxChars) return listOf(line)
-        val out = ArrayList<String>()
-        var start = 0
-        while (start < line.length) {
-            val end = (start + maxChars).coerceAtMost(line.length)
-            if (end == line.length) {
-                out.add(line.substring(start, end))
-                break
-            }
-            val splitAt = line.lastIndexOf(' ', end).takeIf { it > start } ?: end
-            out.add(line.substring(start, splitAt))
-            start = if (splitAt < line.length && line[splitAt] == ' ') splitAt + 1 else splitAt
-        }
-        return out
-    }
-
-    private suspend fun requestGoogleSingle(
-        endpoint: String,
-        clientTag: String,
-        text: String,
+    /**
+     * README HTML 块级逐段流式翻译：
+     * 1) 命中缓存的块 0ms 立即通过 [onChunkTranslated] 回填；
+     * 2) 其余块按约 1800 字符 / 5 块分批请求，每完成一批立即回调上屏并落盘缓存；
+     * 3) 保留所有内联 HTML 标签（`<code>`/`<a>`/`<strong>` 等），不再把句子拆碎。
+     */
+    suspend fun translateHtmlBlocks(
+        blocks: List<Pair<Int, String>>,
         targetLang: String,
-    ): String {
-        val body = FormBody.Builder()
-            .add("client", clientTag)
-            .add("sl", "auto")
-            .add("tl", targetLang)
-            .add("dt", "t")
-            .add("q", text)
-            .build()
-        val request = Request.Builder()
-            .url(endpoint)
-            .header("User-Agent", "Mozilla/5.0")
-            .post(body)
-            .build()
-        val raw = executeRequest(request)
-        val root = json.parseToJsonElement(raw).jsonArray
-        val segments = root.firstOrNull() as? JsonArray ?: throw IOException("Unexpected response")
-        val sb = StringBuilder()
-        for (segment in segments) {
-            val piece = (segment as? JsonArray)?.firstOrNull()?.jsonPrimitive?.content ?: continue
-            sb.append(piece)
-        }
-        return sb.toString()
-    }
+        onChunkTranslated: suspend (Map<Int, String>) -> Unit,
+    ): Boolean {
+        if (blocks.isEmpty()) return false
+        val cfg = activeCredentials() ?: return false
 
-    private suspend fun requestMyMemory(text: String, targetLang: String): String {
-        val parts = splitChunks(text, MYMEMORY_MAX_CHARS)
-        val out = ArrayList<String>(parts.size)
-        for (part in parts) {
-            if (part.isBlank()) {
-                out.add(part)
-                continue
+        val cachedHits = LinkedHashMap<Int, String>()
+        val missing = ArrayList<Pair<Int, String>>()
+        for ((id, html) in blocks) {
+            if (html.isBlank()) continue
+            val hit = cache.get(targetLang, cfg.model, html)
+            if (hit != null) cachedHits[id] = hit else missing.add(id to html)
+        }
+        var anySucceeded = false
+        if (cachedHits.isNotEmpty()) {
+            anySucceeded = true
+            onChunkTranslated(cachedHits)
+        }
+        if (missing.isEmpty()) return anySucceeded
+
+        var idx = 0
+        while (idx < missing.size) {
+            val chunk = ArrayList<Pair<Int, String>>()
+            var chars = 0
+            while (idx < missing.size && chunk.size < HTML_CHUNK_MAX_BLOCKS) {
+                val next = missing[idx]
+                if (chunk.isNotEmpty() && chars + next.second.length > HTML_CHUNK_MAX_CHARS) break
+                chunk.add(next)
+                chars += next.second.length
+                idx++
             }
-            val url = ENDPOINT_MYMEMORY.toHttpUrl().newBuilder()
-                .addQueryParameter("q", part)
-                .addQueryParameter("langpair", "autodetect|$targetLang")
-                .build()
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", "Mozilla/5.0")
-                .get()
-                .build()
-            val raw = executeRequest(request)
-            val root = json.parseToJsonElement(raw).jsonObject
-            val status = root["responseStatus"]?.jsonPrimitive?.intOrNull ?: 200
-            if (status == 429) throw HttpStatusException(429)
-            if (status !in 200..299) throw HttpStatusException(status)
-            val translated = root["responseData"]?.jsonObject?.get("translatedText")?.jsonPrimitive?.content
-                ?: throw IOException("Missing MyMemory translation")
-            out.add(translated)
+            val payload = buildJsonObject {
+                chunk.forEach { (id, html) -> put(id.toString(), html) }
+            }.toString()
+            val raw = callChatCompletion(cfg, buildJsonMapPrompt(targetLang, isHtml = true), payload)
+            if (raw == null) {
+                if (isFatalError(lastErrorCode)) break
+            } else {
+                val parsed = parseIndexedJsonMap(raw)
+                val delivered = LinkedHashMap<Int, String>()
+                for ((id, origHtml) in chunk) {
+                    val translated = parsed[id]?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+                    cache.put(targetLang, cfg.model, origHtml, translated)
+                    delivered[id] = translated
+                }
+                if (delivered.isNotEmpty()) {
+                    anySucceeded = true
+                    onChunkTranslated(delivered)
+                }
+            }
         }
-        return out.joinToString("\n\n")
+        return anySucceeded
     }
 
-    private suspend fun executeRequest(request: Request): String =
-        suspendCancellableCoroutine { continuation ->
-            val call = client.newCall(request)
-            continuation.invokeOnCancellation { call.cancel() }
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    if (continuation.isActive) continuation.resumeWithException(e)
-                }
+    private data class ActiveCreds(val baseUrl: String, val model: String, val apiKey: String)
 
-                override fun onResponse(call: Call, response: Response) {
-                    try {
-                        response.use { res ->
-                            if (!res.isSuccessful) throw HttpStatusException(res.code)
-                            val raw = res.body.string()
-                            if (continuation.isActive) continuation.resume(raw)
-                        }
-                    } catch (e: Exception) {
-                        if (continuation.isActive) continuation.resumeWithException(e)
-                    }
-                }
+    private fun activeCredentials(): ActiveCreds? {
+        val key = apiKeyProvider()?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val cfg = configProvider()
+        val url = cfg.baseUrl.trim().takeIf { it.isNotEmpty() } ?: return null
+        val model = cfg.model.trim().takeIf { it.isNotEmpty() } ?: return null
+        return ActiveCreds(url, model, key)
+    }
+
+    private suspend fun callChatCompletion(
+        creds: ActiveCreds,
+        systemPrompt: String,
+        userContent: String,
+    ): String? = withContext(Dispatchers.IO) {
+        val endpoint = chatCompletionsUrl(creds.baseUrl) ?: run {
+            lastErrorCode = "E-URL"
+            return@withContext null
+        }
+        val body = buildJsonObject {
+            put("model", creds.model)
+            put("temperature", 0.2)
+            put("messages", buildJsonArray {
+                add(buildJsonObject {
+                    put("role", "system")
+                    put("content", systemPrompt)
+                })
+                add(buildJsonObject {
+                    put("role", "user")
+                    put("content", userContent)
+                })
             })
+        }.toString().toRequestBody(jsonMediaType)
+
+        try {
+            val request = Request.Builder()
+                .url(endpoint)
+                .header("Authorization", "Bearer ${creds.apiKey}")
+                .header("Accept", "application/json")
+                .post(body)
+                .build()
+            executeAsync(request, client) { response ->
+                if (response.code !in 200..299) {
+                    lastErrorCode = "HTTP ${response.code}"
+                    return@executeAsync null
+                }
+                val text = response.body.string()
+                val root = json.parseToJsonElement(text).jsonObject
+                val tokens = root["usage"]?.jsonObject?.get("total_tokens")?.jsonPrimitive?.longOrNull
+                if (tokens != null && tokens > 0L) {
+                    onTokensUsed(tokens)
+                }
+                val content = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
+                    ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
+                    ?.trim()
+                if (content.isNullOrEmpty()) {
+                    lastErrorCode = "E-PARSE"
+                    null
+                } else {
+                    lastErrorCode = null
+                    content
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: IllegalArgumentException) {
+            lastErrorCode = "E-KEY"
+            null
+        } catch (_: InterruptedIOException) {
+            lastErrorCode = "E-TIME"
+            null
+        } catch (_: IOException) {
+            lastErrorCode = "E-NET"
+            null
+        } catch (_: Exception) {
+            lastErrorCode = "E-TR"
+            null
+        }
+    }
+
+    private suspend fun <T> executeAsync(
+        request: Request,
+        httpClient: OkHttpClient,
+        read: (Response) -> T,
+    ): T = suspendCancellableCoroutine { cont ->
+        val call = httpClient.newCall(request)
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                cont.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    val result = response.use(read)
+                    cont.resume(result)
+                } catch (e: Exception) {
+                    cont.resumeWithException(e)
+                }
+            }
+        })
+    }
+
+    internal companion object {
+        private val json = Json { ignoreUnknownKeys = true }
+        private const val TIMEOUT_S = 15L
+        private const val READ_TIMEOUT_S = 45L
+        private const val CALL_TIMEOUT_S = 60L
+        private const val BATCH_MAX_ITEMS = 12
+        private const val BATCH_MAX_CHARS = 1800
+        private const val HTML_CHUNK_MAX_BLOCKS = 5
+        private const val HTML_CHUNK_MAX_CHARS = 1800
+
+        private fun isFatalError(code: String?): Boolean =
+            code in setOf("HTTP 401", "HTTP 403", "HTTP 404", "HTTP 429", "E-URL", "E-NET", "E-KEY")
+
+        internal fun chatCompletionsUrl(baseUrl: String): String? {
+            val parsedBase = baseUrl.trim().toHttpUrlOrNull() ?: return null
+            if (parsedBase.scheme != "http" && parsedBase.scheme != "https") return null
+            val clean = parsedBase.toString().trimEnd('/')
+            return if (clean.endsWith("/chat/completions", ignoreCase = true)) clean
+            else "$clean/chat/completions"
         }
 
-    private companion object {
-        const val ENDPOINT_GTX = "https://translate.googleapis.com/translate_a/single"
-        const val ENDPOINT_AT = "https://translate.google.com/translate_a/single"
-        const val ENDPOINT_MYMEMORY = "https://api.mymemory.translated.net/get"
-        const val TIMEOUT_S = 15L
-        const val COOLDOWN_MS = 5L * 60L * 1000L
-        const val BATCH_MAX_CHARS = 1500
-        const val MARKDOWN_CHUNK_CHARS = 1800
-        const val MYMEMORY_MAX_CHARS = 450
-        const val MAX_CACHE_ENTRIES = 500
-        const val BATCH_SEPARATOR = "\n⟦CT_SEP⟧\n"
-        val BATCH_SPLIT_REGEX = Regex("\\s*⟦\\s*CT_SEP\\s*⟧\\s*")
-        val FENCED_CODE_REGEX = Regex("```[\\s\\S]*?```")
+        internal fun parseDeepSeekBalance(body: String): String? = runCatching {
+            val root = json.parseToJsonElement(body).jsonObject
+            val infos = root["balance_infos"]?.jsonArray ?: return null
+            val first = infos.firstOrNull()?.jsonObject ?: return null
+            val amount = first["total_balance"]?.jsonPrimitive?.contentOrNull?.trim()
+                ?.takeIf { it.isNotEmpty() } ?: return null
+            val currency = first["currency"]?.jsonPrimitive?.contentOrNull?.uppercase(Locale.ROOT)
+            val symbol = when (currency) {
+                "CNY" -> "¥"
+                "USD" -> "$"
+                else -> currency?.let { "$it " } ?: ""
+            }
+            "$symbol$amount"
+        }.getOrNull()
+
+        internal fun parseIndexedJsonMap(raw: String): Map<Int, String> {
+            val cleaned = stripCodeFence(raw)
+            val obj = runCatching {
+                val start = cleaned.indexOf('{')
+                val end = cleaned.lastIndexOf('}')
+                if (start < 0 || end <= start) return emptyMap()
+                json.parseToJsonElement(cleaned.substring(start, end + 1)).jsonObject
+            }.getOrNull() ?: return emptyMap()
+            return buildMap {
+                for ((k, v) in obj) {
+                    val id = k.toIntOrNull() ?: continue
+                    val value = (v as? JsonPrimitive)?.contentOrNull ?: continue
+                    put(id, value)
+                }
+            }
+        }
+
+        private fun stripCodeFence(raw: String): String {
+            val t = raw.trim()
+            if (!t.startsWith("```")) return t
+            val firstNl = t.indexOf('\n')
+            val lastFence = t.lastIndexOf("```")
+            if (firstNl < 0 || lastFence <= firstNl) return t
+            return t.substring(firstNl + 1, lastFence).trim()
+        }
+
+        private fun languageName(targetLang: String): String = when {
+            targetLang.startsWith("zh", ignoreCase = true) -> "Simplified Chinese"
+            targetLang.startsWith("en", ignoreCase = true) -> "English"
+            else -> targetLang
+        }
+
+        private fun buildTextSystemPrompt(targetLang: String, preserveMarkdown: Boolean): String = buildString {
+            append("You are a concise technical translator for GitHub software projects. ")
+            append("Translate the user's text naturally into ").append(languageName(targetLang)).append(". ")
+            if (preserveMarkdown) {
+                append("Preserve all Markdown syntax, fenced code blocks, inline code, URLs, and version numbers exactly. ")
+            } else {
+                append("Keep code identifiers, package names, and version numbers intact. ")
+            }
+            append("Output ONLY the translation without explanations or extra quotes.")
+        }
+
+        private fun buildJsonMapPrompt(targetLang: String, isHtml: Boolean): String = buildString {
+            append("You are a concise technical translator for GitHub software projects. ")
+            append("The user sends a JSON object mapping numeric string keys to ")
+            append(if (isHtml) "HTML snippets. " else "short strings. ")
+            append("Translate every value naturally into ").append(languageName(targetLang)).append(". ")
+            if (isHtml) {
+                append("Keep all HTML tags (such as <code>, <a>, <strong>, <em>, <kbd>, <br>) and their attributes untouched; do NOT translate text inside <code> or <kbd>. ")
+            } else {
+                append("Keep code identifiers, package names, and version numbers intact. ")
+            }
+            append("Return ONLY a valid JSON object with the exact same keys and translated string values, with no markdown fences or commentary.")
+        }
     }
 }

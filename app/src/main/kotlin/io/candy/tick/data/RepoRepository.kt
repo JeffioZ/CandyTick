@@ -36,6 +36,7 @@ class RepoRepository(
     val state: StateFlow<AppState> get() = store.state
     private val releaseCheckOrder = AtomicLong()
     private val discoverMemory = ConcurrentHashMap<DiscoverCategory, Pair<Long, List<RepoInfo>>>()
+    private val readmeCache = ReadmeCache(cacheDir)
 
     internal fun beginReleaseCheck(addedAt: Instant): RepoReleaseCheck =
         RepoReleaseCheck(addedAt, releaseCheckOrder.incrementAndGet())
@@ -349,9 +350,89 @@ class RepoRepository(
     suspend fun search(query: String): RepoSearchPage =
         provider(PROVIDER_GITHUB).search(query)
 
-    /** 清空进程内榜单内存缓存（配合设置页「清理缓存」一并清理干净） */
+    /** 清空进程内榜单与 README 内存缓存（配合设置页「清理缓存」一并清理干净） */
     fun clearDiscoverCache() {
         discoverMemory.clear()
+        readmeCache.clearMemory()
+    }
+
+    /** 内存级 README 快取（无 IO），用于详情页首帧防闪烁 */
+    fun peekCachedReadme(repoId: Long, branch: String?, path: String? = null): ReadmeDocument? =
+        readmeCache.peek(repoId, branch, path)
+
+    /** 读取本地磁盘或内存中的 README 缓存 */
+    suspend fun readCachedReadme(repoId: Long, branch: String?, path: String? = null): ReadmeDocument? =
+        readmeCache.read(repoId, branch, path)
+
+    /**
+     * 拉取仓库默认 README 或指定同仓库 `.md` 文件（ETag 条件缓存；断网有缓存时优雅降级）。
+     * 返回 [ReadmeLoadResult] 区分成功/空态/带缓存降级错误。
+     */
+    suspend fun loadReadme(
+        repoId: Long,
+        path: String? = null,
+        refOverride: String? = null,
+        forceRefresh: Boolean = false,
+    ): ReadmeLoadResult {
+        val current = store.state.value
+        val tracked = current.repos.find { it.id == repoId } ?: return ReadmeLoadResult.NotFound
+        val effectiveBranch = refOverride?.takeIf { it.isNotBlank() }
+            ?: tracked.branch
+            ?: current.snapshots[repoId]?.defaultBranch
+        val normalizedPath = path?.trim('/')?.takeIf { it.isNotEmpty() }
+        val cached = readmeCache.read(repoId, effectiveBranch, normalizedPath)
+        val etag = if (forceRefresh) null else cached?.etag
+        val p = provider(tracked.provider)
+        return try {
+            val res = if (normalizedPath == null) {
+                p.readme(tracked.owner, tracked.repo, effectiveBranch, etag)
+            } else {
+                p.markdownFile(tracked.owner, tracked.repo, normalizedPath, effectiveBranch, etag)
+            }
+            when (res) {
+                is ReadmeResult.Fetched -> {
+                    val doc = if (res.document.branch == "HEAD" && !effectiveBranch.isNullOrBlank()) {
+                        res.document.copy(branch = effectiveBranch)
+                    } else res.document
+                    readmeCache.write(repoId, effectiveBranch, normalizedPath, doc)
+                    ReadmeLoadResult.Loaded(doc, isStale = false)
+                }
+                ReadmeResult.NotModified -> {
+                    if (cached != null) ReadmeLoadResult.Loaded(cached, isStale = false)
+                    else {
+                        // 极少数缓存丢失但带了 etag 的兜底重拉
+                        val retry = if (normalizedPath == null) {
+                            p.readme(tracked.owner, tracked.repo, effectiveBranch, etag = null)
+                        } else {
+                            p.markdownFile(tracked.owner, tracked.repo, normalizedPath, effectiveBranch, etag = null)
+                        }
+                        when (retry) {
+                            is ReadmeResult.Fetched -> {
+                                val doc = if (retry.document.branch == "HEAD" && !effectiveBranch.isNullOrBlank()) {
+                                    retry.document.copy(branch = effectiveBranch)
+                                } else retry.document
+                                readmeCache.write(repoId, effectiveBranch, normalizedPath, doc)
+                                ReadmeLoadResult.Loaded(doc, isStale = false)
+                            }
+                            else -> {
+                                readmeCache.evict(repoId, effectiveBranch, normalizedPath)
+                                ReadmeLoadResult.NotFound
+                            }
+                        }
+                    }
+                }
+                ReadmeResult.NotFound -> {
+                    readmeCache.evict(repoId, effectiveBranch, normalizedPath)
+                    ReadmeLoadResult.NotFound
+                }
+            }
+        } catch (e: SourceException) {
+            if (cached != null) {
+                ReadmeLoadResult.Loaded(cached, isStale = true, error = e.error)
+            } else {
+                ReadmeLoadResult.Failed(e.error)
+            }
+        }
     }
 
     /** 进程内新鲜内存缓存快速读取（无 IO），避免切换已加载分类时闪烁加载态 */

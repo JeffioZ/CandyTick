@@ -25,6 +25,7 @@ import okhttp3.HttpUrl
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -188,6 +189,144 @@ class GitHubApi(private val tokenProvider: () -> String?) {
                 rethrowMapped(e)
             }
         }
+
+    /**
+     * 拉取仓库默认 README（GitHub 服务端直接渲染为清洗后的 HTML）。
+     * 304 复用缓存；404 或空仓库返回 [ReadmeResult.NotFound]（私有仓 Token 失效仍正常抛 TokenRejected）。
+     */
+    suspend fun readme(
+        owner: String,
+        repo: String,
+        ref: String? = null,
+        etag: String? = null,
+    ): ReadmeResult = fetchHtmlDocument(
+        url = apiUrl("repos", owner, repo, "readme").newBuilder().apply {
+            if (!ref.isNullOrBlank()) addQueryParameter("ref", ref)
+        }.build(),
+        owner = owner,
+        repo = repo,
+        ref = ref,
+        fallbackPath = "README.md",
+        etag = etag,
+    )
+
+    /**
+     * 拉取同仓库指定 Markdown 文件的渲染 HTML（用于多语言 README 等页内切换）。
+     */
+    suspend fun markdownFile(
+        owner: String,
+        repo: String,
+        path: String,
+        ref: String? = null,
+        etag: String? = null,
+    ): ReadmeResult {
+        val segments = path.trim('/').split('/').filter { it.isNotEmpty() }
+        if (segments.isEmpty()) return ReadmeResult.NotFound
+        val url = BASE_URL.toHttpUrl().newBuilder()
+            .addPathSegment("repos")
+            .addPathSegment(owner)
+            .addPathSegment(repo)
+            .addPathSegment("contents")
+            .apply {
+                segments.forEach(::addPathSegment)
+                if (!ref.isNullOrBlank()) addQueryParameter("ref", ref)
+            }
+            .build()
+        return fetchHtmlDocument(
+            url = url,
+            owner = owner,
+            repo = repo,
+            ref = ref,
+            fallbackPath = segments.joinToString("/"),
+            etag = etag,
+        )
+    }
+
+    private suspend fun fetchHtmlDocument(
+        url: HttpUrl,
+        owner: String,
+        repo: String,
+        ref: String?,
+        fallbackPath: String,
+        etag: String?,
+    ): ReadmeResult = withContext(Dispatchers.IO) {
+        try {
+            readAuthenticated(request(url, etag = etag, accept = ACCEPT_HTML)) { response ->
+                if (response.code == 304) return@readAuthenticated ReadmeResult.NotModified
+                if (response.isEmptyRepo()) return@readAuthenticated ReadmeResult.NotFound
+                checkHttp(response)
+                val html = response.body.string()
+                val resolvedPath = DATA_PATH_REGEX.find(html)?.groupValues?.getOrNull(1)
+                    ?.trim()?.trimStart('/')?.takeIf { it.isNotEmpty() } ?: fallbackPath
+                val resolvedBranch = ref?.takeIf { it.isNotBlank() } ?: "HEAD"
+                val htmlUrl = buildGitHubBlobUrl(owner, repo, resolvedBranch, resolvedPath)
+                ReadmeResult.Fetched(
+                    ReadmeDocument(
+                        path = resolvedPath,
+                        branch = resolvedBranch,
+                        html = html,
+                        htmlUrl = htmlUrl,
+                        etag = response.header("ETag"),
+                    ),
+                )
+            }
+        } catch (e: SourceException) {
+            if (e.error == SourceError.NotFound) ReadmeResult.NotFound else throw e
+        } catch (e: Exception) {
+            rethrowMapped(e)
+        }
+    }
+
+    /**
+     * 供 WebView `shouldInterceptRequest` 在后台线程加载私有仓库 `raw.githubusercontent.com` 图片使用。
+     * 仅当已配置可用 Token 且目标主机为 `raw.githubusercontent.com` 时才附带认证头。
+     */
+    data class RawResource(
+        val mimeType: String,
+        val encoding: String?,
+        val statusCode: Int,
+        val reasonPhrase: String,
+        val stream: java.io.InputStream,
+    )
+
+    fun fetchAuthenticatedRawResource(url: String): RawResource? {
+        if (!hasToken) return null
+        val parsed = url.toHttpUrlOrNull() ?: return null
+        if (!parsed.host.equals("raw.githubusercontent.com", ignoreCase = true)) return null
+        val req = Request.Builder().url(parsed).apply { addToken() }.build()
+        var response: Response? = null
+        return try {
+            response = client.newCall(req).execute()
+            // 非 2xx（含 Token 失效 401/403）直接关闭连接并回退交由 WebView 匿名加载，避免误伤公开仓图片
+            if (response.code !in 200..299) {
+                response.close()
+                return null
+            }
+            val res = response
+            val contentType = res.body.contentType()
+            val mime = contentType?.let { "${it.type}/${it.subtype}" }
+                ?: guessMimeFromPath(parsed.encodedPath)
+            val safeStream = object : java.io.FilterInputStream(res.body.byteStream()) {
+                override fun close() {
+                    try {
+                        super.close()
+                    } finally {
+                        res.close()
+                    }
+                }
+            }
+            RawResource(
+                mimeType = mime,
+                encoding = contentType?.charset()?.name(),
+                statusCode = res.code,
+                reasonPhrase = res.message.ifBlank { "OK" },
+                stream = safeStream,
+            )
+        } catch (_: Exception) {
+            runCatching { response?.close() }
+            null
+        }
+    }
 
     /**
      * 后台同步 release 列表使用 ETag。304 无需传输正文，已认证请求还可节省主配额。
@@ -483,11 +622,11 @@ class GitHubApi(private val tokenProvider: () -> String?) {
         else -> throw SourceException(SourceError.NetworkUnreachable, e)
     }
 
-    private fun request(url: HttpUrl, etag: String?): Request {
+    private fun request(url: HttpUrl, etag: String?, accept: String = "application/vnd.github+json"): Request {
         val builder = Request.Builder().url(url)
         etag?.let { builder.header("If-None-Match", it) }
         builder.addToken()
-        builder.header("Accept", "application/vnd.github+json")
+        builder.header("Accept", accept)
         return builder.build()
     }
 
@@ -603,9 +742,34 @@ class GitHubApi(private val tokenProvider: () -> String?) {
             },
     )
 
+    private fun buildGitHubBlobUrl(owner: String, repo: String, branch: String, path: String): String =
+        "https://github.com".toHttpUrl().newBuilder()
+            .addPathSegment(owner)
+            .addPathSegment(repo)
+            .addPathSegment("blob")
+            .apply {
+                branch.split('/').filter { it.isNotEmpty() }.forEach(::addPathSegment)
+                path.split('/').filter { it.isNotEmpty() }.forEach(::addPathSegment)
+            }
+            .build()
+            .toString()
+
+    private fun guessMimeFromPath(path: String): String = when (path.substringAfterLast('.', "").lowercase()) {
+        "svg" -> "image/svg+xml"
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "gif" -> "image/gif"
+        "webp" -> "image/webp"
+        "avif" -> "image/avif"
+        "ico" -> "image/x-icon"
+        else -> "application/octet-stream"
+    }
+
     private companion object {
         const val BASE_URL = "https://api.github.com"
+        const val ACCEPT_HTML = "application/vnd.github.html+json"
         const val TIMEOUT_S = 15L
+        val DATA_PATH_REGEX = Regex("""data-path="([^"]+)"""")
     }
 }
 

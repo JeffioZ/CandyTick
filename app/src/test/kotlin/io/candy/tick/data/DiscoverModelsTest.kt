@@ -36,9 +36,9 @@ class DiscoverModelsTest {
 
     @Test fun categoryQueriesContainExpectedDateWindows() {
         val today = LocalDate.of(2026, 12, 2)
-        assertEquals("topic:android-app pushed:>=2026-09-03 stars:>50", DiscoverCategory.ANDROID.buildQuery(today))
+        assertEquals("topic:android-app pushed:>=2026-09-03 stars:>100", DiscoverCategory.ANDROID.buildQuery(today))
+        assertEquals("topic:android-app created:>=2026-06-05 stars:30..5000", DiscoverCategory.NEW_APPS.buildQuery(today))
         assertEquals("created:>=2026-11-18 stars:>100", DiscoverCategory.TRENDING.buildQuery(today))
-        assertEquals("created:>=2026-10-03 stars:>300", DiscoverCategory.RISING.buildQuery(today))
     }
 
     @Test fun cacheCodecRoundTripsAndHandlesCorruptInput() {

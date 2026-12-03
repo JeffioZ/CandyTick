@@ -12,7 +12,9 @@ import io.candy.tick.data.RepoRepository
 import io.candy.tick.data.CacheManager
 import io.candy.tick.data.SelfUpdater
 import io.candy.tick.data.SyncStatus
+import io.candy.tick.data.TranslationKeyStore
 import io.candy.tick.data.Translator
+import kotlinx.coroutines.launch
 import io.candy.tick.data.download.ApkDownloader
 import io.candy.tick.data.store.InstalledAppCache
 import io.candy.tick.data.store.StoreCatalog
@@ -78,7 +80,30 @@ class AppContainer(
     val cacheManager: CacheManager by lazy {
         CacheManager(context, protectedStorePackages = { existingStoreDownloads()?.busyPackages().orEmpty() })
     }
-    val translator: Translator by lazy { Translator() }
+    val translationKeyStore: TranslationKeyStore by lazy {
+        TranslationKeyStore(context.noBackupFilesDir)
+    }
+
+    val translator: Translator by lazy {
+        Translator(
+            configProvider = { appStateStore.state.value.settings.translationConfig },
+            apiKeyProvider = { translationKeyStore.read() },
+            isConfigured = translationKeyStore.hasKey,
+            cacheDir = context.cacheDir,
+            onTokensUsed = { delta ->
+                appScope.launch {
+                    appStateStore.update { st ->
+                        val cur = st.settings.translationConfig
+                        st.copy(
+                            settings = st.settings.copy(
+                                translationConfig = cur.copy(totalTokens = cur.totalTokens + delta),
+                            ),
+                        )
+                    }
+                }
+            },
+        )
+    }
 
     init {
         Notifications.ensureChannels(context.forAppLanguage(appStateStore.state.value.settings.language))

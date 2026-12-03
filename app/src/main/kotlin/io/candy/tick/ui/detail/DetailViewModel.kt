@@ -11,6 +11,8 @@ import androidx.lifecycle.viewModelScope
 import io.candy.tick.data.COMMITS_PER_PAGE
 import io.candy.tick.data.InstallManager
 import io.candy.tick.data.RELEASES_PER_PAGE
+import io.candy.tick.data.ReadmeDocument
+import io.candy.tick.data.ReadmeLoadResult
 import io.candy.tick.data.RepoRepository
 import io.candy.tick.data.SourceError
 import io.candy.tick.data.isInaccessible
@@ -44,8 +46,14 @@ class DetailViewModel(
     private val installManager: InstallManager,
     private val downloadHost: RepoDownloadHost,
     context: Context,
-    initialTab: DetailTab = DetailTab.COMMITS,
+    initialTab: DetailTab = DetailTab.README,
 ) : ViewModel() {
+
+    @Immutable
+    data class ReadmeNavTarget(
+        val path: String? = null,
+        val ref: String? = null,
+    )
 
     @Immutable
     data class UiState(
@@ -56,8 +64,18 @@ class DetailViewModel(
         val banner: SourceError? = null,
         /** 源已明确不可访问（404/Token 无权）：徽章与首页同口径翻「不可访问」，成功刷新即复位 */
         val sourceGone: Boolean = false,
-        val tab: DetailTab = DetailTab.COMMITS,
+        val tab: DetailTab = DetailTab.README,
         val linkSuggestion: Pair<String, String>? = null, // (包名, 应用标签)，唯一匹配时才有
+        val readme: ReadmeDocument? = null,
+        val readmeLoading: Boolean = false,
+        val readmeReloading: Boolean = false,
+        val readmeNotFound: Boolean = false,
+        val readmeError: SourceError? = null,
+        val readmeStale: Boolean = false,
+        val readmeStack: List<ReadmeNavTarget> = emptyList(),
+        val readmeTargetPath: String? = null,
+        val readmeTargetRef: String? = null,
+        val pendingReadmeAnchor: String? = null,
         val commits: List<CommitRecord> = emptyList(),
         val commitsLoading: Boolean = false,
         val commitsEnd: Boolean = false,
@@ -81,7 +99,7 @@ class DetailViewModel(
         val nextBranchPage: Int? = 1,
         val installEpoch: Int = 0, // ON_RESUME 递增：安装完成后破除版本对比的重组跳过
     ) {
-        val syncing: Boolean get() = snapshotLoading || commitsReloading || releasesReloading
+        val syncing: Boolean get() = snapshotLoading || commitsReloading || releasesReloading || readmeReloading
         val refreshing: Boolean get() = manualRefresh && syncing
 
         /** A pull joins the active refresh and releases the header as the last request settles. */
@@ -91,6 +109,9 @@ class DetailViewModel(
         }
 
         internal fun forNewBranch(): UiState = copy(
+            readme = null, readmeLoading = false, readmeReloading = false,
+            readmeNotFound = false, readmeError = null, readmeStale = false,
+            readmeStack = emptyList(), readmeTargetPath = null, readmeTargetRef = null, pendingReadmeAnchor = null,
             commits = emptyList(), commitsEnd = false, commitsFailed = false, commitsPagingPaused = false,
             commitsLoading = false, commitsReloading = syncing,
             banner = banner?.takeUnless { it == SourceError.BranchUnavailable },
@@ -104,8 +125,8 @@ class DetailViewModel(
         data class ChoosePackage(val tag: String) : Event
     }
 
-    /** 详情页浏览页签：提交 / 版本（一次只看一类，长列表不再互相挤压） */
-    enum class DetailTab { COMMITS, RELEASES }
+    /** 详情页浏览页签：README / 发布 / 提交 */
+    enum class DetailTab { README, RELEASES, COMMITS }
 
     private val _events = Channel<Event>(Channel.BUFFERED)
     val events: Flow<Event> = _events.receiveAsFlow()
@@ -114,10 +135,13 @@ class DetailViewModel(
         val tracked = current.repos.find { it.id == repoId }
         val snapshot = current.snapshots[repoId]
         val cache = tracked?.let { DetailHistoryCache.pages(it) }
-        val commits = cache?.takeIf { it.branch == (tracked.branch ?: snapshot?.defaultBranch) }?.commits
+        val effectiveBranch = tracked?.branch ?: snapshot?.defaultBranch
+        val commits = cache?.takeIf { it.branch == effectiveBranch }?.commits
         val releases = cache?.releases
+        val cachedReadme = tracked?.let { repository.peekCachedReadme(it.id, effectiveBranch, null) }
         UiState(
             repo = tracked, snapshot = snapshot, tab = initialTab,
+            readme = cachedReadme,
             commits = commits.orEmpty(), commitsEnd = commits != null && commits.size < COMMITS_PER_PAGE,
             releases = releases.orEmpty(), releasesEnd = releases != null && releases.size < RELEASES_PER_PAGE,
         )
@@ -132,9 +156,18 @@ class DetailViewModel(
     private var anonymousDateRequests = 0
     private var commitsGen = 0 // 提交列表代数：切分支/刷新时 +1，迟到的旧响应作废
     private var releasesGen = 0 // 版本列表代数：刷新时 +1，迟到的旧页响应作废
+    private var readmeGen = 0 // README 代数：切分支/切文档/刷新时 +1，迟到的旧响应作废
+    private var pullReadmeGen: Int? = null // 标记当前 pendingPull 关联的 README 请求代数，防止被切文档/切分支打断后卡死刷新态
     // Main-thread requests update their cursors independently. During a pull, only their
     // network results are held; downloads, installation and user choices stay live in _state.
     private var pendingPull: UiState? = null
+
+    private fun detachReadmeFromPull() {
+        pullReadmeGen = null
+        if (pendingPull?.readmeReloading == true) {
+            updateHistory { it.copy(readmeReloading = false).withManualRefresh() }
+        }
+    }
 
     private fun updateHistory(change: (UiState) -> UiState) {
         val shown = _state.value
@@ -144,16 +177,25 @@ class DetailViewModel(
             pendingPull = next
             _state.value = shown.copy(
                 manualRefresh = true, snapshotLoading = true,
+                readmeReloading = next.readmeReloading,
                 commitsReloading = true, commitsLoading = !shown.commitsEnd && !shown.commitsFailed,
                 releasesReloading = true, releasesLoading = !shown.releasesEnd && !shown.releasesFailed,
             )
         } else if (pending != null) {
+            val applyPullReadme = pullReadmeGen == readmeGen
+            pullReadmeGen = null
             pendingPull = null
             val store = repository.state.value
             _state.value = shown.copy(
                 repo = store.repos.firstOrNull { it.id == repoId }, snapshot = store.snapshots[repoId],
                 manualRefresh = false, snapshotLoading = next.snapshotLoading, banner = next.banner,
                 sourceGone = next.sourceGone,
+                readme = if (applyPullReadme) next.readme else shown.readme,
+                readmeLoading = if (applyPullReadme) next.readmeLoading else shown.readmeLoading,
+                readmeReloading = false,
+                readmeNotFound = if (applyPullReadme) next.readmeNotFound else shown.readmeNotFound,
+                readmeError = if (applyPullReadme) next.readmeError else shown.readmeError,
+                readmeStale = if (applyPullReadme) next.readmeStale else shown.readmeStale,
                 commits = next.commits, commitsEnd = next.commitsEnd, commitsFailed = next.commitsFailed,
                 commitsLoading = next.commitsLoading, commitsReloading = next.commitsReloading, commitsPagingPaused = next.commitsPagingPaused,
                 releases = next.releases, releasesEnd = next.releasesEnd, releasesFailed = next.releasesFailed,
@@ -273,13 +315,212 @@ class DetailViewModel(
 
     fun setTab(newTab: DetailTab) {
         _state.update { it.copy(tab = newTab) }
+        if (newTab == DetailTab.README) ensureReadmeLoaded()
     }
 
-    fun acceptTranslationDisclosure() {
-        viewModelScope.launch { repository.updateSettings { it.copy(translationDisclosureAccepted = true) } }
+    fun ensureReadmeLoaded() {
+        val s = _state.value
+        if (s.readme != null || s.readmeLoading || s.readmeReloading || s.readmeNotFound || s.readmeError != null) return
+        loadReadme(reloading = false, forceRefresh = false)
+    }
+
+    fun retryReadme() {
+        detachReadmeFromPull()
+        loadReadme(reloading = false, forceRefresh = true)
+    }
+
+    fun openReadmeFile(path: String, ref: String? = null, anchor: String? = null) {
+        val normalized = path.trim('/')
+        if (normalized.isEmpty()) return
+        val current = _state.value
+        // 若目标即当前正在浏览的文档且带锚点，直接触发页内滚动
+        if (current.readme != null &&
+            current.readme.path.equals(normalized, ignoreCase = true) &&
+            (ref == null || ref == current.readme.branch)
+        ) {
+            if (!anchor.isNullOrBlank()) {
+                _state.update { it.copy(pendingReadmeAnchor = anchor) }
+            }
+            return
+        }
+        val prev = ReadmeNavTarget(path = current.readmeTargetPath, ref = current.readmeTargetRef)
+        readmeGen++
+        detachReadmeFromPull()
+        _state.update {
+            it.copy(
+                tab = DetailTab.README,
+                readme = null,
+                readmeLoading = true,
+                readmeReloading = false,
+                readmeNotFound = false,
+                readmeError = null,
+                readmeStale = false,
+                readmeStack = it.readmeStack + prev,
+                readmeTargetPath = normalized,
+                readmeTargetRef = ref,
+                pendingReadmeAnchor = anchor,
+            )
+        }
+        fetchReadmeDocument(path = normalized, refOverride = ref, forceRefresh = false, gen = readmeGen, isPullReload = false)
+    }
+
+    fun navigateReadmeBack() {
+        val current = _state.value
+        if (current.readmeStack.isEmpty()) {
+            if (current.readmeTargetPath != null) resetToDefaultReadme()
+            return
+        }
+        val prev = current.readmeStack.last()
+        readmeGen++
+        detachReadmeFromPull()
+        _state.update {
+            it.copy(
+                readme = null,
+                readmeLoading = true,
+                readmeReloading = false,
+                readmeNotFound = false,
+                readmeError = null,
+                readmeStale = false,
+                readmeStack = it.readmeStack.dropLast(1),
+                readmeTargetPath = prev.path,
+                readmeTargetRef = prev.ref,
+                pendingReadmeAnchor = null,
+            )
+        }
+        fetchReadmeDocument(path = prev.path, refOverride = prev.ref, forceRefresh = false, gen = readmeGen, isPullReload = false)
+    }
+
+    fun resetToDefaultReadme() {
+        readmeGen++
+        detachReadmeFromPull()
+        _state.update {
+            it.copy(
+                readme = null,
+                readmeLoading = true,
+                readmeReloading = false,
+                readmeNotFound = false,
+                readmeError = null,
+                readmeStale = false,
+                readmeStack = emptyList(),
+                readmeTargetPath = null,
+                readmeTargetRef = null,
+                pendingReadmeAnchor = null,
+            )
+        }
+        fetchReadmeDocument(path = null, refOverride = null, forceRefresh = false, gen = readmeGen, isPullReload = false)
+    }
+
+    fun consumePendingReadmeAnchor() {
+        _state.update { if (it.pendingReadmeAnchor != null) it.copy(pendingReadmeAnchor = null) else it }
+    }
+
+    fun triggerReadmeAnchor(slug: String) {
+        if (slug.isBlank()) return
+        _state.update { it.copy(pendingReadmeAnchor = slug) }
+    }
+
+    /** 根据 README 里的 APK 下载直链定位对应的 ReleaseRecord 与 ApkAsset，供走 CandyTick 下载管道 */
+    suspend fun resolveReleaseAssetForDownload(tag: String?, fileName: String): Pair<ReleaseRecord, ApkAsset>? {
+        fun findIn(list: List<ReleaseRecord>): Pair<ReleaseRecord, ApkAsset>? {
+            val candidates = if (tag != null) list.filter { it.tagName == tag } else list
+            for (rel in candidates) {
+                val asset = rel.apkAssets.firstOrNull { it.name.equals(fileName, ignoreCase = true) }
+                if (asset != null) return rel to asset
+            }
+            return null
+        }
+        findIn(_state.value.releases)?.let { return it }
+        if (tag == null) return null
+        return try {
+            val rel = repository.releaseByTag(repoId, tag) ?: return null
+            val asset = rel.apkAssets.firstOrNull { it.name.equals(fileName, ignoreCase = true) } ?: return null
+            rel to asset
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun loadReadme(reloading: Boolean, forceRefresh: Boolean) {
+        val current = pendingPull ?: _state.value
+        readmeGen++
+        val gen = readmeGen
+        val path = current.readmeTargetPath
+        val refOverride = current.readmeTargetRef
+        if (reloading) {
+            pullReadmeGen = gen
+            updateHistory { it.copy(readmeReloading = true, readmeLoading = it.readme == null) }
+        } else {
+            _state.update {
+                it.copy(
+                    readmeLoading = true,
+                    readmeNotFound = false,
+                    readmeError = null,
+                )
+            }
+        }
+        fetchReadmeDocument(path = path, refOverride = refOverride, forceRefresh = forceRefresh, gen = gen, isPullReload = reloading)
+    }
+
+    private fun fetchReadmeDocument(
+        path: String?,
+        refOverride: String?,
+        forceRefresh: Boolean,
+        gen: Int,
+        isPullReload: Boolean,
+    ) {
+        viewModelScope.launch {
+            // 若内存无快取，先尝试极速读取磁盘缓存，避免无谓骨架闪烁
+            val current = _state.value
+            if (current.readme == null && !forceRefresh) {
+                val effectiveBranch = refOverride ?: current.repo?.branch ?: current.snapshot?.defaultBranch
+                val disk = repository.readCachedReadme(repoId, effectiveBranch, path)
+                if (disk != null && gen == readmeGen) {
+                    _state.update {
+                        if (it.readme == null) it.copy(readme = disk, readmeNotFound = false, readmeError = null)
+                        else it
+                    }
+                }
+            }
+            val result = repository.loadReadme(
+                repoId = repoId,
+                path = path,
+                refOverride = refOverride,
+                forceRefresh = forceRefresh,
+            )
+            if (gen != readmeGen) return@launch
+            val apply: (UiState) -> UiState = { s ->
+                when (result) {
+                    is ReadmeLoadResult.Loaded -> s.copy(
+                        readme = result.document,
+                        readmeLoading = false,
+                        readmeReloading = false,
+                        readmeNotFound = false,
+                        readmeError = null,
+                        readmeStale = result.isStale,
+                    )
+                    ReadmeLoadResult.NotFound -> s.copy(
+                        readme = null,
+                        readmeLoading = false,
+                        readmeReloading = false,
+                        readmeNotFound = true,
+                        readmeError = null,
+                        readmeStale = false,
+                    )
+                    is ReadmeLoadResult.Failed -> s.copy(
+                        readmeLoading = false,
+                        readmeReloading = false,
+                        readmeNotFound = false,
+                        readmeError = if (s.readme == null) result.error else null,
+                        readmeStale = s.readme != null,
+                    )
+                }.withManualRefresh()
+            }
+            if (isPullReload) updateHistory(apply) else _state.update(apply)
+        }
     }
 
     fun protectReadingRows(tab: DetailTab, ids: Set<String>, headerInView: Boolean = false) {
+        if (tab == DetailTab.README) return
         val current = _state.value
         val cursor = if (tab == DetailTab.COMMITS) commitCursor else releaseCursor
         val reloading = if (tab == DetailTab.COMMITS) current.commitsReloading else current.releasesReloading
@@ -358,20 +599,25 @@ class DetailViewModel(
         }
     }
 
-    /** 切换浏览分支：落库 + 重置提交列表（状态/版本仍按仓库级，不动） */
+    /** 切换浏览分支：落库 + 重置提交列表与 README 栈（发布列表仍按仓库级，不动） */
     fun setBranch(branch: String?) {
         if (_state.value.repo?.branch == branch) return
         viewModelScope.launch {
             repository.setBranch(repoId, branch)
             commitCursor.reset()
             commitsGen++
+            readmeGen++
+            detachReadmeFromPull()
             pendingPull = pendingPull?.forNewBranch()
             _state.update { it.forNewBranch() }
             loadCommits()
+            if (_state.value.tab == DetailTab.README) {
+                loadReadme(reloading = false, forceRefresh = false)
+            }
         }
     }
 
-    /** The header and both first pages are independent. Start each once for this visit,
+    /** The header and active pages are independent. Start each once for this visit,
      * keeping previous results visible until their replacements arrive. */
     fun refresh(silent: Boolean = false) {
         if (!silent && _state.value.requestedRelease != null) _state.update { it.copy(requestedRelease = null) }
@@ -393,6 +639,7 @@ class DetailViewModel(
             }
             return
         }
+        val shouldReloadReadme = _state.value.tab == DetailTab.README || _state.value.readme != null
         commitCursor.startReload()
         releaseCursor.startReload()
         commitsGen++
@@ -402,9 +649,13 @@ class DetailViewModel(
                 manualRefresh = !silent,
                 snapshotLoading = true,
                 banner = null,
+                readmeReloading = shouldReloadReadme,
                 commitsLoading = false, commitsReloading = true, commitsPagingPaused = false,
                 releasesLoading = false, releasesReloading = true, releasesPagingPaused = false,
             )
+        }
+        if (shouldReloadReadme) {
+            loadReadme(reloading = true, forceRefresh = !silent)
         }
         loadCommits()
         loadReleases()

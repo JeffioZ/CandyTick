@@ -34,6 +34,8 @@ class CacheManager(private val context: Context, private val protectedStorePacka
     private val sharesDir: File get() = File(context.cacheDir, "shares")
     private val storeIndexDir: File get() = File(context.cacheDir, "store-index")
     private val discoverDir: File get() = File(context.cacheDir, "discover")
+    private val readmeDir: File get() = File(context.cacheDir, ReadmeCache.DIR_NAME)
+    private val translationsDir: File get() = File(context.cacheDir, TranslationCache.DIR_NAME)
     private val crashLogFile: File
         get() = File(context.getExternalFilesDir(null) ?: context.filesDir, "crash.log")
 
@@ -55,7 +57,7 @@ class CacheManager(private val context: Context, private val protectedStorePacka
                 add(scanned)
                 apkBytes += scanned.bytes
             }
-            for (file in sequenceOf(sharesDir, storeIndexDir, discoverDir).flatMap { it.walkTopDown() }) {
+            for (file in sequenceOf(sharesDir, storeIndexDir, discoverDir, readmeDir, translationsDir).flatMap { it.walkTopDown() }) {
                 if (!file.isFile || file.isDownloadPart()) continue
                 val scanned = ScannedFile(file)
                 add(scanned)

@@ -32,6 +32,7 @@ class SettingsViewModel(
     private val selfUpdater: SelfUpdater,
     private val cacheManager: CacheManager,
     private val reconcileStoreDownloads: suspend () -> Unit,
+    private val clearTranslationMemoryCache: () -> Unit = {},
 ) : ViewModel() {
 
     enum class TokenTest { TESTING, VALID, REMOVED, INVALID, NETWORK, SAVE_FAILED }
@@ -285,6 +286,7 @@ class SettingsViewModel(
                 val freed = scan.clean()
                 repository.clearMissingDownloads()
                 repository.clearDiscoverCache()
+                clearTranslationMemoryCache()
                 selfUpdater.clearMissingDownload()
                 reconcileStoreDownloads()
                 refreshed = cacheManager.scan()

@@ -1,0 +1,895 @@
+package io.candy.tick.ui.detail
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.annotation.Keep
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import io.candy.tick.R
+import io.candy.tick.data.GitHubApi
+import io.candy.tick.data.ReadmeDocument
+import io.candy.tick.data.SourceError
+import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.common.StatusPage
+import io.candy.tick.ui.common.rememberMotionEnabled
+import io.candy.tick.ui.common.sourceErrorText
+import io.candy.tick.util.ReadmeHtmlBuilder
+import io.candy.tick.util.ReadmeLinkAction
+import io.candy.tick.util.ReadmeLinkResolver
+import io.candy.tick.util.ReadmeThemeColors
+import kotlin.coroutines.resume
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+internal const val README_CONTENT_KEY = "readme:content"
+
+/**
+ * 页面级 WebView 持有者：跨 Tab 切换（README ↔ 发布 ↔ 提交）复用同一个已渲染好的 WebView 实例与高度，
+ * 切回 README 时 0ms 瞬时展示、不重刷 HTML、不闪骨架图；仅在离开详情页时才真正销毁。
+ */
+internal class ReadmeWebViewHolder {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var webView: ReadmeWebView? = null
+    @Volatile
+    private var disposed = false
+    private var loadGen = 0
+    private var pendingFinishRunnable: Runnable? = null
+    private var pendingSafetyRunnable: Runnable? = null
+
+    var lastLoadKey: String? by mutableStateOf(null)
+    var lastDocPath: String? = null
+    var lastHeightDp: Int by mutableIntStateOf(0)
+    var pageReady: Boolean by mutableStateOf(false)
+    var recoveryEpoch: Int by mutableIntStateOf(0)
+    var appliedLang: String? = null
+    var hasAppliedDomTranslations: Boolean = false
+
+    var onScrollCallback: ((Int) -> Unit)? = null
+    var onLinkClickCallback: ((String) -> Unit)? = null
+    @Volatile
+    var interceptRequestCallback: ((String) -> WebResourceResponse?)? = null
+
+    fun loadIfNeeded(
+        wv: ReadmeWebView,
+        docPath: String,
+        loadKey: String,
+        baseUrl: String,
+        wrappedHtml: String,
+    ) {
+        if (lastLoadKey == loadKey) return
+        // 同路径静默刷新（如缓存命中后后台拉到新版）直接原地替换，不回退骨架避免闪烁
+        val isSilentSameDocUpdate = pageReady && lastDocPath == docPath
+        lastLoadKey = loadKey
+        lastDocPath = docPath
+        if (!isSilentSameDocUpdate) {
+            pageReady = false
+        }
+        appliedLang = null
+        hasAppliedDomTranslations = false
+        loadGen++
+        val expectedGen = loadGen
+        pendingFinishRunnable?.let(mainHandler::removeCallbacks)
+        pendingFinishRunnable = null
+        pendingSafetyRunnable?.let(mainHandler::removeCallbacks)
+        // 硬超时兜底：即便外部慢图阻塞 onPageFinished 也保证不会永久卡在骨架图
+        val safety = Runnable {
+            if (!disposed && expectedGen == loadGen && !pageReady) pageReady = true
+        }
+        pendingSafetyRunnable = safety
+        mainHandler.postDelayed(safety, 1500L)
+        wv.loadDataWithBaseURL(baseUrl, wrappedHtml, "text/html", "UTF-8", null)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    fun acquire(context: Context, surfaceArgb: Int): ReadmeWebView {
+        val existing = webView
+        if (existing != null && !disposed) {
+            (existing.parent as? ViewGroup)?.removeView(existing)
+            existing.setBackgroundColor(surfaceArgb)
+            existing.onResume()
+            return existing
+        }
+        val created = ReadmeWebView(context).apply {
+            setBackgroundColor(surfaceArgb)
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = false
+                allowFileAccess = false
+                allowContentAccess = false
+                loadsImagesAutomatically = true
+                blockNetworkImage = false
+                builtInZoomControls = false
+                displayZoomControls = false
+                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                cacheMode = WebSettings.LOAD_DEFAULT
+            }
+            addJavascriptInterface(
+                ReadmeJsBridge(
+                    onHeight = { h ->
+                        if (h <= 0) return@ReadmeJsBridge
+                        val expectedGen = loadGen
+                        mainHandler.post {
+                            if (disposed || expectedGen != loadGen) return@post
+                            lastHeightDp = h + 8
+                            if (!pageReady) pageReady = true
+                        }
+                    },
+                    onScroll = { y ->
+                        mainHandler.post {
+                            if (!disposed) onScrollCallback?.invoke(y)
+                        }
+                    },
+                ),
+                ReadmeHtmlBuilder.JS_BRIDGE_NAME,
+            )
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                ): Boolean {
+                    val url = request?.url?.toString() ?: return false
+                    onLinkClickCallback?.invoke(url)
+                    return true
+                }
+
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                ): WebResourceResponse? {
+                    if (disposed) return null
+                    val url = request?.url?.toString() ?: return null
+                    return interceptRequestCallback?.invoke(url)
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    val expectedGen = loadGen
+                    pendingFinishRunnable?.let(mainHandler::removeCallbacks)
+                    val runnable = Runnable {
+                        if (!disposed && expectedGen == loadGen && !pageReady) pageReady = true
+                    }
+                    pendingFinishRunnable = runnable
+                    mainHandler.postDelayed(runnable, 160L)
+                }
+
+                override fun onRenderProcessGone(
+                    view: WebView?,
+                    detail: RenderProcessGoneDetail?,
+                ): Boolean {
+                    // 长时间后台后系统回收了 Chromium 渲染进程：销毁僵尸 WebView 并触发 Compose 自动重建加载
+                    mainHandler.post {
+                        if (disposed) return@post
+                        val dead = webView
+                        webView = null
+                        lastLoadKey = null
+                        pageReady = false
+                        appliedLang = null
+                        hasAppliedDomTranslations = false
+                        if (dead != null) {
+                            (dead.parent as? ViewGroup)?.removeView(dead)
+                            dead.removeJavascriptInterface(ReadmeHtmlBuilder.JS_BRIDGE_NAME)
+                            runCatching { dead.destroy() }
+                        }
+                        recoveryEpoch++
+                    }
+                    return true
+                }
+            }
+        }
+        webView = created
+        return created
+    }
+
+    fun current(): ReadmeWebView? = webView?.takeUnless { disposed }
+
+    fun pause() {
+        webView?.onPause()
+        // 若文档尚未完成首帧渲染就被切走/退场，清空 loadKey 确保下次返回时重新加载而不留白
+        if (!pageReady) lastLoadKey = null
+    }
+
+    fun resume() {
+        webView?.onResume()
+    }
+
+    fun dispose() {
+        if (disposed) return
+        disposed = true
+        pendingFinishRunnable?.let(mainHandler::removeCallbacks)
+        pendingFinishRunnable = null
+        pendingSafetyRunnable?.let(mainHandler::removeCallbacks)
+        pendingSafetyRunnable = null
+        onScrollCallback = null
+        onLinkClickCallback = null
+        interceptRequestCallback = null
+        val wv = webView
+        webView = null
+        if (wv != null) {
+            (wv.parent as? ViewGroup)?.removeView(wv)
+            wv.removeJavascriptInterface(ReadmeHtmlBuilder.JS_BRIDGE_NAME)
+            wv.stopLoading()
+            wv.onPause()
+            mainHandler.post { runCatching { wv.destroy() } }
+        }
+    }
+}
+
+/**
+ * 仓库详情页 README Tab 内容区：
+ * - 多语言/子文档面包屑（支持一步返回或回到主 README、在 GitHub 打开）
+ * - 无 README 空态 / 无缓存错误重试态 / 缓存降级弱提示
+ * - 系统 WebView（零第三方依赖）+ Miuix 亮暗色主题 CSS 注入 + 跨 Tab 复用防闪 + 锚点定位 + DOM 无损翻译桥
+ */
+internal fun LazyListScope.readmeSection(
+    state: DetailViewModel.UiState,
+    owner: String,
+    repo: String,
+    githubApi: GitHubApi,
+    webViewHolder: ReadmeWebViewHolder,
+    contentModifier: Modifier,
+    allowWebView: Boolean,
+    isExiting: Boolean,
+    translateEnabled: Boolean,
+    targetLang: String,
+    onRequestTranslateBlocks: suspend (List<Pair<Int, String>>, suspend (Map<Int, String>) -> Unit) -> Boolean,
+    onStopTranslate: () -> Unit,
+    onTranslatingChange: (Boolean) -> Unit,
+    onLinkClick: (ReadmeLinkAction) -> Unit,
+    onScrollToWebOffsetPx: (Int) -> Unit,
+    onAnchorConsumed: () -> Unit,
+    onNavigateBack: () -> Unit,
+    onResetToMain: () -> Unit,
+    onRetry: () -> Unit,
+    onOpenOnGitHub: (String) -> Unit,
+) {
+    val inSubDoc = state.readmeStack.isNotEmpty() || state.readmeTargetPath != null
+    val doc = state.readme
+    when {
+        // 无缓存且明确无 README（404 / 空仓库）
+        doc == null && state.readmeNotFound && !state.readmeLoading -> {
+            item(key = "readme:empty", contentType = DetailViewModel.DetailTab.README) {
+                StatusPage(
+                    compact = true,
+                    isError = false,
+                    title = stringResource(R.string.readme_empty_title),
+                    subtitle = stringResource(R.string.readme_empty_subtitle),
+                    actionLabel = if (inSubDoc) stringResource(R.string.readme_back_to_main) else null,
+                    onAction = if (inSubDoc) onResetToMain else null,
+                    modifier = contentModifier.fillMaxWidth().padding(vertical = 12.dp),
+                )
+            }
+        }
+
+        // 无缓存且加载失败
+        doc == null && state.readmeError != null && !state.readmeLoading -> {
+            val err: SourceError = state.readmeError
+            item(key = "readme:error", contentType = DetailViewModel.DetailTab.README) {
+                val title = state.readmeTargetPath?.let {
+                    stringResource(R.string.readme_subdoc_load_failed, it)
+                } ?: stringResource(R.string.readme_load_failed)
+                Column(
+                    modifier = contentModifier.fillMaxWidth().padding(vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    StatusPage(
+                        compact = true,
+                        isError = true,
+                        title = title,
+                        subtitle = sourceErrorText(err),
+                        actionLabel = stringResource(R.string.retry),
+                        onAction = onRetry,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (inSubDoc) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.readme_back_to_main),
+                            color = MiuixTheme.colorScheme.primaryVariant,
+                            style = MiuixTheme.textStyles.body2,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onResetToMain)
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // 已有文档（正常或缓存降级展示；子文档导航栏内嵌在卡片顶部，避免双卡片冗余间距）
+        doc != null -> {
+            item(key = README_CONTENT_KEY, contentType = DetailViewModel.DetailTab.README) {
+                ReadmeDocumentCard(
+                    document = doc,
+                    owner = owner,
+                    repo = repo,
+                    githubApi = githubApi,
+                    webViewHolder = webViewHolder,
+                    allowWebView = allowWebView,
+                    isExiting = isExiting,
+                    isStale = state.readmeStale,
+                    inSubDoc = inSubDoc,
+                    hasDeepStack = state.readmeStack.size > 1,
+                    pendingAnchor = state.pendingReadmeAnchor,
+                    translateEnabled = translateEnabled,
+                    targetLang = targetLang,
+                    onRequestTranslateBlocks = onRequestTranslateBlocks,
+                    onStopTranslate = onStopTranslate,
+                    onTranslatingChange = onTranslatingChange,
+                    onLinkClick = onLinkClick,
+                    onScrollToWebOffsetPx = onScrollToWebOffsetPx,
+                    onAnchorConsumed = onAnchorConsumed,
+                    onNavigateBack = onNavigateBack,
+                    onOpenOnGitHub = onOpenOnGitHub,
+                    onRetry = onRetry,
+                    modifier = contentModifier,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReadmeSubDocHeader(
+    currentPath: String,
+    hasDeepStack: Boolean,
+    githubUrl: String?,
+    onBack: () -> Unit,
+    onOpenOnGitHub: (String) -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // 左侧主色淡底胶囊按钮：明确可点击的返回主动作
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(scheme.primaryVariant.copy(alpha = 0.12f))
+                    .clickable(onClick = onBack)
+                    .padding(start = 8.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_back),
+                    contentDescription = stringResource(R.string.readme_back_step),
+                    tint = scheme.primaryVariant,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = stringResource(if (hasDeepStack) R.string.readme_back_step else R.string.readme_back_to_main),
+                    color = scheme.primaryVariant,
+                    style = MiuixTheme.textStyles.footnote1,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                )
+            }
+            // 中间等宽文件名：纯标题展示，与左侧胶囊和右侧图标形成清晰层级区分
+            Text(
+                text = currentPath,
+                color = scheme.onSurface,
+                style = io.candy.tick.ui.theme.MonoTokenStyle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            // 右侧次级外链图标按钮：不与左侧文字胶囊争抢注意力
+            if (githubUrl != null) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .clickable { onOpenOnGitHub(githubUrl) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_external_link),
+                        contentDescription = stringResource(R.string.readme_open_on_github),
+                        tint = scheme.onSurfaceVariantSummary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp)
+                .height(0.5.dp)
+                .background(scheme.dividerLine),
+        )
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun ReadmeDocumentCard(
+    document: ReadmeDocument,
+    owner: String,
+    repo: String,
+    githubApi: GitHubApi,
+    webViewHolder: ReadmeWebViewHolder,
+    allowWebView: Boolean,
+    isExiting: Boolean,
+    isStale: Boolean,
+    inSubDoc: Boolean,
+    hasDeepStack: Boolean,
+    pendingAnchor: String?,
+    translateEnabled: Boolean,
+    targetLang: String,
+    onRequestTranslateBlocks: suspend (List<Pair<Int, String>>, suspend (Map<Int, String>) -> Unit) -> Boolean,
+    onStopTranslate: () -> Unit,
+    onTranslatingChange: (Boolean) -> Unit,
+    onLinkClick: (ReadmeLinkAction) -> Unit,
+    onScrollToWebOffsetPx: (Int) -> Unit,
+    onAnchorConsumed: () -> Unit,
+    onNavigateBack: () -> Unit,
+    onOpenOnGitHub: (String) -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val motion = rememberMotionEnabled()
+    val density = LocalDensity.current
+    val isDark = scheme.surface.luminance() < 0.5f || isSystemInDarkTheme() && scheme.background.luminance() < 0.5f
+    val themeColors = remember(scheme, isDark) {
+        ReadmeThemeColors(
+            isDark = isDark,
+            textHex = scheme.onSurface.toCssHex(),
+            mutedTextHex = scheme.onSurfaceVariantSummary.toCssHex(),
+            linkHex = scheme.primaryVariant.toCssHex(),
+            surfaceHex = scheme.surface.toCssHex(),
+            subtleSurfaceHex = scheme.secondaryVariant.toCssHex(),
+            borderHex = scheme.dividerLine.toCssRgba(),
+            accentHex = scheme.primary.toCssHex(),
+            noteHex = scheme.primaryVariant.toCssHex(),
+            tipHex = if (isDark) "#3FB950" else "#1A7F37",
+            importantHex = if (isDark) "#A371F7" else "#8250DF",
+            warningHex = if (isDark) "#D29922" else "#9A6700",
+            cautionHex = if (isDark) "#F85149" else "#CF222E",
+        )
+    }
+
+    val wrappedHtml = remember(document.html, themeColors) {
+        ReadmeHtmlBuilder.wrap(document.html, themeColors)
+    }
+    val baseUrl = remember(owner, repo, document.branch, document.path) {
+        ReadmeLinkResolver.baseUrlFor(owner, repo, document.branch, document.path)
+    }
+    // 确定性 loadKey（绝不对含随机 CSP nonce 的 wrappedHtml 求哈希），保证跨 Tab 切换 0ms 复用且保留已翻译状态
+    val loadKey = remember(baseUrl, document.html, themeColors) {
+        "$baseUrl|${document.html.hashCode()}|${document.html.length}|${themeColors.hashCode()}"
+    }
+
+    val pageReady = webViewHolder.pageReady &&
+        (webViewHolder.lastLoadKey == loadKey || webViewHolder.lastDocPath == document.path)
+    val contentHeightDp = webViewHolder.lastHeightDp
+    var translateProgress by remember(loadKey, targetLang) { mutableStateOf<Pair<Int, Int>?>(null) }
+    var webContainerTopPx by remember { mutableIntStateOf(0) }
+    val webBoxTopPaddingPx = with(density) { 14.dp.roundToPx() }
+
+    val currentLinkClick by rememberUpdatedState(onLinkClick)
+    val currentScrollToY by rememberUpdatedState(onScrollToWebOffsetPx)
+    val currentOwner by rememberUpdatedState(owner)
+    val currentRepo by rememberUpdatedState(repo)
+    val currentDoc by rememberUpdatedState(document)
+
+    // 在 SideEffect 中同步最新回调到页面级 holder，避免组合期产生副作用并防止跨 Tab 复用后闭包陈旧
+    SideEffect {
+        webViewHolder.onScrollCallback = { yCssPx ->
+            val px = with(density) { yCssPx.dp.roundToPx() } + webContainerTopPx + webBoxTopPaddingPx
+            currentScrollToY(px)
+        }
+        webViewHolder.onLinkClickCallback = { url ->
+            val action = ReadmeLinkResolver.resolve(
+                rawUrl = url,
+                owner = currentOwner,
+                repo = currentRepo,
+                branch = currentDoc.branch,
+                currentPath = currentDoc.path,
+            )
+            currentLinkClick(action)
+        }
+        webViewHolder.interceptRequestCallback = { url ->
+            val raw = githubApi.fetchAuthenticatedRawResource(url)
+            raw?.let {
+                runCatching {
+                    WebResourceResponse(
+                        it.mimeType,
+                        it.encoding,
+                        it.statusCode,
+                        it.reasonPhrase,
+                        emptyMap(),
+                        it.stream,
+                    )
+                }.onFailure { _ ->
+                    runCatching { it.stream.close() }
+                }.getOrNull()
+            }
+        }
+    }
+
+    val webAlpha by animateFloatAsState(
+        targetValue = if (pageReady) 1f else 0f,
+        animationSpec = tween(if (motion) Motion.MICRO else 0, easing = Motion.Decelerate),
+        label = "readmeWebAlpha",
+    )
+    // 100ms 宽限期：切 Tab 复用（0ms）或快速渲染时不再闪现骨架图
+    val showSkeleton = firstPagePlaceholderReady(!allowWebView || !pageReady)
+
+    // 锚点跳转：文档就绪后驱动 JS 查找目标标题并回调滚动
+    LaunchedEffect(pageReady, pendingAnchor) {
+        val anchor = pendingAnchor ?: return@LaunchedEffect
+        if (!pageReady) return@LaunchedEffect
+        val wv = webViewHolder.current() ?: return@LaunchedEffect
+        val quoted = Json.encodeToString(JsonPrimitive.serializer(), JsonPrimitive(anchor))
+        wv.evaluateJavascript("window.__candyScrollToAnchor && window.__candyScrollToAnchor($quoted);", null)
+        onAnchorConsumed()
+    }
+
+    // 一键翻译开关联动：单协程直接采集 DOM 块并逐段流式翻译回填，关闭时瞬间恢复原文（含中途点停止后的部分译文）
+    LaunchedEffect(pageReady, translateEnabled, targetLang, loadKey) {
+        val wv = webViewHolder.current() ?: return@LaunchedEffect
+        if (!pageReady) return@LaunchedEffect
+        if (!translateEnabled) {
+            translateProgress = null
+            if (webViewHolder.appliedLang != null || webViewHolder.hasAppliedDomTranslations) {
+                webViewHolder.appliedLang = null
+                webViewHolder.hasAppliedDomTranslations = false
+                wv.evaluateJavascript("window.__candyRestoreOriginal && window.__candyRestoreOriginal();", null)
+            }
+            onTranslatingChange(false)
+            return@LaunchedEffect
+        }
+        if (webViewHolder.appliedLang == targetLang) {
+            onTranslatingChange(false)
+            return@LaunchedEffect
+        }
+        onTranslatingChange(true)
+        try {
+            val blocks = collectTranslatableBlocks(wv)
+            if (blocks.isEmpty()) return@LaunchedEffect
+            var doneCount = 0
+            translateProgress = 0 to blocks.size
+            val ok = onRequestTranslateBlocks(blocks) { chunkMap ->
+                if (chunkMap.isEmpty()) return@onRequestTranslateBlocks
+                doneCount = (doneCount + chunkMap.size).coerceAtMost(blocks.size)
+                translateProgress = doneCount to blocks.size
+                val jsonObj = JsonObject(chunkMap.entries.associate { (k, v) -> k.toString() to JsonPrimitive(v) })
+                val serialized = Json.encodeToString(JsonObject.serializer(), jsonObj)
+                webViewHolder.hasAppliedDomTranslations = true
+                webViewHolder.current()?.evaluateJavascript(
+                    "window.__candyApplyTranslations && window.__candyApplyTranslations($serialized);",
+                    null,
+                )
+            }
+            if (ok) {
+                webViewHolder.appliedLang = targetLang
+            }
+        } finally {
+            translateProgress = null
+            onTranslatingChange(false)
+        }
+    }
+
+    // 退场动画开始时立刻暂停 WebView；若预测性返回取消则恢复
+    LaunchedEffect(isExiting) {
+        if (isExiting) webViewHolder.pause() else webViewHolder.resume()
+    }
+
+    // 切离 README Tab 时只暂停而不销毁（真正销毁由 DetailScreen 的 DisposableEffect 负责）
+    DisposableEffect(Unit) {
+        onDispose {
+            onTranslatingChange(false)
+            webViewHolder.pause()
+        }
+    }
+
+    Card(modifier = modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            AnimatedVisibility(
+                visible = inSubDoc,
+                enter = if (motion) expandVertically() + fadeIn() else androidx.compose.animation.EnterTransition.None,
+                exit = if (motion) shrinkVertically() + fadeOut() else androidx.compose.animation.ExitTransition.None,
+            ) {
+                ReadmeSubDocHeader(
+                    currentPath = document.path,
+                    hasDeepStack = hasDeepStack,
+                    githubUrl = document.htmlUrl,
+                    onBack = onNavigateBack,
+                    onOpenOnGitHub = onOpenOnGitHub,
+                )
+            }
+            AnimatedVisibility(
+                visible = translateProgress != null,
+                enter = if (motion) expandVertically() + fadeIn() else androidx.compose.animation.EnterTransition.None,
+                exit = if (motion) shrinkVertically() + fadeOut() else androidx.compose.animation.ExitTransition.None,
+            ) {
+                var lastProg by remember { mutableStateOf(translateProgress) }
+                if (translateProgress != null) lastProg = translateProgress
+                lastProg?.let { (done, total) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 12.dp, top = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.readme_translating_progress, done, total),
+                            color = scheme.onSurfaceVariantSummary,
+                            style = MiuixTheme.textStyles.footnote1,
+                        )
+                        Text(
+                            text = stringResource(R.string.readme_translating_stop),
+                            color = scheme.primaryVariant,
+                            style = MiuixTheme.textStyles.footnote1,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onStopTranslate)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+            AnimatedVisibility(
+                visible = isStale,
+                enter = if (motion) expandVertically() + fadeIn() else androidx.compose.animation.EnterTransition.None,
+                exit = if (motion) shrinkVertically() + fadeOut() else androidx.compose.animation.ExitTransition.None,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 12.dp, top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stringResource(R.string.readme_stale_hint),
+                        color = scheme.onSurfaceVariantSummary,
+                        style = MiuixTheme.textStyles.footnote1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.retry),
+                        color = scheme.primaryVariant,
+                        style = MiuixTheme.textStyles.footnote1,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(onClick = onRetry)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        webContainerTopPx = coords.positionInParent().y.roundToInt()
+                    }
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .heightIn(min = if (pageReady) 48.dp else 220.dp),
+            ) {
+                val heightModifier = if (contentHeightDp > 0) {
+                    Modifier.fillMaxWidth().height(contentHeightDp.dp)
+                } else {
+                    Modifier.fillMaxWidth().heightIn(min = 220.dp)
+                }
+
+                val webModifier = if (webAlpha < 0.999f) {
+                    heightModifier.graphicsLayer { alpha = webAlpha }
+                } else {
+                    heightModifier
+                }
+                val surfaceArgb = scheme.surface.toArgb()
+
+                if (allowWebView) {
+                    key(webViewHolder.recoveryEpoch) {
+                        AndroidView(
+                            modifier = webModifier,
+                            factory = { ctx -> webViewHolder.acquire(ctx, surfaceArgb) },
+                            update = { wv ->
+                                wv.setBackgroundColor(surfaceArgb)
+                                webViewHolder.loadIfNeeded(wv, document.path, loadKey, baseUrl, wrappedHtml)
+                            },
+                        )
+                    }
+                }
+
+                // 超过宽限期仍未就绪时才显示柔和骨架，切 Tab 与快渲染零闪烁
+                if (showSkeleton) {
+                    ReadmeInlineSkeleton(Modifier.fillMaxWidth().height(200.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReadmeInlineSkeleton(modifier: Modifier = Modifier) {
+    val base = io.candy.tick.ui.common.skeletonBaseColor()
+    val pulse = io.candy.tick.ui.common.rememberSkeletonPulseState()
+    androidx.compose.foundation.Canvas(modifier) {
+        val color = base.copy(alpha = base.alpha * (pulse?.value ?: 0.85f))
+        val radius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
+        val heading = 18.dp.toPx()
+        val body = 11.dp.toPx()
+        val gap = 11.dp.toPx()
+        var y = 4.dp.toPx()
+        drawRoundRect(color, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Size(size.width * 0.56f, heading), radius)
+        y += heading + 16.dp.toPx()
+        val widths = floatArrayOf(0.96f, 0.88f, 0.72f, 0.92f, 0.60f)
+        for (w in widths) {
+            if (y + body > size.height) break
+            drawRoundRect(color, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Size(size.width * w, body), radius)
+            y += body + gap
+        }
+    }
+}
+
+/**
+ * 嵌入 `LazyColumn` 内的专用 WebView：
+ * 垂直手势完全交由外层 `LazyColumn`（含下拉刷新与顶栏折叠），横向滑动宽表格/代码块时精准拦截防冲突。
+ */
+internal class ReadmeWebView(context: Context) : WebView(context) {
+    private var downX = 0f
+    private var downY = 0f
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = event.x - downX
+                val dy = event.y - downY
+                if (abs(dx) > abs(dy) && abs(dx) > 12f) {
+                    val direction = if (dx < 0) 1 else -1
+                    if (canScrollHorizontally(direction)) {
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+}
+
+@Keep
+private class ReadmeJsBridge(
+    private val onHeight: (Int) -> Unit,
+    private val onScroll: (Int) -> Unit,
+) {
+    @Keep
+    @JavascriptInterface
+    fun onHeightChanged(heightCssPx: Int) = onHeight(heightCssPx)
+
+    @Keep
+    @JavascriptInterface
+    fun onScrollToY(yCssPx: Int) = onScroll(yCssPx)
+}
+
+private suspend fun collectTranslatableBlocks(wv: WebView): List<Pair<Int, String>> =
+    suspendCancellableCoroutine { cont ->
+        wv.evaluateJavascript(
+            "(function(){ return window.__candyCollectTranslatable ? window.__candyCollectTranslatable() : '[]'; })();",
+        ) { raw ->
+            if (!cont.isActive) return@evaluateJavascript
+            val parsed = runCatching {
+                val unquoted = Json.decodeFromString<String>(raw)
+                Json.parseToJsonElement(unquoted).jsonArray.mapNotNull { elem ->
+                    val obj = elem.jsonObject
+                    val id = obj["id"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
+                    val html = obj["html"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                    id to html
+                }
+            }.getOrNull().orEmpty()
+            cont.resume(parsed)
+        }
+    }
+
+private fun Color.toCssHex(): String {
+    val argb = toArgb()
+    return String.format("#%06X", argb and 0xFFFFFF)
+}
+
+private fun Color.toCssRgba(): String {
+    val argb = toArgb()
+    val r = (argb shr 16) and 0xFF
+    val g = (argb shr 8) and 0xFF
+    val b = argb and 0xFF
+    val a = ((argb ushr 24) and 0xFF) / 255f
+    return String.format(java.util.Locale.US, "rgba(%d,%d,%d,%.3f)", r, g, b, a)
+}
