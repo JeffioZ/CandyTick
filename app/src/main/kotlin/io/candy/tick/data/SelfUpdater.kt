@@ -46,6 +46,7 @@ class SelfUpdater(
             val asset: ApkAsset?,
             val incomparable: Boolean = false, // 无法比较版本：不宣称「有更新」
             val publishedAt: java.time.Instant? = null,
+            val isPrerelease: Boolean = false,
         ) : State
 
         data class Downloading(val tag: String, val progress: Float?) : State
@@ -63,6 +64,7 @@ class SelfUpdater(
         val notes: String?,
         val sizeBytes: Long?,
         val publishedAt: java.time.Instant?,
+        val isPrerelease: Boolean = false,
     )
 
     enum class Reason { NETWORK, RATE_LIMITED, DOWNLOAD, INSTALL }
@@ -97,17 +99,24 @@ class SelfUpdater(
         _state.value = State.Idle
     }
 
-    /** true 表示有新版本需要下载，已留存的同版安装包可直接安装。 */
-    suspend fun check(allowed: (Settings) -> Boolean = { true }): Boolean {
-        val available = checkRelease(allowed = allowed) as? State.NewVersion ?: return false
+    /** true 表示有新版本需要下载，已留存的同版安装包可直接安装。默认仅检测正式版，手动检查传 [includePrerelease]=true。 */
+    suspend fun check(
+        includePrerelease: Boolean = false,
+        allowed: (Settings) -> Boolean = { true },
+    ): Boolean {
+        val available = checkRelease(includePrerelease = includePrerelease, allowed = allowed) as? State.NewVersion ?: return false
         return !available.incomparable && available.asset != null
     }
 
     /** Report the outcome to the open sheet even when a failed check restores the offline installer. */
-    suspend fun recheckDownloaded(downloaded: State.Downloaded): State? = checkRelease(expected = downloaded)
+    suspend fun recheckDownloaded(
+        downloaded: State.Downloaded,
+        includePrerelease: Boolean = true,
+    ): State? = checkRelease(expected = downloaded, includePrerelease = includePrerelease)
 
     private suspend fun checkRelease(
         expected: State.Downloaded? = null,
+        includePrerelease: Boolean = false,
         allowed: (Settings) -> Boolean = { true },
     ): State? = operations.withLock {
         if (expected != null && _state.value != expected) return@withLock null
@@ -116,7 +125,7 @@ class SelfUpdater(
         val previous = _state.value
         _state.value = State.Checking
         try {
-            val latest = githubApi.latestStableRelease(APP_OWNER, APP_REPO)
+            val latest = githubApi.latestRelease(APP_OWNER, APP_REPO, includePrerelease)
             val installed = localVersionName()
             val comparison = if (latest != null && installed != null) VersionCompare.compare(latest.tagName, installed) else null
             if (latest == null || (comparison != null && comparison <= 0)) {
@@ -136,6 +145,7 @@ class SelfUpdater(
                 notes = notes,
                 sizeBytes = asset?.size?.takeIf { it > 0L },
                 publishedAt = latest.publishedAt,
+                isPrerelease = latest.prerelease,
             )
             val downloaded = savedDownload()
             if (downloaded?.tag == latest.tagName) {
@@ -148,6 +158,7 @@ class SelfUpdater(
                 asset = asset,
                 incomparable = comparison == null,
                 publishedAt = latest.publishedAt,
+                isPrerelease = latest.prerelease,
             )
             lastNewVersion = available
             _state.value = available
@@ -168,11 +179,11 @@ class SelfUpdater(
     private fun pickSelfAsset(release: ReleaseRecord): ApkAsset? =
         ApkPicker.pick(release.apkAssets.filter { it.name.endsWith(".apk", true) }, Build.SUPPORTED_ABIS.toList()).first
 
-    /** 只发布完整 APK，取消或失败时保留上一次成功的文件和记录。 */
+    /** 只发布完整 APK，取消或失败时保留上一次成功的文件和记录。测试版绝不自动下载。 */
     suspend fun downloadAutomatically(available: State.NewVersion): State.Downloaded? = withContext(Dispatchers.IO) {
         operations.withLock {
             if (!store.state.value.settings.canAutoDownloadUpdate || available.incomparable ||
-                _state.value != available
+                available.isPrerelease || _state.value != available
             ) return@withLock null
             downloadLocked(available)
         }

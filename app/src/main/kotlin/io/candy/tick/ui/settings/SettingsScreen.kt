@@ -93,6 +93,7 @@ fun SettingsScreen(
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val cacheState by vm.cacheState.collectAsStateWithLifecycle()
+    val changelogState by vm.changelog.collectAsStateWithLifecycle()
 
     // 检查更新的结果走全局 toast（与全 App 反馈同通道）：瞬时结论用胶囊；需要行动的
     // （发现新版 → UpdateSheet、下载/安装失败 → 各自重试入口）仍走既有路径
@@ -144,6 +145,10 @@ fun SettingsScreen(
     var showCrashLogDialog by rememberSaveable { mutableStateOf(false) }
     var crashLogSizeBytes by rememberSaveable { mutableStateOf(0L) }
     var showCacheCleanup by remember { mutableStateOf(false) }
+    var showChangelogSheet by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(showChangelogSheet) {
+        if (showChangelogSheet) vm.loadCurrentChangelog()
+    }
     var showTranslationSheet by rememberSaveable { mutableStateOf(false) }
     val hasTranslationKey by app.container.translator.isConfigured.collectAsStateWithLifecycle()
     // 仅用户手动点击「检查更新」时行尾显示「正在检查…」；后台静默检查不打扰版本号显示
@@ -555,10 +560,10 @@ fun SettingsScreen(
                             else -> {
                                 if (manualChecking) return@SettingRow
                                 manualChecking = true
-                                val alreadyChecking = state.selfUpdate is SelfUpdater.State.Checking
                                 scope.launch {
                                     val result = try {
-                                        if (alreadyChecking) vm.awaitCheckResult() else vm.checkUpdate()
+                                        // 始终显式发起含测试版的手动检查，避免复用后台仅正式版的检查结果
+                                        vm.checkUpdate()
                                     } finally {
                                         manualChecking = false
                                     }
@@ -580,6 +585,16 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                    },
+                )
+                RowDivider()
+                SettingRow(
+                    icon = ImageVector.vectorResource(R.drawable.ic_book_open),
+                    iconTint = ChipTeal,
+                    title = stringResource(R.string.settings_changelog),
+                    onClick = {
+                        vm.loadCurrentChangelog()
+                        showChangelogSheet = true
                     },
                 )
                 RowDivider()
@@ -873,6 +888,14 @@ fun SettingsScreen(
             vm.cleanCache()
         },
         onDismiss = { showCacheCleanup = false },
+    )
+
+    ChangelogSheet(
+        show = showChangelogSheet,
+        localVersion = state.localVersion,
+        state = changelogState,
+        onRetry = { vm.loadCurrentChangelog(force = true) },
+        onDismiss = { showChangelogSheet = false },
     )
 }
 

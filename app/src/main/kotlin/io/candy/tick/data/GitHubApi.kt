@@ -191,6 +191,38 @@ class GitHubApi(private val tokenProvider: () -> String?) {
         }
 
     /**
+     * 拉取最新发布版本：
+     * - [includePrerelease] = false：走 `/releases/latest`（仅正式版，供后台自动更新）。
+     * - [includePrerelease] = true：拉取近期发布，过滤草稿后按版本号择优（供手动检查包含测试版）。
+     */
+    suspend fun latestRelease(
+        owner: String,
+        repo: String,
+        includePrerelease: Boolean,
+    ): ReleaseRecord? {
+        if (!includePrerelease) return latestStableRelease(owner, repo)
+        return withContext(Dispatchers.IO) {
+            try {
+                val url = apiUrl("repos", owner, repo, "releases")
+                    .newBuilder()
+                    .addQueryParameter("per_page", "10")
+                    .addQueryParameter("page", "1")
+                    .build()
+                readAuthenticated(request(url, etag = null)) {
+                    if (it.code == 404) return@readAuthenticated null
+                    checkHttp(it)
+                    val published = json.decodeFromString<List<GhRelease>>(it.body.string())
+                        .filter { r -> !r.draft && r.tag_name.isNotBlank() }
+                        .map(::toReleaseRecord)
+                    pickLatestRelease(published)
+                }
+            } catch (e: Exception) {
+                rethrowMapped(e)
+            }
+        }
+    }
+
+    /**
      * 拉取仓库默认 README（GitHub 服务端直接渲染为清洗后的 HTML）。
      * 304 复用缓存；404 或空仓库返回 [ReadmeResult.NotFound]（私有仓 Token 失效仍正常抛 TokenRejected）。
      */
@@ -727,6 +759,7 @@ class GitHubApi(private val tokenProvider: () -> String?) {
         name = r.name,
         publishedAt = parseInstant(r.published_at),
         body = r.body ?: "",
+        prerelease = r.prerelease,
         // 只收 Android 安装包格式：.apk（标准）/ .apks（split）/ .xapk / .apkm
         // 桌面资产（AppImage/msi/zip）混入会污染版本 tag 选取和下载候选列表；
         // .aab 不含（需 bundletool 转换，不可直接安装）
@@ -765,11 +798,20 @@ class GitHubApi(private val tokenProvider: () -> String?) {
         else -> "application/octet-stream"
     }
 
-    private companion object {
-        const val BASE_URL = "https://api.github.com"
-        const val ACCEPT_HTML = "application/vnd.github.html+json"
-        const val TIMEOUT_S = 15L
-        val DATA_PATH_REGEX = Regex("""data-path="([^"]+)"""")
+    companion object {
+        private const val BASE_URL = "https://api.github.com"
+        private const val ACCEPT_HTML = "application/vnd.github.html+json"
+        private const val TIMEOUT_S = 15L
+        private val DATA_PATH_REGEX = Regex("""data-path="([^"]+)"""")
+
+        /** 从已发布列表里按版本号选出最新一条；不可比时保留列表先序（GitHub 按创建时间倒序）。 */
+        internal fun pickLatestRelease(releases: List<ReleaseRecord>): ReleaseRecord? {
+            if (releases.isEmpty()) return null
+            return releases.reduce { best, candidate ->
+                val cmp = io.candy.tick.util.VersionCompare.compare(candidate.tagName, best.tagName)
+                if (cmp != null && cmp > 0) candidate else best
+            }
+        }
     }
 }
 
@@ -839,6 +881,8 @@ private data class GhRelease(
     val tag_name: String = "",
     val name: String? = null,
     val published_at: String? = null,
+    val prerelease: Boolean = false,
+    val draft: Boolean = false,
     val assets: List<GhAsset> = emptyList(),
 )
 

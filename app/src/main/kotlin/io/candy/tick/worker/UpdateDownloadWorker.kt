@@ -24,7 +24,7 @@ class UpdateDownloadWorker(context: Context, params: WorkerParameters) : Corouti
         val settings = container.appStateStore.state.value.settings
         if (!settings.canAutoDownloadUpdate) return Result.success()
         val updater = container.selfUpdater
-        var newState = updater.state.value as? SelfUpdater.State.NewVersion
+        var newState = (updater.state.value as? SelfUpdater.State.NewVersion)?.takeUnless { it.isPrerelease }
         if (newState == null) {
             if (!updater.check { it.canAutoDownloadUpdate }) {
                 if (!container.appStateStore.state.value.settings.canAutoDownloadUpdate) return Result.success()
@@ -43,7 +43,7 @@ class UpdateDownloadWorker(context: Context, params: WorkerParameters) : Corouti
             }
             newState = updater.state.value as? SelfUpdater.State.NewVersion ?: return Result.success()
         }
-        if (newState.asset == null || newState.incomparable) return Result.success()
+        if (newState.asset == null || newState.incomparable || newState.isPrerelease) return Result.success()
 
         val downloaded = updater.downloadAutomatically(newState) ?: return when {
             !container.appStateStore.state.value.settings.canAutoDownloadUpdate -> Result.success()

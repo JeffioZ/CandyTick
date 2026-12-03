@@ -409,10 +409,14 @@
     <string name="self_update_no_apk">No installable APK in this release</string>
     <string name="self_update_view_releases">View all releases on GitHub</string>
     <string name="self_update_incomparable_note">Can’t tell if this release is newer than your installed version.</string>
+    <string name="self_update_prerelease_title">Pre-release available</string>
+    <string name="self_update_prerelease_note">Pre-releases may be unstable. You can wait for a stable release.</string>
     <string name="self_update_install_failed_note">Installation failed. The downloaded APK is still available.</string>
 
     <!-- 关于 -->
     <string name="settings_about_group">About</string>
+    <string name="settings_changelog">Changelog</string>
+    <string name="changelog_empty">No changelog available for this version</string>
     <string name="settings_github_repo">GitHub repository</string>
     <string name="settings_license">License</string>
     <string name="settings_cache_summary">Packages and other cache</string>

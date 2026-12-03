@@ -99,8 +99,8 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
                     show = true
                 }
             }
-        } else if (release != null && release.tag != dismissedTag && !release.incomparable) {
-            // 自动检查发现新版：每版本自动弹一次；无法比较版本不弹（不宣称「有更新」，
+        } else if (release != null && release.tag != dismissedTag && !release.incomparable && !release.isPrerelease) {
+            // 自动检查发现新版：每版本自动弹一次；无法比较版本与测试版不自动弹（不宣称「有更新」，
             // design.md:183）——入口在设置页版本行，用户主动点开再看
             show = true
         } else if (
@@ -115,6 +115,8 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
     }
 
     // show 直通（勿用 if 包裹）：退场动画依赖组件持续组合（与全 App 弹层同一约定）
+    val matchedMeta = releaseMeta?.takeIf { it.tag == contentTag }
+    val isPrerelease = release?.isPrerelease ?: (matchedMeta?.isPrerelease == true)
     val scroll = key(contentTag) { rememberScrollState() }
     CandySheet(
         show = show,
@@ -127,7 +129,10 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
         onDismissFinished = { scope.launch { scroll.scrollTo(0) } },
         startAction = {
             SheetScrollToTopTitle(
-                text = stringResource(R.string.notif_update_ready_title),
+                text = stringResource(
+                    if (isPrerelease) R.string.self_update_prerelease_title
+                    else R.string.notif_update_ready_title,
+                ),
                 canScroll = scroll.canScrollBackward,
                 scrollToTop = scroll::scrollToTop,
             )
@@ -144,7 +149,6 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
             val motionEnabled = rememberMotionEnabled()
 
             // 与当前 tag 匹配的元数据：下载中/已下载/失败阶段均持续保留版本体积、发布时间与更新日志
-            val matchedMeta = releaseMeta?.takeIf { it.tag == contentTag }
             val activeNotes = release?.notes ?: matchedMeta?.notes
             val activePublishedAt = release?.publishedAt ?: matchedMeta?.publishedAt
             val downloadedFileSize = remember(downloaded?.file) {
@@ -301,7 +305,7 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
                                     )
                                     SelfUpdater.Reason.NETWORK -> PrimaryButton(
                                         text = stringResource(R.string.retry),
-                                        onClick = { runAction { selfUpdater.check() } },
+                                        onClick = { runAction { selfUpdater.check(includePrerelease = true) } },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                     // 限流：立即重试只会再吃 403，文案已说明稍后再试
@@ -345,6 +349,14 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
                         publishedAt = activePublishedAt,
                         showArrow = showArrow,
                     )
+                    if (isPrerelease) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = stringResource(R.string.self_update_prerelease_note),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onBackgroundVariant,
+                        )
+                    }
                     if (isIncomparable) {
                         Spacer(Modifier.height(10.dp))
                         Text(
