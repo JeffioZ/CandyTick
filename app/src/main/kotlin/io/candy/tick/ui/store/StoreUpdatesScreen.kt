@@ -429,9 +429,9 @@ fun StoreUpdatesScreen(
                         selected = currentTab,
                         position = tabPosition,
                         items = listOf(
-                            StoreTabItem(stringResource(R.string.store_tab_updatable_name), state.availableCount),
-                            StoreTabItem(stringResource(R.string.store_tab_all_name), state.allInstalled.size),
-                            StoreTabItem(stringResource(R.string.store_tab_skipped_name), state.skipped.size),
+                            StoreTabItem(stringResource(R.string.store_tab_updatable_name), state.availableCount, R.drawable.ic_download),
+                            StoreTabItem(stringResource(R.string.store_tab_all_name), state.allInstalled.size, R.drawable.ic_package),
+                            StoreTabItem(stringResource(R.string.store_tab_skipped_name), state.skipped.size, R.drawable.ic_hide),
                         ),
                         onSelect = { tab ->
                             val idx = StoreFilterTab.entries.indexOf(tab)

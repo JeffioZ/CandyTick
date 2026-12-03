@@ -357,8 +357,8 @@ private fun SearchContent(
     iconRevision: Int,
     onRetry: () -> Unit,
     onSelectDiscoverCategory: (DiscoverCategory) -> Unit,
-    onShuffleDiscover: () -> Unit,
-    onRetryDiscover: (Boolean) -> Unit,
+    onShuffleDiscover: (DiscoverCategory) -> Unit,
+    onRetryDiscover: (DiscoverCategory, Boolean) -> Unit,
     onPick: (io.candy.tick.data.RepoInfo, ResultIcon?) -> Unit,
 ) {
     when {
@@ -461,25 +461,17 @@ internal fun RepoResultCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (rank != null) {
-                    Text(
-                        text = rank.toString(),
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontWeight = if (rank <= 3) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (rank <= 3) scheme.primaryVariant else scheme.onBackgroundVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.width(22.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                }
-                Box(modifier = Modifier.weight(1f)) {
-                    RepoIdentityHeader(
-                        owner = info.owner,
-                        repo = info.repo,
-                        stars = info.stars,
-                        badge = if (subscribed) {
-                            {
+            RepoIdentityHeader(
+                owner = info.owner,
+                repo = info.repo,
+                stars = info.stars,
+                badge = if (subscribed || rank != null) {
+                    {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (subscribed) {
                                 Text(
                                     text = stringResource(R.string.add_discover_subscribed),
                                     style = MiuixTheme.textStyles.footnote2,
@@ -490,11 +482,14 @@ internal fun RepoResultCard(
                                         .padding(horizontal = 6.dp, vertical = 2.dp),
                                 )
                             }
-                        } else null,
-                    ) {
-                        RepoAvatar(info.owner, info.repo, repoAvatarIcon(linkedPackage, icon), 48.dp, 12.dp)
+                            if (rank != null) {
+                                RankBadge(rank = rank)
+                            }
+                        }
                     }
-                }
+                } else null,
+            ) {
+                RepoAvatar(info.owner, info.repo, repoAvatarIcon(linkedPackage, icon), 48.dp, 12.dp)
             }
             if (!info.description.isNullOrBlank()) {
                 Spacer(Modifier.height(6.dp))
@@ -508,6 +503,29 @@ internal fun RepoResultCard(
             }
         }
     }
+}
+
+@Composable
+private fun RankBadge(rank: Int) {
+    val scheme = MiuixTheme.colorScheme
+    val (bg, fg, weight) = when (rank) {
+        1 -> Triple(scheme.primaryVariant, scheme.onPrimary, FontWeight.SemiBold)
+        2, 3 -> Triple(scheme.primaryVariant.copy(alpha = 0.14f), scheme.primaryVariant, FontWeight.SemiBold)
+        else -> Triple(scheme.onSurface.copy(alpha = 0.06f), scheme.onBackgroundVariant, FontWeight.Medium)
+    }
+    Text(
+        text = "#$rank",
+        style = MiuixTheme.textStyles.footnote2.copy(
+            fontWeight = weight,
+            fontFeatureSettings = "tnum",
+        ),
+        color = fg,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(bg)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
 }
 
 @Composable

@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -13,8 +12,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,25 +25,32 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -61,6 +66,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.data.DiscoverCategory
@@ -70,6 +77,7 @@ import io.candy.tick.ui.common.InlineErrorRow
 import io.candy.tick.ui.common.LoadingDots
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.StatusPage
+import io.candy.tick.ui.common.collectPressTint
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.rememberSkeletonPulseState
 import io.candy.tick.ui.common.skeletonBaseColor
@@ -90,214 +98,247 @@ internal fun AddDiscoverSection(
     onReleaseListState: (LazyListState) -> Unit,
     iconRevision: Int,
     onSelectCategory: (DiscoverCategory) -> Unit,
-    onShuffle: () -> Unit,
-    onRetry: (forceRefresh: Boolean) -> Unit,
+    onShuffle: (DiscoverCategory) -> Unit,
+    onRetry: (DiscoverCategory, Boolean) -> Unit,
     onPick: (RepoInfo, ResultIcon?) -> Unit,
 ) {
     val motion = rememberMotionEnabled()
     val scope = rememberCoroutineScope()
-    val shuffleRotation = remember { Animatable(0f) }
-    var shuffleGeneration by remember { mutableIntStateOf(0) }
-    var hasLoadedOnce by remember { androidx.compose.runtime.mutableStateOf(false) }
-    if (discover.trending.isNotEmpty()) {
-        hasLoadedOnce = true
+    val categories = DiscoverCategory.entries
+    val pagerState = rememberPagerState(
+        initialPage = categories.indexOf(discover.category).coerceAtLeast(0),
+        pageCount = { categories.size },
+    )
+    val listStates = remember { List(categories.size) { LazyListState() } }
+
+    // 停稳在某页时才按需加载，不偷跑未访问分类的网络配额
+    LaunchedEffect(pagerState.settledPage) {
+        onSelectCategory(categories[pagerState.settledPage])
+    }
+    val activeListState = listStates[pagerState.currentPage]
+    DisposableEffect(activeListState) {
+        onActiveListStateChange(activeListState)
+        onDispose { onReleaseListState(activeListState) }
     }
 
+    val tabPosition = remember(pagerState) {
+        derivedStateOf {
+            (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                .coerceIn(0f, (categories.size - 1).toFloat())
+        }
+    }
+    val currentTab = categories[pagerState.currentPage]
+
     Column(modifier = Modifier.fillMaxSize()) {
-        // 分类标签始终可点：即使当前分类加载失败，也可随时切换到其他有缓存的分类
         DiscoverHeaderBar(
-            selected = discover.category,
-            onSelectCategory = onSelectCategory,
+            selected = currentTab,
+            position = tabPosition,
+            onSelectCategory = { cat ->
+                val idx = categories.indexOf(cat)
+                if (idx >= 0) {
+                    scope.launch {
+                        if (motion) pagerState.animateScrollToPage(idx)
+                        else pagerState.scrollToPage(idx)
+                    }
+                }
+            },
             motionEnabled = motion,
         )
 
         Spacer(Modifier.height(8.dp))
 
-        val initialGracePending = !hasLoadedOnce && discover.loading && discover.trending.isEmpty()
-        val initialSkeletonReady = firstPagePlaceholderReady(initialGracePending)
-        val contentPhase = when {
-            discover.loading && discover.trending.isEmpty() -> {
-                if (!hasLoadedOnce && !initialSkeletonReady) "grace" else "skeleton"
-            }
-            discover.error != null && discover.trending.isEmpty() -> "error"
-            discover.trending.isEmpty() -> "empty"
-            else -> "loaded-${discover.category.name}"
+        HorizontalPager(
+            state = pagerState,
+            beyondViewportPageCount = 1,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        ) { pageIndex ->
+            val category = categories[pageIndex]
+            val pageState = discover.page(category)
+            DiscoverCategoryPage(
+                category = category,
+                pageState = pageState,
+                discoverPackages = discoverPackages,
+                subscribedIds = subscribedIds,
+                listState = listStates[pageIndex],
+                iconRevision = iconRevision,
+                motion = motion,
+                isInitialPage = pageIndex == 0,
+                onShuffle = { onShuffle(category) },
+                onRetry = { force -> onRetry(category, force) },
+                onPick = onPick,
+            )
         }
-        val phaseDuration = if (motion) Motion.PHASE else 0
-        val fadeOutDuration = if (motion) 70 else 0
+    }
+}
 
-        AnimatedContent(
-            targetState = contentPhase,
-            transitionSpec = {
-                val spec = if (!motion || targetState == "grace") {
+@Composable
+private fun DiscoverCategoryPage(
+    category: DiscoverCategory,
+    pageState: AddViewModel.DiscoverPageState,
+    discoverPackages: Map<Long, String>,
+    subscribedIds: Set<Long>,
+    listState: LazyListState,
+    iconRevision: Int,
+    motion: Boolean,
+    isInitialPage: Boolean,
+    onShuffle: () -> Unit,
+    onRetry: (Boolean) -> Unit,
+    onPick: (RepoInfo, ResultIcon?) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val shuffleRotation = remember(category) { Animatable(0f) }
+    var shuffleGeneration by remember(category) { mutableIntStateOf(0) }
+
+    val awaitingInitialLoad = pageState.trending.isEmpty() && pageState.error == null &&
+        (pageState.loading || !pageState.loaded)
+    val initialGracePending = isInitialPage && !pageState.loaded && awaitingInitialLoad
+    val initialSkeletonReady = firstPagePlaceholderReady(initialGracePending)
+    val contentPhase = when {
+        awaitingInitialLoad -> if (isInitialPage && !pageState.loaded && !initialSkeletonReady) "grace" else "skeleton"
+        pageState.error != null && pageState.trending.isEmpty() -> "error"
+        pageState.trending.isEmpty() -> "empty"
+        else -> "loaded"
+    }
+    val phaseDuration = if (motion) Motion.PHASE else 0
+    val microDuration = if (motion) Motion.MICRO else 0
+    val fadeOutDuration = if (motion) 70 else 0
+
+    AnimatedContent(
+        targetState = contentPhase,
+        transitionSpec = {
+            val spec = when {
+                !motion || targetState == "grace" -> {
                     EnterTransition.None togetherWith ExitTransition.None
-                } else if (initialState == "grace") {
-                    fadeIn(tween(phaseDuration)) togetherWith ExitTransition.None
-                } else {
+                }
+                initialState == "grace" -> {
+                    fadeIn(tween(microDuration, easing = Motion.Decelerate)) togetherWith ExitTransition.None
+                }
+                // 骨架变真实数据：真实内容立即柔和淡入覆盖，底层骨架延迟退场，避免中间露出空白底色
+                initialState == "skeleton" && targetState == "loaded" -> {
+                    fadeIn(tween(microDuration, easing = Motion.Decelerate)) togetherWith
+                        fadeOut(tween(microDuration, delayMillis = microDuration / 2))
+                }
+                else -> {
                     fadeIn(tween(phaseDuration, delayMillis = fadeOutDuration)) togetherWith
                         fadeOut(tween(fadeOutDuration))
                 }
-                spec.using(SizeTransform(clip = false))
-            },
-            label = "discoverPhase",
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-        ) { phase ->
-            when {
-                phase == "grace" -> Box(Modifier.fillMaxSize())
-                phase == "skeleton" -> DiscoverSkeletonList(motionEnabled = motion)
-                phase == "error" -> StatusPage(
-                    isError = true,
-                    title = stringResource(R.string.add_discover_load_failed),
-                    subtitle = discover.error?.let { sourceErrorText(it) },
-                    actionLabel = stringResource(R.string.retry),
-                    onAction = { onRetry(false) },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .wrapContentHeight()
-                        .padding(vertical = 16.dp),
-                )
-                phase == "empty" -> StatusPage(
-                    icon = ImageVector.vectorResource(R.drawable.ic_search),
-                    compact = true,
-                    title = stringResource(R.string.add_discover_empty),
-                    actionLabel = stringResource(R.string.retry),
-                    onAction = { onRetry(true) },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .wrapContentHeight()
-                        .padding(vertical = 16.dp),
-                )
-                else -> {
-                    val categoryListState = remember(phase) { LazyListState() }
-                    DisposableEffect(categoryListState) {
-                        onActiveListStateChange(categoryListState)
-                        onDispose { onReleaseListState(categoryListState) }
-                    }
-                    LazyColumn(
-                        state = categoryListState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 32.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (discover.isStale) {
-                            item(key = "discover-stale") {
-                                InlineErrorRow(
-                                    message = stringResource(R.string.add_discover_stale_hint),
-                                    onRetry = { onRetry(true) },
-                                    showRetryLabel = true,
-                                )
-                            }
-                        }
-
-                        item(key = "discover-random-header") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.add_discover_random_title),
-                                    style = MiuixTheme.textStyles.subtitle,
-                                    color = MiuixTheme.colorScheme.onBackground,
-                                )
-                                CompactTextAction(
-                                    alignment = Alignment.CenterEnd,
-                                    onClick = {
-                                        shuffleGeneration++
-                                        onShuffle()
-                                        if (motion) {
-                                            scope.launch {
-                                                shuffleRotation.snapTo(0f)
-                                                shuffleRotation.animateTo(360f, tween(Motion.PANEL))
-                                            }
-                                        }
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_refresh),
-                                        contentDescription = null,
-                                        tint = MiuixTheme.colorScheme.primaryVariant,
-                                        modifier = Modifier
-                                            .size(14.dp)
-                                            .graphicsLayer { rotationZ = shuffleRotation.value },
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.add_discover_shuffle),
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = MiuixTheme.colorScheme.primaryVariant,
-                                    )
-                                }
-                            }
-                        }
-
-                        item(key = "discover-random-cards") {
-                            AnimatedContent(
-                                targetState = shuffleGeneration to discover.randomPicks,
-                                transitionSpec = {
-                                    if (!motion) {
-                                        EnterTransition.None togetherWith ExitTransition.None
-                                    } else {
-                                        (fadeIn(tween(phaseDuration, delayMillis = fadeOutDuration)) togetherWith
-                                            fadeOut(tween(fadeOutDuration)))
-                                            .using(SizeTransform(clip = false))
-                                    }
-                                },
-                                label = "randomPicks",
-                            ) { (_, picks) ->
-                                when {
-                                    discover.randomAllSubscribed -> {
-                                        AllSubscribedPlaceholder()
-                                    }
-                                    picks.isEmpty() -> Unit
-                                    else -> {
-                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            for (info in picks) {
-                                                RepoResultCard(
-                                                    info = info,
-                                                    linkedPackage = discoverPackages[info.githubId],
-                                                    iconRevision = iconRevision,
-                                                    subscribed = info.githubId in subscribedIds,
-                                                    onPick = onPick,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        item(key = "discover-trending-header") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.add_discover_trending_title),
-                                    style = MiuixTheme.textStyles.subtitle,
-                                    color = MiuixTheme.colorScheme.onBackground,
-                                )
-                                if (discover.loading) {
-                                    LoadingDots(dotSize = 4.dp)
-                                }
-                            }
-                        }
-
-                        itemsIndexed(
-                            items = discover.trending,
-                            key = { _, info -> "trending-${discover.category.name}-${info.githubId}" },
-                        ) { index, info ->
-                            RepoResultCard(
-                                info = info,
-                                linkedPackage = discoverPackages[info.githubId],
-                                iconRevision = iconRevision,
-                                rank = index + 1,
-                                subscribed = info.githubId in subscribedIds,
-                                onPick = onPick,
+            }
+            spec.using(SizeTransform(clip = false))
+        },
+        label = "discoverPagePhase",
+        modifier = Modifier.fillMaxSize(),
+    ) { phase ->
+        when (phase) {
+            "grace" -> Box(Modifier.fillMaxSize())
+            "skeleton" -> DiscoverSkeletonList(motionEnabled = motion)
+            "error" -> StatusPage(
+                isError = true,
+                title = stringResource(R.string.add_discover_load_failed),
+                subtitle = pageState.error?.let { sourceErrorText(it) },
+                actionLabel = stringResource(R.string.retry),
+                onAction = { onRetry(false) },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .wrapContentHeight()
+                    .padding(vertical = 16.dp),
+            )
+            "empty" -> StatusPage(
+                icon = ImageVector.vectorResource(R.drawable.ic_search),
+                compact = true,
+                title = stringResource(R.string.add_discover_empty),
+                actionLabel = stringResource(R.string.retry),
+                onAction = { onRetry(true) },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .wrapContentHeight()
+                    .padding(vertical = 16.dp),
+            )
+            else -> {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (pageState.isStale) {
+                        item(key = "discover-stale") {
+                            InlineErrorRow(
+                                message = stringResource(R.string.add_discover_stale_hint),
+                                onRetry = { onRetry(true) },
+                                showRetryLabel = true,
                             )
                         }
+                    }
+
+                    item(key = "discover-random-header") {
+                        RandomHeaderRow(
+                            shuffleEnabled = true,
+                            rotationDegrees = shuffleRotation.value,
+                            onShuffle = {
+                                shuffleGeneration++
+                                onShuffle()
+                                if (motion) {
+                                    scope.launch {
+                                        shuffleRotation.snapTo(0f)
+                                        shuffleRotation.animateTo(360f, tween(Motion.PANEL))
+                                    }
+                                }
+                            },
+                        )
+                    }
+
+                    item(key = "discover-random-cards") {
+                        AnimatedContent(
+                            targetState = shuffleGeneration to pageState.randomPicks,
+                            transitionSpec = {
+                                if (!motion) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    (fadeIn(tween(phaseDuration, delayMillis = fadeOutDuration)) togetherWith
+                                        fadeOut(tween(fadeOutDuration)))
+                                        .using(SizeTransform(clip = false))
+                                }
+                            },
+                            label = "randomPicks",
+                        ) { (_, picks) ->
+                            when {
+                                pageState.randomAllSubscribed -> AllSubscribedPlaceholder()
+                                picks.isEmpty() -> Unit
+                                else -> {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        for (info in picks) {
+                                            RepoResultCard(
+                                                info = info,
+                                                linkedPackage = discoverPackages[info.githubId],
+                                                iconRevision = iconRevision,
+                                                subscribed = info.githubId in subscribedIds,
+                                                onPick = onPick,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "discover-trending-header") {
+                        TrendingHeaderRow(loading = pageState.loading)
+                    }
+
+                    itemsIndexed(
+                        items = pageState.trending,
+                        key = { _, info -> "trending-${category.name}-${info.githubId}" },
+                    ) { index, info ->
+                        RepoResultCard(
+                            info = info,
+                            linkedPackage = discoverPackages[info.githubId],
+                            iconRevision = iconRevision,
+                            rank = index + 1,
+                            subscribed = info.githubId in subscribedIds,
+                            onPick = onPick,
+                        )
                     }
                 }
             }
@@ -306,60 +347,157 @@ internal fun AddDiscoverSection(
 }
 
 @Composable
+private fun RandomHeaderRow(
+    shuffleEnabled: Boolean,
+    rotationDegrees: Float = 0f,
+    onShuffle: () -> Unit = {},
+) {
+    val scheme = MiuixTheme.colorScheme
+    val actionColor = if (shuffleEnabled) scheme.primaryVariant else scheme.onBackgroundVariant.copy(alpha = 0.45f)
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = stringResource(R.string.add_discover_random_title),
+            style = MiuixTheme.textStyles.subtitle,
+            color = scheme.onBackground,
+        )
+        CompactTextAction(
+            enabled = shuffleEnabled,
+            alignment = Alignment.CenterEnd,
+            onClick = onShuffle,
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.ic_refresh),
+                contentDescription = null,
+                tint = actionColor,
+                modifier = Modifier
+                    .size(14.dp)
+                    .graphicsLayer { rotationZ = rotationDegrees },
+            )
+            Text(
+                text = stringResource(R.string.add_discover_shuffle),
+                style = MiuixTheme.textStyles.footnote1,
+                color = actionColor,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TrendingHeaderRow(loading: Boolean = false) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = stringResource(R.string.add_discover_trending_title),
+            style = MiuixTheme.textStyles.subtitle,
+            color = MiuixTheme.colorScheme.onBackground,
+        )
+        if (loading) {
+            LoadingDots(dotSize = 4.dp)
+        }
+    }
+}
+
+private val DiscoverTabInset = 3.dp
+private val DiscoverTabTrackShape = RoundedCornerShape(16.dp)
+private val DiscoverTabThumbRadius = 16.dp - DiscoverTabInset
+
+/** 与详情页 DetailTabs / 商店页 StoreTabs 统一风格的带图标 3 槽滑动页签 */
+@Composable
 private fun DiscoverHeaderBar(
     selected: DiscoverCategory,
+    position: State<Float>,
     onSelectCategory: (DiscoverCategory) -> Unit,
     motionEnabled: Boolean,
 ) {
     val scheme = MiuixTheme.colorScheme
-    Row(
+    val tabs = DiscoverCategory.entries
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .background(scheme.secondaryVariant, DiscoverTabTrackShape)
+            .padding(horizontal = DiscoverTabInset),
     ) {
-        for (cat in DiscoverCategory.entries) {
-            val isSelected = cat == selected
-            val duration = if (motionEnabled) Motion.MICRO else 0
-            val bg by animateColorAsState(
-                targetValue = if (isSelected) scheme.primaryVariant else scheme.surface,
-                animationSpec = tween(duration),
-                label = "chipBg",
-            )
-            val fg by animateColorAsState(
-                targetValue = if (isSelected) scheme.onPrimary else scheme.onBackgroundVariant,
-                animationSpec = tween(duration),
-                label = "chipFg",
-            )
-            val labelRes = when (cat) {
-                DiscoverCategory.ANDROID -> R.string.add_discover_cat_android
-                DiscoverCategory.TRENDING -> R.string.add_discover_cat_trending
-                DiscoverCategory.RISING -> R.string.add_discover_cat_rising
-            }
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 44.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .selectable(
-                        selected = isSelected,
-                        role = Role.Tab,
-                        onClick = { onSelectCategory(cat) },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    val count = tabs.size
+                    if (count <= 0) return@drawBehind
+                    val tabWidth = size.width / count
+                    val start = tabWidth * position.value
+                    val left = if (layoutDirection == LayoutDirection.Ltr) start else size.width - start - tabWidth
+                    val inset = DiscoverTabInset.toPx()
+                    drawRoundRect(
+                        color = scheme.surface,
+                        topLeft = Offset(left, inset),
+                        size = Size(tabWidth, size.height - 2 * inset),
+                        cornerRadius = CornerRadius(DiscoverTabThumbRadius.toPx()),
+                    )
+                }
+                .selectableGroup(),
+        ) {
+            for (cat in tabs) {
+                val isSelected = cat == selected
+                val source = remember { MutableInteractionSource() }
+                val press = remember { Animatable(0f) }
+                var focused by remember { mutableStateOf(false) }
+                LaunchedEffect(source) { collectPressTint(source, press) { focused = it } }
+                val (labelRes, iconRes) = when (cat) {
+                    DiscoverCategory.ANDROID -> R.string.add_discover_cat_android to R.drawable.ic_package
+                    DiscoverCategory.TRENDING -> R.string.add_discover_cat_trending to R.drawable.ic_star
+                    DiscoverCategory.RISING -> R.string.add_discover_cat_rising to R.drawable.ic_globe
+                }
+                val foreground = if (isSelected) scheme.onSurface else scheme.onBackgroundVariant
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(bg)
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .then(if (focused) Modifier.border(1.dp, scheme.primaryVariant, DiscoverTabTrackShape) else Modifier)
+                        .selectable(
+                            selected = isSelected,
+                            interactionSource = source,
+                            indication = null,
+                            role = Role.Tab,
+                        ) {
+                            if (!isSelected) onSelectCategory(cat)
+                        }
+                        .padding(vertical = DiscoverTabInset, horizontal = 6.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = stringResource(labelRes),
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = fg,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                        modifier = Modifier.graphicsLayer {
+                            val amount = press.value
+                            scaleX = if (motionEnabled) 1f - 0.035f * amount else 1f
+                            scaleY = scaleX
+                        },
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(iconRes),
+                            contentDescription = null,
+                            tint = foreground,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = stringResource(labelRes),
+                            style = MiuixTheme.textStyles.body2.copy(
+                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                            ),
+                            color = foreground,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -402,35 +540,14 @@ private fun DiscoverSkeletonList(motionEnabled: Boolean) {
             .padding(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // 与真实「随机推荐」行（CompactTextAction minHeight = 48.dp）保持同高同位，消除加载完后的位置跳跃
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 2.dp)
-                .height(48.dp),
-        ) {
-            val c = baseColor.copy(alpha = baseColor.alpha * (pulseState?.value ?: 0.85f))
-            val r = CornerRadius(5.dp.toPx())
-            val titleH = 18.dp.toPx()
-            val actionH = 16.dp.toPx()
-            val rightW = 52.dp.toPx()
-            drawRoundRect(c, Offset(0f, (size.height - titleH) / 2f), Size(72.dp.toPx(), titleH), r)
-            drawRoundRect(c, Offset(size.width - rightW, (size.height - actionH) / 2f), Size(rightW, actionH), r)
-        }
+        // 复用真实标题行，仅对下方卡片做骨架占位，彻底消除加载前后的标题位置跳跃
+        RandomHeaderRow(shuffleEnabled = false)
         repeat(2) {
-            DiscoverSkeletonCard(baseColor, pulseState, withRank = false)
+            DiscoverSkeletonCard(baseColor, pulseState)
         }
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp)
-                .height(20.dp),
-        ) {
-            val c = baseColor.copy(alpha = baseColor.alpha * (pulseState?.value ?: 0.85f))
-            drawRoundRect(c, Offset.Zero, Size(72.dp.toPx(), 18.dp.toPx()), CornerRadius(5.dp.toPx()))
-        }
+        TrendingHeaderRow(loading = false)
         repeat(5) {
-            DiscoverSkeletonCard(baseColor, pulseState, withRank = true)
+            DiscoverSkeletonCard(baseColor, pulseState)
         }
     }
 }
@@ -439,7 +556,6 @@ private fun DiscoverSkeletonList(motionEnabled: Boolean) {
 private fun DiscoverSkeletonCard(
     baseColor: Color,
     pulseState: State<Float>?,
-    withRank: Boolean,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Canvas(
@@ -451,14 +567,9 @@ private fun DiscoverSkeletonCard(
             val color = baseColor.copy(alpha = baseColor.alpha * (pulseState?.value ?: 0.85f))
             val smallR = CornerRadius(4.dp.toPx())
             val iconR = CornerRadius(12.dp.toPx())
-            var x = 0f
-            if (withRank) {
-                drawRoundRect(color, Offset(3.dp.toPx(), 18.dp.toPx()), Size(16.dp.toPx(), 12.dp.toPx()), smallR)
-                x += 28.dp.toPx()
-            }
             val avatarSize = 48.dp.toPx()
-            drawRoundRect(color, Offset(x, 0f), Size(avatarSize, avatarSize), iconR)
-            val textX = x + avatarSize + 12.dp.toPx()
+            drawRoundRect(color, Offset.Zero, Size(avatarSize, avatarSize), iconR)
+            val textX = avatarSize + 12.dp.toPx()
             val textMaxW = (size.width - textX).coerceAtLeast(0f)
             drawRoundRect(color, Offset(textX, 6.dp.toPx()), Size(textMaxW * 0.55f, 14.dp.toPx()), smallR)
             drawRoundRect(color, Offset(textX, 26.dp.toPx()), Size(textMaxW * 0.32f, 12.dp.toPx()), smallR)

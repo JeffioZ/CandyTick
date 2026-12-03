@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +42,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -50,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.collectPressTint
 import io.candy.tick.ui.common.rememberMotionEnabled
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -60,6 +64,7 @@ private val TabThumbRadius = 16.dp - TabInset
 internal data class StoreTabItem(
     val label: String,
     val count: Int,
+    val icon: Int? = null,
 )
 
 /**
@@ -139,6 +144,14 @@ internal fun StoreTabs(
                             scaleY = scaleX
                         },
                     ) {
+                        if (item?.icon != null) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(item.icon),
+                                contentDescription = null,
+                                tint = textColor,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
                         Text(
                             text = item?.label.orEmpty(),
                             color = textColor,

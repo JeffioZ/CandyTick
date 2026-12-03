@@ -63,15 +63,24 @@ class AddViewModel(
     }
 
     @Immutable
-    data class DiscoverState(
-        val category: DiscoverCategory = DiscoverCategory.ANDROID,
+    data class DiscoverPageState(
         val loading: Boolean = false,
+        val loaded: Boolean = false,
         val error: SourceError? = null,
         val isStale: Boolean = false,
         val trending: List<RepoInfo> = emptyList(),
         val randomPicks: List<RepoInfo> = emptyList(),
         val randomAllSubscribed: Boolean = false,
     )
+
+    @Immutable
+    data class DiscoverState(
+        val category: DiscoverCategory = DiscoverCategory.ANDROID,
+        val pages: Map<DiscoverCategory, DiscoverPageState> = emptyMap(),
+    ) {
+        fun page(cat: DiscoverCategory): DiscoverPageState = pages[cat] ?: DiscoverPageState()
+        val activePage: DiscoverPageState get() = page(category)
+    }
 
     @Immutable
     data class UiState(
@@ -131,22 +140,25 @@ class AddViewModel(
                 val resultPkgs = if (current.results.repositories.isNotEmpty()) {
                     current.results.repositories.linkedPackages(repos)
                 } else current.resultPackages
-                val discoverPkgs = if (current.discover.trending.isNotEmpty()) {
-                    current.discover.trending.linkedPackages(repos)
+                val allDiscoverRepos = current.discover.pages.values.flatMap { it.trending }
+                val discoverPkgs = if (allDiscoverRepos.isNotEmpty()) {
+                    allDiscoverRepos.linkedPackages(repos)
                 } else current.discoverPackages
-                val allSubscribed = current.discover.trending.isNotEmpty() &&
-                    current.discover.trending.all { it.githubId in subscribed }
+                val updatedPages = current.discover.pages.mapValues { (_, page) ->
+                    val allSub = page.trending.isNotEmpty() && page.trending.all { it.githubId in subscribed }
+                    if (allSub == page.randomAllSubscribed) page else page.copy(randomAllSubscribed = allSub)
+                }
                 if (subscribed != current.subscribedIds ||
                     resultPkgs != current.resultPackages ||
                     discoverPkgs != current.discoverPackages ||
-                    allSubscribed != current.discover.randomAllSubscribed
+                    updatedPages != current.discover.pages
                 ) {
                     _state.update {
                         it.copy(
                             subscribedIds = subscribed,
                             resultPackages = resultPkgs,
                             discoverPackages = discoverPkgs,
-                            discover = it.discover.copy(randomAllSubscribed = allSubscribed),
+                            discover = it.discover.copy(pages = updatedPages),
                         )
                     }
                 }
@@ -200,7 +212,8 @@ class AddViewModel(
         }
         if (parsed == null) {
             val discover = _state.value.discover
-            if (text.isEmpty() && discover.trending.isEmpty() && !discover.loading && discover.error == null) {
+            val active = discover.activePage
+            if (text.isEmpty() && active.trending.isEmpty() && !active.loading && active.error == null) {
                 loadDiscover(discover.category)
             }
             return
@@ -257,7 +270,8 @@ class AddViewModel(
             submit()
         } else {
             val d = _state.value.discover
-            if (_state.value.input.isEmpty() && d.trending.isEmpty() && !d.loading && d.error == null) {
+            val active = d.activePage
+            if (_state.value.input.isEmpty() && active.trending.isEmpty() && !active.loading && active.error == null) {
                 loadDiscover(d.category)
             }
         }
@@ -393,34 +407,48 @@ class AddViewModel(
     // ---- 空态发现流（热门榜单 + 随机推荐） ----
 
     fun selectDiscoverCategory(category: DiscoverCategory) {
-        if (_state.value.discover.category == category && _state.value.discover.trending.isNotEmpty()) return
+        val currentPage = _state.value.discover.page(category)
+        if (currentPage.trending.isNotEmpty() && !currentPage.isStale) {
+            discoverJob?.cancel()
+            activeDiscoverCategory = category
+            _state.update { state ->
+                val cleanedPages = state.discover.pages.mapValues { (cat, page) ->
+                    if (cat != category && page.loading) page.copy(loading = false) else page
+                }
+                state.copy(discover = state.discover.copy(category = category, pages = cleanedPages))
+            }
+            return
+        }
         loadDiscover(category)
     }
 
-    fun retryDiscover(forceRefresh: Boolean = false) {
-        loadDiscover(_state.value.discover.category, forceRefresh = forceRefresh)
+    fun retryDiscover(category: DiscoverCategory = _state.value.discover.category, forceRefresh: Boolean = false) {
+        loadDiscover(category, forceRefresh = forceRefresh)
     }
 
-    fun shuffleRandomPicks() {
+    fun shuffleRandomPicks(category: DiscoverCategory = _state.value.discover.category) {
         val current = _state.value
-        val d = current.discover
-        if (d.trending.isEmpty()) {
-            if (!d.loading) loadDiscover(d.category)
+        val page = current.discover.page(category)
+        if (page.trending.isEmpty()) {
+            if (!page.loading) loadDiscover(category)
             return
         }
-        val seen = seenRandomByCategory.getOrPut(d.category) { mutableSetOf() }
-        val currentIds = d.randomPicks.mapTo(HashSet()) { it.githubId }
+        val seen = seenRandomByCategory.getOrPut(category) { mutableSetOf() }
+        val currentIds = page.randomPicks.mapTo(HashSet()) { it.githubId }
         val (picks, allSubscribed) = pickRandomRepos(
-            trending = d.trending,
+            trending = page.trending,
             subscribedIds = current.subscribedIds,
             currentIds = currentIds,
             seenIds = seen,
         )
-        _state.update {
-            it.copy(
-                discover = it.discover.copy(
-                    randomPicks = picks,
-                    randomAllSubscribed = allSubscribed,
+        _state.update { state ->
+            val updated = state.discover.page(category).copy(
+                randomPicks = picks,
+                randomAllSubscribed = allSubscribed,
+            )
+            state.copy(
+                discover = state.discover.copy(
+                    pages = state.discover.pages + (category to updated),
                 ),
             )
         }
@@ -440,16 +468,18 @@ class AddViewModel(
         }
         discoverJob = viewModelScope.launch {
             _state.update { state ->
-                val sameCategory = state.discover.category == category
+                val cleaned = state.discover.pages.mapValues { (cat, page) ->
+                    if (cat != category && page.loading) page.copy(loading = false) else page
+                }
+                val prev = cleaned[category] ?: DiscoverPageState()
+                val nextPage = prev.copy(
+                    loading = true,
+                    error = null,
+                )
                 state.copy(
-                    discover = DiscoverState(
+                    discover = state.discover.copy(
                         category = category,
-                        loading = true,
-                        error = null,
-                        isStale = if (sameCategory) state.discover.isStale else false,
-                        trending = if (sameCategory) state.discover.trending else emptyList(),
-                        randomPicks = if (sameCategory) state.discover.randomPicks else emptyList(),
-                        randomAllSubscribed = false,
+                        pages = cleaned + (category to nextPage),
                     ),
                 )
             }
@@ -459,9 +489,11 @@ class AddViewModel(
             } catch (e: SourceException) {
                 if (category == activeDiscoverCategory) {
                     _state.update { state ->
-                        if (state.discover.category != category) state
-                        else state.copy(
-                            discover = state.discover.copy(loading = false, error = e.error),
+                        val prev = state.discover.page(category)
+                        state.copy(
+                            discover = state.discover.copy(
+                                pages = state.discover.pages + (category to prev.copy(loading = false, error = e.error)),
+                            ),
                         )
                     }
                 }
@@ -473,7 +505,6 @@ class AddViewModel(
         if (category != activeDiscoverCategory) return
         val repos = repository.state.value.repos
         val subscribed = repos.mapTo(HashSet()) { it.id }
-        val packages = result.repositories.linkedPackages(repos)
         val seen = seenRandomByCategory.getOrPut(category) { mutableSetOf() }
         val (picks, allSubscribed) = pickRandomRepos(
             trending = result.repositories,
@@ -482,17 +513,26 @@ class AddViewModel(
             seenIds = seen,
         )
         _state.update { state ->
+            val cleaned = state.discover.pages.mapValues { (cat, page) ->
+                if (cat != category && page.loading) page.copy(loading = false) else page
+            }
+            val newPage = DiscoverPageState(
+                loading = false,
+                loaded = true,
+                error = null,
+                isStale = result.isStale,
+                trending = result.repositories,
+                randomPicks = picks,
+                randomAllSubscribed = allSubscribed,
+            )
+            val newPages = cleaned + (category to newPage)
+            val allPackages = newPages.values.flatMap { it.trending }.linkedPackages(repos)
             state.copy(
                 subscribedIds = subscribed,
-                discoverPackages = packages,
-                discover = DiscoverState(
+                discoverPackages = allPackages,
+                discover = state.discover.copy(
                     category = category,
-                    loading = false,
-                    error = null,
-                    isStale = result.isStale,
-                    trending = result.repositories,
-                    randomPicks = picks,
-                    randomAllSubscribed = allSubscribed,
+                    pages = newPages,
                 ),
             )
         }
