@@ -387,7 +387,7 @@
     <string name="self_update_no_apk">该版本未提供安装包</string>
     <string name="self_update_view_releases">在 GitHub 查看全部版本</string>
     <string name="self_update_incomparable_note">无法判断此版本是否比本机版本更新。</string>
-    <string name="self_update_prerelease_title">发现测试版</string>
+    <string name="self_update_prerelease_title">CandyTick 测试版</string>
     <string name="self_update_prerelease_note">测试版可能不稳定，可等待正式版再更新。</string>
     <string name="self_update_install_failed_note">安装失败，已保留下载的安装包。</string>
 

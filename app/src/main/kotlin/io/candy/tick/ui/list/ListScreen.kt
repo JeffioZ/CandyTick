@@ -1,6 +1,8 @@
 package io.candy.tick.ui.list
 
+import io.candy.tick.ui.common.drawSearchHeaderVeil
 import io.candy.tick.ui.common.topBarProgressiveBlur
+import io.candy.tick.ui.common.topFeatherProgress
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
@@ -57,11 +59,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutBoundsHolder
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -277,10 +278,6 @@ fun ListScreen(
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     var showSearch by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val searchVisibility = remember { MutableTransitionState(showSearch) }.apply { targetState = showSearch }
-    // Capture the populated viewport once, before the field starts taking space.
-    val openingListHeight = remember(showSearch, listState) {
-        if (showSearch && listState.canScrollForward) listState.layoutInfo.viewportSize.height else 0
-    }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val clearSearch = clearTextFieldAction(searchFocus) { vm.setQuery("") }
@@ -347,7 +344,12 @@ fun ListScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .topBarProgressiveBlur(pageBackdrop, active = homeScrolled),
+                        // API 33+ 模糊仅画在顶栏内（搜索展开时背后是纯背景，不关可避免收起搜索后先透明再变模糊）；
+                        // API 29-32 降级态带下沿羽化尾，跟 !showSearch 同步退/进，既不盖搜索框又在收起结束时无缝就位
+                        .topBarProgressiveBlur(
+                            pageBackdrop,
+                            active = homeScrolled && (pageBackdrop != null || !showSearch),
+                        ),
                 ) {
                     SmallTopAppBar(
                     title = "",
@@ -570,139 +572,94 @@ fun ListScreen(
             },
         ) { padding ->
             val topPad = padding.calculateTopPadding()
-            val hasTopInsetBlock = searchVisibility.currentState || searchVisibility.targetState
+            var searchBarHeightPx by remember { mutableIntStateOf(0) }
+            val searchBarHeight = with(LocalDensity.current) { searchBarHeightPx.toDp() }
+            val contentTopPad = topPad + searchBarHeight
+            val searchVeilAlpha by animateFloatAsState(
+                targetValue = if (showSearch) 1f else 0f,
+                animationSpec = if (motionEnabled) tween(Motion.PANEL) else snap(),
+                label = "homeSearchVeil",
+            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(bottom = padding.calculateBottomPadding())
                     .then(if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier),
             ) {
-            // 松手触发刷新：轻触感确认（HyperOS 下拉刷新惯例）
-            // 有已开启的更新来源时，零订阅首页也有内容可以刷新。
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = if (hasTopInsetBlock) topPad else 0.dp),
-                ) {
-                    androidx.compose.animation.AnimatedVisibility(
-                        visibleState = searchVisibility,
-                        enter = if (motionEnabled) androidx.compose.animation.expandVertically(
-                            animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
-                        ) + androidx.compose.animation.fadeIn(
-                            animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
-                        ) else EnterTransition.None,
-                        exit = if (motionEnabled) androidx.compose.animation.shrinkVertically(
-                            animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
-                        ) + androidx.compose.animation.fadeOut(
-                            animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
-                        ) else ExitTransition.None,
-                    ) {
-                        io.candy.tick.ui.common.CandyTextField(
-                            value = state.query,
-                            onValueChange = { vm.setQuery(it) },
-                            maxLength = io.candy.tick.ui.common.InputLimits.SEARCH,
-                            // singleLine 与全 App 输入框统一（此前列表过滤框会折行）
-                            singleLine = true,
-                            label = stringResource(R.string.search_hint),
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                                imeAction = androidx.compose.ui.text.input.ImeAction.Search,
-                            ),
-                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-                                // 实时过滤已出结果：回车只收键盘
-                                onSearch = { keyboard?.hide() },
-                            ),
-                            // 非空清空钮（与添加页/分支/应用选择器同款：同组件同待遇）
-                            trailingIcon = if (state.query.isNotEmpty()) {
-                                { TextFieldActionButton(onClick = clearSearch) }
-                            } else null,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(searchFocus)
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                        )
-                        LaunchedEffect(showSearch) {
-                            if (showSearch) {
-                                snapshotFlow { searchVisibility.isIdle }.first { it }
-                                if (lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED) {
-                                    searchFocus.requestFocus()
-                                }
-                            }
-                        }
-                    }
-                    // 内容切换（空态 ⇄ 列表）：直接切换——Crossfade 包裹与行动画/布局系统
-                    // 交互后真机出现「首仓库卡片沉到屏底」（回归），润色不值得这个风险。
-                    // 语义修复保留：判空只看 items（此前含 !refreshing，空列表下拉刷新会闪切）
-                    if (state.items.isEmpty()) {
-                        val emptyHome: @Composable () -> Unit = {
-                            BoxWithConstraints(Modifier.fillMaxSize()) {
-                                val viewport = Modifier.fillMaxWidth()
-                                    .verticalScroll(emptyScroll)
-                                    .heightIn(min = maxHeight)
-                                if (state.query.isNotBlank()) {
-                                    io.candy.tick.ui.common.StatusPage(
-                                        icon = ImageVector.vectorResource(R.drawable.ic_search),
-                                        title = stringResource(R.string.search_no_results),
-                                        subtitle = stringResource(R.string.search_no_results_hint),
-                                        actionLabel = stringResource(R.string.search_clear),
-                                        onAction = clearSearch.takeIf { showSearch },
-                                        modifier = viewport,
-                                    )
-                                } else {
-                                    val viewportHeight = maxHeight
-                                    val topGap = (if (hasTopInsetBlock) 0.dp else topPad) + 8.dp
-                                    var cardHeightPx by remember { mutableIntStateOf(0) }
-                                    val cardReserve = with(LocalDensity.current) { cardHeightPx.toDp() }
-                                    Column(modifier = viewport) {
-                                        Box(Modifier.onSizeChanged { cardHeightPx = it.height }) {
-                                            io.candy.tick.ui.store.HomeStoreCard(
-                                                prefs = storePrefs,
-                                                storeState = storeState,
-                                                checking = checkingApps,
-                                                onClick = { leaveHome(onOpenStoreUpdates) },
-                                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = topGap),
-                                                onVisibleChanged = { storeCardVisible = it },
-                                            )
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .heightIn(min = (viewportHeight - cardReserve).coerceAtLeast(0.dp)),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            EmptyState(
-                                                onAdd = { leaveHome(onAdd) },
-                                                onImport = { leaveHome(onOpenImport) },
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
-                                        }
+                // 内容切换（空态 ⇄ 列表）：始终延伸至屏顶（y=0），通过 contentTopPad 平滑为搜索框让位，
+                // 避免收起搜索时列表视口瞬跳一个顶栏高度导致羽化 ↔ 模糊两段式割裂。
+                // 语义修复保留：判空只看 items（此前含 !refreshing，空列表下拉刷新会闪切）
+                if (state.items.isEmpty()) {
+                    val emptyHome: @Composable () -> Unit = {
+                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                            val viewport = Modifier.fillMaxWidth()
+                                .verticalScroll(emptyScroll)
+                                .heightIn(min = maxHeight)
+                            if (state.query.isNotBlank()) {
+                                io.candy.tick.ui.common.StatusPage(
+                                    icon = ImageVector.vectorResource(R.drawable.ic_search),
+                                    title = stringResource(R.string.search_no_results),
+                                    subtitle = stringResource(R.string.search_no_results_hint),
+                                    actionLabel = stringResource(R.string.search_clear),
+                                    onAction = clearSearch.takeIf { showSearch },
+                                    modifier = viewport.padding(top = contentTopPad),
+                                )
+                            } else {
+                                val viewportHeight = maxHeight
+                                val topGap = contentTopPad + 8.dp
+                                var cardHeightPx by remember { mutableIntStateOf(0) }
+                                val cardReserve = with(LocalDensity.current) { cardHeightPx.toDp() }
+                                Column(modifier = viewport) {
+                                    Box(Modifier.onSizeChanged { cardHeightPx = it.height }) {
+                                        io.candy.tick.ui.store.HomeStoreCard(
+                                            prefs = storePrefs,
+                                            storeState = storeState,
+                                            checking = checkingApps,
+                                            onClick = { leaveHome(onOpenStoreUpdates) },
+                                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = topGap),
+                                            onVisibleChanged = { storeCardVisible = it },
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = (viewportHeight - cardReserve).coerceAtLeast(0.dp)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        EmptyState(
+                                            onAdd = { leaveHome(onAdd) },
+                                            onImport = { leaveHome(onOpenImport) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
                                     }
                                 }
                             }
                         }
-                        if (canPullWithoutRepos) {
-                            io.candy.tick.ui.common.CandyPullToRefresh(
-                                requestState = storeChecking,
-                                refreshing = { it },
-                                onRefresh = { refresh() },
-                                pullToRefreshState = pullState,
-                                topAppBarScrollBehavior = null,
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
-                                topOffset = if (hasTopInsetBlock) 0.dp else topPad,
-                                content = emptyHome,
-                            )
-                        } else {
-                            Box(Modifier.weight(1f).fillMaxWidth()) { emptyHome() }
-                        }
-                    } else {
+                    }
+                    if (canPullWithoutRepos) {
                         io.candy.tick.ui.common.CandyPullToRefresh(
-                            requestState = vm.manualRefresh,
+                            requestState = storeChecking,
                             refreshing = { it },
                             onRefresh = { refresh() },
                             pullToRefreshState = pullState,
-                            topAppBarScrollBehavior = scrollBehavior,
-                            topOffset = if (hasTopInsetBlock) 0.dp else topPad,
-                        ) {
-                        val listTopPad = (if (hasTopInsetBlock) 0.dp else topPad) + 5.dp
+                            topAppBarScrollBehavior = null,
+                            modifier = Modifier.fillMaxSize(),
+                            topOffset = contentTopPad,
+                            content = emptyHome,
+                        )
+                    } else {
+                        Box(Modifier.fillMaxSize()) { emptyHome() }
+                    }
+                } else {
+                    io.candy.tick.ui.common.CandyPullToRefresh(
+                        requestState = vm.manualRefresh,
+                        refreshing = { it },
+                        onRefresh = { refresh() },
+                        pullToRefreshState = pullState,
+                        topAppBarScrollBehavior = scrollBehavior,
+                        topOffset = contentTopPad,
+                    ) {
+                        val listTopPad = contentTopPad + 5.dp
                         LazyColumn(
                             state = listState,
                             modifier = Modifier
@@ -711,12 +668,7 @@ fun ListScreen(
                                     state = listState,
                                     trackPadding = PaddingValues(top = listTopPad, bottom = 32.dp),
                                 )
-                                .layoutBounds(readViewport.bounds)
-                                .then(
-                                    if (openingListHeight > 0 && !searchVisibility.isIdle) {
-                                        Modifier.holdOpeningViewport(openingListHeight)
-                                    } else Modifier,
-                                ),
+                                .layoutBounds(readViewport.bounds),
                             contentPadding = PaddingValues(
                                 start = 16.dp,
                                 end = 16.dp,
@@ -813,8 +765,88 @@ fun ListScreen(
                         }
                     }
                 }
-            }
-
+                // 搜索框叠放于 layerBackdrop 内：展开/收起期间通过 searchVeilAlpha 与顶栏模糊
+                // 同步交叉淡化，并在下沿自然衔接 20dp 羽化，彻底消除羽化 ↔ 模糊的两段式突兀切换
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
+                            val scrollProgress = if (state.items.isEmpty()) {
+                                topFeatherProgress(emptyScroll)
+                            } else if (!listState.canScrollBackward) {
+                                0f
+                            } else {
+                                val rangePx = 28.dp.toPx()
+                                val scrolledPx = when {
+                                    listState.firstVisibleItemIndex == 0 ->
+                                        listState.firstVisibleItemScrollOffset.toFloat()
+                                    state.banner == null && listState.firstVisibleItemIndex == 1 ->
+                                        8.dp.toPx() + listState.firstVisibleItemScrollOffset
+                                    else -> rangePx
+                                }
+                                (scrolledPx / rangePx).coerceIn(0f, 1f)
+                            }
+                            drawSearchHeaderVeil(
+                                bg = scheme.background,
+                                veilAlpha = searchVeilAlpha,
+                                solidHeightPx = size.height,
+                                scrollProgress = scrollProgress,
+                            )
+                        },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = topPad)
+                            .onSizeChanged { searchBarHeightPx = it.height },
+                    ) {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visibleState = searchVisibility,
+                            enter = if (motionEnabled) androidx.compose.animation.expandVertically(
+                                animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
+                            ) + androidx.compose.animation.fadeIn(
+                                animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
+                            ) else EnterTransition.None,
+                            exit = if (motionEnabled) androidx.compose.animation.shrinkVertically(
+                                animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
+                            ) + androidx.compose.animation.fadeOut(
+                                animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
+                            ) else ExitTransition.None,
+                        ) {
+                            io.candy.tick.ui.common.CandyTextField(
+                                value = state.query,
+                                onValueChange = { vm.setQuery(it) },
+                                maxLength = io.candy.tick.ui.common.InputLimits.SEARCH,
+                                // singleLine 与全 App 输入框统一（此前列表过滤框会折行）
+                                singleLine = true,
+                                label = stringResource(R.string.search_hint),
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                    imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+                                ),
+                                keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                                    // 实时过滤已出结果：回车只收键盘
+                                    onSearch = { keyboard?.hide() },
+                                ),
+                                // 非空清空钮（与添加页/分支/应用选择器同款：同组件同待遇）
+                                trailingIcon = if (state.query.isNotEmpty()) {
+                                    { TextFieldActionButton(onClick = clearSearch) }
+                                } else null,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(searchFocus)
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                            )
+                            LaunchedEffect(showSearch) {
+                                if (showSearch) {
+                                    snapshotFlow { searchVisibility.isIdle }.first { it }
+                                    if (lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                                        searchFocus.requestFocus()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -861,13 +893,6 @@ private suspend fun awaitSyncFeedback(vm: ListViewModel, layoutSettled: () -> Bo
             }
         }.first()
     } while (vm.manualRefresh.value || !layoutSettled())
-}
-
-/** Slide a scrollable list with the field; clip its lower edge until the final viewport is known. */
-private fun Modifier.holdOpeningViewport(height: Int): Modifier = clipToBounds().layout { measurable, constraints ->
-    val listHeight = maxOf(height, constraints.maxHeight)
-    val list = measurable.measure(constraints.copy(minHeight = listHeight, maxHeight = listHeight))
-    layout(list.width, constraints.maxHeight) { list.placeRelative(0, 0) }
 }
 
 /** 完成反馈属于用户在首页目睹的这一轮同步。每次回到首页都从空状态开始。 */

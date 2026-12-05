@@ -60,6 +60,14 @@ android {
                 "proguard-rules.pro",
             )
         }
+        // 本地快速验收包：复用正式签名、包名与非调试态（可直接覆盖正式版且保持正式版流畅度），
+        // 关闭 R8 混淆与资源裁剪省去数分钟构建耗时；正式发布仍走 assembleRelease
+        create("localRelease") {
+            initWith(getByName("release"))
+            isMinifyEnabled = false
+            isShrinkResources = false
+            matchingFallbacks += listOf("release")
+        }
     }
 
     compileOptions {

@@ -22,13 +22,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -72,7 +77,7 @@ import io.candy.tick.ui.theme.LightFeedbackOutline
 import io.candy.tick.ui.theme.LocalDarkTheme
 
 /**
- * 顶栏下方的瞬时反馈。明暗共用圆角、描边、阴影和动效，主题色用于状态图标和操作文字。
+ * 底部居中的瞬时反馈。明暗共用圆角、描边、阴影和动效，主题色用于状态图标和操作文字。
  */
 object Feedback {
 
@@ -162,7 +167,7 @@ private val feedbackActionInset = 4.dp
 private val feedbackShape = RoundedCornerShape(feedbackRadius)
 private val feedbackActionShape = RoundedCornerShape(feedbackRadius - feedbackActionInset)
 
-/** 置于导航上方，顶栏下方居中。 */
+/** 置于导航与浮层上方，底部居中展示。 */
 @Composable
 fun FeedbackHost() {
     val scheme = MiuixTheme.colorScheme
@@ -211,14 +216,19 @@ fun FeedbackHost() {
     val motionEnabled = rememberMotionEnabled()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
 
-    // 顶部居中、顶栏之下：状态栏 + 标准顶栏高（64dp）+ 间距，避开标题/动作区；
-    // 不与拇指区/手势条/键盘争地盘。动效为原位淡入淡出——可交互目标不移动（见 AnimatedVisibility 注释）
+    // 底部居中（对齐系统原生 Toast 高度）：无键盘时落在导航栏上方 64dp，避免贴手势条过低；
+    // 软键盘弹出时通过 union 平滑跟手停在键盘上方 16dp（不重复叠加导航栏高度）。
+    // 动效为原位淡入淡出——可交互目标（「撤销」）不移动（见 AnimatedVisibility 注释）
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 76.dp),
-        contentAlignment = Alignment.TopCenter,
+            .windowInsetsPadding(
+                WindowInsets.navigationBars
+                    .add(WindowInsets(bottom = 64.dp))
+                    .union(WindowInsets.ime.add(WindowInsets(bottom = 16.dp))),
+            )
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.BottomCenter,
     ) {
         AnimatedVisibility(
             visible = visible,
@@ -236,46 +246,45 @@ fun FeedbackHost() {
                 val backdrop = LocalAppBackdrop.current
                 val textTint = scheme.onSurfaceContainer
                 val toastBg = if (dark) scheme.surfaceContainerHigh else scheme.surfaceContainer
-                val shadowTint = Color.Black.copy(alpha = if (dark) 0.28f else 0.10f)
+                val shadowTint = Color.Black.copy(alpha = if (dark) 0.16f else 0.05f)
                 val borderModifier = when {
                     m.isError -> Modifier.border(
-                        width = 0.75.dp,
-                        color = scheme.onErrorContainer.copy(alpha = if (dark) 0.50f else 0.38f),
+                        width = 0.5.dp,
+                        color = scheme.onErrorContainer.copy(alpha = if (dark) 0.42f else 0.30f),
                         shape = feedbackShape,
                     )
                     backdrop != null -> Modifier.border(
-                        width = 0.75.dp,
+                        width = 0.5.dp,
                         brush = Brush.verticalGradient(
                             if (dark) {
-                                listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f))
+                                listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f))
                             } else {
-                                listOf(Color.White.copy(alpha = 0.90f), Color.Black.copy(alpha = 0.08f))
+                                listOf(Color.White.copy(alpha = 0.65f), Color.Black.copy(alpha = 0.06f))
                             },
                         ),
                         shape = feedbackShape,
                     )
                     else -> Modifier.border(
-                        width = 0.75.dp,
+                        width = 0.5.dp,
                         color = if (dark) DarkFeedbackOutline else LightFeedbackOutline,
                         shape = feedbackShape,
                     )
                 }
                 val surfaceModifier = if (backdrop != null) {
                     // 使用 miuix-blur 的 drawBackdrop + blur（0.9.5-rc03 已修复 kVogel AGSL 崩溃，但瞬时胶囊
-                    // 带 AnimatedContent 尺寸形变，纯模糊比折射 glassPanel 更轻量且无形变折射畸变）
+                    // 带 AnimatedContent 尺寸形变，纯模糊比折射 glassPanel 更轻量且无形变折射畸变）；
+                    // 由 drawBackdrop/background/border 各自按 feedbackShape 单层抗锯齿，避免外层 clip 叠裁发毛
                     Modifier
-                        .clip(feedbackShape)
                         .drawBackdrop(
                             backdrop = backdrop,
                             shape = { feedbackShape },
                             effects = { blur(20.dp.toPx()) },
                         )
-                        .background(toastBg.copy(alpha = if (dark) 0.76f else 0.82f))
+                        .background(toastBg.copy(alpha = if (dark) 0.78f else 0.84f), feedbackShape)
                         .then(borderModifier)
                 } else {
                     Modifier
-                        .clip(feedbackShape)
-                        .background(toastBg)
+                        .background(toastBg, feedbackShape)
                         .then(borderModifier)
                 }
                 Box(
@@ -286,18 +295,24 @@ fun FeedbackHost() {
                         .dropShadow(
                             shape = feedbackShape,
                             shadow = Shadow(
-                                radius = 14.dp,
+                                radius = 16.dp,
+                                spread = (-2).dp,
                                 color = shadowTint,
-                                offset = DpOffset(0.dp, 4.dp),
+                                offset = DpOffset(0.dp, 3.dp),
                             ),
                         )
                         .then(surfaceModifier)
                         // 读屏直播（Polite）：同步结果/安装结果此前 TalkBack 完全无感知
                         .semantics { liveRegion = LiveRegionMode.Polite },
                 ) {
-                    // 中心对齐形变 + 错峰淡入淡出：宽胶囊切窄胶囊时从两侧对称收缩，不再先跳左再缩空壳
+                    // 中心对齐形变 + 错峰淡入淡出：宽胶囊切窄胶囊时从两侧对称收缩，不再先跳左再缩空壳；
+                    // 相同无操作提示重复触发时通过 contentKey 复用原视图只续期，避免反复点击闪烁
                     AnimatedContent(
                         targetState = m,
+                        contentKey = { item ->
+                            if (item.onAction != null) item
+                            else Triple(item.text, item.errorCode, item.isError)
+                        },
                         contentAlignment = Alignment.Center,
                         transitionSpec = {
                             if (motionEnabled) {

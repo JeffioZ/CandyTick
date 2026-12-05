@@ -131,7 +131,8 @@ import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
-import io.candy.tick.ui.common.topBarProgressiveBlur
+import io.candy.tick.ui.common.topEdgeFeather
+import io.candy.tick.ui.common.topFeatherProgress
 import io.candy.tick.ui.theme.MonoTokenStyle
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -141,9 +142,6 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -254,10 +252,6 @@ fun StoreUpdatesScreen(
         }
     }
     BackHandler(enabled = searchActive, onBack = ::closeSearch)
-    val pageBackdrop = if (isRuntimeShaderSupported()) rememberLayerBackdrop(backgroundColor = scheme.background) else null
-    val scrolled by remember(pagerState) {
-        derivedStateOf { listStates[pagerState.currentPage].canScrollBackward }
-    }
     val pullState = rememberPullToRefreshState()
 
     val userAppCount = remember(state.allInstalled) { state.allInstalled.count { !it.local.isSystemApp } }
@@ -311,16 +305,11 @@ fun StoreUpdatesScreen(
         modifier = Modifier.imePadding(),
         containerColor = Color.Transparent,
         topBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .topBarProgressiveBlur(pageBackdrop, active = scrolled),
-            ) {
-                SecondaryScrollToTopBar(
-                    title = stringResource(R.string.store_updates_title),
-                    onBack = onBack,
-                    onTitleClick = { scope.launch { listStates[pagerState.currentPage].scrollToTop(motionEnabled) } },
-                    endActions = {
+            SecondaryScrollToTopBar(
+                title = stringResource(R.string.store_updates_title),
+                onBack = onBack,
+                onTitleClick = { scope.launch { listStates[pagerState.currentPage].scrollToTop(motionEnabled) } },
+                endActions = {
                         AnimatedVisibility(
                             visible = searchAllowed,
                             enter = if (motionEnabled) {
@@ -392,8 +381,7 @@ fun StoreUpdatesScreen(
                             )
                         }
                     },
-                )
-            }
+            )
         },
     ) { padding ->
         if (state.enabledStores.isEmpty()) {
@@ -414,17 +402,11 @@ fun StoreUpdatesScreen(
             }
         } else {
             val topPad = padding.calculateTopPadding()
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = padding.calculateBottomPadding())
-                    .then(if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier),
+                    .padding(top = topPad, bottom = padding.calculateBottomPadding()),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = topPad),
-                ) {
                     StoreTabs(
                         selected = currentTab,
                         position = tabPosition,
@@ -516,7 +498,8 @@ fun StoreUpdatesScreen(
                                     .candyScrollBar(
                                         state = pageListState,
                                         trackPadding = PaddingValues(top = 4.dp, bottom = 32.dp),
-                                    ),
+                                    )
+                                    .topEdgeFeather(progress = { topFeatherProgress(pageListState) }),
                             ) {
                                 item(key = "check_summary") {
                                     StoreCheckSummaryCard(state, checking, progress, onDetails = { showCheckDetails = true })
@@ -639,7 +622,6 @@ fun StoreUpdatesScreen(
                         }
                     }
                 }
-            }
         }
     }
 

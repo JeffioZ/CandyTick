@@ -409,7 +409,7 @@
     <string name="self_update_no_apk">No installable APK in this release</string>
     <string name="self_update_view_releases">View all releases on GitHub</string>
     <string name="self_update_incomparable_note">Can’t tell if this release is newer than your installed version.</string>
-    <string name="self_update_prerelease_title">Pre-release available</string>
+    <string name="self_update_prerelease_title">CandyTick pre-release</string>
     <string name="self_update_prerelease_note">Pre-releases may be unstable. You can wait for a stable release.</string>
     <string name="self_update_install_failed_note">Installation failed. The downloaded APK is still available.</string>
 

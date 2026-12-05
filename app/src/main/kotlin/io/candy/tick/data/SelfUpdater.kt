@@ -105,6 +105,7 @@ class SelfUpdater(
         allowed: (Settings) -> Boolean = { true },
     ): Boolean {
         val available = checkRelease(includePrerelease = includePrerelease, allowed = allowed) as? State.NewVersion ?: return false
+        if (!includePrerelease && available.isPrerelease) return false
         return !available.incomparable && available.asset != null
     }
 
@@ -123,12 +124,21 @@ class SelfUpdater(
         discardInstalledDownload()
         if (!allowed(store.state.value.settings)) return@withLock null
         val previous = _state.value
-        _state.value = State.Checking
+        val silentBackground = !includePrerelease && expected == null
+        // 后台静默检查不打断正在展示/待处理的更新或已下载安装包，避免已打开的浮层闪成「正在检查…」
+        val preserveActive = silentBackground && (previous is State.NewVersion || previous is State.Downloaded)
+        if (!preserveActive) {
+            _state.value = State.Checking
+        }
         try {
             val latest = githubApi.latestRelease(APP_OWNER, APP_REPO, includePrerelease)
             val installed = localVersionName()
             val comparison = if (latest != null && installed != null) VersionCompare.compare(latest.tagName, installed) else null
             if (latest == null || (comparison != null && comparison <= 0)) {
+                // 后台只查正式版：未发现更新的正式版时，保留已查到的手动测试版或已下载安装包不覆写
+                if (silentBackground && (previous is State.Downloaded || (previous is State.NewVersion && previous.isPrerelease))) {
+                    return@withLock State.UpToDate
+                }
                 lastNewVersion = null
                 _releaseMeta.value = null
                 _state.value = State.UpToDate
@@ -171,7 +181,9 @@ class SelfUpdater(
             val failure = State.Failed(
                 if (e.error is SourceError.RateLimited) Reason.RATE_LIMITED else Reason.NETWORK
             )
-            _state.value = savedDownload() ?: failure
+            if (!preserveActive) {
+                _state.value = savedDownload() ?: failure
+            }
             failure
         }
     }

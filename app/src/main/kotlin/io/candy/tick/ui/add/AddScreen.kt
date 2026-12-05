@@ -82,6 +82,8 @@ import io.candy.tick.ui.common.SectionDivider
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.ui.common.sourceErrorText
+import io.candy.tick.ui.common.topEdgeFeather
+import io.candy.tick.ui.common.topFeatherProgress
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
@@ -282,6 +284,7 @@ fun AddScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(MiuixTheme.colorScheme.background)
+                            .topEdgeFeather(progress = { topFeatherProgress(scroll) })
                             .then(if (showPreview) Modifier else Modifier.clearAndSetSemantics { })
                             .verticalScroll(scroll),
                     ) {
@@ -394,7 +397,9 @@ private fun SearchContent(
             ) {
                 LazyColumn(
                     state = resultsScroll,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .topEdgeFeather(progress = { topFeatherProgress(resultsScroll) }),
                     contentPadding = PaddingValues(bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {

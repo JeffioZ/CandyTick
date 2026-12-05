@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -82,6 +81,8 @@ import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.rememberSkeletonPulseState
 import io.candy.tick.ui.common.skeletonBaseColor
 import io.candy.tick.ui.common.sourceErrorText
+import io.candy.tick.ui.common.topEdgeFeather
+import io.candy.tick.ui.common.topFeatherProgress
 import io.candy.tick.ui.detail.firstPagePlaceholderReady
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
@@ -144,8 +145,6 @@ internal fun AddDiscoverSection(
             },
             motionEnabled = motion,
         )
-
-        Spacer(Modifier.height(8.dp))
 
         HorizontalPager(
             state = pagerState,
@@ -258,8 +257,10 @@ private fun DiscoverCategoryPage(
             else -> {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 32.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .topEdgeFeather(progress = { topFeatherProgress(listState) }),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (pageState.isStale) {
@@ -540,7 +541,7 @@ private fun DiscoverSkeletonList(motionEnabled: Boolean) {
                 progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
             }
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 32.dp),
+            .padding(top = 8.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // 复用真实标题行，仅对下方卡片做骨架占位，彻底消除加载前后的标题位置跳跃

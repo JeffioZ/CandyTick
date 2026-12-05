@@ -1,6 +1,7 @@
 package io.candy.tick.ui.common
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -395,6 +396,7 @@ private fun UpdateVersionBanner(
     showArrow: Boolean = true,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val motionEnabled = rememberMotionEnabled()
     val bannerBg = sheetCardColor()
     val localLabel = localVersion?.takeIf { it.isNotBlank() }?.let { v ->
         if (v.startsWith("v", ignoreCase = true)) v else "v$v"
@@ -412,7 +414,9 @@ private fun UpdateVersionBanner(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .then(if (motionEnabled) Modifier.basicMarquee() else Modifier),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -422,6 +426,7 @@ private fun UpdateVersionBanner(
                     style = MonoTokenStyle,
                     color = scheme.onBackgroundVariant,
                     maxLines = 1,
+                    softWrap = false,
                 )
                 Text(
                     text = "→",
