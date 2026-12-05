@@ -966,7 +966,8 @@ fun DetailScreen(
                             repo = displayRepo,
                             githubApi = app.container.githubApi,
                             webViewHolder = readmeWebViewHolder,
-                            contentModifier = historyRowModifier,
+                            // 避免对硬件加速 WebView 叠加 Compose 离屏 graphicsLayer（仅保留布局位移）
+                            contentModifier = tabContentModifier,
                             allowWebView = webViewAllowed,
                             isExiting = isExiting,
                             translateEnabled = translateEnabled && hasTranslationKey,

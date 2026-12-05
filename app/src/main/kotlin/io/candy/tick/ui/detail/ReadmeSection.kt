@@ -175,6 +175,18 @@ internal class ReadmeWebViewHolder {
             (existing.parent as? ViewGroup)?.removeView(existing)
             syncSurfaceBackground(existing, surfaceArgb)
             existing.onResume()
+            // 复挂瞬间先归零滚动，并在挂树完成当前帧布局后校准 JS 滚动与高度，防止顶部裁切或慢图高度滞后
+            existing.scrollTo(0, 0)
+            existing.post {
+                if (!disposed) {
+                    existing.scrollTo(0, 0)
+                    existing.evaluateJavascript(
+                        "window.scrollTo(0,0);window.__candyReportHeight && window.__candyReportHeight();",
+                        null,
+                    )
+                }
+            }
+            existing.requestLayout()
             return existing
         }
         lastSurfaceArgb = surfaceArgb
@@ -619,10 +631,11 @@ private fun ReadmeDocumentCard(
         }
     }
 
-    val webAlpha by animateFloatAsState(
-        targetValue = if (pageReady) 1f else 0f,
+    // 用上方同底色遮罩淡出替代在 WebView 本体套 graphicsLayer，避免硬件层与离屏合成层冲突导致闪烁/错位
+    val coverAlpha by animateFloatAsState(
+        targetValue = if (pageReady) 0f else 1f,
         animationSpec = tween(if (motion) Motion.MICRO else 0, easing = Motion.Decelerate),
-        label = "readmeWebAlpha",
+        label = "readmeCoverAlpha",
     )
     // 100ms 宽限期：切 Tab 复用（0ms）或快速渲染时不再闪现骨架图
     val showSkeleton = firstPagePlaceholderReady(!allowWebView || !pageReady)
@@ -795,18 +808,12 @@ private fun ReadmeDocumentCard(
                 } else {
                     Modifier.fillMaxWidth().heightIn(min = 220.dp)
                 }
-
-                val webModifier = if (webAlpha < 0.999f) {
-                    heightModifier.graphicsLayer { alpha = webAlpha }
-                } else {
-                    heightModifier
-                }
                 val surfaceArgb = cardColor.toArgb()
 
                 if (allowWebView) {
                     key(webViewHolder.recoveryEpoch) {
                         AndroidView(
-                            modifier = webModifier,
+                            modifier = heightModifier,
                             factory = { ctx -> webViewHolder.acquire(ctx, surfaceArgb) },
                             update = { wv ->
                                 webViewHolder.syncSurfaceBackground(wv, surfaceArgb)
@@ -816,9 +823,18 @@ private fun ReadmeDocumentCard(
                     }
                 }
 
-                // 超过宽限期仍未就绪时才显示柔和骨架，切 Tab 与快渲染零闪烁
-                if (showSkeleton) {
-                    ReadmeInlineSkeleton(Modifier.fillMaxWidth().height(200.dp))
+                // 首次渲染就绪前用纯 Compose 同色遮罩覆盖并平滑淡出；就绪后立即移出组合树、零拦截触摸
+                if (!pageReady || coverAlpha > 0.001f) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .graphicsLayer { alpha = coverAlpha }
+                            .background(cardColor),
+                    ) {
+                        if (showSkeleton) {
+                            ReadmeInlineSkeleton(Modifier.fillMaxWidth().height(200.dp))
+                        }
+                    }
                 }
             }
         }
@@ -854,6 +870,25 @@ private fun ReadmeInlineSkeleton(modifier: Modifier = Modifier) {
 internal class ReadmeWebView(context: Context) : WebView(context) {
     private var downX = 0f
     private var downY = 0f
+
+    override fun scrollTo(x: Int, y: Int) {
+        // 垂直滚动完全由外层 LazyColumn 负责：物理锁死 scrollY = 0，彻底杜绝顶部内容被裁切
+        super.scrollTo(x, 0)
+    }
+
+    override fun overScrollBy(
+        deltaX: Int,
+        deltaY: Int,
+        scrollX: Int,
+        scrollY: Int,
+        scrollRangeX: Int,
+        scrollRangeY: Int,
+        maxOverScrollX: Int,
+        maxOverScrollY: Int,
+        isTouchEvent: Boolean,
+    ): Boolean = super.overScrollBy(
+        deltaX, 0, scrollX, 0, scrollRangeX, 0, maxOverScrollX, 0, isTouchEvent,
+    )
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {

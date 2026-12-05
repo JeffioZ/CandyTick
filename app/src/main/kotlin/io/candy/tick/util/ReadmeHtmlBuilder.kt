@@ -264,8 +264,13 @@ object ReadmeHtmlBuilder {
 
             if (typeof ResizeObserver !== 'undefined') {
                 var ro = new ResizeObserver(scheduleHeight);
-                ro.observe(document.body);
+                var observeTarget = document.getElementById('candy-readme-root') || document.body;
+                ro.observe(observeTarget);
             }
+            window.__candyReportHeight = function() {
+                lastHeight = -1;
+                reportHeightNow();
+            };
             window.addEventListener('load', reportHeightNow);
             document.addEventListener('toggle', scheduleHeight, true);
             reportHeightNow();
