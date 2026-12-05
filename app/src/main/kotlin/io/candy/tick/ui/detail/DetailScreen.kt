@@ -224,6 +224,12 @@ fun DetailScreen(
     val tabPosition = animateFloatAsState(
         targetPosition, tween(if (motion) Motion.PHASE else 0, easing = Motion.Decelerate), label = "detailTab",
     )
+    var lastTargetPosition by remember { mutableStateOf(targetPosition) }
+    var tabJumpSpan by remember { mutableStateOf(1f) }
+    if (targetPosition != lastTargetPosition) {
+        tabJumpSpan = kotlin.math.abs(targetPosition - tabPosition.value).coerceAtLeast(1f)
+        lastTargetPosition = targetPosition
+    }
     val tabMoving by remember(tabPosition, targetPosition) {
         derivedStateOf { tabPosition.value != targetPosition }
     }
@@ -241,7 +247,8 @@ fun DetailScreen(
     // doesn't trigger it, idle rows need no offset layer, and centered empty/error states stay still.
     val tabContentModifier = if (motion && tabMoving && !tabEmpty) {
         Modifier.offset {
-            IntOffset((12.dp.toPx() * (targetPosition - tabPosition.value)).roundToInt(), 0)
+            val shiftFraction = ((targetPosition - tabPosition.value) / tabJumpSpan).coerceIn(-1f, 1f)
+            IntOffset((12.dp.toPx() * shiftFraction).roundToInt(), 0)
         }
     } else Modifier
     // The download notification can outlive the in-memory release page or the remote release itself.

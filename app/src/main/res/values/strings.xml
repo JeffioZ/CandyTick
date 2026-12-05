@@ -106,9 +106,8 @@
 
     <!-- 版本行 -->
     <string name="version_latest_only">Latest release: %1$s</string>
-    <string name="version_incomparable_full">Latest release %1$s · Installed %2$s</string>
     <string name="version_line">Up to date · %1$s</string>
-    <string name="version_installed_ahead">Installed %1$s · Latest release %2$s</string>
+    <string name="version_local_updatable">Update available</string>
     <string name="version_local_current">Up to date</string>
     <string name="version_release_label">Latest release</string>
     <string name="version_installed_label">Installed</string>

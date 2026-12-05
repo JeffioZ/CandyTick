@@ -30,7 +30,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -62,7 +61,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +70,7 @@ import io.candy.tick.ui.common.InputLimits
 import io.candy.tick.ui.common.TextFieldActionButton
 import io.candy.tick.ui.common.clearTextFieldAction
 import io.candy.tick.ui.common.rememberAppIcon
+import io.candy.tick.ui.common.rememberPagerTabJumpController
 import io.candy.tick.data.store.StoreCheckSummary
 import io.candy.tick.data.store.SingleStoreCheckResult
 import kotlinx.coroutines.flow.map
@@ -294,31 +293,7 @@ fun StoreUpdatesScreen(
             } else null
         }
     }
-    var crossTabJumping by remember { mutableStateOf(false) }
-    val jumpPosition = remember { Animatable(pagerState.currentPage.toFloat()) }
-    var jumpJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    val crossTabAlpha = remember { Animatable(1f) }
-    val crossTabShift = remember { Animatable(0f) }
-    LaunchedEffect(pagerState) {
-        pagerState.interactionSource.interactions.collect { interaction ->
-            if (interaction is DragInteraction.Start && crossTabJumping) {
-                jumpJob?.cancel()
-                crossTabJumping = false
-                crossTabAlpha.snapTo(1f)
-                crossTabShift.snapTo(0f)
-            }
-        }
-    }
-    val tabPosition = remember(pagerState) {
-        derivedStateOf {
-            if (crossTabJumping) {
-                jumpPosition.value.coerceIn(0f, (StoreFilterTab.entries.size - 1).toFloat())
-            } else {
-                (pagerState.currentPage + pagerState.currentPageOffsetFraction)
-                    .coerceIn(0f, (StoreFilterTab.entries.size - 1).toFloat())
-            }
-        }
-    }
+    val tabJump = rememberPagerTabJumpController(pagerState, StoreFilterTab.entries.size)
 
     val sheetItem = sheetPackage?.let { pkg -> state.allInstalled.firstOrNull { it.local.packageName == pkg } }
     val singleCheckPackage by vm.singleCheckPackage.collectAsStateWithLifecycle()
@@ -431,7 +406,7 @@ fun StoreUpdatesScreen(
             ) {
                     StoreTabs(
                         selected = currentTab,
-                        position = tabPosition,
+                        position = tabJump.tabPosition,
                         items = listOf(
                             StoreTabItem(stringResource(R.string.store_tab_updatable_name), state.availableCount, R.drawable.ic_download),
                             StoreTabItem(stringResource(R.string.store_tab_all_name), state.allInstalled.size, R.drawable.ic_package),
@@ -439,46 +414,7 @@ fun StoreUpdatesScreen(
                         ),
                         onSelect = { tab ->
                             val idx = StoreFilterTab.entries.indexOf(tab)
-                            if (idx >= 0) {
-                                val startPos = tabPosition.value
-                                val distance = kotlin.math.abs(idx - pagerState.currentPage)
-                                jumpJob?.cancel()
-                                if (!motionEnabled) {
-                                    crossTabJumping = false
-                                    scope.launch { pagerState.scrollToPage(idx) }
-                                } else if (distance > 1) {
-                                    // 跨页切换（如 可更新 ↔ 已忽略）：直接落位目标页，避免中间「已安装」页与搜索按钮一闪而过；
-                                    // 滑块保持平滑过渡，目标页轻淡入并同向微移 12dp。
-                                    val dir = if (idx > pagerState.currentPage) 1f else -1f
-                                    jumpJob = scope.launch {
-                                        crossTabJumping = true
-                                        try {
-                                            jumpPosition.snapTo(startPos)
-                                            crossTabAlpha.snapTo(0.25f)
-                                            crossTabShift.snapTo(dir)
-                                            pagerState.scrollToPage(idx)
-                                            val spec = tween<Float>(Motion.PHASE, easing = Motion.Decelerate)
-                                            val slideThumb = launch { jumpPosition.animateTo(idx.toFloat(), spec) }
-                                            val fadePage = launch { crossTabAlpha.animateTo(1f, tween(Motion.MICRO, easing = Motion.Decelerate)) }
-                                            val shiftPage = launch { crossTabShift.animateTo(0f, spec) }
-                                            slideThumb.join()
-                                            fadePage.join()
-                                            shiftPage.join()
-                                        } finally {
-                                            if (jumpJob == coroutineContext[kotlinx.coroutines.Job]) {
-                                                crossTabJumping = false
-                                                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                                                    crossTabAlpha.snapTo(1f)
-                                                    crossTabShift.snapTo(0f)
-                                                }
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    crossTabJumping = false
-                                    scope.launch { pagerState.animateScrollToPage(idx) }
-                                }
-                            }
+                            if (idx >= 0) tabJump.selectPage(idx, motionEnabled)
                         },
                         modifier = Modifier
                             .padding(horizontal = 16.dp)
@@ -550,12 +486,7 @@ fun StoreUpdatesScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .graphicsLayer {
-                                        if (crossTabJumping && page == pagerState.currentPage) {
-                                            alpha = crossTabAlpha.value
-                                            translationX = 12.dp.toPx() * crossTabShift.value
-                                        }
-                                    }
+                                    .then(tabJump.pageModifier(page))
                                     .candyScrollBar(
                                         state = pageListState,
                                         trackPadding = PaddingValues(top = 4.dp, bottom = 32.dp),

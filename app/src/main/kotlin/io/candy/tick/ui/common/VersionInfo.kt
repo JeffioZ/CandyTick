@@ -7,7 +7,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -36,7 +40,9 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 首页展开卡显示紧凑的版本摘要，详情页将发布版本和本机状态分别展示。
+ * 首页展开卡版本摘要：
+ * - 未关联 / 已是最新 / 可更新保持紧凑单行（可更新在超长版本号时自动拆两行）；
+ * - 版本较新 / 无法比较复用详情页同款两行对齐结构与状态轻胶囊，保持全应用视觉与术语统一。
  */
 @Composable
 fun VersionStatusLine(remoteTag: String, installed: String?, comparison: Int?, modifier: Modifier = Modifier) {
@@ -44,30 +50,104 @@ fun VersionStatusLine(remoteTag: String, installed: String?, comparison: Int?, m
     val release = VersionCompare.displayVersion(remoteTag)
     val local = installed?.let(VersionCompare::displayVersion)
     val highlight = comparison != null && comparison > 0
-    val text = when {
+    val useTwoLineCompare = local != null && (comparison == null || comparison < 0)
+
+    if (useTwoLineCompare) {
+        val releaseLabel = stringResource(R.string.version_release_label)
+        val installedLabel = stringResource(R.string.version_installed_label)
+        val statusLabel = stringResource(
+            if (comparison == null) R.string.version_order_unknown else R.string.version_local_newer,
+        )
+        val labelStyle = MiuixTheme.textStyles.footnote1
+        val density = LocalDensity.current
+        val measurer = rememberTextMeasurer()
+        val labelWidth = rememberVersionLabelWidth(measurer, releaseLabel, installedLabel, labelStyle)
+        val firstLineHeight = remember(measurer, density, releaseLabel, labelStyle) {
+            measurer.measure(releaseLabel, labelStyle, maxLines = 1, softWrap = false).size.height
+        }
+        val iconTopPad = with(density) {
+            ((firstLineHeight - 12.dp.roundToPx()) / 2f).coerceAtLeast(0f).toDp()
+        }
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.ic_tag),
+                contentDescription = null,
+                tint = scheme.onSurfaceContainerVariant,
+                modifier = Modifier.padding(top = iconTopPad).size(12.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                VersionRow(releaseLabel, remoteTag, labelWidth, onSecondarySurface = true)
+                VersionRow(
+                    installedLabel,
+                    installed,
+                    labelWidth,
+                    status = statusLabel,
+                    updatable = false,
+                    onSecondarySurface = true,
+                )
+            }
+        }
+        return
+    }
+
+    val singleLine = when {
         local == null -> stringResource(R.string.version_latest_only, release)
-        comparison == null -> stringResource(R.string.version_incomparable_full, release, local)
         // 头部已常驻「可更新」胶囊，展开面板直接给版本跃迁，避免重复表述且信息量更高
         highlight -> "$local → $release"
-        comparison < 0 -> stringResource(R.string.version_installed_ahead, local, release)
         else -> stringResource(R.string.version_line, release)
+    }
+    val stackedLines: Pair<String, String>? = if (highlight && local != null) local to "→ $release" else null
+    val textStyle = if (highlight) MonoTokenStyle.copy(fontWeight = FontWeight.Medium) else MiuixTheme.textStyles.footnote1
+    val textColor = if (highlight) scheme.primaryVariant else scheme.onBackgroundVariant
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val singleLineSize = remember(measurer, density, singleLine, textStyle) {
+        measurer.measure(singleLine, style = textStyle, maxLines = 1, softWrap = false).size
+    }
+    val iconTopPad = with(density) {
+        ((singleLineSize.height - 12.dp.roundToPx()) / 2f).coerceAtLeast(0f).toDp()
     }
     Row(
         modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(
             imageVector = ImageVector.vectorResource(R.drawable.ic_tag),
             contentDescription = null,
             tint = if (highlight) scheme.primaryVariant else scheme.onSurfaceContainerVariant,
-            modifier = Modifier.size(12.dp),
+            modifier = Modifier.padding(top = iconTopPad).size(12.dp),
         )
-        Text(
-            text = text,
-            style = if (highlight) MonoTokenStyle.copy(fontWeight = FontWeight.Medium) else MiuixTheme.textStyles.footnote1,
-            color = if (highlight) scheme.primaryVariant else scheme.onBackgroundVariant,
-        )
+        BoxWithConstraints(modifier = Modifier.weight(1f)) {
+            val useStacked = stackedLines != null && singleLineSize.width > constraints.maxWidth
+            if (useStacked) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stackedLines.first,
+                        style = textStyle,
+                        color = textColor,
+                    )
+                    Text(
+                        text = stackedLines.second,
+                        style = textStyle,
+                        color = textColor,
+                    )
+                }
+            } else {
+                Text(
+                    text = singleLine,
+                    style = textStyle,
+                    color = textColor,
+                )
+            }
+        }
     }
 }
 
@@ -76,19 +156,26 @@ fun VersionStatusLine(remoteTag: String, installed: String?, comparison: Int?, m
 internal fun LinkedVersionSummary(remoteTag: String, local: String?, comparison: Int?) {
     val releaseLabel = stringResource(R.string.version_release_label)
     val installedLabel = stringResource(R.string.version_installed_label)
-    val labelStyle = MiuixTheme.textStyles.footnote1
-    val density = LocalDensity.current
-    val measurer = rememberTextMeasurer()
-    val labelWidth = remember(measurer, density, releaseLabel, installedLabel, labelStyle) {
-        with(density) {
-            maxOf(
-                measurer.measure(releaseLabel, labelStyle).size.width,
-                measurer.measure(installedLabel, labelStyle).size.width,
-            ).toDp()
+    val copyLabel = stringResource(R.string.copy_label_version)
+    val copyText = remember(releaseLabel, installedLabel, remoteTag, local) {
+        buildString {
+            append(releaseLabel).append(' ').append(VersionCompare.displayVersion(remoteTag))
+            if (local != null) {
+                append('\n')
+                append(installedLabel).append(' ').append(VersionCompare.displayVersion(local))
+            }
         }
     }
+    val labelStyle = MiuixTheme.textStyles.footnote1
+    val measurer = rememberTextMeasurer()
+    val labelWidth = rememberVersionLabelWidth(measurer, releaseLabel, installedLabel, labelStyle)
     val duration = if (rememberMotionEnabled()) Motion.PHASE else 0
-    Column(Modifier.fillMaxWidth().animateContentSize(tween(duration))) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .longPressCopy(copyLabel, copyText)
+            .animateContentSize(tween(duration)),
+    ) {
         VersionRow(releaseLabel, remoteTag, labelWidth)
         AnimatedContent(
             targetState = local to comparison,
@@ -101,13 +188,17 @@ internal fun LinkedVersionSummary(remoteTag: String, local: String?, comparison:
             if (version != null) {
                 val status = when {
                     order == null -> stringResource(R.string.version_order_unknown)
-                    order > 0 -> stringResource(R.string.card_updatable)
+                    order > 0 -> stringResource(R.string.version_local_updatable)
                     order < 0 -> stringResource(R.string.version_local_newer)
                     else -> stringResource(R.string.version_local_current)
                 }
                 VersionRow(
-                    installedLabel, version, labelWidth, modifier = Modifier.padding(top = 4.dp),
-                    status = status, updatable = order != null && order > 0,
+                    installedLabel,
+                    version,
+                    labelWidth,
+                    modifier = Modifier.padding(top = 4.dp),
+                    status = status,
+                    updatable = order != null && order > 0,
                 )
             }
         }
@@ -115,37 +206,93 @@ internal fun LinkedVersionSummary(remoteTag: String, local: String?, comparison:
 }
 
 @Composable
+private fun rememberVersionLabelWidth(
+    measurer: androidx.compose.ui.text.TextMeasurer,
+    releaseLabel: String,
+    installedLabel: String,
+    labelStyle: androidx.compose.ui.text.TextStyle,
+): Dp {
+    val density = LocalDensity.current
+    return remember(measurer, density, releaseLabel, installedLabel, labelStyle) {
+        with(density) {
+            maxOf(
+                measurer.measure(releaseLabel, labelStyle).size.width,
+                measurer.measure(installedLabel, labelStyle).size.width,
+            ).toDp()
+        }
+    }
+}
+
+@Composable
 private fun VersionRow(
-    label: String, version: String, labelWidth: Dp, modifier: Modifier = Modifier,
-    status: String? = null, updatable: Boolean = false,
+    label: String,
+    version: String,
+    labelWidth: Dp,
+    modifier: Modifier = Modifier,
+    status: String? = null,
+    updatable: Boolean = false,
+    onSecondarySurface: Boolean = false,
 ) {
     val scheme = MiuixTheme.colorScheme
     Row(
         modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            label, modifier = Modifier.width(labelWidth).alignByBaseline(), softWrap = false,
-            style = MiuixTheme.textStyles.footnote1, color = scheme.onBackgroundVariant,
+            label,
+            modifier = Modifier.width(labelWidth),
+            softWrap = false,
+            style = MiuixTheme.textStyles.footnote1,
+            color = scheme.onBackgroundVariant,
         )
         FlowRow(
-            modifier = Modifier.weight(1f).alignByBaseline(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = VersionCompare.displayVersion(version),
-                modifier = Modifier.alignByBaseline(),
                 style = MonoTokenStyle,
                 color = scheme.onBackground,
             )
             if (status != null) {
-                Text(
+                VersionStatusPill(
                     text = status,
-                    modifier = Modifier.alignByBaseline(),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = if (updatable) scheme.primaryVariant else scheme.onBackgroundVariant,
+                    updatable = updatable,
+                    onSecondarySurface = onSecondarySurface,
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun VersionStatusPill(
+    text: String,
+    updatable: Boolean,
+    onSecondarySurface: Boolean,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val bgColor = when {
+        updatable -> scheme.primaryContainer
+        onSecondarySurface -> scheme.surface
+        else -> scheme.secondaryVariant
+    }
+    val fgColor = if (updatable) scheme.primaryVariant else scheme.onBackgroundVariant
+    Box(
+        modifier = Modifier
+            .background(bgColor, CircleShape)
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
+            color = fgColor,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }

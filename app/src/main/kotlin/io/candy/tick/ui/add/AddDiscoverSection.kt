@@ -39,7 +39,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +77,7 @@ import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.collectPressTint
 import io.candy.tick.ui.common.rememberMotionEnabled
+import io.candy.tick.ui.common.rememberPagerTabJumpController
 import io.candy.tick.ui.common.rememberSkeletonPulseState
 import io.candy.tick.ui.common.skeletonBaseColor
 import io.candy.tick.ui.common.sourceErrorText
@@ -104,7 +104,6 @@ internal fun AddDiscoverSection(
     onPick: (RepoInfo) -> Unit,
 ) {
     val motion = rememberMotionEnabled()
-    val scope = rememberCoroutineScope()
     val categories = DiscoverCategory.entries
     val pagerState = rememberPagerState(
         initialPage = categories.indexOf(discover.category).coerceAtLeast(0),
@@ -122,26 +121,16 @@ internal fun AddDiscoverSection(
         onDispose { onReleaseListState(activeListState) }
     }
 
-    val tabPosition = remember(pagerState) {
-        derivedStateOf {
-            (pagerState.currentPage + pagerState.currentPageOffsetFraction)
-                .coerceIn(0f, (categories.size - 1).toFloat())
-        }
-    }
+    val tabJump = rememberPagerTabJumpController(pagerState, categories.size)
     val currentTab = categories[pagerState.currentPage]
 
     Column(modifier = Modifier.fillMaxSize()) {
         DiscoverHeaderBar(
             selected = currentTab,
-            position = tabPosition,
+            position = tabJump.tabPosition,
             onSelectCategory = { cat ->
                 val idx = categories.indexOf(cat)
-                if (idx >= 0) {
-                    scope.launch {
-                        if (motion) pagerState.animateScrollToPage(idx)
-                        else pagerState.scrollToPage(idx)
-                    }
-                }
+                if (idx >= 0) tabJump.selectPage(idx, motion)
             },
             motionEnabled = motion,
         )
@@ -153,19 +142,25 @@ internal fun AddDiscoverSection(
         ) { pageIndex ->
             val category = categories[pageIndex]
             val pageState = discover.page(category)
-            DiscoverCategoryPage(
-                category = category,
-                pageState = pageState,
-                discoverPackages = discoverPackages,
-                subscribedIds = subscribedIds,
-                listState = listStates[pageIndex],
-                iconRevision = iconRevision,
-                motion = motion,
-                isInitialPage = pageIndex == 0,
-                onShuffle = { onShuffle(category) },
-                onRetry = { force -> onRetry(category, force) },
-                onPick = onPick,
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(tabJump.pageModifier(pageIndex)),
+            ) {
+                DiscoverCategoryPage(
+                    category = category,
+                    pageState = pageState,
+                    discoverPackages = discoverPackages,
+                    subscribedIds = subscribedIds,
+                    listState = listStates[pageIndex],
+                    iconRevision = iconRevision,
+                    motion = motion,
+                    isInitialPage = pageIndex == 0,
+                    onShuffle = { onShuffle(category) },
+                    onRetry = { force -> onRetry(category, force) },
+                    onPick = onPick,
+                )
+            }
         }
     }
 }
