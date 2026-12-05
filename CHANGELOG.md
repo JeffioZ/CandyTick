@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[0.9.0-beta.5]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.5
 [0.9.0-beta.4]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.4
 [0.9.0-beta.3]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.3
 [0.9.0-beta.2]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.2
@@ -30,6 +31,30 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [0.9.0-beta.5] - 2026-12-06
+
+### 优化
+
+- 详情页「发布」与「提交」列表全面对齐 GitHub 原生布局风格，优化提交标题预览、版本信息层次与外部链接视觉提示。
+- 添加页仓库预览复用详情页样式并统一骨架屏体验；「随机推荐」优先筛选近一年仍有维护的活跃仓库。
+- 优化首页卡片状态指示器、关于页「更新日志」浮层状态表现、顶栏边缘羽化、顶部反馈胶囊与自身更新流程。
+- 润色全应用中英文文案、英文单复数与翻译表述；升级构建工具链至 Gradle 9.9.3 与 Kotlin 2.5.0。
+
+### 修复
+
+- 加固自定义 AI 翻译引擎、译文缓存与翻译设置浮层交互，修复边界错误与密钥存储异常。
+- 修复 README WebView 垂直滚动冲突、图片加载闪烁及渲染叠加层问题。
+- 加固三星应用商店 XML 解析逻辑并对齐多家本机应用商店上游协议，提升下载与检查稳定性。
+
+### English summary
+
+- Aligned the Detail screen's Releases and Commits lists with GitHub's native layout, improving commit title previews, version hierarchy, and external link cues.
+- Unified Add screen repository previews with DetailScreen and skeleton loading states, and refined random discovery picks to favor repos maintained within the past year.
+- Polished home card status indicators, the Settings changelog sheet, top-edge feathering, feedback toasts, self-updater UX, and English/Chinese copy & plurals; upgraded toolchain to Gradle 9.9.3 and Kotlin 2.5.0.
+- Hardened the BYOK AI translation engine, cache, key storage, and settings sheet UX.
+- Fixed README WebView vertical scroll conflicts, image flashing, and overlay rendering issues.
+- Hardened Samsung App Store XML parsing and aligned local app store adapters with upstream protocol updates for more reliable checks and downloads.
 
 ## [0.9.0-beta.4] - 2026-12-03
 
