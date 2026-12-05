@@ -110,42 +110,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun latestStableReleaseTag(releases: List<ReleaseRecord>): String? =
     releases.firstOrNull { !it.prerelease && !it.draft }?.tagName
 
-private val MD_LINK_REGEX = Regex("""\[([^\]]+)]\([^)]+\)""")
-private val MD_HTML_TAG_REGEX = Regex("""<[^>]+>""")
-private val MD_HTML_COMMENT_REGEX = Regex("""<!--.*?-->""", RegexOption.DOT_MATCHES_ALL)
-private val MD_DECORATION_REGEX = Regex("""[*_`~]+""")
-private val MD_HEADING_OR_LIST_PREFIX = Regex("""^(?:#+\s*|[-*+]\s+|\d+\.\s+|>\s+|\[[ xX]]\s+)""")
-private val WHITESPACE_REGEX = Regex("""\s+""")
-private const val PREVIEW_SCAN_LIMIT = 2048
-
-/** 为折叠态更新日志提取干净的单行纯文本摘要（轻量扫描前 2048 字符，不触发完整 Markdown 解析）。 */
-internal fun releaseNotesFirstLinePreview(markdown: String): String {
-    if (markdown.isBlank()) return ""
-    val head = if (markdown.length > PREVIEW_SCAN_LIMIT) markdown.substring(0, PREVIEW_SCAN_LIMIT) else markdown
-    val cleaned = MD_HTML_COMMENT_REGEX.replace(head, "")
-    for (rawLine in cleaned.lineSequence()) {
-        val trimmed = rawLine.trim()
-        if (trimmed.isEmpty()) continue
-        // 跳过纯分割线、HTML 块标签行及未闭合的长 HTML 注释起始行
-        if (trimmed.all { it == '-' || it == '*' || it == '_' || it == '=' }) continue
-        if (trimmed.startsWith("<!--") || (trimmed.startsWith("<") && trimmed.endsWith(">"))) continue
-        var line = trimmed
-        // 剥离多层前缀（如 "- [x] **Fix**"）
-        repeat(3) {
-            val stripped = MD_HEADING_OR_LIST_PREFIX.replaceFirst(line, "").trim()
-            if (stripped == line) return@repeat
-            line = stripped
-        }
-        line = MD_LINK_REGEX.replace(line, "$1")
-        line = MD_HTML_TAG_REGEX.replace(line, " ")
-        line = MD_DECORATION_REGEX.replace(line, "")
-        line = WHITESPACE_REGEX.replace(line, " ").trim()
-        if (line.isNotEmpty()) return line
-    }
-    return ""
-}
-
-/** Release 历史 + APK 资产（GitHub Native 卡片结构：语义徽章 + 摘要折叠 + 分层 Assets） */
+/** Release 历史 + APK 资产（GitHub Native 卡片结构：语义徽章 + 折叠更新说明 + 分层 Assets） */
 fun LazyListScope.releaseList(
     state: DetailViewModel.UiState,
     releases: List<ReleaseRecord>,
@@ -289,7 +254,6 @@ private fun ReleaseCard(
     val motion = rememberMotionEnabled()
     val panelDur = if (motion) Motion.PANEL else 0
     val shownMarkdown = translatedTexts[release.body] ?: release.body
-    val notesPreview = remember(shownMarkdown) { releaseNotesFirstLinePreview(shownMarkdown) }
 
     Card(modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -318,11 +282,10 @@ private fun ReleaseCard(
                 )
             }
 
-            // ── 更新说明区（常驻折叠行：收起显示 1 行摘要 ▾，展开原地切为 Release notes ▴；正文 260dp 限高内滚）──
+            // ── 更新说明区（固定手风琴标题 Release notes ▾/▴；正文 260dp 限高内滚）──
             if (hasNotes) {
                 SectionDivider(Modifier.padding(horizontal = 16.dp))
                 ReleaseNotesToggleHeader(
-                    preview = notesPreview.ifEmpty { stringResource(R.string.release_notes) },
                     expanded = notesExpanded,
                     onClick = {
                         onRead()
@@ -819,7 +782,6 @@ private fun ReleaseBadgePill(
 
 @Composable
 private fun ReleaseNotesToggleHeader(
-    preview: String,
     expanded: Boolean,
     onClick: () -> Unit,
 ) {
@@ -831,7 +793,6 @@ private fun ReleaseNotesToggleHeader(
         label = "notesChevron",
     )
     val (pressSrc, pressColor) = rememberRowPressTint()
-    val expandedTitle = stringResource(R.string.release_notes)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -846,29 +807,22 @@ private fun ReleaseNotesToggleHeader(
             .heightIn(min = 40.dp)
             .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        AnimatedContent(
-            targetState = expanded,
-            transitionSpec = {
-                val dur = if (motion) Motion.MICRO else 0
-                fadeIn(tween(dur)) togetherWith fadeOut(tween(dur))
-            },
+        Icon(
+            imageVector = ImageVector.vectorResource(R.drawable.ic_book_open),
+            contentDescription = null,
+            tint = scheme.onBackgroundVariant,
+            modifier = Modifier.size(15.dp),
+        )
+        Text(
+            text = stringResource(R.string.release_notes),
+            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
+            color = scheme.onBackgroundVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
-            label = "notesHeaderText",
-        ) { isOpen ->
-            Text(
-                text = if (isOpen) expandedTitle else preview,
-                style = if (isOpen) {
-                    MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold)
-                } else {
-                    MiuixTheme.textStyles.footnote1
-                },
-                color = scheme.onBackgroundVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        )
         Icon(
             imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_down),
             contentDescription = null,

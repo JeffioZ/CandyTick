@@ -24,20 +24,4 @@ class ReleaseListLogicTest {
         assertNull(latestStableReleaseTag(releases))
         assertNull(latestStableReleaseTag(emptyList()))
     }
-
-    @Test fun notesPreviewStripsMarkdownNoiseAndSkipsBlankLines() {
-        val md = """
-            <!-- auto-generated -->
-            ---
-            
-            ## What's Changed
-            - Fix **crash** in [DetailScreen](https://example.com)
-        """.trimIndent()
-        assertEquals("What's Changed", releaseNotesFirstLinePreview(md))
-
-        val bulletOnly = "- [x] Improve `BYOK` [translation](https://example.com) speed"
-        assertEquals("Improve BYOK translation speed", releaseNotesFirstLinePreview(bulletOnly))
-
-        assertEquals("", releaseNotesFirstLinePreview("   \n---\n  "))
-    }
 }
