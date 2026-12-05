@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,8 +19,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -37,6 +40,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
@@ -50,25 +55,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
-import io.candy.tick.data.TranslationKeyStore
 import io.candy.tick.data.TranslationPresets
 import io.candy.tick.data.Translator
 import io.candy.tick.data.model.TranslationConfig
 import io.candy.tick.ui.common.CandySheet
 import io.candy.tick.ui.common.CandyTextField
+import io.candy.tick.ui.common.InlineErrorRow
 import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.TextFieldActionButton
 import io.candy.tick.ui.common.rememberMotionEnabled
-import kotlinx.coroutines.Dispatchers
+import io.candy.tick.ui.common.sheetCardColor
+import io.candy.tick.ui.common.sheetDividerColor
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -77,9 +83,10 @@ internal fun TranslationSettingsSheet(
     show: Boolean,
     config: TranslationConfig,
     hasKey: Boolean,
-    keyStore: TranslationKeyStore,
-    translator: Translator,
-    onSaveConfig: (TranslationConfig) -> Unit,
+    onReadApiKey: suspend () -> String,
+    onFetchBalance: suspend (providerId: String, baseUrl: String, apiKey: String) -> String?,
+    onVerifyAndSave: suspend (providerId: String, baseUrl: String, model: String, apiKey: String) -> SettingsViewModel.TranslationSaveResult,
+    onRemoveKey: suspend () -> Boolean,
     onDismiss: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -87,14 +94,22 @@ internal fun TranslationSettingsSheet(
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
+    val keyFocus = remember { FocusRequester() }
+    val urlFocus = remember { FocusRequester() }
+    val modelFocus = remember { FocusRequester() }
 
     var providerId by remember { mutableStateOf(config.providerId) }
     var baseUrl by remember { mutableStateOf(config.baseUrl) }
     var model by remember { mutableStateOf(config.model) }
+    var customUrlDraft by remember { mutableStateOf("") }
+    var customModelDraft by remember { mutableStateOf("") }
     var apiKey by remember { mutableStateOf("") }
+    var keyEdited by remember { mutableStateOf(false) }
+    var loadingKey by remember { mutableStateOf(false) }
     var keyVisible by remember { mutableStateOf(false) }
     var advancedOpen by remember { mutableStateOf(false) }
     var verifying by remember { mutableStateOf(false) }
+    var removingInProgress by remember { mutableStateOf(false) }
     var verifyJob by remember { mutableStateOf<Job?>(null) }
     var statusFeedback by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var settled by remember { mutableStateOf(false) }
@@ -113,26 +128,44 @@ internal fun TranslationSettingsSheet(
         verifyJob?.cancel()
         verifyJob = null
         verifying = false
+        removingInProgress = false
     }
 
     LaunchedEffect(show) {
         if (!show) {
             cancelPendingVerify()
+            loadingKey = false
             return@LaunchedEffect
         }
         providerId = config.providerId
         baseUrl = config.baseUrl
         model = config.model
+        if (config.providerId == TranslationPresets.ID_CUSTOM) {
+            customUrlDraft = config.baseUrl
+            customModelDraft = config.model
+        } else {
+            customUrlDraft = ""
+            customModelDraft = ""
+        }
         advancedOpen = config.providerId == TranslationPresets.ID_CUSTOM
+        apiKey = ""
+        keyEdited = false
         keyVisible = false
         verifying = false
         statusFeedback = null
         settled = false
         balanceText = null
-        val storedKey = withContext(Dispatchers.IO) { keyStore.read().orEmpty() }
-        apiKey = storedKey
-        if (storedKey.isNotBlank()) {
-            val fetched = translator.fetchBalance(config.providerId, config.baseUrl, storedKey)
+        loadingKey = hasKey
+        val storedKey = onReadApiKey()
+        loadingKey = false
+        if (!keyEdited) {
+            apiKey = storedKey
+        }
+        if (storedKey.isBlank() && !keyEdited) {
+            delay(150)
+            try { keyFocus.requestFocus() } catch (_: Exception) {}
+        } else if (storedKey.isNotBlank()) {
+            val fetched = onFetchBalance(config.providerId, config.baseUrl, storedKey)
             if (providerId == config.providerId && baseUrl.trim().equals(config.baseUrl.trim(), ignoreCase = true)) {
                 balanceText = fetched
             }
@@ -140,6 +173,7 @@ internal fun TranslationSettingsSheet(
     }
 
     fun submit() {
+        if (loadingKey || verifying || removingInProgress) return
         focusManager.clearFocus()
         keyboard?.hide()
         if (settled) {
@@ -155,15 +189,19 @@ internal fun TranslationSettingsSheet(
                 return
             }
             cancelPendingVerify()
+            removingInProgress = true
             verifyJob = scope.launch {
-                val ok = withContext(Dispatchers.IO) { keyStore.write(null) }
-                if (ok) {
-                    balanceText = null
-                    translator.clearMemoryCache()
-                    statusFeedback = true to msgRemoved
-                    settled = true
-                } else {
-                    statusFeedback = false to msgSaveFailed
+                try {
+                    val ok = onRemoveKey()
+                    if (ok) {
+                        balanceText = null
+                        statusFeedback = true to msgRemoved
+                        settled = true
+                    } else {
+                        statusFeedback = false to msgSaveFailed
+                    }
+                } finally {
+                    removingInProgress = false
                 }
             }
             return
@@ -178,30 +216,19 @@ internal fun TranslationSettingsSheet(
         statusFeedback = null
         verifyJob = scope.launch {
             try {
-                val res = translator.verifyConfig(trimmedUrl, trimmedModel, trimmedKey)
-                verifying = false
-                when (res) {
-                    Translator.VerifyResult.Valid -> {
-                        val saved = withContext(Dispatchers.IO) { keyStore.write(trimmedKey) }
-                        if (!saved) {
-                            statusFeedback = false to msgSaveFailed
-                            return@launch
-                        }
-                        val nextConfig = config.copy(
-                            providerId = providerId,
-                            baseUrl = trimmedUrl,
-                            model = trimmedModel,
-                        )
-                        onSaveConfig(nextConfig)
-                        translator.clearMemoryCache()
+                when (val res = onVerifyAndSave(providerId, trimmedUrl, trimmedModel, trimmedKey)) {
+                    SettingsViewModel.TranslationSaveResult.Saved -> {
+                        verifying = false
                         statusFeedback = true to msgVerified
                         settled = true
-                        balanceText = translator.fetchBalance(providerId, trimmedUrl, trimmedKey)
+                        balanceText = onFetchBalance(providerId, trimmedUrl, trimmedKey)
                     }
-                    Translator.VerifyResult.InvalidKey -> statusFeedback = false to msgInvalidKey
-                    Translator.VerifyResult.ModelNotFound -> statusFeedback = false to msgModelNotFound
-                    Translator.VerifyResult.RateLimited -> statusFeedback = false to msgRateLimited
-                    is Translator.VerifyResult.NetworkError -> statusFeedback = false to "$msgNetworkErr (${res.code})"
+                    SettingsViewModel.TranslationSaveResult.InvalidKey -> statusFeedback = false to msgInvalidKey
+                    SettingsViewModel.TranslationSaveResult.ModelNotFound -> statusFeedback = false to msgModelNotFound
+                    SettingsViewModel.TranslationSaveResult.RateLimited -> statusFeedback = false to msgRateLimited
+                    SettingsViewModel.TranslationSaveResult.SaveFailed -> statusFeedback = false to msgSaveFailed
+                    is SettingsViewModel.TranslationSaveResult.NetworkError ->
+                        statusFeedback = false to "$msgNetworkErr (${res.code})"
                 }
             } finally {
                 verifying = false
@@ -217,6 +244,8 @@ internal fun TranslationSettingsSheet(
             onDismiss()
         },
     ) {
+        val chipCardColor = sheetCardColor()
+        val chipDividerColor = sheetDividerColor()
         Column(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
@@ -231,7 +260,7 @@ internal fun TranslationSettingsSheet(
                 color = scheme.onBackgroundVariant,
             )
 
-            // 一线厂商预设胶囊
+            // 一线厂商预设胶囊（液态玻璃态下走 sheetCardColor + sheetDividerColor）
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -239,25 +268,30 @@ internal fun TranslationSettingsSheet(
             ) {
                 for (preset in TranslationPresets.all) {
                     val selected = providerId == preset.id
-                    val bg = if (selected) scheme.primary else scheme.secondaryVariant
+                    val bg = if (selected) scheme.primary else chipCardColor
                     val fg = if (selected) scheme.onPrimary else scheme.onSurface
-                    val borderMod = if (selected) Modifier else Modifier.border(0.5.dp, scheme.dividerLine, RoundedCornerShape(999.dp))
-                    Text(
-                        text = translationProviderLabel(preset.id),
-                        color = fg,
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                    val borderMod = if (selected) {
+                        Modifier
+                    } else {
+                        Modifier.border(0.5.dp, chipDividerColor, RoundedCornerShape(999.dp))
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
+                            .heightIn(min = 36.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .background(bg)
                             .then(borderMod)
                             .selectable(
                                 selected = selected,
-                                enabled = !verifying,
                                 role = Role.RadioButton,
                             ) {
                                 if (providerId != preset.id) {
                                     cancelPendingVerify()
+                                    if (providerId == TranslationPresets.ID_CUSTOM) {
+                                        customUrlDraft = baseUrl
+                                        customModelDraft = model
+                                    }
                                     providerId = preset.id
                                     statusFeedback = null
                                     settled = false
@@ -267,12 +301,22 @@ internal fun TranslationSettingsSheet(
                                         model = preset.defaultModel
                                         advancedOpen = false
                                     } else {
+                                        baseUrl = customUrlDraft
+                                        model = customModelDraft
                                         advancedOpen = true
                                     }
                                 }
                             }
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = translationProviderLabel(preset.id),
+                            color = fg,
+                            style = MiuixTheme.textStyles.footnote1,
+                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
 
@@ -281,12 +325,15 @@ internal fun TranslationSettingsSheet(
                 value = apiKey,
                 onValueChange = {
                     cancelPendingVerify()
+                    keyEdited = true
                     apiKey = it
                     statusFeedback = null
                     settled = false
                 },
                 label = stringResource(R.string.translation_key_hint),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(keyFocus),
                 singleLine = true,
                 maskPassword = !keyVisible,
                 keyboardOptions = KeyboardOptions(
@@ -294,7 +341,8 @@ internal fun TranslationSettingsSheet(
                     imeAction = if (advancedOpen) ImeAction.Next else ImeAction.Done,
                 ),
                 keyboardActions = KeyboardActions(
-                    onDone = { if (!verifying && (apiKey.isNotBlank() || hasKey)) submit() },
+                    onNext = { try { urlFocus.requestFocus() } catch (_: Exception) {} },
+                    onDone = { if (!verifying && !removingInProgress && !loadingKey && (apiKey.isNotBlank() || hasKey)) submit() },
                 ),
                 trailingIcon = {
                     TextFieldActionButton(
@@ -318,12 +366,12 @@ internal fun TranslationSettingsSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 36.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .semantics { stateDescription = expandStateDesc }
-                        .clickable(enabled = !verifying, role = Role.Button) { advancedOpen = !advancedOpen }
+                        .clickable(role = Role.Button) { advancedOpen = !advancedOpen }
                         .padding(horizontal = 4.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
                         text = if (providerId == TranslationPresets.ID_CUSTOM) {
@@ -333,7 +381,11 @@ internal fun TranslationSettingsSheet(
                         },
                         style = MiuixTheme.textStyles.footnote1,
                         color = scheme.onBackgroundVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    Spacer(Modifier.width(8.dp))
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_down),
                         contentDescription = null,
@@ -365,15 +417,23 @@ internal fun TranslationSettingsSheet(
                                     providerId = TranslationPresets.ID_CUSTOM
                                     balanceText = null
                                 }
+                                if (providerId == TranslationPresets.ID_CUSTOM) {
+                                    customUrlDraft = it
+                                }
                                 statusFeedback = null
                                 settled = false
                             },
                             label = stringResource(R.string.translation_base_url_hint),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(urlFocus),
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Uri,
                                 imeAction = ImeAction.Next,
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onNext = { try { modelFocus.requestFocus() } catch (_: Exception) {} },
                             ),
                         )
                         CandyTextField(
@@ -381,22 +441,27 @@ internal fun TranslationSettingsSheet(
                             onValueChange = {
                                 cancelPendingVerify()
                                 model = it
+                                if (providerId == TranslationPresets.ID_CUSTOM) {
+                                    customModelDraft = it
+                                }
                                 statusFeedback = null
                                 settled = false
                             },
                             label = stringResource(R.string.translation_model_hint),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(modelFocus),
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(
-                                onDone = { if (!verifying && (apiKey.isNotBlank() || hasKey)) submit() },
+                                onDone = { if (!verifying && !removingInProgress && !loadingKey && (apiKey.isNotBlank() || hasKey)) submit() },
                             ),
                         )
                     }
                 }
             }
 
-            // 校验反馈提示
+            // 校验反馈提示（对齐 TokenDialog：成功带勾图标，失败走 InlineErrorRow）
             AnimatedVisibility(
                 visible = statusFeedback != null,
                 enter = if (motion) expandVertically(tween(Motion.PANEL)) + fadeIn(tween(Motion.PANEL)) else androidx.compose.animation.EnterTransition.None,
@@ -405,41 +470,53 @@ internal fun TranslationSettingsSheet(
                 var lastFb by remember { mutableStateOf(statusFeedback) }
                 if (statusFeedback != null) lastFb = statusFeedback
                 lastFb?.let { (ok, msg) ->
-                    Text(
-                        text = msg,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = if (ok) scheme.primaryVariant else scheme.error,
-                    )
+                    if (ok) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
+                                contentDescription = null,
+                                tint = scheme.primaryVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = msg,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = scheme.primaryVariant,
+                            )
+                        }
+                    } else {
+                        InlineErrorRow(message = msg, onRetry = null)
+                    }
                 }
             }
 
-            // 单主按钮：验证并保存（清空 Key 时切换为移除；验证成功后切「完成」；空输入且无旧 Key 时禁用）
-            val removing = apiKey.isBlank() && hasKey
-            val canSubmit = settled || apiKey.isNotBlank() || hasKey
+            // 单主按钮（对齐全 App PrimaryButton + busyText 脉冲动效；读 Key 期间防闪现「移除」）
+            val removing = !loadingKey && apiKey.isBlank() && hasKey
+            val canSubmit = !loadingKey && !removingInProgress && (settled || apiKey.isNotBlank() || hasKey)
             val buttonLabel = when {
-                verifying -> stringResource(R.string.translation_verifying)
                 settled -> stringResource(R.string.done)
                 removing -> stringResource(R.string.translation_remove)
                 else -> stringResource(R.string.settings_token_test)
             }
-            TextButton(
+            PrimaryButton(
                 text = buttonLabel,
-                enabled = !verifying && canSubmit,
-                colors = if (removing && !settled) {
-                    ButtonDefaults.textButtonColors()
-                } else {
-                    ButtonDefaults.textButtonColorsPrimary()
-                },
+                enabled = canSubmit,
+                busyText = if (verifying) stringResource(R.string.translation_verifying) else null,
                 onClick = ::submit,
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            // 余额 + 累计 Token 居中注脚（两者都为空时 0 高度不渲染）
+            // 余额 + 累计 Token 居中注脚（仅在当前查看已保存服务商时展示，避免切换预览产生归属误解）
+            val viewingSavedProvider = providerId == config.providerId &&
+                baseUrl.trim().equals(config.baseUrl.trim(), ignoreCase = true)
             val footerParts = buildList {
-                if (hasKey && !balanceText.isNullOrBlank()) {
+                if (hasKey && viewingSavedProvider && !balanceText.isNullOrBlank()) {
                     add(stringResource(R.string.translation_balance_format, balanceText!!))
                 }
-                if (hasKey && config.totalTokens > 0L) {
+                if (hasKey && viewingSavedProvider && config.totalTokens > 0L) {
                     add(stringResource(R.string.translation_tokens_format, formatTokenCount(config.totalTokens)))
                 }
             }

@@ -2,17 +2,19 @@ package io.candy.tick.data
 
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
  * 译文两级缓存（纯 JVM 同步 LRU + `cacheDir/translations/` 磁盘持久化）。
  * 按 `(targetLang, model, sourceText)` 哈希落盘，同一篇 README / 更新日志只消费一次 Token；
- * 磁盘文件纳入 [CacheManager] 统一清理。
+ * 磁盘目录受最大条目数与总体积双重上限保护，并纳入 [CacheManager] 统一清理。
  */
 internal class TranslationCache(private val cacheDir: File?) {
 
     private val lock = Any()
+    private val writeCounter = AtomicInteger(0)
     private val memory = object : LinkedHashMap<String, String>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
             size > MAX_MEMORY_ENTRIES
@@ -20,10 +22,14 @@ internal class TranslationCache(private val cacheDir: File?) {
 
     private fun digestKey(targetLang: String, model: String, source: String): String {
         val raw = "$targetLang|$model|$source"
-        return MessageDigest.getInstance("SHA-256")
-            .digest(raw.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
-            .take(32)
+        val bytes = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+        val chars = CharArray(32)
+        for (i in 0 until 16) {
+            val v = bytes[i].toInt() and 0xFF
+            chars[i * 2] = HEX[v ushr 4]
+            chars[i * 2 + 1] = HEX[v and 0x0F]
+        }
+        return String(chars)
     }
 
     private fun diskFile(hash: String): File? {
@@ -64,6 +70,26 @@ internal class TranslationCache(private val cacheDir: File?) {
                 }
             }
             tmp?.let { if (it.exists()) runCatching { it.delete() } }
+            if (writeCounter.incrementAndGet() % PRUNE_EVERY_WRITES == 0) {
+                pruneDiskIfNeeded(file.parentFile)
+            }
+        }
+    }
+
+    private fun pruneDiskIfNeeded(dir: File?) {
+        if (dir == null || !dir.isDirectory) return
+        val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".txt") } ?: return
+        var totalBytes = files.sumOf { it.length() }
+        if (files.size <= MAX_DISK_ENTRIES && totalBytes <= MAX_DISK_BYTES) return
+        val sorted = files.sortedBy { it.lastModified() }
+        var remaining = sorted.size
+        for (file in sorted) {
+            if (remaining <= MAX_DISK_ENTRIES && totalBytes <= MAX_DISK_BYTES) break
+            val len = file.length()
+            if (runCatching { file.delete() }.getOrDefault(false)) {
+                remaining--
+                totalBytes = (totalBytes - len).coerceAtLeast(0L)
+            }
         }
     }
 
@@ -74,5 +100,9 @@ internal class TranslationCache(private val cacheDir: File?) {
     companion object {
         const val DIR_NAME = "translations"
         private const val MAX_MEMORY_ENTRIES = 400
+        internal const val MAX_DISK_ENTRIES = 500
+        internal const val MAX_DISK_BYTES = 4L * 1024L * 1024L
+        private const val PRUNE_EVERY_WRITES = 20
+        private val HEX = "0123456789abcdef".toCharArray()
     }
 }

@@ -7,6 +7,8 @@ import io.candy.tick.data.GitHubApi
 import io.candy.tick.data.RepoRepository
 import io.candy.tick.data.SelfUpdater
 import io.candy.tick.data.SourceException
+import io.candy.tick.data.TranslationKeyStore
+import io.candy.tick.data.Translator
 import io.candy.tick.data.model.AppIconMode
 import io.candy.tick.data.model.MeteredDownloadPolicy
 import io.candy.tick.data.model.Settings
@@ -31,10 +33,20 @@ class SettingsViewModel(
     private val selfUpdater: SelfUpdater,
     private val cacheManager: CacheManager,
     private val reconcileStoreDownloads: suspend () -> Unit,
-    private val clearTranslationMemoryCache: () -> Unit = {},
+    private val translationKeyStore: TranslationKeyStore,
+    private val translator: Translator,
 ) : ViewModel() {
 
     enum class TokenTest { TESTING, VALID, REMOVED, INVALID, NETWORK, SAVE_FAILED }
+
+    sealed interface TranslationSaveResult {
+        data object Saved : TranslationSaveResult
+        data object InvalidKey : TranslationSaveResult
+        data object ModelNotFound : TranslationSaveResult
+        data object RateLimited : TranslationSaveResult
+        data class NetworkError(val code: String) : TranslationSaveResult
+        data object SaveFailed : TranslationSaveResult
+    }
 
     sealed interface ChangelogState {
         data object Idle : ChangelogState
@@ -244,6 +256,55 @@ class SettingsViewModel(
         tokenTest.value = null
     }
 
+    // ---- 翻译服务 ----
+
+    suspend fun readTranslationApiKey(): String = withContext(Dispatchers.IO) {
+        translationKeyStore.read().orEmpty()
+    }
+
+    suspend fun fetchTranslationBalance(providerId: String, baseUrl: String, apiKey: String): String? =
+        translator.fetchBalance(providerId, baseUrl, apiKey)
+
+    /** 先探测连通性，再确认落盘配置（保留最新 totalTokens）并写入加密密钥。 */
+    suspend fun verifyAndSaveTranslation(
+        providerId: String,
+        baseUrl: String,
+        model: String,
+        apiKey: String,
+    ): TranslationSaveResult {
+        val trimmedUrl = baseUrl.trim()
+        val trimmedModel = model.trim()
+        val trimmedKey = apiKey.trim()
+        return when (val res = translator.verifyConfig(trimmedUrl, trimmedModel, trimmedKey)) {
+            Translator.VerifyResult.Valid -> {
+                val configSaved = persistSettings { s ->
+                    s.copy(
+                        translationConfig = s.translationConfig.copy(
+                            providerId = providerId,
+                            baseUrl = trimmedUrl,
+                            model = trimmedModel,
+                        ),
+                    )
+                }
+                if (!configSaved) return TranslationSaveResult.SaveFailed
+                val keySaved = withContext(Dispatchers.IO) { translationKeyStore.write(trimmedKey) }
+                if (!keySaved) return TranslationSaveResult.SaveFailed
+                translator.clearMemoryCache()
+                TranslationSaveResult.Saved
+            }
+            Translator.VerifyResult.InvalidKey -> TranslationSaveResult.InvalidKey
+            Translator.VerifyResult.ModelNotFound -> TranslationSaveResult.ModelNotFound
+            Translator.VerifyResult.RateLimited -> TranslationSaveResult.RateLimited
+            is Translator.VerifyResult.NetworkError -> TranslationSaveResult.NetworkError(res.code)
+        }
+    }
+
+    suspend fun removeTranslationKey(): Boolean {
+        val ok = withContext(Dispatchers.IO) { translationKeyStore.write(null) }
+        if (ok) translator.clearMemoryCache()
+        return ok
+    }
+
     // ---- 缓存清理 & 崩溃日志 ----
 
     internal data class CacheState(
@@ -297,7 +358,7 @@ class SettingsViewModel(
                 val freed = scan.clean()
                 repository.clearMissingDownloads()
                 repository.clearDiscoverCache()
-                clearTranslationMemoryCache()
+                translator.clearMemoryCache()
                 selfUpdater.clearMissingDownload()
                 reconcileStoreDownloads()
                 refreshed = cacheManager.scan()

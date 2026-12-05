@@ -42,6 +42,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -469,15 +470,20 @@ fun DetailScreen(
     val targetLang = remember(appState.settings.language) {
         app.container.translator.resolveTargetLanguage(appState.settings.language)
     }
+    val translationModel = appState.settings.translationConfig.model.trim()
     var translateEnabled by rememberSaveable(stateKey) { mutableStateOf(false) }
     LaunchedEffect(hasTranslationKey) {
         if (!hasTranslationKey) translateEnabled = false
     }
+    LaunchedEffect(translationModel) {
+        readmeWebViewHolder.appliedLang = null
+    }
     var translating by remember { mutableStateOf(false) }
     var readmeTranslating by remember { mutableStateOf(false) }
     val anyTranslating = translating || readmeTranslating
-    var failedBodies by remember(stateKey, targetLang) { mutableStateOf<Set<String>>(emptySet()) }
-    var translations by remember(stateKey, targetLang) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var failedBodies by remember(stateKey, targetLang, translationModel) { mutableStateOf<Set<String>>(emptySet()) }
+    var failedShortTexts by remember(stateKey, targetLang, translationModel) { mutableStateOf<Set<String>>(emptySet()) }
+    var translations by remember(stateKey, targetLang, translationModel) { mutableStateOf<Map<String, String>>(emptyMap()) }
     val translateFailedMsg = stringResource(R.string.detail_translate_failed)
     val visibleItemKeys by remember(detailListState) {
         derivedStateOf { detailListState.layoutInfo.visibleItemsInfo.map { it.key }.toSet() }
@@ -492,12 +498,14 @@ fun DetailScreen(
         translateEnabled,
         hasTranslationKey,
         targetLang,
+        translationModel,
         tab,
         state.displayRepoId ?: stateKey,
     ) {
         if (!translateEnabled || !hasTranslationKey) {
             translating = false
             failedBodies = emptySet()
+            failedShortTexts = emptySet()
             return@LaunchedEffect
         }
         val translator = app.container.translator
@@ -520,7 +528,7 @@ fun DetailScreen(
 
             fun collectShort(text: String?) {
                 val trimmed = text?.trim()?.takeIf { it.isNotEmpty() } ?: return
-                if (trimmed in translations) return
+                if (trimmed in translations || trimmed in failedShortTexts) return
                 val cached = translator.getCached(trimmed, targetLang)
                 if (cached != null) cachedHits[trimmed] = cached else shortMissing.add(trimmed)
             }
@@ -585,29 +593,38 @@ fun DetailScreen(
             translating = true
             try {
                 var anySucceeded = false
+                var lastErrCode: String? = null
                 // 已展开的更新日志优先翻译：用户点开卡片正盯着正文等，先响应视线焦点
                 for (body in markdownMissing) {
-                    val translated = translator.translateMarkdown(body, targetLang)
-                    if (translated != null) {
+                    val res = translator.translateMarkdown(body, targetLang)
+                    if (res.text != null) {
                         anySucceeded = true
                         failedBodies = failedBodies - body
-                        translations = translations + (body to translated)
+                        translations = translations + (body to res.text)
                     } else {
+                        lastErrCode = res.errorCode ?: lastErrCode
                         failedBodies = failedBodies + body
                     }
                 }
                 if (shortMissing.isNotEmpty()) {
-                    val batch = translator.translateBatch(shortMissing.toList(), targetLang)
-                    if (batch.isNotEmpty()) {
+                    val batchRes = translator.translateBatch(shortMissing.toList(), targetLang)
+                    if (batchRes.translations.isNotEmpty()) {
                         anySucceeded = true
-                        translations = translations + batch
+                        translations = translations + batchRes.translations
+                    }
+                    if (batchRes.errorCode != null) {
+                        lastErrCode = batchRes.errorCode
+                    }
+                    val missedShorts = shortMissing - batchRes.translations.keys
+                    if (missedShorts.isNotEmpty()) {
+                        failedShortTexts = failedShortTexts + missedShorts
                     }
                 }
                 if (!anySucceeded && cachedHits.isEmpty()) {
                     io.candy.tick.ui.common.Feedback.show(
                         translateFailedMsg,
                         isError = true,
-                        errorCode = translator.lastErrorCode ?: "E-TR",
+                        errorCode = lastErrCode ?: "E-TR",
                     )
                     if (translations.isEmpty() && !readmeWebViewHolder.hasAppliedDomTranslations) {
                         translateEnabled = false
@@ -749,6 +766,7 @@ fun DetailScreen(
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         failedBodies = emptySet()
+                                        failedShortTexts = emptySet()
                                         translateEnabled = !translateEnabled
                                     },
                                 )
@@ -974,15 +992,18 @@ fun DetailScreen(
                             translateEnabled = translateEnabled && hasTranslationKey,
                             targetLang = targetLang,
                             onRequestTranslateBlocks = { blocks, onChunk ->
-                                val ok = app.container.translator.translateHtmlBlocks(blocks, targetLang, onChunk)
-                                if (!ok && blocks.isNotEmpty()) {
+                                val res = app.container.translator.translateHtmlBlocks(blocks, targetLang, onChunk)
+                                if (!res.succeeded && blocks.isNotEmpty()) {
                                     io.candy.tick.ui.common.Feedback.show(
                                         text = translateFailedMsg,
                                         isError = true,
-                                        errorCode = app.container.translator.lastErrorCode,
+                                        errorCode = res.errorCode ?: "E-TR",
                                     )
+                                    if (translations.isEmpty() && !readmeWebViewHolder.hasAppliedDomTranslations) {
+                                        translateEnabled = false
+                                    }
                                 }
-                                ok
+                                res.succeeded
                             },
                             onStopTranslate = { translateEnabled = false },
                             onTranslatingChange = { readmeTranslating = it },
@@ -1299,17 +1320,20 @@ private fun TranslateTopBarButton(
     onClick: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val glassEnabled = top.yukonga.miuix.kmp.material.isRuntimeShaderSupported()
     val translateTint by androidx.compose.animation.animateColorAsState(
         targetValue = if (translateEnabled) scheme.primaryVariant else scheme.onBackground,
         animationSpec = if (motion) tween(Motion.PHASE) else snap(),
         label = "translateTint",
     )
+    val inactiveBg = if (glassEnabled) androidx.compose.ui.graphics.Color.Transparent else scheme.surfaceContainer
+    val activeBg = if (glassEnabled) {
+        scheme.primaryVariant.copy(alpha = 0.14f)
+    } else {
+        scheme.primaryVariant.copy(alpha = 0.14f).compositeOver(scheme.surfaceContainer)
+    }
     val translateBg by androidx.compose.animation.animateColorAsState(
-        targetValue = if (translateEnabled) {
-            scheme.primaryVariant.copy(alpha = 0.14f)
-        } else {
-            androidx.compose.ui.graphics.Color.Transparent
-        },
+        targetValue = if (translateEnabled) activeBg else inactiveBg,
         animationSpec = if (motion) tween(Motion.PHASE) else snap(),
         label = "translateBg",
     )
@@ -1333,7 +1357,7 @@ private fun TranslateTopBarButton(
         contentDescription = stringResource(
             if (translateEnabled) R.string.detail_show_original else R.string.detail_translate,
         ),
-        containerColor = if (translateEnabled) translateBg else androidx.compose.ui.graphics.Color.Unspecified,
+        containerColor = translateBg,
         glass = true,
         modifier = if (anyTranslating) {
             Modifier.graphicsLayer { alpha = pulseState?.value ?: 0.55f }

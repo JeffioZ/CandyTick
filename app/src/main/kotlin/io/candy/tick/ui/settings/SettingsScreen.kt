@@ -88,7 +88,8 @@ fun SettingsScreen(
             selfUpdater = app.container.selfUpdater,
             cacheManager = app.container.cacheManager,
             reconcileStoreDownloads = { app.container.storeDownloadHost.reconcileFiles() },
-            clearTranslationMemoryCache = app.container.translator::clearMemoryCache,
+            translationKeyStore = app.container.translationKeyStore,
+            translator = app.container.translator,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -802,13 +803,10 @@ fun SettingsScreen(
         show = showTranslationSheet,
         config = state.settings.translationConfig,
         hasKey = hasTranslationKey,
-        keyStore = app.container.translationKeyStore,
-        translator = app.container.translator,
-        onSaveConfig = { nextCfg ->
-            scope.launch {
-                app.container.repoRepository.updateSettings { it.copy(translationConfig = nextCfg) }
-            }
-        },
+        onReadApiKey = vm::readTranslationApiKey,
+        onFetchBalance = vm::fetchTranslationBalance,
+        onVerifyAndSave = vm::verifyAndSaveTranslation,
+        onRemoveKey = vm::removeTranslationKey,
         onDismiss = { showTranslationSheet = false },
     )
 

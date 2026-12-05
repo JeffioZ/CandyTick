@@ -46,10 +46,13 @@ class TranslationKeyStore(private val noBackupDir: File) {
     fun write(apiKey: String?): Boolean = synchronized(lock) {
         val cleaned = apiKey?.trim()?.takeIf { it.isNotEmpty() }
         if (cleaned == null) {
-            cachedKey = null
-            loaded = true
-            _hasKey.value = false
-            return runCatching { !file.exists() || file.delete() }.getOrDefault(false)
+            val deleted = runCatching { !file.exists() || file.delete() }.getOrDefault(false)
+            if (deleted) {
+                cachedKey = null
+                loaded = true
+                _hasKey.value = false
+            }
+            return deleted
         }
         var ok = writeEncryptedToDisk(cleaned)
         if (!ok) {

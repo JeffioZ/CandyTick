@@ -729,7 +729,7 @@
     <string name="translation_balance_format">Balance %1$s</string>
     <string name="translation_tokens_format">%1$s tokens used</string>
     <string name="readme_translating_progress">Translating · %1$d/%2$d</string>
-    <string name="readme_translating_stop">Stop</string>
+    <string name="readme_translating_stop">Cancel</string>
     <string name="a11y_expanded">Expanded</string>
     <string name="a11y_collapsed">Collapsed</string>
 </resources>

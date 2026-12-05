@@ -40,7 +40,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 
 /** 手动 DI（design.md：页面少，框架是负资产） */
 class AppContainer(
@@ -85,10 +88,23 @@ class AppContainer(
     }
 
     val translator: Translator by lazy {
+        fun isConfigReady(hasKey: Boolean, cfg: io.candy.tick.data.model.TranslationConfig): Boolean =
+            hasKey &&
+                Translator.chatCompletionsUrl(cfg.baseUrl) != null &&
+                cfg.model.isNotBlank()
+
+        val initialConfigured = isConfigReady(
+            translationKeyStore.hasKey.value,
+            appStateStore.state.value.settings.translationConfig,
+        )
+        val configuredFlow = combine(translationKeyStore.hasKey, appStateStore.state) { hasKey, st ->
+            isConfigReady(hasKey, st.settings.translationConfig)
+        }.stateIn(appScope, SharingStarted.Eagerly, initialConfigured)
+
         Translator(
             configProvider = { appStateStore.state.value.settings.translationConfig },
             apiKeyProvider = { translationKeyStore.read() },
-            isConfigured = translationKeyStore.hasKey,
+            isConfigured = configuredFlow,
             cacheDir = context.cacheDir,
             onTokensUsed = { delta ->
                 appScope.launch {
