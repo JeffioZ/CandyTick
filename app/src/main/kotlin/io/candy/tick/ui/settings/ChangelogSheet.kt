@@ -1,5 +1,6 @@
 package io.candy.tick.ui.settings
 
+import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,6 +47,7 @@ import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sourceErrorText
 import io.candy.tick.ui.theme.MonoTokenStyle
+import io.candy.tick.util.ReleaseNotes
 import io.candy.tick.util.VersionCompare
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
@@ -84,8 +88,9 @@ internal fun ChangelogSheet(
                 .padding(top = 4.dp, bottom = 14.dp),
         ) {
             // 与 AppPickerSheet 同款：首帧即锁定内容槽高度，加载完成只做淡入淡出，
-            // 避免 GlassBottomSheet 打开期间高度突变引发首次收起卡顿
-            val bodyHeight = minOf(280.dp, (maxHeight - 130.dp).coerceAtLeast(140.dp))
+            // 避免 GlassBottomSheet 打开期间高度突变引发首次收起卡顿；预留高度按系统字号缩放防横屏/大字号溢出
+            val reservedChrome = 130.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val bodyHeight = minOf(280.dp, (maxHeight - reservedChrome).coerceAtLeast(96.dp))
 
             Column(modifier = Modifier.fillMaxWidth()) {
                 val loaded = state as? SettingsViewModel.ChangelogState.Loaded
@@ -105,7 +110,7 @@ internal fun ChangelogSheet(
                             .background(sheetCardColor())
                             .padding(horizontal = 14.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
                             text = displayTag,
@@ -113,6 +118,7 @@ internal fun ChangelogSheet(
                             color = MiuixTheme.colorScheme.primaryVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                         loaded?.publishedAt?.let { publishedAt ->
                             Text(
@@ -165,18 +171,18 @@ internal fun ChangelogSheet(
                             }
 
                             is SettingsViewModel.ChangelogState.Loaded -> Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                modifier = Modifier.fillMaxSize(),
                             ) {
                                 ReleaseNotesBody(
                                     markdown = phase.notes,
                                     repoSlug = slug,
                                     repoUrl = repoUrl,
                                     tag = phase.tag,
-                                    maxHeight = bodyHeight - 24.dp,
+                                    maxHeight = bodyHeight,
                                     spaceAfter = 0.dp,
                                     showSource = false,
+                                    showPreviewLink = false,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                                     scrollState = scroll,
                                 )
                             }
@@ -210,9 +216,19 @@ internal fun ChangelogSheet(
                 }
 
                 Spacer(Modifier.height(6.dp))
+                val truncatedPreview = loaded != null && ReleaseNotes.isPreview(loaded.notes)
                 LinkText(
-                    text = stringResource(R.string.self_update_view_releases),
-                    onClick = { uriHandler.openUri("$repoUrl/releases") },
+                    text = stringResource(
+                        if (truncatedPreview) R.string.release_view_on_github else R.string.self_update_view_releases,
+                    ),
+                    onClick = {
+                        val url = if (truncatedPreview) {
+                            "$repoUrl/releases/tag/${Uri.encode(loaded.tag)}"
+                        } else {
+                            "$repoUrl/releases"
+                        }
+                        uriHandler.openUri(url)
+                    },
                     showIcon = true,
                     alignInk = true,
                 )

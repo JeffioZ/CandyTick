@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -25,6 +26,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -48,7 +51,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
@@ -237,6 +243,7 @@ internal fun RepoIdentityHeader(
     title: String = repo,
     stars: Int? = null,
     titleMaxLines: Int = 1,
+    pinned: Boolean = false,
     branch: String? = null,
     isNonDefaultBranch: Boolean = false,
     onBranchClick: (() -> Unit)? = null,
@@ -246,6 +253,31 @@ internal fun RepoIdentityHeader(
     avatar: @Composable () -> Unit,
 ) {
     val titleDuration = if (animateTitle && rememberMotionEnabled()) Motion.PHASE else 0
+    val density = LocalDensity.current
+    val pinTint = MiuixTheme.colorScheme.onSurfaceContainerVariant
+    val pinInlineContent = remember(pinTint, density) {
+        mapOf(
+            "pin" to InlineTextContent(
+                placeholder = Placeholder(
+                    width = with(density) { 17.dp.toSp() },
+                    height = with(density) { 13.dp.toSp() },
+                    placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+                ),
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(start = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_pin),
+                        contentDescription = null,
+                        tint = pinTint,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            },
+        )
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         avatar()
         Spacer(Modifier.width(12.dp))
@@ -254,18 +286,41 @@ internal fun RepoIdentityHeader(
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     @Composable
                     fun headerTitle(value: String, titleModifier: Modifier = Modifier) {
-                        Text(
-                            text = value,
-                            style = MiuixTheme.textStyles.title4,
-                            color = MiuixTheme.colorScheme.onBackground,
-                            maxLines = titleMaxLines,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = titleModifier.longPressCopy(
-                                label = stringResource(R.string.copy_label_repo_name),
-                                value = "$owner/$repo",
-                                enabled = copyableTitle,
-                            ),
+                        val copyMod = titleModifier.longPressCopy(
+                            label = stringResource(R.string.copy_label_repo_name),
+                            value = "$owner/$repo",
+                            enabled = copyableTitle,
                         )
+                        if (pinned) {
+                            val pinnedText = remember(value) {
+                                buildAnnotatedString {
+                                    append(value)
+                                    // \u2060 (WORD JOINER) keeps the trailing pin attached to the last character on wrap.
+                                    // alternateText must be non-empty for Compose's appendInlineContent require check;
+                                    // \u200B stays silent in TalkBack while the card's stateDescription announces pinned.
+                                    append('\u2060')
+                                    appendInlineContent("pin", "\u200B")
+                                }
+                            }
+                            Text(
+                                text = pinnedText,
+                                inlineContent = pinInlineContent,
+                                style = MiuixTheme.textStyles.title4,
+                                color = MiuixTheme.colorScheme.onBackground,
+                                maxLines = titleMaxLines,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = copyMod,
+                            )
+                        } else {
+                            Text(
+                                text = value,
+                                style = MiuixTheme.textStyles.title4,
+                                color = MiuixTheme.colorScheme.onBackground,
+                                maxLines = titleMaxLines,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = copyMod,
+                            )
+                        }
                     }
                     if (animateTitle) {
                         AnimatedContent(

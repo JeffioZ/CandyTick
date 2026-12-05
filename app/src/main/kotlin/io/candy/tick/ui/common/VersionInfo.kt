@@ -13,19 +13,25 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.ui.theme.MonoTokenStyle
 import io.candy.tick.util.VersionCompare
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -46,12 +52,23 @@ fun VersionStatusLine(remoteTag: String, installed: String?, comparison: Int?, m
         comparison < 0 -> stringResource(R.string.version_installed_ahead, local, release)
         else -> stringResource(R.string.version_line, release)
     }
-    Text(
-        text = text,
+    Row(
         modifier = modifier,
-        style = MiuixTheme.textStyles.footnote1,
-        color = if (highlight) scheme.primaryVariant else scheme.onBackgroundVariant,
-    )
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = ImageVector.vectorResource(R.drawable.ic_tag),
+            contentDescription = null,
+            tint = if (highlight) scheme.primaryVariant else scheme.onSurfaceContainerVariant,
+            modifier = Modifier.size(12.dp),
+        )
+        Text(
+            text = text,
+            style = if (highlight) MonoTokenStyle.copy(fontWeight = FontWeight.Medium) else MiuixTheme.textStyles.footnote1,
+            color = if (highlight) scheme.primaryVariant else scheme.onBackgroundVariant,
+        )
+    }
 }
 
 /** Both values share a column even when a long version wraps or the system font size changes. */

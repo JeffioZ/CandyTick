@@ -3,7 +3,10 @@ package io.candy.tick.ui.common
 import android.net.Uri
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -14,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.ui.theme.MonoTokenStyle
 import io.candy.tick.util.ReleaseNotes
@@ -29,6 +33,8 @@ internal fun ReleaseNotesBody(
     maxHeight: Dp?,
     spaceAfter: Dp,
     showSource: Boolean = true,
+    showPreviewLink: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
     scrollState: ScrollState = rememberScrollState(),
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -38,13 +44,18 @@ internal fun ReleaseNotesBody(
     val uriHandler = rememberExternalUriHandler()
     Column {
         CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+            val baseModifier = if (maxHeight == null) {
+                Modifier.fillMaxWidth().padding(contentPadding)
+            } else {
+                Modifier.fillMaxWidth().heightIn(max = maxHeight).verticalScroll(scrollState).padding(contentPadding)
+            }
             BasicText(
                 text = notes,
                 style = MiuixTheme.textStyles.body2.copy(color = scheme.onBackground),
-                modifier = if (maxHeight == null) Modifier else Modifier.heightIn(max = maxHeight).verticalScroll(scrollState),
+                modifier = baseModifier,
             )
         }
-        if (showSource || ReleaseNotes.isPreview(markdown)) {
+        if (showSource || (showPreviewLink && ReleaseNotes.isPreview(markdown))) {
             // 图标与正文左缘对齐（墨迹块的内衬用负偏移抵消）；按下时色块起点比正文左缘靠外 6dp
             LinkText(
                 text = stringResource(R.string.release_view_on_github),

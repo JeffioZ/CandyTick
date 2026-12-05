@@ -1,8 +1,10 @@
 package io.candy.tick.ui.list
 
 import io.candy.tick.data.isInaccessible
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.indication
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -41,6 +44,10 @@ import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -120,6 +127,7 @@ internal fun RepoCard(
                     repo = item.repo.repo,
                     title = item.repo.noteName ?: item.repo.repo,
                     titleMaxLines = Int.MAX_VALUE,
+                    pinned = pinned,
                     branch = nonDefaultBranch,
                     isNonDefaultBranch = nonDefaultBranch != null,
                     // 只有「确实不可访问」（404/Token 无权）才翻徽章；网络/限流等瞬时失败
@@ -139,6 +147,12 @@ internal fun RepoCard(
                     expanded && extras?.commits != null && !retryingFromError &&
                         (manualRefreshing || extras.load == ListViewModel.CardLoad.USER_REFRESH),
                 )
+                val showHeaderUnread = isChanged && !expanded
+                val motionEnabled = io.candy.tick.ui.common.rememberMotionEnabled()
+                // 有「可更新」胶囊时，未读新版圆点由右侧胶囊接管（[ ● 可更新 ]），避免左侧重复拼接「· 有新版本」
+                val pillAbsorbsRelease = updatable && showHeaderUnread && unreadRelease
+                val leftUnreadRelease = showHeaderUnread && unreadRelease && !pillAbsorbsRelease
+                val leftUnreadCommit = showHeaderUnread && unreadCommit
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -156,28 +170,7 @@ internal fun RepoCard(
                         .padding(horizontal = 8.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        // 低调「有更新」标记：仅在折叠态显示（展开后由面板内新行柔和微亮直指更新项，
-                        // 避免展开卡刷新时头部圆点闪现又在 250ms 后缩没的抖动）；出现 / 消失走微反馈档（150ms）
-                        val showHeaderUnread = isChanged && !expanded
-                        val motionEnabled = io.candy.tick.ui.common.rememberMotionEnabled()
-                        val unreadDot by androidx.compose.animation.core.animateDpAsState(
-                            if (showHeaderUnread) 6.dp else 0.dp,
-                            androidx.compose.animation.core.tween(if (motionEnabled) Motion.MICRO else 0),
-                            label = "unreadDot",
-                        )
-                        val unreadDotAlpha by androidx.compose.animation.core.animateFloatAsState(
-                            if (showHeaderUnread) 1f else 0f,
-                            androidx.compose.animation.core.tween(if (motionEnabled) Motion.MICRO else 0),
-                            label = "unreadDotAlpha",
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(unreadDot)
-                                .alpha(unreadDotAlpha)
-                                .background(scheme.primaryVariant, CircleShape),
-                        )
-                        Spacer(Modifier.width(unreadDot * (5f / 6f)))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         androidx.compose.animation.AnimatedContent(
                             targetState = expanded && !retryingFromError && extras?.commits != null && refreshingLabel,
                             transitionSpec = { downloadActionTransition(duration = if (motionEnabled) Motion.PHASE else 0) },
@@ -202,47 +195,181 @@ internal fun RepoCard(
                                     }
                                     stringResource(label, relTimeString(instant))
                                 }
-                                val otherUnread = if (showHeaderUnread) {
+                                val otherUnread = when {
+                                    item.releaseIsLatest && leftUnreadCommit -> R.string.card_unread_commit
+                                    !item.releaseIsLatest && leftUnreadRelease -> R.string.card_unread_release
+                                    else -> null
+                                }
+                                // 左侧 12dp 单槽位：未读时显示圆点（● 新版本 / ○ 新提交），已读或胶囊接管时原地切为淡灰微图标
+                                val leadingGlyph = when {
+                                    leftUnreadRelease -> CardLeadingGlyph.DOT_RELEASE
+                                    leftUnreadCommit -> CardLeadingGlyph.DOT_COMMIT
+                                    item.releaseIsLatest && pillAbsorbsRelease -> CardLeadingGlyph.ICON_RELEASE_MINT
+                                    item.releaseIsLatest -> CardLeadingGlyph.ICON_RELEASE_MUTED
+                                    item.snapshot?.lastCommitDate != null -> CardLeadingGlyph.ICON_COMMIT_MUTED
+                                    else -> CardLeadingGlyph.NONE
+                                }
+                                val microDuration = if (motionEnabled) Motion.MICRO else 0
+                                val mainEmphasizedRelease = (timeLabel == null && leftUnreadRelease) ||
+                                    (timeLabel != null && item.releaseIsLatest && (leftUnreadRelease || pillAbsorbsRelease))
+                                val mainEmphasizedCommit = (timeLabel == null && !leftUnreadRelease && leftUnreadCommit) ||
+                                    (timeLabel != null && !item.releaseIsLatest && leftUnreadCommit)
+                                val targetMainTint = when {
+                                    mainEmphasizedRelease -> scheme.primaryVariant
+                                    mainEmphasizedCommit -> scheme.onSurfaceSecondary
+                                    else -> scheme.onBackgroundVariant
+                                }
+                                val mainTint by androidx.compose.animation.animateColorAsState(
+                                    targetValue = targetMainTint,
+                                    animationSpec = androidx.compose.animation.core.tween(microDuration),
+                                    label = "activityTint",
+                                )
+                                val otherUnreadText = otherUnread?.let { stringResource(it) }
+                                val fallbackBoth = if (timeLabel == null && leftUnreadRelease && leftUnreadCommit) {
+                                    stringResource(R.string.card_unread_both)
+                                } else null
+                                val fallbackSingle = if (timeLabel == null && fallbackBoth == null) {
                                     when {
-                                        item.releaseIsLatest && unreadCommit -> R.string.card_unread_commit
-                                        !item.releaseIsLatest && unreadRelease -> R.string.card_unread_release
+                                        leftUnreadRelease -> stringResource(R.string.card_unread_release)
+                                        leftUnreadCommit -> stringResource(R.string.card_unread_commit)
+                                        item.snapshot == null -> stringResource(R.string.card_unsynced)
                                         else -> null
                                     }
                                 } else null
-                                val label = when {
-                                    timeLabel == null -> (unread.takeIf { showHeaderUnread }) ?: if (item.snapshot == null) {
-                                        stringResource(R.string.card_unsynced)
-                                    } else null
-                                    otherUnread != null -> stringResource(R.string.card_activity_with_unread, timeLabel, stringResource(otherUnread))
-                                    else -> timeLabel
+                                val annotated = when {
+                                    timeLabel != null -> buildAnnotatedString {
+                                        withStyle(
+                                            SpanStyle(
+                                                color = mainTint,
+                                                fontWeight = if (mainEmphasizedRelease) FontWeight.Medium else null,
+                                            ),
+                                        ) {
+                                            append(timeLabel)
+                                        }
+                                        if (otherUnread != null && otherUnreadText != null) {
+                                            withStyle(SpanStyle(color = scheme.onSurfaceContainerVariant)) {
+                                                append(" · ")
+                                            }
+                                            val isRel = otherUnread == R.string.card_unread_release
+                                            withStyle(
+                                                SpanStyle(
+                                                    color = if (isRel) scheme.primaryVariant else scheme.onSurfaceSecondary,
+                                                    fontWeight = if (isRel) FontWeight.Medium else null,
+                                                ),
+                                            ) {
+                                                append(noBreakPhrase(otherUnreadText))
+                                            }
+                                        }
+                                    }
+                                    fallbackBoth != null -> buildAnnotatedString {
+                                        val parts = fallbackBoth.split(" · ", limit = 2)
+                                        if (parts.size == 2) {
+                                            withStyle(SpanStyle(color = scheme.primaryVariant, fontWeight = FontWeight.Medium)) {
+                                                append(noBreakPhrase(parts[0]))
+                                            }
+                                            withStyle(SpanStyle(color = scheme.onSurfaceContainerVariant)) {
+                                                append(" · ")
+                                            }
+                                            withStyle(SpanStyle(color = scheme.onSurfaceSecondary)) {
+                                                append(noBreakPhrase(parts[1]))
+                                            }
+                                        } else {
+                                            withStyle(SpanStyle(color = scheme.primaryVariant, fontWeight = FontWeight.Medium)) {
+                                                append(fallbackBoth)
+                                            }
+                                        }
+                                    }
+                                    fallbackSingle != null -> buildAnnotatedString {
+                                        withStyle(
+                                            SpanStyle(
+                                                color = mainTint,
+                                                fontWeight = if (mainEmphasizedRelease) FontWeight.Medium else null,
+                                            ),
+                                        ) {
+                                            append(fallbackSingle)
+                                        }
+                                    }
+                                    else -> null
                                 }
-                                // 与圆点同一条时间线：展开或已读时薄荷绿随圆点一起淡回次要色
-                                val labelTint by androidx.compose.animation.animateColorAsState(
-                                    targetValue = if (showHeaderUnread) scheme.primaryVariant else scheme.onBackgroundVariant,
-                                    animationSpec = androidx.compose.animation.core.tween(Motion.MICRO),
-                                    label = "activityTint",
+                                val showSlot = leadingGlyph != CardLeadingGlyph.NONE
+                                var lastGlyph by remember { mutableStateOf(leadingGlyph) }
+                                if (showSlot) lastGlyph = leadingGlyph
+                                val slotWidth by androidx.compose.animation.core.animateDpAsState(
+                                    targetValue = if (showSlot) 12.dp else 0.dp,
+                                    animationSpec = androidx.compose.animation.core.tween(microDuration),
+                                    label = "cardLeadingSlotWidth",
                                 )
-                                if (label != null) Text(
-                                    text = label,
-                                    style = MiuixTheme.textStyles.footnote2,
-                                    color = labelTint,
+                                val slotAlpha by androidx.compose.animation.core.animateFloatAsState(
+                                    targetValue = if (showSlot) 1f else 0f,
+                                    animationSpec = androidx.compose.animation.core.tween(microDuration),
+                                    label = "cardLeadingSlotAlpha",
                                 )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (slotWidth > 0.dp) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(slotWidth)
+                                                .height(12.dp)
+                                                .alpha(slotAlpha),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Crossfade(
+                                                targetState = lastGlyph,
+                                                animationSpec = androidx.compose.animation.core.tween(microDuration),
+                                                label = "cardLeadingGlyph",
+                                            ) { glyph ->
+                                                Box(
+                                                    modifier = Modifier.requiredSize(12.dp),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    when (glyph) {
+                                                        CardLeadingGlyph.DOT_RELEASE -> Box(
+                                                            modifier = Modifier
+                                                                .size(6.dp)
+                                                                .background(scheme.primaryVariant, CircleShape),
+                                                        )
+                                                        CardLeadingGlyph.DOT_COMMIT -> Box(
+                                                            modifier = Modifier
+                                                                .size(6.dp)
+                                                                .border(1.5.dp, scheme.primaryVariant, CircleShape),
+                                                        )
+                                                        CardLeadingGlyph.ICON_RELEASE_MINT -> Icon(
+                                                            imageVector = ImageVector.vectorResource(R.drawable.ic_tag),
+                                                            contentDescription = null,
+                                                            tint = scheme.primaryVariant,
+                                                            modifier = Modifier.size(12.dp),
+                                                        )
+                                                        CardLeadingGlyph.ICON_RELEASE_MUTED -> Icon(
+                                                            imageVector = ImageVector.vectorResource(R.drawable.ic_tag),
+                                                            contentDescription = null,
+                                                            tint = scheme.onSurfaceContainerVariant,
+                                                            modifier = Modifier.size(12.dp),
+                                                        )
+                                                        CardLeadingGlyph.ICON_COMMIT_MUTED -> Icon(
+                                                            imageVector = ImageVector.vectorResource(R.drawable.ic_git_commit),
+                                                            contentDescription = null,
+                                                            tint = scheme.onSurfaceContainerVariant,
+                                                            modifier = Modifier.size(12.dp),
+                                                        )
+                                                        CardLeadingGlyph.NONE -> Unit
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Spacer(Modifier.width(slotWidth * 0.5f))
+                                    }
+                                    if (annotated != null) {
+                                        Text(
+                                            text = annotated,
+                                            style = MiuixTheme.textStyles.footnote2,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
-                    // Reserve the pin's place as cards change groups, including at larger text sizes.
-                    Box(Modifier.width(24.dp), contentAlignment = Alignment.CenterStart) {
-                        if (pinned) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_pin),
-                                contentDescription = null,
-                                tint = scheme.onBackgroundVariant,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-                    // 「可更新」直显标识（薄荷胶囊）：展开与收起态始终常驻，保持头部稳定不跳动；
-                    // 展开面板版本行改为「旧版 → 新版」展示，不与头部重复表述。
+                    // 「可更新」直显标识（浅薄荷轻描边胶囊）：展开与收起态始终常驻，保持头部稳定不跳动；
+                    // 有未读新版且折叠态时，胶囊内左侧自带实心薄荷圆点 [ ● 可更新 ]，避免与左侧文字重复。
                     androidx.compose.animation.AnimatedVisibility(
                         visible = updatable,
                         enter = androidx.compose.animation.fadeIn(
@@ -252,15 +379,39 @@ internal fun RepoCard(
                             animationSpec = androidx.compose.animation.core.tween(Motion.MICRO),
                         ),
                     ) {
+                        val pillDotDuration = if (motionEnabled) Motion.MICRO else 0
+                        val pillDotSize by androidx.compose.animation.core.animateDpAsState(
+                            targetValue = if (pillAbsorbsRelease) 5.5.dp else 0.dp,
+                            animationSpec = androidx.compose.animation.core.tween(pillDotDuration),
+                            label = "updatablePillDot",
+                        )
+                        val pillDotAlpha by androidx.compose.animation.core.animateFloatAsState(
+                            targetValue = if (pillAbsorbsRelease) 1f else 0f,
+                            animationSpec = androidx.compose.animation.core.tween(pillDotDuration),
+                            label = "updatablePillDotAlpha",
+                        )
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = stringResource(R.string.card_updatable),
-                                style = MiuixTheme.textStyles.footnote2,
-                                color = scheme.primaryVariant,
+                            Spacer(Modifier.width(6.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .background(scheme.primaryContainer, CircleShape)
+                                    .border(1.dp, scheme.primary.copy(alpha = 0.28f), CircleShape)
                                     .padding(horizontal = 8.dp, vertical = 3.dp),
-                            )
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(pillDotSize)
+                                        .alpha(pillDotAlpha)
+                                        .background(scheme.primaryVariant, CircleShape),
+                                )
+                                Spacer(Modifier.width(pillDotSize * (5f / 5.5f)))
+                                Text(
+                                    text = stringResource(R.string.card_updatable),
+                                    style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
+                                    color = scheme.primaryVariant,
+                                )
+                            }
                             Spacer(Modifier.width(6.dp))
                         }
                     }
@@ -582,4 +733,24 @@ private fun Modifier.whenRowSeen(
         .onVisibilityChanged(0L, 0.8f, viewport.bounds) { visible ->
             visibleInterval = if (visible) visibleInterval ?: Any() else null
         }
+}
+
+private enum class CardLeadingGlyph {
+    NONE,
+    DOT_RELEASE,
+    DOT_COMMIT,
+    ICON_RELEASE_MINT,
+    ICON_RELEASE_MUTED,
+    ICON_COMMIT_MUTED,
+}
+
+/** Keep short trailing unread phrases (e.g. "有新版本" / "New release") intact when a narrow row wraps. */
+private fun noBreakPhrase(text: String): String = buildString(text.length * 2) {
+    for (i in text.indices) {
+        val ch = text[i]
+        append(if (ch == ' ') '\u00A0' else ch)
+        if (i < text.lastIndex && ch != ' ' && text[i + 1] != ' ') {
+            append('\u2060')
+        }
+    }
 }

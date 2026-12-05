@@ -332,7 +332,7 @@ class SettingsViewModel(
     /** 在线拉取当前安装版本的 GitHub Release 日志（进程内缓存，避免重复消耗 API 额度） */
     fun loadCurrentChangelog(force: Boolean = false) {
         val current = _changelog.value
-        if (!force && (current is ChangelogState.Loading || current is ChangelogState.Loaded || current is ChangelogState.Empty)) {
+        if (!force && (current is ChangelogState.Loading || current is ChangelogState.Loaded)) {
             return
         }
         val tag = selfUpdater.localVersionName()
@@ -351,7 +351,7 @@ class SettingsViewModel(
                 val release = githubApi.releaseByTag(SelfUpdater.APP_OWNER, SelfUpdater.APP_REPO, tag)
                 val resolvedTag = release.tagName.ifBlank { tag }
                 val body = release.body.takeIf { it.isNotBlank() }?.let { markdown ->
-                    val lines = markdown.lineSequence()
+                    val lines = markdown.trimStart().lineSequence()
                     if (lines.first().trimStart('#', ' ') == resolvedTag) lines.drop(1).joinToString("\n") else markdown
                 }
                 val notes = (body?.takeIf { it.isNotBlank() } ?: release.name)?.trim()
