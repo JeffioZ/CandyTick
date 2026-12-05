@@ -10,7 +10,7 @@
   <a href="https://github.com/JeffioZ/CandyTick/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/JeffioZ/CandyTick?display_name=tag&sort=semver&style=flat&color=0E805E"></a>
   <a href="https://github.com/JeffioZ/CandyTick/releases"><img alt="Total downloads" src="https://img.shields.io/github/downloads/JeffioZ/CandyTick/total?style=flat&label=downloads&color=16A075"></a>
   <img alt="Android 10 or later" src="https://img.shields.io/badge/Android-10%2B%20%28API%2029%2B%29-0E805E?style=flat&logo=android&logoColor=white">
-  <a href="LICENSE"><img alt="GPL-3.0 license" src="https://img.shields.io/github/license/JeffioZ/CandyTick?style=flat&color=3C6284&label=GPL--3.0"></a>
+  <a href="LICENSE"><img alt="GPL-3.0 license" src="https://img.shields.io/github/license/JeffioZ/CandyTick?style=flat&color=3C6284"></a>
   <a href="https://github.com/JeffioZ/CandyTick/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/JeffioZ/CandyTick?style=flat&color=806119"></a>
 </p>
 
@@ -22,7 +22,7 @@
 
 </div>
 
-> **System requirements:** Android 10 (API 29) or later. Universal ~2 MB ARM APK compatible with most Android phones and tablets.
+> **System requirements:** Android 10 (API 29) or later. Lightweight universal ARM APK compatible with most Android phones and tablets.
 
 ## 🏠 Home
 
@@ -47,19 +47,19 @@ Sort five ways — recent pushes, available updates, activity, and more — each
   <tbody>
     <tr>
       <td>📬&nbsp;<b>Subscribe</b></td>
-      <td>Paste a link, type a repository name, or search by keyword — no GitHub account needed.</td>
+      <td>Paste a link, type a repository name, search by keyword, or browse trending &amp; random picks — no GitHub account needed.</td>
     </tr>
     <tr>
       <td>📜&nbsp;<b>Browse activity</b></td>
-      <td>Read commits by branch and Markdown release notes; <code>#123</code> links straight to the issue.</td>
+      <td>Read repository READMEs (with sub-document &amp; anchor navigation), commits by branch, and Markdown release notes where <code>#123</code> links straight to the issue; optional BYOK AI translation.</td>
     </tr>
     <tr>
       <td>📲&nbsp;<b>Update apps</b></td>
-      <td>Matches each repository to its installed app, compares versions, and recommends the right APK for your device; includes built-in self-updates too.</td>
+      <td>Track updates via GitHub releases or multiple app stores with version comparison, signature verification, APK &amp; split-bundle installs, and built-in self-updates.</td>
     </tr>
     <tr>
       <td>🔔&nbsp;<b>Notifications</b></td>
-      <td>Background sync notifies you when new packages land, with an option to pause auto-sync on mobile data.</td>
+      <td>Background sync notifies you when new packages land and flags new releases or commits in-app, with an option to pause auto-sync on mobile data.</td>
     </tr>
     <tr>
       <td>📌&nbsp;<b>Organize</b></td>
@@ -76,11 +76,11 @@ Sort five ways — recent pushes, available updates, activity, and more — each
   </tbody>
 </table>
 
-The CandyTick APK is about 2 MB. You can use it without an account, and it stores your subscriptions on your phone. The GitHub API allows up to 60 anonymous requests per hour. Adding a [GitHub token](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) in Settings typically raises that limit to 5,000 per hour.
+CandyTick requires no account and stores your subscriptions locally on your phone. The GitHub API allows up to 60 anonymous requests per hour; adding a [GitHub token](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) in Settings typically raises that limit to 5,000 per hour (tokens are encrypted locally and excluded from backups and exports).
 
-When checking for app updates, CandyTick sends the package names of the apps it checks to the online stores you enable. Some stores also receive details such as the installed app version and your phone model. For F-Droid and IzzyOnDroid, CandyTick downloads the app catalog and compares versions on your phone.
+When checking for app updates, CandyTick sends the package names of the apps it checks to the online stores you enable; some stores also receive details such as the installed app version and your phone model. For F-Droid and IzzyOnDroid, CandyTick downloads the app catalog and compares versions on your phone.
 
-When you use online translation in a public or private repository, CandyTick sends the text to Google Translate. If Google Translate is unavailable, CandyTick may use MyMemory instead.
+Translation is off by default. Only after you configure your own OpenAI-compatible API key in Settings and turn translation on does CandyTick send text on the current page to your chosen endpoint (API keys are encrypted locally via AndroidKeyStore and excluded from backups and exports).
 
 ## 🚀 Get Started
 
@@ -93,7 +93,6 @@ Want updates for a specific app? Add its GitHub repository — CandyTick links a
 ## 📚 More
 
 - 📝 [Changelog](CHANGELOG.md) — every change per version, with an English summary
-- 🔨 [Build from source](#build-from-source) — JDK 21 + Android SDK, one command to build a debug APK
 
 ## 🔨 Build from source
 

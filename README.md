@@ -10,7 +10,7 @@
   <a href="https://github.com/JeffioZ/CandyTick/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/JeffioZ/CandyTick?display_name=tag&sort=semver&style=flat&color=0E805E"></a>
   <a href="https://github.com/JeffioZ/CandyTick/releases"><img alt="下载总量" src="https://img.shields.io/github/downloads/JeffioZ/CandyTick/total?style=flat&label=downloads&color=16A075"></a>
   <img alt="Android 10 及以上" src="https://img.shields.io/badge/Android-10%2B%20%28API%2029%2B%29-0E805E?style=flat&logo=android&logoColor=white">
-  <a href="LICENSE"><img alt="GPL-3.0 许可证" src="https://img.shields.io/github/license/JeffioZ/CandyTick?style=flat&color=3C6284&label=GPL--3.0"></a>
+  <a href="LICENSE"><img alt="GPL-3.0 许可证" src="https://img.shields.io/github/license/JeffioZ/CandyTick?style=flat&color=3C6284"></a>
   <a href="https://github.com/JeffioZ/CandyTick/stargazers"><img alt="星标" src="https://img.shields.io/github/stars/JeffioZ/CandyTick?style=flat&color=806119"></a>
 </p>
 
@@ -22,7 +22,7 @@
 
 </div>
 
-> **系统要求：** Android 10（API 29）及以上。约 2 MB 通用 ARM 安装包，兼容绝大多数 Android 手机与平板。
+> **系统要求：** Android 10（API 29）及以上。轻量通用 ARM 安装包，兼容绝大多数 Android 手机与平板。
 
 ## 🏠 首页
 
@@ -47,19 +47,19 @@
   <tbody>
     <tr>
       <td>📬&nbsp;<b>订阅仓库</b></td>
-      <td>粘贴链接、输入仓库名或按关键词搜索，无需登录 GitHub 账号。</td>
+      <td>粘贴链接、输入仓库名、按关键词搜索，或通过热门发现与随机推荐添加，无需登录 GitHub 账号。</td>
     </tr>
     <tr>
       <td>📜&nbsp;<b>浏览动态</b></td>
-      <td>按分支查看提交记录，在版本历史中阅读 Markdown 发布说明，<code>#123</code> 编号可直达 Issue。</td>
+      <td>阅读仓库 README（支持子文档与锚点跳转）、按分支查看提交记录与 Markdown 发布说明，<code>#123</code> 可直达 Issue；配置自有 AI 密钥后支持一键翻译。</td>
     </tr>
     <tr>
       <td>📲&nbsp;<b>更新应用</b></td>
-      <td>自动识别仓库对应的本机应用并对比版本；多安装包时按设备架构推荐合适版本，应用自身也支持一键检查并更新。</td>
+      <td>支持 GitHub 仓库关联与多家应用商店本机更新检查，自动对比版本与校验签名，支持 APK 及分包归档安装；应用自身也支持一键检查更新。</td>
     </tr>
     <tr>
       <td>🔔&nbsp;<b>更新提醒</b></td>
-      <td>后台定期同步，发现新版安装包时及时通知；可设为使用移动数据时暂停自动同步。</td>
+      <td>后台定期同步，发现新版安装包时及时通知，非安装包仓库也会在应用内标记新动态；可设为使用移动数据时暂停自动同步。</td>
     </tr>
     <tr>
       <td>📌&nbsp;<b>整理订阅</b></td>
@@ -76,11 +76,11 @@
   </tbody>
 </table>
 
-CandyTick 无需注册，安装包约 2 MB，订阅保存在手机上。匿名调用 GitHub API 时，每小时最多可发起 60 次请求。在设置中添加 [GitHub 令牌](https://docs.github.com/zh/rest/using-the-rest-api/rate-limits-for-the-rest-api) 后，限额通常可提高到每小时 5,000 次。
+CandyTick 无需注册，订阅保存在手机本地。匿名调用 GitHub API 时，每小时最多可发起 60 次请求；在设置中添加 [GitHub 令牌](https://docs.github.com/zh/rest/using-the-rest-api/rate-limits-for-the-rest-api) 后，限额通常可提高到每小时 5,000 次（令牌仅加密保存在本机，不参与备份与导出）。
 
-检查本机应用更新时，CandyTick 会把待检查应用的包名发给你启用的在线商店。部分商店还会收到应用版本、手机型号等信息。使用 F-Droid 或 IzzyOnDroid 时，CandyTick 会下载应用目录，在手机上比对版本。
+检查本机应用更新时，CandyTick 会把待检查应用的包名发给你启用的在线商店；部分商店还会收到应用版本、手机型号等信息。使用 F-Droid 或 IzzyOnDroid 时，CandyTick 会下载应用目录，在手机上比对版本。
 
-在公开或私有仓库中使用在线翻译时，CandyTick 会把需要翻译的文字发给 Google 翻译。如果 Google 翻译不可用，可能会改用 MyMemory。
+翻译功能默认关闭，仅在你于设置中配置自有 OpenAI 兼容 API 密钥并手动开启翻译时，才会将当前页面待翻译文本发往你指定的接口服务商（密钥仅通过 AndroidKeyStore 加密保存在本机，不参与备份与导出）。
 
 ## 🚀 快速上手
 
@@ -93,7 +93,6 @@ CandyTick 无需注册，安装包约 2 MB，订阅保存在手机上。匿名�
 ## 📚 更多
 
 - 📝 [更新日志](CHANGELOG.md) — 每个版本的全部变化，附英文摘要
-- 🔨 [从源码构建](#从源码构建) — JDK 21 + Android SDK，一条命令构建调试包
 
 ## 🔨 从源码构建
 
