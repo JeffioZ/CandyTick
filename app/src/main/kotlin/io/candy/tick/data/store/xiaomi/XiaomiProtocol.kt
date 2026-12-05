@@ -314,11 +314,17 @@ internal object XiaomiProtocol {
                 recognized += pkg
                 if (obj.downloadBlocked()) continue
                 val variants = (obj["fitnessApks"] as? JsonObject)?.get("apks") as? JsonArray
-                val variant = variants?.filterIsInstance<JsonObject>()?.filter {
+                val downloadableVariants = variants?.filterIsInstance<JsonObject>()
+                    ?.filter { !it.downloadBlocked() && it.num("versionCode") > 0L }
+                val variant = downloadableVariants?.filter {
                     val max = it.num("maxAppVersion")
-                    !it.downloadBlocked() && it.num("versionCode") > 0L &&
-                        local.versionCode >= it.num("minAppVersion") && (max <= 0L || local.versionCode <= max)
+                    local.versionCode >= it.num("minAppVersion") && (max <= 0L || local.versionCode <= max)
                 }?.maxByOrNull { it.num("versionCode") }
+                    ?: downloadableVariants?.filter {
+                        val min = it.num("minAppVersion")
+                        val max = it.num("maxAppVersion")
+                        min <= 0L && (max <= 0L || max >= Int.MAX_VALUE.toLong())
+                    }?.maxByOrNull { it.num("versionCode") }
                 if (!variants.isNullOrEmpty() && variant == null) continue
                 val code = variant?.num("versionCode") ?: obj.num("versionCode")
                 val appId = obj.num("appId").takeIf { it > 0L } ?: obj.num("id")

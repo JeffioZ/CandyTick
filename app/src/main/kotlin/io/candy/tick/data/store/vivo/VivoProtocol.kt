@@ -116,11 +116,17 @@ internal object VivoProtocol {
         val item = (items as JsonArray).filterIsInstance<JsonObject>().firstOrNull { it.num("id") == release.appId } ?: return release
         val pkg = item.str("package_name")
         val version = item.num("version_code")
-        if (item.num("problemLevel") >= 1L || (pkg.isNotBlank() && pkg != packageName) ||
-            (version > 0L && version != release.versionCode)) throw SourceException(SourceError.NotFound)
-        val url = StoreHttp.upgradeToHttps(item.str("download_url")).ifBlank { throw SourceException(SourceError.NotFound) }
+        if (item.num("problemLevel") >= 1L) throw SourceException(SourceError.NotFound)
+        if ((pkg.isNotBlank() && pkg != packageName) || (version > 0L && version != release.versionCode)) {
+            return if (release.downloadUrl.isNotBlank()) release else throw SourceException(SourceError.NotFound)
+        }
+        val url = StoreHttp.upgradeToHttps(item.str("download_url")).ifBlank {
+            return if (release.downloadUrl.isNotBlank()) release else throw SourceException(SourceError.NotFound)
+        }
         val md5 = item.str("md5").lowercase().takeIf(md5Regex::matches) ?: release.checksum
-        if (!release.matchesArtifactChecksum(md5)) throw SourceException(SourceError.NotFound)
+        if (!release.matchesArtifactChecksum(md5)) {
+            return if (release.downloadUrl.isNotBlank()) release else throw SourceException(SourceError.NotFound)
+        }
         return release.copy(downloadUrl = url, checksum = md5)
     }
 

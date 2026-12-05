@@ -107,7 +107,11 @@ class OppoStore : StoreSource {
         for ((k, v) in headers) builder.header(k, v)
         return StoreHttp.execute(builder.build()) { response ->
             if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-            OppoProtocol.parseUpgradeResponse(response.body.bytes(), installedByPkg)
+            val raw = StoreHttp.readBytesBounded(response)
+            val decoded = if (raw.size >= 2 && raw[0] == 0x1f.toByte() && raw[1] == 0x8b.toByte()) {
+                StoreHttp.gunzipBounded(raw)
+            } else raw
+            OppoProtocol.parseUpgradeResponse(decoded, installedByPkg)
         }
     }
 

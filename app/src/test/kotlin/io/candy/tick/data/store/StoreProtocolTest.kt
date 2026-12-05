@@ -340,6 +340,46 @@ class StoreProtocolTest {
     }
 
     @Test
+    fun `SamsungProtocol tolerates unescaped ampersands and double-escaped entities`() {
+        val installed = mapOf(
+            "com.demo.app" to LocalInstalledApp("com.demo.app", "Demo", 10, "1.0", false),
+            "com.demo.second" to LocalInstalledApp("com.demo.second", "Second", 1, "1.0", false),
+        )
+        val malformedXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <SamsungProtocol>
+              <response returnCode="0">
+                <list>
+                  <value name="GUID">com.demo.app</value>
+                  <value name="productID">000004667205</value>
+                  <value name="productName">Tom & Jerry &amp;amp; Friends</value>
+                  <value name="updateDescription">Fix A & B crash, size < 10MB</value>
+                  <value name="versionCode">35</value>
+                  <value name="version">3.5.0</value>
+                  <value name="realContentSize">987654</value>
+                </list>
+                <list>
+                  <value name="GUID">com.demo.second</value>
+                  <value name="productID">000004667206</value>
+                  <value name="versionCode">5</value>
+                  <value name="version">1.5.0</value>
+                  <value name="realContentSize">12345</value>
+                </list>
+              </response>
+            </SamsungProtocol>
+        """.trimIndent()
+        val map = SamsungProtocol.parseUpdateResponse(malformedXml, installed)
+        val parsed = map["com.demo.app"]
+        assertNotNull(parsed)
+        assertEquals(35L, parsed!!.release.versionCode)
+        assertEquals("3.5.0", parsed.release.versionName)
+        assertEquals(987654L, parsed.release.sizeBytes)
+        val second = map["com.demo.second"]
+        assertNotNull(second)
+        assertEquals(5L, second!!.release.versionCode)
+    }
+
+    @Test
     fun `HuaweiProtocol parses session sign and diffUpgrade2 updates`() {
         assertEquals("abc-sign", HuaweiProtocol.parseSessionSign("""{"sign":"abc-sign"}"""))
         val installed = mapOf("com.demo.app" to LocalInstalledApp("com.demo.app", "Demo", 10, "1.0", false))

@@ -13,6 +13,7 @@ import java.io.ByteArrayOutputStream
 import java.net.URI
 import java.security.MessageDigest
 import kotlin.math.abs
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * OPPO 软件商店协议：Protobuf/Protostuff 编解码、双阶段请求头签名（sign / sg）与单包/分包解析。
@@ -56,9 +57,10 @@ internal object OppoProtocol {
         instanceId: String,
         timestamp: Long = System.currentTimeMillis(),
     ): Map<String, String> {
-        val uri = runCatching { URI(url) }.getOrNull()
-        val path = uri?.path.orEmpty()
-        val query = uri?.query.orEmpty()
+        val httpUrl = url.toHttpUrlOrNull()
+        val uri = if (httpUrl == null) runCatching { URI(url) }.getOrNull() else null
+        val path = httpUrl?.encodedPath ?: uri?.path.orEmpty()
+        val query = httpUrl?.query ?: uri?.query.orEmpty()
         val openId = deriveOpenId(instanceId)
         val base = "oppo/PKB110/35/15/V15.0.0/$STAT_APP_CODE"
         val userAgent = formUrlEncode("$base/$CHANNEL/$CLIENT_VER_CODE/$CLIENT_VER_NAME")
@@ -204,18 +206,25 @@ internal object OppoProtocol {
         val root = parseProto(bytes, strict = true)
         if (root.first(1)?.varint != 200L) return null
         if (expectedVersion != null && root.long(2) > 0L && root.long(2) != expectedVersion) return null
-        val entries = root.all(3).map { field ->
-            val file = field.raw?.let { parseProto(it, strict = true) } ?: return null
-            val cdnUrl = StoreHttp.upgradeToHttps(file.string(7).trim())
-            val fallbackUrl = StoreHttp.upgradeToHttps(file.string(8).trim())
-            val url = cdnUrl.ifBlank { fallbackUrl }
-            if (url.isBlank()) return null
-            val splitName = file.string(2).trim()
-            val md5 = file.string(5).trim().lowercase().takeIf { it.length == 32 }
-            val size = file.long(10).takeIf { it > 0L } ?: file.long(9)
-            val isBase = file.first(4)?.varint?.let { it == 0L }
-                ?: (splitName.isBlank() || splitName.equals("base", true) || splitName.equals("base.apk", true))
-            DownloadFileItem(isBase = isBase, splitName = splitName, url = url, size = size, md5 = md5)
+        val entries = buildList {
+            for (field in root.all(3)) {
+                val file = field.raw?.let { parseProto(it, strict = true) } ?: return null
+                val typeTag = file.string(127)
+                val cdnUrl = StoreHttp.upgradeToHttps(file.string(7).trim())
+                val fallbackUrl = StoreHttp.upgradeToHttps(file.string(8).trim())
+                val url = cdnUrl.ifBlank { fallbackUrl }
+                if (url.isBlank()) {
+                    // 跳过非文件元数据条目；真实 DownloadFileInfoDto 缺失链接必须整包拒绝以保分包完整
+                    if (typeTag.isNotBlank() && !typeTag.contains("DownloadFileInfoDto", ignoreCase = true)) continue
+                    return null
+                }
+                val splitName = file.string(2).trim()
+                val md5 = file.string(5).trim().lowercase().takeIf { it.length == 32 }
+                val size = file.long(10).takeIf { it > 0L } ?: file.long(9)
+                val isBase = file.first(4)?.varint?.let { it == 0L }
+                    ?: (splitName.isBlank() || splitName.equals("base", true) || splitName.equals("base.apk", true))
+                add(DownloadFileItem(isBase = isBase, splitName = splitName, url = url, size = size, md5 = md5))
+            }
         }
         if (entries.isEmpty()) return null
         val base = entries.singleOrNull { it.isBase } ?: return null

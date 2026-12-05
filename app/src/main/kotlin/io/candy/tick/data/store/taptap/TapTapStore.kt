@@ -56,6 +56,35 @@ class TapTapStore : StoreSource {
         release: StoreReleaseInfo,
     ): StoreDownloadSpec {
         if (release.appId <= 0L) throw SourceException(SourceError.NotFound)
+        var firstBusinessError: io.candy.tick.data.store.StoreResponseException? = null
+        var info = try {
+            fetchApkDetail(release.appId, release.versionCode)
+        } catch (e: io.candy.tick.data.store.StoreResponseException) {
+            firstBusinessError = e
+            null
+        }
+        if (info == null) {
+            // apk_id 可能已更新或过期，补查一次单包 mini-multi-get 刷新 apk_id 后重试
+            val refreshed = StoreHttp.runCatchingCancellable {
+                checkUpdates(listOf(app))[app.packageName]
+            }.getOrNull()
+            if (refreshed != null && refreshed.versionCode == release.versionCode &&
+                refreshed.appId > 0L && refreshed.appId != release.appId
+            ) {
+                info = fetchApkDetail(refreshed.appId, release.versionCode)
+            }
+        }
+        val resolved = info ?: throw (firstBusinessError ?: SourceException(SourceError.NotFound))
+        val md5 = resolved.md5.ifBlank { release.checksum }
+        return StoreDownloadSpec(
+            url = resolved.url,
+            sizeBytes = resolved.sizeBytes.takeIf { it > 0L } ?: release.sizeBytes,
+            exactSizeBytes = resolved.sizeBytes.takeIf { it > 0L },
+            expectedHash = md5.takeIf { it.isNotBlank() }?.let { ExpectedHash(HashAlgorithm.MD5, it) },
+        )
+    }
+
+    private suspend fun fetchApkDetail(apkId: Long, expectedVersion: Long): TapTapProtocol.ApkDownloadInfo? {
         val fields = TapTapProtocol.signForm(
             params = mapOf(
                 "node" to uid,
@@ -64,7 +93,7 @@ class TapTapStore : StoreSource {
                 "auto_download" to "0",
                 "sandbox" to "1",
                 "abi" to StoreDevice.primaryAbi,
-                "id" to release.appId.toString(),
+                "id" to apkId.toString(),
                 "screen_densities" to deviceDensity(),
             ),
             xUa = xUa,
@@ -74,17 +103,10 @@ class TapTapStore : StoreSource {
             .header("User-Agent", TapTapProtocol.USER_AGENT)
             .post(TapTapProtocol.encodeForm(fields).toRequestBody(FORM_MEDIA))
             .build()
-        val info = StoreHttp.execute(request) { response ->
+        return StoreHttp.execute(request) { response ->
             if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-            TapTapProtocol.parseApkDetailResponse(response.body.string(), release.versionCode)
-        } ?: throw SourceException(SourceError.NotFound)
-        val md5 = info.md5.ifBlank { release.checksum }
-        return StoreDownloadSpec(
-            url = info.url,
-            sizeBytes = info.sizeBytes.takeIf { it > 0L } ?: release.sizeBytes,
-            exactSizeBytes = info.sizeBytes.takeIf { it > 0L },
-            expectedHash = md5.takeIf { it.isNotBlank() }?.let { ExpectedHash(HashAlgorithm.MD5, it) },
-        )
+            TapTapProtocol.parseApkDetailResponse(response.body.string(), expectedVersion)
+        }
     }
 
     private fun deviceDensity(): String = when (StoreDevice.densityDpi) {

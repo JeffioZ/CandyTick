@@ -18,8 +18,10 @@ internal object AppchinaProtocol {
     private val pkgVerRegex = Regex("""package_(\d+)(?:[./]|$)""")
     private val downloadRegex = Regex("""class="normal-down-btn"[^>]*href="([^"]+)"""")
     private val versionMetaRegex = Regex("""最新版本:</span>\s*<span class="fl">([^<]+)</span>""")
+    private val versionFallbackRegex = Regex("""<span>\s*版本\s*([^<]+)</span>""")
     private val changeLogRegex = Regex("""App_Update">\s*<span>([\s\S]*?)</span>""")
     private val sizeRegex = Regex("""([\d,.]+)\s*([KMGT])B?""", RegexOption.IGNORE_CASE)
+    private val htmlBreak = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
     private val htmlTag = Regex("<[^>]+>")
 
     fun searchUrl(packageName: String): String = "$WEB_BASE/ajax/search/$packageName/1"
@@ -28,20 +30,23 @@ internal object AppchinaProtocol {
 
     fun parseSearchMatch(rawJson: String, packageName: String): StoreReleaseInfo? {
         val resp = json.decodeFromString<SearchResp>(rawJson)
-        val item = resp.list.firstOrNull {
-            it.packageName.equals(packageName, ignoreCase = true) && !it.offShelf && !it.prePublish.equals("true", ignoreCase = true)
+        for (item in resp.list) {
+            if (!item.packageName.equals(packageName, ignoreCase = true) ||
+                item.offShelf ||
+                item.prePublish.equals("true", ignoreCase = true)
+            ) continue
+            val apkUrl = StoreHttp.upgradeToHttps(item.apkUrl)
+            val versionCode = pkgVerRegex.find(apkUrl)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+            if (versionCode <= 0L) continue
+            return StoreReleaseInfo(
+                storeId = StoreCatalog.ID_APPCHINA,
+                versionCode = versionCode,
+                versionName = versionCode.toString(),
+                sizeBytes = parseSize(item.size),
+                downloadUrl = apkUrl,
+            )
         }
-            ?: return null
-        val apkUrl = StoreHttp.upgradeToHttps(item.apkUrl)
-        val versionCode = pkgVerRegex.find(apkUrl)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
-        require(versionCode > 0L) { "Missing AppChina release version" }
-        return StoreReleaseInfo(
-            storeId = StoreCatalog.ID_APPCHINA,
-            versionCode = versionCode,
-            versionName = versionCode.toString(),
-            sizeBytes = parseSize(item.size),
-            downloadUrl = apkUrl,
-        )
+        return null
     }
 
     fun parseDetailPage(html: String, fallback: StoreReleaseInfo): StoreReleaseInfo {
@@ -51,8 +56,19 @@ internal object AppchinaProtocol {
             ?.takeIf { pkgVerRegex.find(it)?.groupValues?.get(1)?.toLongOrNull() == fallback.versionCode }
             ?: fallback.downloadUrl
         val verName = versionMetaRegex.find(html)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }
+            ?: versionFallbackRegex.find(html)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }
             ?: fallback.versionName
-        val log = changeLogRegex.find(html)?.groupValues?.get(1)?.replace(htmlTag, "")?.trim().orEmpty()
+        val log = changeLogRegex.find(html)?.groupValues?.get(1)
+            ?.replace(htmlBreak, "\n")
+            ?.replace(htmlTag, "")
+            ?.replace("&nbsp;", " ")
+            ?.replace("&amp;", "&")
+            ?.replace("&quot;", "\"")
+            ?.replace("&#39;", "'")
+            ?.replace("&lt;", "<")
+            ?.replace("&gt;", ">")
+            ?.trim()
+            .orEmpty()
         return fallback.copy(
             versionName = verName,
             changelog = log.ifBlank { fallback.changelog },
@@ -74,7 +90,7 @@ internal object AppchinaProtocol {
     }
 
     @Serializable
-    private data class SearchResp(val list: List<SearchItem>)
+    private data class SearchResp(val list: List<SearchItem> = emptyList())
 
     @Serializable
     private data class SearchItem(

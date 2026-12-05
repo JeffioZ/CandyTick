@@ -4,10 +4,9 @@ import io.candy.tick.data.model.StoreReleaseInfo
 import io.candy.tick.data.store.LocalInstalledApp
 import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.data.store.StoreHttp
-import java.io.ByteArrayInputStream
+import io.candy.tick.data.store.StoreResponseException
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
-import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlin.random.Random
 import kotlinx.serialization.json.Json
@@ -31,7 +30,24 @@ internal object WandoujiaProtocol {
     const val COMBINE_PATH = "/api2/combine"
     const val API_USER_AGENT = "Dalvik/2.1.0 (Linux; U; Android 15; CandyTick)"
     const val DOWNLOAD_USER_AGENT =
-        "Mozilla/4.0 (compatible; MSIE 7.0; Windows NT 5.2; Trident/4.0)"
+        "Mozilla/4.0 (compatible; MSIE 7.0; Windows NT 5.2; Trident/4.0; .NET CLR 1.1.4322; .NET CLR 2.0.50727; .NET CLR 3.0.04506.30; .NET CLR 3.0.4506.2152; .NET CLR 3.5.30729)"
+
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    fun appendSequence(url: String, epochMillis: Long = System.currentTimeMillis()): String {
+        if (url.contains("seq=", ignoreCase = true)) return url
+        val separator = if ('?' in url) '&' else '?'
+        return "$url${separator}seq=$epochMillis"
+    }
+
+    fun buildDownloadHeaders(p: Int = Random.nextInt(1, Int.MAX_VALUE), u: Int = Random.nextInt(1, Int.MAX_VALUE)): Map<String, String> = mapOf(
+        "User-Agent" to DOWNLOAD_USER_AGENT,
+        "Accept" to "image/gif, image/jpeg, image/pjpeg, */*",
+        "Accept-Language" to "zh-CN",
+        "Charset" to "UTF-8",
+        "p" to p.toString(),
+        "u" to u.toString(),
+    )
 
     private const val CALLER = "secret.wdj.client"
     private const val SALT = "LVJd97AbRtikeYRRhi3ocdwSD"
@@ -96,8 +112,9 @@ internal object WandoujiaProtocol {
     }
 
     fun parseCheckResponse(rawJson: String, installed: Map<String, LocalInstalledApp>): Map<String, StoreReleaseInfo> {
-        val root = Json.parseToJsonElement(rawJson) as JsonObject
-        require(root.obj("state").num("code", -1L) == SUCCESS_CODE) { "Wandoujia check failed" }
+        val root = json.parseToJsonElement(rawJson) as JsonObject
+        val stateCode = root.obj("state").num("code", -1L)
+        if (stateCode != SUCCESS_CODE) throw StoreResponseException(stateCode)
         val data = root["data"]
         if (data == null || data == JsonNull) return emptyMap()
         require(data is JsonObject) { "Invalid Wandoujia update data" }
@@ -116,7 +133,7 @@ internal object WandoujiaProtocol {
     }
 
     fun parseDetailResponse(rawJson: String, expectedPackage: String): StoreReleaseInfo? {
-        val root = runCatching { Json.parseToJsonElement(rawJson) as? JsonObject }.getOrNull() ?: return null
+        val root = runCatching { json.parseToJsonElement(rawJson) as? JsonObject }.getOrNull() ?: return null
         if (root.obj("state").num("code", -1L) != SUCCESS_CODE) return null
         val services = root["data"] as? JsonArray ?: return null
         val detailSvc = services.firstOrNull { (it as? JsonObject)?.str("service") == "resource.app.getDetail" } as? JsonObject

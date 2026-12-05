@@ -105,11 +105,12 @@ internal object HonorProtocol {
                 for (app in apps) {
                     add(
                         buildJsonObject {
+                            val signers = app.signatureSha256.split('+').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
                             put("pName", app.packageName)
                             put("ver", app.versionCode)
                             put("versionName", app.versionName.ifBlank { app.versionCode.toString() })
-                            put("sha256", "")
-                            putJsonArray("sha256List") {}
+                            put("sha256", signers.firstOrNull().orEmpty())
+                            putJsonArray("sha256List") { signers.forEach { add(it) } }
                             put("identifier", zeroSha256)
                             put("installSourcePkg", "")
                             putJsonArray("resourceIdentifierList") {}
@@ -122,19 +123,49 @@ internal object HonorProtocol {
         put("tInfo", buildTerminalInfo(instanceId, timestamp))
     }.toString()
 
+    const val DETAIL_V2_PATH = "/v2/detail/byname/query"
+
     fun buildDetailBody(
         packageName: String,
         instanceId: String,
         timestamp: Long,
+        installedVersionCode: Long? = null,
     ): String = buildJsonObject {
         putJsonArray("pNames") { add(packageName) }
+        if (installedVersionCode != null && installedVersionCode > 0L) {
+            putJsonArray("installedPkgInfos") {
+                add(buildJsonObject {
+                    put("pName", packageName)
+                    put("ver", installedVersionCode)
+                })
+            }
+        }
         put("tInfo", buildTerminalInfo(instanceId, timestamp))
     }.toString()
+
+    fun buildV2DetailBody(
+        packageName: String,
+        instanceId: String,
+        timestamp: Long,
+    ): String = buildJsonObject {
+        put("pName", packageName)
+        put("tInfo", buildTerminalInfo(instanceId, timestamp))
+    }.toString()
+
+    data class UpdateEntry(
+        val release: StoreReleaseInfo,
+        val candidates: List<DetailApkCandidate>,
+    )
 
     fun parseUpdateResponse(
         body: String,
         installedByPkg: Map<String, LocalInstalledApp>,
-    ): Map<String, StoreReleaseInfo> {
+    ): Map<String, StoreReleaseInfo> = parseUpdateEntries(body, installedByPkg).mapValues { it.value.release }
+
+    fun parseUpdateEntries(
+        body: String,
+        installedByPkg: Map<String, LocalInstalledApp>,
+    ): Map<String, UpdateEntry> {
         val root = json.parseToJsonElement(body).jsonObject
         val errorCode = root["errorCode"]?.let { requireNotNull((it as? JsonPrimitive)?.longOrNull) { "Invalid Honor result code" } }
         if (errorCode != null && errorCode != 0L) throw StoreResponseException(errorCode)
@@ -145,7 +176,7 @@ internal object HonorProtocol {
             return emptyMap()
         }
         require(list is JsonArray) { "Invalid Honor update list" }
-        val out = LinkedHashMap<String, StoreReleaseInfo>()
+        val out = LinkedHashMap<String, UpdateEntry>()
         for (item in list) {
             val obj = item as? JsonObject ?: continue
             val pkg = obj.str("pName")
@@ -156,16 +187,39 @@ internal object HonorProtocol {
             val size = obj.long("fileSize").takeIf { it > 0L } ?: obj.long("size")
             val sha256 = obj.baseApkHash().orEmpty()
             val changelog = obj.str("verUptDes").ifBlank { obj.str("newFeatures") }
-            out[pkg] = StoreReleaseInfo(
+            val signers = extractHonorSigners(obj)
+            val release = StoreReleaseInfo(
                 storeId = StoreCatalog.ID_HONOR,
                 versionCode = versionCode,
                 versionName = versionName,
                 sizeBytes = size,
                 changelog = changelog,
                 checksum = sha256,
+                signerSha256s = signers,
             )
+            val candidates = extractCandidatesFromAppObject(obj, expectedVersion = versionCode)
+            out[pkg] = UpdateEntry(release = release, candidates = candidates)
         }
         return out
+    }
+
+    private fun extractHonorSigners(obj: JsonObject): List<String> {
+        val out = linkedSetOf<String>()
+        val single = obj.str("apkSign").trim().lowercase()
+        if (single.length == 64 && single.all { it in '0'..'9' || it in 'a'..'f' }) out += single
+        val multi = obj["apkSignMultiple"]
+        when (multi) {
+            is JsonArray -> for (el in multi) {
+                val hex = (el as? JsonPrimitive)?.contentOrNull.orEmpty().trim().lowercase()
+                if (hex.length == 64 && hex.all { it in '0'..'9' || it in 'a'..'f' }) out += hex
+            }
+            is JsonPrimitive -> multi.contentOrNull.orEmpty().split(',', ';', '+').forEach { part ->
+                val hex = part.trim().lowercase()
+                if (hex.length == 64 && hex.all { it in '0'..'9' || it in 'a'..'f' }) out += hex
+            }
+            else -> Unit
+        }
+        return out.sorted()
     }
 
     data class DetailApkCandidate(
@@ -206,13 +260,17 @@ internal object HonorProtocol {
             is JsonArray -> data
             else -> null
         } ?: return null
-        for (el in list) {
-            val raw = when (el) {
+        val rawUrls = list.mapNotNull { el ->
+            when (el) {
                 is JsonPrimitive -> el.contentOrNull.orEmpty()
                 is JsonObject -> el.str("link").ifBlank { el.str("uri") }.ifBlank { el.str("url") }
                 else -> ""
-            }
-            val url = StoreHttp.upgradeToHttps(raw.trim())
+            }.trim().takeIf { it.isNotBlank() }
+        }
+        // 优先选择原生 https:// 节点，避免盲取仅支持 HTTP 的首节点强升 HTTPS 失败
+        rawUrls.firstOrNull { it.startsWith("https://", ignoreCase = true) }?.let { return it }
+        for (raw in rawUrls) {
+            val url = StoreHttp.upgradeToHttps(raw)
             if (url.startsWith("https://", ignoreCase = true)) return url
         }
         return null
@@ -220,12 +278,21 @@ internal object HonorProtocol {
 
     fun parseDetailCandidates(body: String, packageName: String, expectedVersion: Long? = null): List<DetailApkCandidate> {
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return emptyList()
+        val errorCode = (root["errorCode"] as? JsonPrimitive)?.longOrNull
+        if (errorCode != null && errorCode != 0L) return emptyList()
         val data = root["data"] as? JsonObject ?: root
-        val apps = (data["apps"] as? JsonArray) ?: (data["appLst"] as? JsonArray) ?: return emptyList()
-        val appObj = apps.mapNotNull { it as? JsonObject }
-            .firstOrNull { it.str("pName").equals(packageName, ignoreCase = true) }
-            ?: return emptyList()
+        val apps = (data["apps"] as? JsonArray) ?: (data["appLst"] as? JsonArray)
+        val appObj = if (apps != null) {
+            apps.mapNotNull { it as? JsonObject }
+                .firstOrNull { it.str("pName").equals(packageName, ignoreCase = true) }
+        } else {
+            val single = (data["app"] as? JsonObject) ?: data
+            single.takeIf { it.str("pName").equals(packageName, ignoreCase = true) || it.str("pName").isBlank() }
+        } ?: return emptyList()
+        return extractCandidatesFromAppObject(appObj, expectedVersion)
+    }
 
+    private fun extractCandidatesFromAppObject(appObj: JsonObject, expectedVersion: Long?): List<DetailApkCandidate> {
         val version = appObj.releaseVersionCode()
         if (expectedVersion != null && version > 0L && expectedVersion != version) return emptyList()
         val apks = (appObj["apks"] as? JsonArray).orEmpty()

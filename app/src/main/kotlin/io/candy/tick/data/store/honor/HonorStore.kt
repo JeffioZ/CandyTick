@@ -13,6 +13,7 @@ import io.candy.tick.data.store.StoreHttp
 import io.candy.tick.data.store.StoreQuerySpeed
 import io.candy.tick.data.store.StoreSource
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -26,6 +27,7 @@ class HonorStore : StoreSource {
     override val batchSize: Int = HonorProtocol.BATCH_SIZE
 
     private val instanceId: String = UUID.randomUUID().toString()
+    private val cachedUpdateCandidates = ConcurrentHashMap<String, Pair<Long, List<HonorProtocol.DetailApkCandidate>>>()
 
     override suspend fun checkUpdates(apps: List<LocalInstalledApp>): Map<String, StoreReleaseInfo> {
         if (apps.isEmpty()) return emptyMap()
@@ -35,7 +37,13 @@ class HonorStore : StoreSource {
             val timestamp = System.currentTimeMillis()
             val body = HonorProtocol.buildUpdateBody(chunk, instanceId, timestamp)
             val responseText = postSigned(HonorProtocol.UPDATE_PATH, body, timestamp)
-            result.putAll(HonorProtocol.parseUpdateResponse(responseText, installedByPkg))
+            val entries = HonorProtocol.parseUpdateEntries(responseText, installedByPkg)
+            for ((pkg, entry) in entries) {
+                if (entry.candidates.isNotEmpty()) {
+                    cachedUpdateCandidates[pkg] = entry.release.versionCode to entry.candidates
+                }
+                result[pkg] = entry.release
+            }
         }
         return result
     }
@@ -44,11 +52,28 @@ class HonorStore : StoreSource {
         app: LocalInstalledApp,
         release: StoreReleaseInfo,
     ): StoreDownloadSpec {
-        val timestamp = System.currentTimeMillis()
-        val body = HonorProtocol.buildDetailBody(app.packageName, instanceId, timestamp)
-        val responseText = postSigned(HonorProtocol.DETAIL_PATH, body, timestamp)
-        val candidates = HonorProtocol.parseDetailCandidates(responseText, app.packageName, release.versionCode)
-        if (candidates.isEmpty()) throw SourceException(SourceError.NotFound)
+        // 多路回退：1) v3 detail（带 installedPkgInfos）→ 2) v2 detail → 3) check/app/update 缓存的候选
+        val cached = cachedUpdateCandidates[app.packageName]?.takeIf { it.first == release.versionCode }?.second.orEmpty()
+        var firstError: SourceException? = null
+        var candidates = try {
+            fetchV3DetailCandidates(app, release.versionCode)
+        } catch (e: SourceException) {
+            firstError = e
+            emptyList()
+        }
+        if (candidates.isEmpty()) {
+            val offline = firstError?.error == SourceError.NetworkUnreachable || firstError?.error == SourceError.Timeout
+            if (!offline) {
+                candidates = try {
+                    fetchV2DetailCandidates(app, release.versionCode)
+                } catch (e: SourceException) {
+                    if (firstError == null) firstError = e
+                    emptyList()
+                }
+            }
+        }
+        if (candidates.isEmpty()) candidates = cached
+        if (candidates.isEmpty()) throw (firstError ?: SourceException(SourceError.NotFound))
 
         val resolved = candidates.mapNotNull { cand ->
             val url = if (cand.metaPath.isNotBlank()) {
@@ -80,6 +105,26 @@ class HonorStore : StoreSource {
             extraParts = splits,
             exactSizeBytes = base.first.sizeBytes.takeIf { it > 0L },
         )
+    }
+
+    private suspend fun fetchV3DetailCandidates(
+        app: LocalInstalledApp,
+        expectedVersion: Long,
+    ): List<HonorProtocol.DetailApkCandidate> {
+        val ts = System.currentTimeMillis()
+        val body = HonorProtocol.buildDetailBody(app.packageName, instanceId, ts, app.versionCode)
+        val resp = postSigned(HonorProtocol.DETAIL_PATH, body, ts)
+        return HonorProtocol.parseDetailCandidates(resp, app.packageName, expectedVersion)
+    }
+
+    private suspend fun fetchV2DetailCandidates(
+        app: LocalInstalledApp,
+        expectedVersion: Long,
+    ): List<HonorProtocol.DetailApkCandidate> {
+        val ts = System.currentTimeMillis()
+        val body = HonorProtocol.buildV2DetailBody(app.packageName, instanceId, ts)
+        val resp = postSigned(HonorProtocol.DETAIL_V2_PATH, body, ts)
+        return HonorProtocol.parseDetailCandidates(resp, app.packageName, expectedVersion)
     }
 
     private suspend fun resolveDispatchUrl(packageName: String, metaPath: String, sizeBytes: Long): String? =

@@ -11,10 +11,8 @@ import io.candy.tick.data.store.StoreDownloadSpec
 import io.candy.tick.data.store.StoreHttp
 import io.candy.tick.data.store.StoreQuerySpeed
 import io.candy.tick.data.store.StoreSource
-import java.io.ByteArrayInputStream
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.MediaType.Companion.toMediaType
@@ -76,7 +74,17 @@ class HuaweiStore : StoreSource {
         installedByPkg: Map<String, LocalInstalledApp>,
     ): Map<String, HuaweiProtocol.UpdateEntry> {
         val sign = ensureSessionSign(forceRefresh = false)
-        val firstBody = postGzip(HuaweiProtocol.buildDiffUpgradeFields(apps, deviceId, sign))
+        val firstBody = try {
+            postGzip(HuaweiProtocol.buildDiffUpgradeFields(apps, deviceId, sign))
+        } catch (e: SourceException) {
+            val http = e.error as? SourceError.Http
+            if (http != null && (http.code == 401 || http.code == 403)) {
+                val refreshed = ensureSessionSign(forceRefresh = true)
+                val retryBody = postGzip(HuaweiProtocol.buildDiffUpgradeFields(apps, deviceId, refreshed))
+                return HuaweiProtocol.parseDiffUpgradeResponse(retryBody, installedByPkg)
+            }
+            throw e
+        }
         if (HuaweiProtocol.isSessionExpired(firstBody)) {
             val refreshed = ensureSessionSign(forceRefresh = true)
             val retryBody = postGzip(HuaweiProtocol.buildDiffUpgradeFields(apps, deviceId, refreshed))

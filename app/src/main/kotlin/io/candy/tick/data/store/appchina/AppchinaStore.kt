@@ -21,7 +21,10 @@ class AppchinaStore : StoreSource {
     override suspend fun checkUpdates(apps: List<LocalInstalledApp>): Map<String, StoreReleaseInfo> = buildMap {
         for (local in apps) {
             val release = queryPackage(local.packageName) ?: continue
-            if (release.versionCode > local.versionCode) put(local.packageName, release)
+            if (release.versionCode > local.versionCode) {
+                val enriched = fetchDetailPage(local.packageName, release)
+                put(local.packageName, enriched)
+            }
         }
     }
 
@@ -29,18 +32,7 @@ class AppchinaStore : StoreSource {
         app: LocalInstalledApp,
         release: StoreReleaseInfo,
     ): StoreDownloadSpec {
-        val req = Request.Builder()
-            .url(AppchinaProtocol.detailUrl(app.packageName))
-            .header("User-Agent", AppchinaProtocol.USER_AGENT)
-            .header("Referer", AppchinaProtocol.WEB_BASE + "/")
-            .get()
-            .build()
-        val fresh = StoreHttp.runCatchingCancellable {
-            StoreHttp.execute(req, maxRetries = 1, retryDns = false) { resp ->
-                if (!resp.isSuccessful) throw SourceException(SourceError.Http(resp.code))
-                AppchinaProtocol.parseDetailPage(resp.body.string(), release)
-            }
-        }.getOrDefault(release)
+        val fresh = fetchDetailPage(app.packageName, release)
         val url = fresh.downloadUrl.takeIf { it.isNotBlank() } ?: throw SourceException(SourceError.NotFound)
         return StoreDownloadSpec(
             url = url,
@@ -51,6 +43,21 @@ class AppchinaStore : StoreSource {
                 "Referer" to AppchinaProtocol.WEB_BASE + "/",
             ),
         )
+    }
+
+    private suspend fun fetchDetailPage(packageName: String, fallback: StoreReleaseInfo): StoreReleaseInfo {
+        val req = Request.Builder()
+            .url(AppchinaProtocol.detailUrl(packageName))
+            .header("User-Agent", AppchinaProtocol.USER_AGENT)
+            .header("Referer", AppchinaProtocol.WEB_BASE + "/")
+            .get()
+            .build()
+        return StoreHttp.runCatchingCancellable {
+            StoreHttp.execute(req, maxRetries = 1, retryDns = false) { resp ->
+                if (!resp.isSuccessful) throw SourceException(SourceError.Http(resp.code))
+                AppchinaProtocol.parseDetailPage(resp.body.string(), fallback)
+            }
+        }.getOrDefault(fallback)
     }
 
     private suspend fun queryPackage(packageName: String): StoreReleaseInfo? {

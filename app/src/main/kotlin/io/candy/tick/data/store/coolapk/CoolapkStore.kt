@@ -8,6 +8,7 @@ import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.data.store.StoreDownloadSpec
 import io.candy.tick.data.store.StoreHttp
 import io.candy.tick.data.store.StoreQuerySpeed
+import io.candy.tick.data.store.StoreResponseException
 import io.candy.tick.data.store.StoreSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -44,7 +45,12 @@ class CoolapkStore : StoreSource {
             .build()
         val req = Request.Builder().url(url).apply { headers.forEach(::header) }.get().build()
         val location = StoreHttp.execute(req, noRedirectClient, maxRetries = 1, retryDns = false) { resp ->
-            if (resp.code !in 300..399) throw SourceException(SourceError.Http(resp.code))
+            if (resp.code !in 300..399) {
+                if (resp.isSuccessful) {
+                    CoolapkProtocol.parseDownloadErrorCode(resp.body.string())?.let { throw StoreResponseException(it) }
+                }
+                throw SourceException(SourceError.Http(resp.code))
+            }
             val resolved = resp.header("Location")?.let { loc -> resp.request.url.resolve(loc)?.toString() ?: loc }.orEmpty()
             CoolapkProtocol.upgradeUrl(resolved)
         }

@@ -35,11 +35,18 @@ class SamsungStore(
     override val speed: StoreQuerySpeed = StoreQuerySpeed.FAST_BATCH
     override val batchSize: Int = SamsungProtocol.BATCH_SIZE
 
+    private val cookieInterceptor = SamsungSessionCookieInterceptor()
     private val samsungClient: OkHttpClient = httpClient.newBuilder().apply {
-        interceptors().add(0, SamsungSessionCookieInterceptor())
+        interceptors().add(0, cookieInterceptor)
     }.build()
     private val installId: String by lazy { loadOrCreateInstallId() }
-    private val productIds = ConcurrentHashMap<String, String>()
+    private data class CachedMeta(
+        val productId: String,
+        val linkProduct: Boolean,
+        val tencentLastInterface: String,
+    )
+
+    private val cachedMeta = ConcurrentHashMap<String, CachedMeta>()
     private val endpointMutex = Mutex()
     @Volatile
     private var cachedEndpoint: String? = null
@@ -61,7 +68,9 @@ class SamsungStore(
                 SamsungProtocol.parseUpdateResponse(response.body.string(), installedByPkg)
             }
             for ((pkg, entry) in batch) {
-                if (entry.productId.isNotBlank()) productIds[pkg] = entry.productId
+                if (entry.productId.isNotBlank() || entry.linkProduct) {
+                    cachedMeta[pkg] = CachedMeta(entry.productId, entry.linkProduct, entry.tencentLastInterface)
+                }
                 result[pkg] = entry.release
             }
         }
@@ -72,25 +81,88 @@ class SamsungStore(
         app: LocalInstalledApp,
         release: StoreReleaseInfo,
     ): StoreDownloadSpec {
-        val productId = productIds[app.packageName]
+        val meta = cachedMeta[app.packageName]
+        val productId = meta?.productId?.takeIf { it.isNotBlank() }
             ?: release.appId.takeIf { it > 0L }?.toString()?.padStart(12, '0')
-            ?: throw SourceException(SourceError.NotFound)
+            ?: ""
         val endpoint = resolveEndpoint()
-        val versioned = try {
-            fetchDownload(endpoint, SamsungProtocol.buildDownloadXml(app, productId, installId), release.versionCode)
-        } catch (e: StoreResponseException) {
-            // ODC can reject the installed-version parameter. Other business errors are authoritative.
-            if (e.code != 4002L) throw e
-            null
+        if (meta?.linkProduct == true) {
+            val tencent = fetchTencentDownload(endpoint, app, productId, release.versionCode, meta.tencentLastInterface)
+                ?: throw SourceException(SourceError.NotFound)
+            return StoreDownloadSpec(
+                url = tencent.url,
+                sizeBytes = tencent.sizeBytes.takeIf { it > 0L } ?: release.sizeBytes,
+                exactSizeBytes = tencent.exactSizeBytes,
+            )
         }
-        val resolved = versioned
-            ?: fetchDownload(endpoint, SamsungProtocol.buildDownloadXml(app, productId, installId, includeInstalledVersion = false), release.versionCode)
+        val fromOdc = if (productId.isNotBlank()) {
+            val versioned = try {
+                fetchDownload(endpoint, SamsungProtocol.buildDownloadXml(app, productId, installId), release.versionCode)
+            } catch (_: StoreResponseException) {
+                // ODC 可能因预装/授权/版本状态拒绝有状态 2311，统一尝试无状态完整包下载
+                null
+            }
+            versioned ?: try {
+                fetchDownload(endpoint, SamsungProtocol.buildDownloadXml(app, productId, installId, includeInstalledVersion = false), release.versionCode)
+            } catch (_: StoreResponseException) {
+                null
+            }
+        } else null
+        val resolved = fromOdc
+            ?: try {
+                fetchTencentDownloadInfo(endpoint, app.packageName, meta?.tencentLastInterface.orEmpty(), release.versionCode)
+            } catch (_: StoreResponseException) {
+                null
+            }
             ?: throw SourceException(SourceError.NotFound)
         return StoreDownloadSpec(
             url = resolved.url,
             sizeBytes = resolved.sizeBytes.takeIf { it > 0L } ?: release.sizeBytes,
             exactSizeBytes = resolved.exactSizeBytes,
         )
+    }
+
+    private suspend fun fetchTencentDownload(
+        endpoint: String,
+        app: LocalInstalledApp,
+        productId: String,
+        expectedVersion: Long,
+        lastInterface: String,
+    ): SamsungProtocol.DownloadResult? {
+        val info = fetchTencentDownloadInfo(endpoint, app.packageName, lastInterface, expectedVersion) ?: return null
+        if (productId.isNotBlank()) {
+            StoreHttp.runCatchingCancellable {
+                val orderXml = SamsungProtocol.buildTencentOrderXml(app, productId, expectedVersion, installId)
+                val orderReq = Request.Builder()
+                    .url(SamsungProtocol.endpointUrl(SamsungProtocol.REQ_TENCENT_CREATE_ORDER, endpoint))
+                    .header("Accept", "image/webp")
+                    .post(orderXml.toRequestBody(TEXT_MEDIA))
+                    .build()
+                executeEndpoint(endpoint, orderReq, maxRetries = 0) { response ->
+                    if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
+                    response.body.string()
+                }
+            }
+        }
+        return info
+    }
+
+    private suspend fun fetchTencentDownloadInfo(
+        endpoint: String,
+        packageName: String,
+        lastInterface: String,
+        expectedVersion: Long,
+    ): SamsungProtocol.DownloadResult? {
+        val xml = SamsungProtocol.buildTencentDownloadInfoXml(packageName, installId, lastInterface)
+        val request = Request.Builder()
+            .url(SamsungProtocol.endpointUrl(SamsungProtocol.REQ_TENCENT_DOWNLOAD_INFO, endpoint))
+            .header("Accept", "image/webp")
+            .post(xml.toRequestBody(TEXT_MEDIA))
+            .build()
+        return executeEndpoint(endpoint, request) { response ->
+            if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
+            SamsungProtocol.parseDownloadResponse(response.body.string(), expectedVersion)
+        }
     }
 
     private suspend fun fetchDownload(
@@ -122,10 +194,16 @@ class SamsungStore(
             retryDelaysMs = retryDelaysMs,
             read = read,
         )
-    } catch (e: SourceException) {
-        if (e.error == SourceError.NetworkUnreachable) invalidateEndpoint(endpoint)
-        throw e
-    }
+        } catch (e: SourceException) {
+            val shouldInvalidate = e.error == SourceError.NetworkUnreachable ||
+                e.error == SourceError.Timeout ||
+                (e.error is SourceError.Http && e.error.code in 500..599)
+            if (shouldInvalidate) {
+                invalidateEndpoint(endpoint)
+                cookieInterceptor.clearHost(request.url.host)
+            }
+            throw e
+        }
 
     private suspend fun resolveEndpoint(): String {
         cachedEndpoint?.let { return it }
@@ -202,6 +280,10 @@ class SamsungStore(
     /** 仅在内存中按主机名维护会话 Cookie，避免依赖已被裁掉的 PublicSuffixDatabase。 */
     private class SamsungSessionCookieInterceptor : Interceptor {
         private val cookiesByHost = ConcurrentHashMap<String, ConcurrentHashMap<String, String>>()
+
+        fun clearHost(host: String) {
+            cookiesByHost.remove(host.lowercase(Locale.ROOT))
+        }
 
         override fun intercept(chain: Interceptor.Chain): Response {
             val original = chain.request()

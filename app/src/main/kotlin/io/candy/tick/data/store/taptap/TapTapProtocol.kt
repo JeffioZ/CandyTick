@@ -4,6 +4,7 @@ import io.candy.tick.data.model.StoreReleaseInfo
 import io.candy.tick.data.store.LocalInstalledApp
 import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.data.store.StoreHttp
+import io.candy.tick.data.store.StoreResponseException
 import java.net.URLEncoder
 import java.security.MessageDigest
 import kotlin.random.Random
@@ -33,6 +34,8 @@ internal object TapTapProtocol {
     private const val NONCE_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val md5Regex = Regex("[0-9a-f]{32}")
+    private val htmlBreak = Regex("(?i)<br\\s*/?>|</p>|</div>|</li>")
+    private val htmlTag = Regex("<[^>]+>")
 
     fun buildXUa(uid: String): String =
         "V=1&PN=TapTap&VN=2.96.12-rel.100100&VN_CODE=296121001&LOC=CN&LANG=zh_CN" +
@@ -82,11 +85,12 @@ internal object TapTapProtocol {
             return emptyMap()
         }
         require(list is JsonArray) { "Invalid TapTap update list" }
+        val byLower = installedByPkg.entries.associate { it.key.lowercase() to it.value }
         val out = LinkedHashMap<String, StoreReleaseInfo>()
         for (item in list) {
             val obj = item as? JsonObject ?: continue
-            val pkg = obj.str("identifier")
-            val installed = installedByPkg[pkg] ?: continue
+            val rawPkg = obj.str("identifier")
+            val installed = installedByPkg[rawPkg] ?: byLower[rawPkg.lowercase()] ?: continue
             val download = obj["download"] as? JsonObject ?: continue
             val apk = download["apk"] as? JsonObject ?: continue
             val apkId = download.long("apk_id")
@@ -95,8 +99,8 @@ internal object TapTapProtocol {
             val versionName = apk.str("version_name").ifBlank { versionCode.toString() }
             val size = apk.long("size")
             val md5 = apk.str("md5").lowercase().takeIf(md5Regex::matches).orEmpty()
-            val changelog = (obj["whatsnew"] as? JsonObject)?.str("text").orEmpty()
-            out[pkg] = StoreReleaseInfo(
+            val changelog = cleanHtml((obj["whatsnew"] as? JsonObject)?.str("text").orEmpty())
+            out[installed.packageName] = StoreReleaseInfo(
                 storeId = StoreCatalog.ID_TAPTAP,
                 versionCode = versionCode,
                 versionName = versionName,
@@ -134,9 +138,24 @@ internal object TapTapProtocol {
 
     private fun successFlag(root: JsonObject): Boolean? {
         val flag = root["success"] ?: return null
-        require((flag as? JsonPrimitive)?.booleanOrNull == true) { "TapTap request failed" }
+        if ((flag as? JsonPrimitive)?.booleanOrNull != true) {
+            val data = root["data"] as? JsonObject
+            val code = data?.long("code")?.takeIf { it != 0L } ?: -1L
+            throw StoreResponseException(code)
+        }
         return true
     }
+
+    private fun cleanHtml(raw: String): String = raw
+        .replace(htmlBreak, "\n")
+        .replace(htmlTag, "")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .trim()
 
     private fun md5Hex(input: String): String =
         MessageDigest.getInstance("MD5")

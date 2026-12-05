@@ -116,7 +116,8 @@ internal object HuaweiProtocol {
     fun isSessionExpired(body: String): Boolean {
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return false
         val code = root.int("rtnCode")
-        return code == -401 || code == 1001 || code == 401
+        if (code == -401 || code == 1001 || code == 401) return true
+        return code != 0 && root.str("rtnDesc").contains("sign", ignoreCase = true)
     }
 
     data class UpdateEntry(

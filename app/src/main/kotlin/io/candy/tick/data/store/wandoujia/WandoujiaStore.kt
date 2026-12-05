@@ -46,16 +46,18 @@ class WandoujiaStore : StoreSource {
         app: LocalInstalledApp,
         release: StoreReleaseInfo,
     ): StoreDownloadSpec {
-        val fresh = if (release.appId > 0L) fetchFreshDownload(release.appId, app.packageName) else null
+        val fresh = if (release.appId > 0L) {
+            StoreHttp.runCatchingCancellable { fetchFreshDownload(release.appId, app.packageName) }.getOrNull()
+        } else null
         val selected = fresh?.takeIf { it.versionCode == release.versionCode && it.downloadUrl.isNotBlank() } ?: release
-        val url = selected.downloadUrl
-        if (url.isBlank()) throw SourceException(SourceError.NotFound)
+        val rawUrl = selected.downloadUrl
+        if (rawUrl.isBlank()) throw SourceException(SourceError.NotFound)
         return StoreDownloadSpec(
-            url = url,
+            url = WandoujiaProtocol.appendSequence(rawUrl),
             sizeBytes = selected.sizeBytes,
             exactSizeBytes = selected.exactSizeBytes,
             expectedHash = selected.checksum.takeIf { it.isNotBlank() }?.let { ExpectedHash(HashAlgorithm.MD5, it) },
-            headers = mapOf("User-Agent" to WandoujiaProtocol.DOWNLOAD_USER_AGENT),
+            headers = WandoujiaProtocol.buildDownloadHeaders(),
         )
     }
 

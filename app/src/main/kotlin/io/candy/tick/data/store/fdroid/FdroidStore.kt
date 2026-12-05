@@ -41,8 +41,8 @@ class FdroidStore(
     private val syncMutex = Mutex()
     private var lastScan: ParsedIndex? = null
     private val indexClient = StoreHttp.client.newBuilder()
-        .readTimeout(45L, TimeUnit.SECONDS)
-        .callTimeout(90L, TimeUnit.SECONDS)
+        .readTimeout(90L, TimeUnit.SECONDS)
+        .callTimeout(300L, TimeUnit.SECONDS)
         .build()
 
     override suspend fun checkUpdates(apps: List<LocalInstalledApp>): Map<String, StoreReleaseInfo> = checkBatch(apps).updates
@@ -131,7 +131,17 @@ class FdroidStore(
                 part.delete()
             }
         }
-        fetch(savedEtag)?.let { return it }
+        val fetched = try {
+            fetch(savedEtag)
+        } catch (e: SourceException) {
+            // 网络超时/不可达且本地存在同源完整索引缓存时，优雅降级扫描本地缓存而非整源失败
+            if (sameBase && indexFile.isFile && (e.error == SourceError.Timeout || e.error == SourceError.NetworkUnreachable)) {
+                null
+            } else {
+                throw e
+            }
+        }
+        fetched?.let { return it }
         val previous = lastScan
         if (savedEtag != null && previous != null && previous.revision == revision(savedEtag) &&
             apps.all { (pkg, app) -> previous.installedBuilds[pkg] == (app.versionCode to app.signatureSha256) }

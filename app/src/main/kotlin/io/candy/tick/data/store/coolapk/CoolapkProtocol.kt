@@ -26,6 +26,7 @@ internal object CoolapkProtocol {
         "Dalvik/2.1.0 (Linux; U; Android 9; MI 8 SE MIUI/9.5.9) (#Build; Xiaomi; MI 8 SE; PKQ1.181121.001; 9) +CoolMarket/12.4.2-2208241-universal"
 
     private val md5Regex = Regex("^[a-fA-F0-9]{32}$")
+    private val sizeRegex = Regex("""([\d,.]+)\s*([KMGT])B?""", RegexOption.IGNORE_CASE)
     private val htmlBreak = Regex("(?i)<br\\s*/?>|</p>|</div>|</li>")
     private val htmlTag = Regex("<[^>]*>")
 
@@ -70,21 +71,48 @@ internal object CoolapkProtocol {
         val appId = data.num("id").takeIf { it > 0L } ?: data.num("entityId")
         if (!pkg.equals(expectedPackage, ignoreCase = true) || appId <= 0L) throw SerializationException("Invalid Coolapk app identity")
         if (data.num("is_download_app", 1L) == 0L || data.num("status", 1L) <= 0L) return null
-        val code = (data["apkversioncode"] as? JsonPrimitive)?.longOrNull ?: throw SerializationException("Missing Coolapk version")
+        val rawCode = data["apkversioncode"]
+        val code = if (rawCode == null || rawCode is kotlinx.serialization.json.JsonNull) {
+            0L
+        } else {
+            (rawCode as? JsonPrimitive)?.longOrNull ?: throw SerializationException("Invalid Coolapk version")
+        }
         if (code == 0L) return null
         if (code < 0L) throw SerializationException("Invalid Coolapk version")
         val md5 = data.str("apkmd5").takeIf(md5Regex::matches).orEmpty()
-        val size = data.num("apklength")
+        val exactSize = data.num("apklength").takeIf { it > 0L }
+        val size = exactSize ?: parseSizeText(data.str("apksize"))
         return StoreReleaseInfo(
             storeId = StoreCatalog.ID_COOLAPK,
             versionCode = code,
             versionName = data.str("apkversionname").ifBlank { data.str("version") }.ifBlank { code.toString() },
             sizeBytes = size,
-            exactSizeBytes = size.takeIf { it > 0L },
+            exactSizeBytes = exactSize,
             changelog = plainText(data.str("changelog")),
             appId = appId,
             checksum = md5,
         )
+    }
+
+    fun parseDownloadErrorCode(body: String): Long? {
+        val root = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return null
+        val status = root.num("status")
+        if (status < 0L) return status
+        val err = root.num("error")
+        return err.takeIf { it < 0L }
+    }
+
+    private fun parseSizeText(raw: String): Long {
+        val m = sizeRegex.find(raw.trim()) ?: return 0L
+        val v = m.groupValues[1].replace(",", "").toDoubleOrNull() ?: return 0L
+        val mul = when (m.groupValues[2].uppercase()) {
+            "K" -> 1024.0
+            "M" -> 1024.0 * 1024
+            "G" -> 1024.0 * 1024 * 1024
+            "T" -> 1024.0 * 1024 * 1024 * 1024
+            else -> 1.0
+        }
+        return (v * mul).toLong()
     }
 
     fun expectedMd5(checksum: String): ExpectedHash? =

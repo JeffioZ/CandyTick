@@ -128,7 +128,10 @@ class XiaomiStore(
     private suspend fun ensureDctx() {
         if (dctx.isNotBlank()) return
         StoreHttp.runCatchingCancellable {
-            val url = XiaomiProtocol.signUrl("${XiaomiProtocol.MARKET_BASE}/expId?${XiaomiProtocol.encodeForm(XiaomiProtocol.commonParams(instanceId))}")
+            val params = LinkedHashMap(XiaomiProtocol.commonParams(instanceId)).apply {
+                put("xmsfVersion", "70005022")
+            }
+            val url = XiaomiProtocol.signUrl("${XiaomiProtocol.MARKET_BASE}/expId?${XiaomiProtocol.encodeForm(params)}")
             val request = Request.Builder()
                 .url(url)
                 .header("User-Agent", XiaomiProtocol.userAgent())

@@ -66,7 +66,16 @@ internal object FdroidProtocol {
                         if (index == CompositeDecoder.DECODE_DONE) break
                         val name = descriptor.getElementName(index)
                         val entry = decodeSerializableElement(descriptor, index, JsonElement.serializer()) as? JsonObject
-                        if (entry?.get("versions") !is JsonObject) {
+                        if (entry == null) {
+                            unconfirmed += name
+                            continue
+                        }
+                        val versionsEl = entry["versions"]
+                        if (versionsEl == null || versionsEl is kotlinx.serialization.json.JsonNull) {
+                            // 应用已移至 archive 或无可用版本时 versions 缺省，属正常空态而非损坏条目
+                            continue
+                        }
+                        if (versionsEl !is JsonObject) {
                             unconfirmed += name
                             continue
                         }
@@ -122,7 +131,7 @@ internal object FdroidProtocol {
         onInvalidVersion: (Long) -> Unit = {},
     ): StoreReleaseInfo? {
         val versions = pkgObj["versions"] as? JsonObject ?: error("Missing F-Droid versions")
-        val localSigners = installedSigner.split('+').filter(String::isNotBlank)
+        val localSigners = installedSigner.split('+').map { it.trim().lowercase() }.filter(String::isNotBlank).distinct().sorted()
         var best: StoreReleaseInfo? = null
         for ((_, vEl) in versions) {
             val vObj = vEl as? JsonObject ?: continue
