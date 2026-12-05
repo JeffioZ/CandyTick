@@ -115,7 +115,6 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
-    debugImplementation(libs.compose.ui.tooling)
 
     implementation(libs.miuix.ui)
     implementation(libs.miuix.glass)
