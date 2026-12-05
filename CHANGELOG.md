@@ -10,7 +10,6 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
-[未发布]: https://github.com/JeffioZ/CandyTick/compare/v0.9.0-beta.4...main
 [0.9.0-beta.4]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.4
 [0.9.0-beta.3]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.3
 [0.9.0-beta.2]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.2
@@ -32,7 +31,7 @@
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
 
-## [0.9.0-beta.4]
+## [0.9.0-beta.4] - 2026-12-03
 
 ### 新增
 
@@ -52,7 +51,7 @@
 - Manual self-update checks now include GitHub pre-releases with a clear "Pre-release available" title and gentle notice, while background auto-check and auto-download remain stable-only.
 - Added a "Changelog" entry under Settings → About to view the current version's GitHub Release notes online with in-memory caching, empty/error states, and retry support.
 
-## [0.9.0-beta.3]
+## [0.9.0-beta.3] - 2026-12-03
 
 ### 新增
 
@@ -73,7 +72,7 @@
 - Unified skeleton loading pulse and full-viewport layout across Detail and Add screens with zero-shift section headers and smoother transitions.
 - Polished ranking badges with consistent left alignment, added matching icons to Store Update tabs, smoothed store update card button/progress transitions, and upgraded `miuix` to `0.9.5-rc04`.
 
-## [0.9.0-beta.2]
+## [0.9.0-beta.2] - 2026-12-02
 
 ### 优化
 
@@ -95,7 +94,7 @@
 - Aligned Xiaomi App Store protocol parameters, headers, and full signing key whitelist for better download compatibility.
 - Fixed automatic post-install APK cleanup when using third-party installers (including `.apks`/`.xapk`/`.apkm` bundles in repository downloads).
 
-## [0.9.0-beta.1]
+## [0.9.0-beta.1] - 2026-12-02
 
 ### 新增
 
@@ -123,7 +122,7 @@
 - Added Release tracking for repositories without APK assets, current branch display on Home and Detail screens, horizontal swipe tab switching on Detail screens, and promoted "Mobile data prompt" into main Settings for both store and GitHub downloads.
 - Upgraded to Miuix `0.9.5-rc03` with scrollbar indicators, refined top-bar scroll reveal, and improved store retry/install queue reliability.
 
-## [0.8.0]
+## [0.8.0] - 2026-11-28
 
 ### 新增
 
@@ -157,7 +156,7 @@
 - Added threshold icon spring & repeatable haptics on swipe-to-delete/pin, crisp scale-morphing on the Home search toggle, single-line guards and an info icon on the Inaccessible badge, and unified light-mode glass dividers and spacing.
 - Fixed import shortcut entry stutter, IME rapid-typing echo overwrites, Detail pagination stall after pull-to-refresh, and empty-state tab switch jitter.
 
-## [0.7.2]
+## [0.7.2] - 2026-11-27
 
 ### 新增
 
@@ -182,7 +181,7 @@
 - Unified sheet design language across the app (mint icon badges and calm danger row in More Actions, single grouped card with inset divider in Cache Cleanup, matching minimal Import sheet, single-row 4-column Sync Frequency picker, refined Theme/Language thumbnails, and consistent radii/spacing).
 - Kept the Settings Check for Updates row showing a clean monospace version during silent background checks, showing "Checking…" only on manual tap and reusing in-flight checks.
 
-## [0.7.1]
+## [0.7.1] - 2026-11-26
 
 ### 优化
 
@@ -198,7 +197,7 @@
 - Polished the self-update sheet with a soft version banner showing current → target version and package size across NewVersion, Downloading, and Downloaded states, and auto-prompts once to install already-downloaded updates on launch.
 - Updated the Open-source licenses row to use a Lucide scale icon.
 
-## [0.7.0]
+## [0.7.0] - 2026-11-26
 
 ### 优化
 
@@ -225,7 +224,7 @@
 - Cut release APK download size in half (~4.0 MB to ~2.0 MB) by enabling dex compression and stripping non-runtime build metadata while preserving all open-source licenses.
 - Fixed a foreground crash when switching launcher icons by deferring component updates until the app enters the background with no active downloads, and stabilized GitHub token quota display and on-open sync scheduling.
 
-## [0.6.0]
+## [0.6.0] - 2026-11-26
 
 ### 新增
 
@@ -263,7 +262,7 @@
 - Pressing a button or a settings row now gives clearer feedback, unfocused text fields show a faint outline, bottom sheets clear the system navigation bar, and several card/sheet alignments and home card expand transitions were tightened up.
 - Pasting a `.git` clone URL no longer fails as inaccessible, and low-storage, incomplete-download, or save failures now show clear localized messages.
 
-## [0.5.1]
+## [0.5.1] - 2026-11-23
 
 ### 优化
 
@@ -286,7 +285,7 @@
 - With an invalid GitHub token, the branch picker no longer pages through every branch and burns the hourly request quota.
 - Downloads fail fast with a clear message when storage is low, instead of failing halfway through.
 
-## [0.5.0]
+## [0.5.0] - 2026-11-22
 
 ### 新增
 

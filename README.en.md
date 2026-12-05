@@ -40,7 +40,7 @@ Sort five ways — recent pushes, available updates, activity, and more — each
 <table>
   <thead>
     <tr>
-      <th width="175" align="left">Capability</th>
+      <th width="150" align="left">Capability</th>
       <th align="left">Details</th>
     </tr>
   </thead>
@@ -51,7 +51,7 @@ Sort five ways — recent pushes, available updates, activity, and more — each
     </tr>
     <tr>
       <td>📜&nbsp;<b>Browse activity</b></td>
-      <td>Read repository READMEs (with sub-document &amp; anchor navigation), commits by branch, and Markdown release notes where <code>#123</code> links straight to the issue; optional BYOK AI translation.</td>
+      <td>Read repository READMEs (with sub-document &amp; anchor navigation), commits by branch, and Markdown release notes where <code>#123</code> links straight to the issue; optional AI translation using your own API key.</td>
     </tr>
     <tr>
       <td>📲&nbsp;<b>Update apps</b></td>
@@ -75,6 +75,8 @@ Sort five ways — recent pushes, available updates, activity, and more — each
     </tr>
   </tbody>
 </table>
+
+## 🔒 Privacy & Network
 
 CandyTick requires no account and stores your subscriptions locally on your phone. The GitHub API allows up to 60 anonymous requests per hour; adding a [GitHub token](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) in Settings typically raises that limit to 5,000 per hour (tokens are encrypted locally and excluded from backups and exports).
 

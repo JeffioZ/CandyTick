@@ -76,6 +76,8 @@
   </tbody>
 </table>
 
+## 🔒 隐私与网络
+
 CandyTick 无需注册，订阅保存在手机本地。匿名调用 GitHub API 时，每小时最多可发起 60 次请求；在设置中添加 [GitHub 令牌](https://docs.github.com/zh/rest/using-the-rest-api/rate-limits-for-the-rest-api) 后，限额通常可提高到每小时 5,000 次（令牌仅加密保存在本机，不参与备份与导出）。
 
 检查本机应用更新时，CandyTick 会把待检查应用的包名发给你启用的在线商店；部分商店还会收到应用版本、手机型号等信息。使用 F-Droid 或 IzzyOnDroid 时，CandyTick 会下载应用目录，在手机上比对版本。

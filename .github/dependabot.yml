@@ -24,6 +24,7 @@ updates:
           - "com.squareup.okhttp3:*"
           - "top.yukonga.miuix.kmp:*"
           - "org.commonmark:*"
+          - "org.mindrot:*"
           - "junit:*"
 
   - package-ecosystem: "github-actions"
