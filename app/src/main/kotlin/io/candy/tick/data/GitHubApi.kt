@@ -756,26 +756,37 @@ class GitHubApi(private val tokenProvider: () -> String?) {
         BASE_URL.toHttpUrl().newBuilder().apply { segments.forEach(::addPathSegment) }.build()
 
     /** GhRelease → ReleaseRecord（releases / releasesForSync 共用） */
-    private fun toReleaseRecord(r: GhRelease) = ReleaseRecord(
-        tagName = r.tag_name,
-        name = r.name,
-        publishedAt = parseInstant(r.published_at),
-        body = r.body ?: "",
-        prerelease = r.prerelease,
-        // 只收 Android 安装包格式：.apk（标准）/ .apks（split）/ .xapk / .apkm
-        // 桌面资产（AppImage/msi/zip）混入会污染版本 tag 选取和下载候选列表；
-        // .aab 不含（需 bundletool 转换，不可直接安装）
-        apkAssets = r.assets
-            .filter { a -> ApkPicker.isPackageAsset(a.name) && a.name == File(a.name).name }
-            .map { a ->
+    private fun toReleaseRecord(r: GhRelease): ReleaseRecord {
+        val validAssets = r.assets.filter { a -> a.name.isNotBlank() && a.name == File(a.name).name }
+        val (packageAssets, remainingAssets) = validAssets.partition { a -> ApkPicker.isPackageAsset(a.name) }
+        val useApiAssetUrl = !tokenProvider().isNullOrBlank() && !rejected.value
+        return ReleaseRecord(
+            tagName = r.tag_name,
+            name = r.name,
+            publishedAt = parseInstant(r.published_at),
+            body = r.body ?: "",
+            prerelease = r.prerelease,
+            draft = r.draft,
+            // 只收 Android 安装包格式：.apk（标准）/ .apks（split）/ .xapk / .apkm
+            // 桌面资产（AppImage/msi/zip）不混入 apkAssets，单列于 otherAssets 供次级展示
+            apkAssets = packageAssets.map { a ->
                 ApkAsset(
                     name = a.name,
-                    url = if (tokenProvider().isNullOrBlank() || rejected.value) a.browser_download_url
-                        else a.url ?: a.browser_download_url,
+                    url = if (useApiAssetUrl) a.url ?: a.browser_download_url else a.browser_download_url,
                     size = a.size,
                 )
             },
-    )
+            otherAssets = remainingAssets
+                .filter { a -> a.browser_download_url.isNotBlank() }
+                .map { a ->
+                    ApkAsset(
+                        name = a.name,
+                        url = a.browser_download_url,
+                        size = a.size,
+                    )
+                },
+        )
+    }
 
     private fun buildGitHubBlobUrl(owner: String, repo: String, branch: String, path: String): String =
         "https://github.com".toHttpUrl().newBuilder()

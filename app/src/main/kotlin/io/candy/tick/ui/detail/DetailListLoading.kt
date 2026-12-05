@@ -160,10 +160,10 @@ private fun HistorySkeletonLines(tab: DetailTab, index: Int, modifier: Modifier)
                 }
             }
             DetailTab.COMMITS -> {
-                bar(0f, top, size.width * 0.34f, meta)
-                val time = minOf(36.dp.toPx(), size.width * 0.22f)
-                bar(size.width - time, top, time, meta)
-                bar(0f, top + meta + gap, titleWidth, title)
+                bar(0f, top, titleWidth, title)
+                bar(0f, top + title + gap, size.width * 0.36f, meta)
+                val sha = minOf(56.dp.toPx(), size.width * 0.24f)
+                bar(size.width - sha, top + title + gap, sha, meta)
             }
             DetailTab.RELEASES -> {
                 bar(0f, top, titleWidth, title)
@@ -181,7 +181,8 @@ internal fun LazyListScope.historyPlaceholders(tab: DetailTab, count: Int, motio
             placementSpec = null,
             fadeOutSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
         ) else Modifier
-        Card(reveal.fillMaxWidth().historyLoadingSemantics(index)) {
+        val gapModifier = if (tab == DetailTab.COMMITS) Modifier.padding(bottom = HistoryItemSpacing) else Modifier
+        Card(reveal.then(gapModifier).fillMaxWidth().historyLoadingSemantics(index)) {
             HistorySkeletonLines(tab, index, Modifier.fillMaxWidth().height(tab.placeholderHeight))
         }
     }

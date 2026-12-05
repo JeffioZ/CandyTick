@@ -57,6 +57,13 @@ class PaletteContrastTest {
         }
     }
 
+    @Test fun releaseOutlineBadgeTextStaysReadableOnCardSurfaces() {
+        assertContrast(ReleaseLatestLight.text, LightSurface, 4.5f)
+        assertContrast(ReleasePrereleaseLight.text, LightSurface, 4.5f)
+        assertContrast(ReleaseLatestDark.text, DarkSurface, 4.5f)
+        assertContrast(ReleasePrereleaseDark.text, DarkSurface, 4.5f)
+    }
+
     private fun assertContrast(a: Color, b: Color, minimum: Float) {
         val first = a.luminance()
         val second = b.luminance()

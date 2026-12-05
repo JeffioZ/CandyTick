@@ -282,7 +282,21 @@
         <item quantity="other">End of list · %d releases</item>
     </plurals>
     <string name="release_view_on_github">View full release notes</string>
+    <string name="release_open_on_github">Open release on GitHub</string>
+    <string name="release_badge_latest">Latest</string>
+    <string name="release_badge_prerelease">Pre-release</string>
+    <string name="release_notes">Release notes</string>
+    <string name="release_assets">Assets</string>
+    <plurals name="release_other_assets">
+        <item quantity="one">+ %d other asset</item>
+        <item quantity="other">+ %d other assets</item>
+    </plurals>
     <string name="release_current">Installed</string>
+    <string name="commit_expand_details">Show commit description</string>
+    <string name="commit_collapse_details">Hide commit description</string>
+    <string name="commit_date_today">Today · %1$s</string>
+    <string name="commit_date_yesterday">Yesterday · %1$s</string>
+    <string name="commit_date_unknown">Earlier</string>
     <string name="asset_recommended">Recommended</string>
     <string name="download_apk">Download APK</string>
     <string name="download_failed_reason">Download failed · %1$s</string>

@@ -1,123 +1,372 @@
 package io.candy.tick.ui.detail
 
+import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
+import io.candy.tick.data.model.CommitRecord
 import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.common.SectionDivider
 import io.candy.tick.ui.common.copyTextWithFeedback
+import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.rememberMotionEnabled
-import io.candy.tick.ui.common.PressableCard
-import io.candy.tick.ui.common.RelTimeText
+import io.candy.tick.ui.common.rememberRowPressTint
 import io.candy.tick.ui.theme.MonoTokenStyle
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 提交历史分页（到底自动加载；失败行内重试；尽头「已到底」） */
-fun LazyListScope.commitList(
+private val CommitGroupCorner = 16.dp
+
+/** 提交历史分页（按本地日期全宽聚合卡片；每条提交保持独立 item key 守住已读与翻译契约） */
+internal fun LazyListScope.commitList(
     state: DetailViewModel.UiState,
+    entries: List<CommitListEntry>,
     contentModifier: Modifier,
     htmlBase: String,
+    expandedCommits: Set<String>,
+    onToggleCommitBody: (String) -> Unit,
     showPagingIndicator: Boolean,
     animateRefreshChanges: Boolean,
     onLoadMore: () -> Unit,
     translatedTexts: Map<String, String> = emptyMap(),
 ) {
     items(
-        count = state.commits.size,
-        key = { "commits:${state.commits[it].sha}" },
-        contentType = { "commit" },
-    ) { index ->
-        val commit = state.commits[index]
-        val title = remember(commit.message) { commitTitlePreview(commit.message) }
-        val links = rememberExternalUriHandler()
-        val context = LocalContext.current
-        val haptic = LocalHapticFeedback.current
-        val shaLabel = stringResource(R.string.copy_label_commit_sha)
-        PressableCard(
-            modifier = refreshItemMotion(animateRefreshChanges).then(contentModifier).fillMaxWidth(),
-            // 点击跳 GitHub 查 diff/详情（GitHub app 同款延伸）；无浏览器时给出反馈而非静默
-            onClick = { links.openUri("$htmlBase/commit/${commit.sha}") },
-            onClickLabel = stringResource(R.string.open_in_browser),
-            onLongClick = { copyTextWithFeedback(context, haptic, shaLabel, commit.sha) },
-            onLongClickLabel = stringResource(R.string.action_copy_item, shaLabel),
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val shaColor = MiuixTheme.colorScheme.primaryVariant
-                    val byline = remember(commit.sha, commit.author, shaColor) {
-                        buildAnnotatedString {
-                            withStyle(MonoTokenStyle.toSpanStyle().copy(color = shaColor)) {
-                                append(commit.sha.take(7))
-                            }
-                            commit.author?.takeIf { it.isNotBlank() }?.let {
-                                append("\u2002")
-                                append(it)
-                            }
-                        }
-                    }
-                    Text(
-                        text = byline,
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onBackgroundVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                    )
-                    RelTimeText(
-                        date = commit.date,
-                        color = MiuixTheme.colorScheme.onBackgroundVariant,
-                        style = MiuixTheme.textStyles.footnote2,
-                    )
-                }
-                val shownTitle = translatedTexts[title] ?: title
-                val motion = rememberMotionEnabled()
-                AnimatedContent(
-                    targetState = shownTitle,
-                    transitionSpec = {
-                        val spec = tween<Float>(if (motion) Motion.PHASE else 0)
-                        (fadeIn(spec) togetherWith fadeOut(spec)).using(SizeTransform(clip = false))
-                    },
-                    label = "commitTitleTranslate",
-                ) { text ->
-                    Text(
-                        text = text,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MiuixTheme.textStyles.body1,
-                        color = MiuixTheme.colorScheme.onBackground,
-                    )
-                }
+        count = entries.size,
+        key = { index ->
+            when (val entry = entries[index]) {
+                is CommitListEntry.DateHeader -> "commit-date:${entry.date ?: "unknown"}:${entry.occurrence}"
+                is CommitListEntry.CommitItem -> "commits:${entry.commit.sha}"
             }
+        },
+        contentType = { index ->
+            when (entries[index]) {
+                is CommitListEntry.DateHeader -> "commit-header"
+                is CommitListEntry.CommitItem -> "commit"
+            }
+        },
+    ) { index ->
+        when (val entry = entries[index]) {
+            is CommitListEntry.DateHeader -> CommitDateHeaderRow(
+                date = entry.date,
+                isFirstGroup = entry.isFirstGroup,
+                modifier = contentModifier,
+            )
+            is CommitListEntry.CommitItem -> CommitSegmentedRow(
+                commit = entry.commit,
+                position = entry.position,
+                htmlBase = htmlBase,
+                bodyExpanded = entry.commit.sha in expandedCommits,
+                onToggleBody = { onToggleCommitBody(entry.commit.sha) },
+                translatedTexts = translatedTexts,
+                modifier = refreshItemMotion(animateRefreshChanges).then(contentModifier),
+            )
         }
     }
     item(key = "commits-footer") {
-        HistoryFooter(
-            state = state,
-            tab = DetailViewModel.DetailTab.COMMITS,
-            displayedCount = state.commits.size,
-            showPagingIndicator = showPagingIndicator,
-            modifier = contentModifier,
-            onLoadMore = onLoadMore,
+        Box(modifier = Modifier.padding(top = HistoryItemSpacing)) {
+            HistoryFooter(
+                state = state,
+                tab = DetailViewModel.DetailTab.COMMITS,
+                displayedCount = state.commits.size,
+                showPagingIndicator = showPagingIndicator,
+                modifier = contentModifier,
+                onLoadMore = onLoadMore,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CommitDateHeaderRow(
+    date: LocalDate?,
+    isFirstGroup: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val label = commitDateHeaderText(date)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                start = 4.dp,
+                end = 4.dp,
+                top = if (isFirstGroup) 2.dp else 14.dp,
+                bottom = 7.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Icon(
+            imageVector = ImageVector.vectorResource(R.drawable.ic_git_commit),
+            contentDescription = null,
+            tint = scheme.onSurfaceContainerVariant,
+            modifier = Modifier.size(15.dp),
         )
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
+            color = scheme.onBackgroundVariant,
+        )
+    }
+}
+
+@Composable
+private fun commitDateHeaderText(date: LocalDate?): String {
+    if (date == null) return stringResource(R.string.commit_date_unknown)
+    val locale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val today = remember { LocalDate.now(ZoneId.systemDefault()) }
+    val sameYear = date.year == today.year
+    val formatted = remember(date, locale, sameYear) {
+        val skeleton = if (sameYear) "MMMd" else "yMMMd"
+        val pattern = DateFormat.getBestDateTimePattern(locale, skeleton)
+        date.format(DateTimeFormatter.ofPattern(pattern, locale))
+    }
+    return when (date) {
+        today -> stringResource(R.string.commit_date_today, formatted)
+        today.minusDays(1) -> stringResource(R.string.commit_date_yesterday, formatted)
+        else -> formatted
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CommitSegmentedRow(
+    commit: CommitRecord,
+    position: CommitRowPosition,
+    htmlBase: String,
+    bodyExpanded: Boolean,
+    onToggleBody: () -> Unit,
+    translatedTexts: Map<String, String>,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val links = rememberExternalUriHandler()
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val shaLabel = stringResource(R.string.copy_label_commit_sha)
+    val title = remember(commit.message) { commitTitlePreview(commit.message) }
+    val body = remember(commit.message) { commitBodyPreview(commit.message) }
+    val shortSha = remember(commit.sha) { commit.sha.take(7) }
+    val relTime = commit.date?.let { relTimeString(it) }
+    val authorMeta = remember(commit.author, relTime) {
+        val author = commit.author?.trim()?.takeIf { it.isNotEmpty() }
+        when {
+            author != null && relTime != null -> "$author · $relTime"
+            author != null -> author
+            relTime != null -> relTime
+            else -> ""
+        }
+    }
+
+    val shape = when (position) {
+        CommitRowPosition.SINGLE -> RoundedCornerShape(CommitGroupCorner)
+        CommitRowPosition.FIRST -> RoundedCornerShape(topStart = CommitGroupCorner, topEnd = CommitGroupCorner)
+        CommitRowPosition.MIDDLE -> RoundedCornerShape(0.dp)
+        CommitRowPosition.LAST -> RoundedCornerShape(bottomStart = CommitGroupCorner, bottomEnd = CommitGroupCorner)
+    }
+    val showTopDivider = position == CommitRowPosition.MIDDLE || position == CommitRowPosition.LAST
+    val (pressSrc, pressColor) = rememberRowPressTint()
+    val motion = rememberMotionEnabled()
+    val panelDur = if (motion) Motion.PANEL else 0
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(pressColor, shape)
+            .combinedClickable(
+                interactionSource = pressSrc,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.open_in_browser),
+                onLongClickLabel = stringResource(R.string.action_copy_item, shaLabel),
+                onLongClick = { copyTextWithFeedback(context, haptic, shaLabel, commit.sha) },
+                onClick = { links.openUri("$htmlBase/commit/${commit.sha}") },
+            ),
+    ) {
+        if (showTopDivider) {
+            SectionDivider(Modifier.padding(horizontal = 14.dp))
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            // 第一行：提交首行标题（支持一键翻译过渡）
+            val shownTitle = translatedTexts[title] ?: title
+            AnimatedContent(
+                targetState = shownTitle,
+                transitionSpec = {
+                    val spec = tween<Float>(if (motion) Motion.PHASE else 0)
+                    (fadeIn(spec) togetherWith fadeOut(spec)).using(SizeTransform(clip = false))
+                },
+                label = "commitTitleTranslate",
+            ) { text ->
+                Text(
+                    text = text,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
+                    color = scheme.onBackground,
+                )
+            }
+
+            // 第二行：左「作者 · 时间」| 右「[···] [📋 7位SHA]」
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = authorMeta,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = scheme.onBackgroundVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (body != null) {
+                        val ellipsisShape = RoundedCornerShape(8.dp)
+                        val ellipsisBg = if (bodyExpanded) scheme.primaryContainer else scheme.background
+                        val ellipsisFg = if (bodyExpanded) scheme.onPrimaryContainer else scheme.onBackgroundVariant
+                        val ellipsisBorder = if (bodyExpanded) {
+                            Modifier
+                        } else {
+                            Modifier.border(1.dp, scheme.dividerLine, ellipsisShape)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(ellipsisShape)
+                                .background(ellipsisBg, ellipsisShape)
+                                .then(ellipsisBorder)
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = stringResource(
+                                        if (bodyExpanded) R.string.commit_collapse_details else R.string.commit_expand_details,
+                                    ),
+                                    onClick = onToggleBody,
+                                )
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "···",
+                                style = MonoTokenStyle.copy(fontWeight = FontWeight.Bold),
+                                color = ellipsisFg,
+                            )
+                        }
+                    }
+                    val shaShape = RoundedCornerShape(8.dp)
+                    Row(
+                        modifier = Modifier
+                            .clip(shaShape)
+                            .background(scheme.background, shaShape)
+                            .border(1.dp, scheme.dividerLine, shaShape)
+                            .clickable(
+                                role = Role.Button,
+                                onClickLabel = stringResource(R.string.action_copy_item, shaLabel),
+                                onClick = { copyTextWithFeedback(context, haptic, shaLabel, commit.sha) },
+                            )
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_clipboard),
+                            contentDescription = null,
+                            tint = scheme.onBackgroundVariant,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            text = shortSha,
+                            style = MonoTokenStyle,
+                            color = scheme.primaryVariant,
+                        )
+                    }
+                }
+            }
+
+            // 展开后的多行提交正文（出现在第二行下方，点击 [···] 时按钮不会跳位）
+            if (body != null) {
+                val dividerColor = scheme.dividerLine
+                AnimatedVisibility(
+                    visible = bodyExpanded,
+                    enter = expandVertically(tween(panelDur, easing = Motion.Decelerate)) + fadeIn(tween(panelDur)),
+                    exit = shrinkVertically(tween(panelDur, easing = Motion.Decelerate)) + fadeOut(tween(panelDur)),
+                ) {
+                    val shownBody = translatedTexts[body] ?: body
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp)
+                            .drawBehind {
+                                val stroke = 2.dp.toPx()
+                                drawLine(
+                                    color = dividerColor,
+                                    start = Offset(stroke / 2f, 2.dp.toPx()),
+                                    end = Offset(stroke / 2f, size.height - 2.dp.toPx()),
+                                    strokeWidth = stroke,
+                                )
+                            }
+                            .padding(start = 10.dp, top = 2.dp, bottom = 2.dp),
+                    ) {
+                        Text(
+                            text = shownBody,
+                            style = MonoTokenStyle.copy(lineHeight = MiuixTheme.textStyles.footnote1.lineHeight),
+                            color = scheme.onBackgroundVariant,
+                        )
+                    }
+                }
+            }
+        }
     }
 }

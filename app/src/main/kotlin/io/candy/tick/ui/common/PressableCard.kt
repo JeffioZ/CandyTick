@@ -189,11 +189,11 @@ internal suspend fun collectPressTint(
     }
 }
 
-/** 卡内全宽分隔线，边距由相邻的信息区或操作区提供。 */
+/** 卡内分隔线，默认全宽，可通过 [modifier] 添加左右内缩。 */
 @Composable
-fun SectionDivider() {
+fun SectionDivider(modifier: Modifier = Modifier) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(1.dp)
             .background(MiuixTheme.colorScheme.dividerLine),

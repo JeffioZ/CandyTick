@@ -112,8 +112,9 @@ fun DetailScreen(
     var interacted by rememberSaveable(repoId) { mutableStateOf(false) }
     var browsing by rememberSaveable(repoId, releaseRequestId) { mutableStateOf(releaseRequestId == null) }
     var positioned by rememberSaveable(repoId, releaseRequestId) { mutableStateOf(false) }
-    // 版本更新日志的展开集合（页面级持有：滚出屏保持、跨页签保持，标题「已在顶部再点一下」可全收起）
+    // 版本更新日志与提交正文的展开集合（页面级持有：滚出屏/跨页签保持，标题「已在顶部再点一下」可全收起）
     var expandedNotes by rememberSaveable(repoId) { mutableStateOf(setOf<String>()) }
+    var expandedCommits by rememberSaveable(repoId) { mutableStateOf(setOf<String>()) }
     var savedTab by rememberSaveable(repoId, releaseRequestId) {
         mutableStateOf(if (releaseRequestId == null) DetailViewModel.DetailTab.README else DetailViewModel.DetailTab.RELEASES)
     }
@@ -169,6 +170,9 @@ fun DetailScreen(
     val releaseTagNames = remember(state.releases, extraRelease) {
         (state.releases + listOfNotNull(extraRelease)).mapTo(HashSet()) { it.tagName }
     }
+    val latestStableTag = remember(state.releases) { latestStableReleaseTag(state.releases) }
+    val commitEntries = remember(state.commits) { buildGroupedCommitEntries(state.commits) }
+    val commitShas = remember(state.commits) { state.commits.mapTo(HashSet()) { it.sha } }
     val releases = remember(state.releases, extraRelease) {
         if (extraRelease == null) state.releases else {
             val fromPage = state.releases.firstOrNull { it.tagName == extraRelease.tagName }
@@ -471,6 +475,7 @@ fun DetailScreen(
     val currentCommits by androidx.compose.runtime.rememberUpdatedState(state.commits)
     val currentReleases by androidx.compose.runtime.rememberUpdatedState(releases)
     val currentExpandedNotes by androidx.compose.runtime.rememberUpdatedState(expandedNotes)
+    val currentExpandedCommits by androidx.compose.runtime.rememberUpdatedState(expandedCommits)
     LaunchedEffect(
         translateEnabled,
         hasTranslationKey,
@@ -488,9 +493,14 @@ fun DetailScreen(
         // 停稳后再对当前真正在屏的条目发起翻译，不取消在途 LLM 请求也不浪费配额。
         snapshotFlow {
             if (detailListState.isScrollInProgress) null
-            else Triple(visibleItemKeys, currentExpandedNotes, Triple(currentDescription, currentCommits, currentReleases))
+            else Triple(
+                visibleItemKeys,
+                currentExpandedNotes to currentExpandedCommits,
+                Triple(currentDescription, currentCommits, currentReleases),
+            )
         }.collect { snapshot ->
-            val (keys, expandedSet, data) = snapshot ?: return@collect
+            val (keys, expandedPair, data) = snapshot ?: return@collect
+            val (expandedSet, expandedCommitSet) = expandedPair
             val (description, commitList, releaseList) = data
             val shortMissing = LinkedHashSet<String>()
             val markdownMissing = LinkedHashSet<String>()
@@ -515,7 +525,11 @@ fun DetailScreen(
                         .coerceAtMost(commitList.lastIndex)
                     if (start <= end) {
                         for (i in start..end) {
-                            collectShort(commitTitlePreview(commitList[i].message))
+                            val commit = commitList[i]
+                            collectShort(commitTitlePreview(commit.message))
+                            if (commit.sha in expandedCommitSet) {
+                                collectShort(commitBodyPreview(commit.message))
+                            }
                         }
                     }
                 }
@@ -664,8 +678,10 @@ fun DetailScreen(
                             ) {
                                 ScrollToTopTitle(
                                     text = repo?.let { it.noteName ?: it.repo } ?: stringResource(R.string.detail_title),
-                                    actionLabel = if (detailAtTop && releasesTab &&
-                                        expandedNotes.count { it in releaseTagNames } > 0
+                                    actionLabel = if (detailAtTop && (
+                                            (releasesTab && expandedNotes.count { it in releaseTagNames } > 0) ||
+                                                (commitsTab && expandedCommits.count { it in commitShas } > 0)
+                                            )
                                     ) R.string.collapse_all else R.string.scroll_to_top,
                                     animateText = true,
                                     modifier = Modifier
@@ -677,15 +693,17 @@ fun DetailScreen(
                                     onClick = if (showTopTitle) {
                                         {
                                             browsing = true
-                                            // 已在顶部再点一下：收起版本页签全部展开的更新日志。
-                                            // 提交页签无展开内容 → 维持无操作（不碰另一页签的展开——不可见的变更没有反馈）；
-                                            // 门禁只认当前列表里确有展开项——集合可能残留已翻页/刷新掉的 tag，
-                                            // 只剩残留时点了没反应，判空必须用交集
+                                            // 已在顶部再点一下：收起当前页签全部已展开的更新日志 / 提交详情
                                             val visibleNotesExpanded = expandedNotes.count { it in releaseTagNames }
-                                            if (detailAtTop && releasesTab && visibleNotesExpanded > 0) {
-                                                expandedNotes = emptySet()
-                                            } else {
-                                                scope.launch { detailListState.scrollToTop(motion) }
+                                            val visibleCommitsExpanded = expandedCommits.count { it in commitShas }
+                                            when {
+                                                detailAtTop && releasesTab && visibleNotesExpanded > 0 -> {
+                                                    expandedNotes = emptySet()
+                                                }
+                                                detailAtTop && commitsTab && visibleCommitsExpanded > 0 -> {
+                                                    expandedCommits = emptySet()
+                                                }
+                                                else -> scope.launch { detailListState.scrollToTop(motion) }
                                             }
                                         }
                                     } else null,
@@ -748,16 +766,18 @@ fun DetailScreen(
                         state = detailListState,
                         trackPadding = PaddingValues(top = topPad, bottom = 32.dp),
                     ),
-                // 底部 32：全 App 滚动终止留白统一档（footer 元素上下间距见 FooterText v8 + 此 32）
+                // 底部 32：全 App 滚动终止留白统一档；提交页签由组头与分段卡自管间距以实现同日无隙拼接
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPad, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(HistoryItemSpacing),
+                verticalArrangement = Arrangement.spacedBy(if (commitsTab) 0.dp else HistoryItemSpacing),
             ) {
                 item {
-                    // 头卡组（头卡 + 错误横幅）：banner 隐藏时 0 高度收在组内——
-                    // 若作独立 item，spacedBy 会在其前后各记一次，tab 上方凭空多 10dp
+                    // 头卡组（头卡 + 错误横幅）：banner 隐藏时 0 高度收在组内
                     androidx.compose.foundation.layout.Column(
                         // 顶栏自带视觉底隙：6dp 与下方 HistoryItemSpacing(10dp) 视觉对称
-                        modifier = Modifier.padding(top = 6.dp),
+                        modifier = Modifier.padding(
+                            top = 6.dp,
+                            bottom = if (commitsTab) HistoryItemSpacing else 0.dp,
+                        ),
                     ) {
                         HeaderCard(
                             state = state,
@@ -848,7 +868,7 @@ fun DetailScreen(
                         // 同规则），避免两段跳动
                         modifier = Modifier.padding(
                             top = tabsTopPadding,
-                            bottom = 8.dp,
+                            bottom = if (commitsTab) 8.dp + HistoryItemSpacing else 8.dp,
                         ),
                     )
                 }
@@ -979,8 +999,13 @@ fun DetailScreen(
                     DetailViewModel.DetailTab.COMMITS -> {
                         commitList(
                             state = state,
+                            entries = commitEntries,
                             contentModifier = historyRowModifier,
                             htmlBase = htmlBase,
+                            expandedCommits = expandedCommits,
+                            onToggleCommitBody = { sha ->
+                                expandedCommits = if (sha in expandedCommits) expandedCommits - sha else expandedCommits + sha
+                            },
                             showPagingIndicator = pullIdle,
                             animateRefreshChanges = animateChanges,
                             onLoadMore = vm::loadCommits,
@@ -991,6 +1016,7 @@ fun DetailScreen(
                         releaseList(
                             state = state,
                             releases = releases,
+                            latestStableTag = latestStableTag,
                             localTarget = localTarget,
                             notificationTag = if (packageTag == null && (!browsing || extraRelease != null)) tag else null,
                             contentModifier = historyRowModifier,

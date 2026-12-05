@@ -262,7 +262,20 @@
         <item quantity="other">已到底 · 共 %d 个版本</item>
     </plurals>
     <string name="release_view_on_github">查看完整更新说明</string>
+    <string name="release_open_on_github">在 GitHub 打开此版本</string>
+    <string name="release_badge_latest">Latest</string>
+    <string name="release_badge_prerelease">Pre-release</string>
+    <string name="release_notes">Release notes</string>
+    <string name="release_assets">Assets</string>
+    <plurals name="release_other_assets">
+        <item quantity="other">+ %d 个其他资产</item>
+    </plurals>
     <string name="release_current">已安装</string>
+    <string name="commit_expand_details">展开提交详情</string>
+    <string name="commit_collapse_details">收起提交详情</string>
+    <string name="commit_date_today">今天 · %1$s</string>
+    <string name="commit_date_yesterday">昨天 · %1$s</string>
+    <string name="commit_date_unknown">较早</string>
     <string name="asset_recommended">推荐</string>
     <string name="download_apk">下载安装包</string>
     <string name="download_failed_reason">下载失败 · %1$s</string>

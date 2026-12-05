@@ -220,6 +220,9 @@ data class ReleaseRecord(
     val apkAssets: List<ApkAsset> = emptyList(),
     val body: String = "", // 更新说明正文（Markdown 原文，展示层做轻量清理）
     val prerelease: Boolean = false,
+    val draft: Boolean = false,
+    // 非 Android 安装包资产（仅用于卡片内次级折叠展示与外链打开，不参与更新判定或自动下载）
+    val otherAssets: List<ApkAsset> = emptyList(),
 )
 
 @Serializable

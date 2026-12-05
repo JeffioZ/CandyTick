@@ -115,6 +115,14 @@ val StatusLowDark = StatusColors(Color(0xFFFB923C), Color(0xFF32231A), Color(0xF
 val StatusAbandonedDark = StatusColors(Color(0xFFF87171), Color(0xFF35201F), Color(0xFFF87171))
 val StatusArchivedDark = StatusColors(Color(0xFFB0B0B0), Color(0xFF232825), Color(0xFFA7B3AD))
 
+// —— Release 语义镂空徽章（Latest / Pre-release；文字对卡片底 ≥ 4.5:1 WCAG AA）——
+data class OutlineBadgeColors(val border: Color, val text: Color)
+
+val ReleaseLatestLight = OutlineBadgeColors(border = LightPrimary, text = LightPrimaryVariant)
+val ReleaseLatestDark = OutlineBadgeColors(border = DarkPrimary, text = DarkPrimaryVariant)
+val ReleasePrereleaseLight = OutlineBadgeColors(border = Color(0xFFBF8700), text = Color(0xFF9A5B00))
+val ReleasePrereleaseDark = OutlineBadgeColors(border = Color(0xFFD29922), text = Color(0xFFE3B341))
+
 // 设置行图标底色（7 组语义色，去除近重复色相）。浅色与深色共用，白色线条的对比度均达到 3.3:1。
 val ChipBlue = Color(0xFF598AEA)
 val ChipTeal = Color(0xFF309D8D)
