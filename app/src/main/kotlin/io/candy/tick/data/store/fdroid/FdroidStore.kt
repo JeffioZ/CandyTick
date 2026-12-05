@@ -39,7 +39,12 @@ class FdroidStore(
     )
 
     private val syncMutex = Mutex()
+    @Volatile
     private var lastScan: ParsedIndex? = null
+
+    fun clearMemoryCache() {
+        lastScan = null
+    }
     private val indexClient = StoreHttp.client.newBuilder()
         .readTimeout(90L, TimeUnit.SECONDS)
         .callTimeout(300L, TimeUnit.SECONDS)
@@ -79,6 +84,7 @@ class FdroidStore(
         val savedEtag = if (sameBase && indexFile.isFile && etagFile.isFile) {
             runCatching { etagFile.readText().trim() }.getOrNull()?.takeIf { it.isNotBlank() }
         } else null
+        if (savedEtag == null) lastScan = null
 
         fun revision(etag: String) = IndexRevision(repoBase, etag, indexFile.length(), indexFile.lastModified())
         fun remember(etag: String?, result: StoreQueryResult): StoreQueryResult {

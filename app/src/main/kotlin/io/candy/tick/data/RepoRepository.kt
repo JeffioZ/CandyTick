@@ -506,7 +506,7 @@ class RepoRepository(
         nowEpochMs: Long = System.currentTimeMillis(),
     ): List<RepoInfo>? {
         val cached = discoverMemory[category] ?: return null
-        return cached.second.takeIf { nowEpochMs - cached.first < DISCOVER_CACHE_TTL_MS }
+        return cached.second.take(DISCOVER_PAGE_SIZE).takeIf { nowEpochMs - cached.first < DISCOVER_CACHE_TTL_MS }
     }
 
     /** 独立 1 年维护随机池：新鲜内存缓存快速读取 */
@@ -533,7 +533,7 @@ class RepoRepository(
                 query = category.buildRandomPoolQuery(),
                 sort = category.randomSort,
                 order = category.randomOrder,
-                perPage = DISCOVER_PAGE_SIZE,
+                perPage = DISCOVER_RANDOM_POOL_SIZE,
             )
             writeDiscoverCache(category, nowEpochMs, page.repositories, randomPool = true)
             DiscoverResult(page.repositories, isStale = false)
@@ -554,7 +554,7 @@ class RepoRepository(
     ): DiscoverResult {
         val cached = readDiscoverCache(category, randomPool = false)
         if (!forceRefresh && cached != null && nowEpochMs - cached.first < DISCOVER_CACHE_TTL_MS) {
-            return DiscoverResult(cached.second, isStale = false)
+            return DiscoverResult(cached.second.take(DISCOVER_PAGE_SIZE), isStale = false)
         }
         return try {
             val page = provider(PROVIDER_GITHUB).search(
@@ -563,11 +563,12 @@ class RepoRepository(
                 order = category.order,
                 perPage = DISCOVER_PAGE_SIZE,
             )
-            writeDiscoverCache(category, nowEpochMs, page.repositories, randomPool = false)
-            DiscoverResult(page.repositories, isStale = false)
+            val topItems = page.repositories.take(DISCOVER_PAGE_SIZE)
+            writeDiscoverCache(category, nowEpochMs, topItems, randomPool = false)
+            DiscoverResult(topItems, isStale = false)
         } catch (e: SourceException) {
             if (cached != null && cached.second.isNotEmpty()) {
-                DiscoverResult(cached.second, isStale = true)
+                DiscoverResult(cached.second.take(DISCOVER_PAGE_SIZE), isStale = true)
             } else {
                 throw e
             }
@@ -624,7 +625,8 @@ class RepoRepository(
 
     companion object {
         internal const val DISCOVER_CACHE_TTL_MS = 30 * 60 * 1000L
-        internal const val DISCOVER_PAGE_SIZE = 30
+        internal const val DISCOVER_PAGE_SIZE = 20
+        internal const val DISCOVER_RANDOM_POOL_SIZE = 30
     }
 
     /** 添加页信息预览（不落库） */

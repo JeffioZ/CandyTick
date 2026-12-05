@@ -317,12 +317,14 @@ internal fun HeaderCard(
                         )
                         "install" -> PrimaryButton(
                             text = stringResource(R.string.install_apk),
+                            leadingIcon = R.drawable.ic_package,
                             onClick = onInstallUpdate,
                             modifier = Modifier.fillMaxWidth(),
                             enabled = actionCurrent,
                         )
                         "download" -> PrimaryButton(
                             text = stringResource(R.string.download_update_action),
+                            leadingIcon = R.drawable.ic_download,
                             onClick = onDownloadUpdate,
                             modifier = Modifier.fillMaxWidth(),
                             enabled = actionCurrent && state.download !is RepoDownloadState.Active,
@@ -348,6 +350,7 @@ internal fun HeaderCard(
                 } else {
                     PrimaryButton(
                         text = stringResource(R.string.add_confirm),
+                        leadingIcon = R.drawable.ic_add,
                         onClick = onAddSubscription,
                         busyText = if (state.addingSubscription) stringResource(R.string.add_saving) else null,
                         modifier = Modifier

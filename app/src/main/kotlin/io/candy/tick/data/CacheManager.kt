@@ -6,8 +6,10 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * 磁盘缓存与崩溃日志管理：仓库 APK（apks/{repoId}/）、自身更新 APK（updates/）、分享临时文件（cache/shares/）与崩溃日志。
- * 「清理缓存」只清安装包与临时文件（不动订阅数据）；崩溃日志由专属浮层独立管理；App 启动时回收孤儿目录。
+ * 磁盘缓存与崩溃日志管理：仓库 APK（apks/{repoId}/）、商店 APK（apks/store/）、自身更新 APK（updates/）、
+ * 分享临时文件（cache/shares/）、商店索引（cache/store-index/）、榜单推荐（cache/discover/）、
+ * README 缓存（cache/readme/）、译文缓存（cache/translations/）、WebView 网页图片缓存与崩溃日志。
+ * 「清理缓存」只清安装包与可重建缓存（不动订阅数据与设备状态）；崩溃日志由专属浮层独立管理；App 启动时回收孤儿目录。
  */
 class CacheManager(private val context: Context, private val protectedStorePackages: () -> Set<String> = { emptySet() }) {
 
@@ -36,6 +38,13 @@ class CacheManager(private val context: Context, private val protectedStorePacka
     private val discoverDir: File get() = File(context.cacheDir, "discover")
     private val readmeDir: File get() = File(context.cacheDir, ReadmeCache.DIR_NAME)
     private val translationsDir: File get() = File(context.cacheDir, TranslationCache.DIR_NAME)
+    private val webViewCacheDirs: List<File>
+        get() = listOf(
+            File(context.cacheDir, "WebView/Default/HTTP Cache"),
+            File(context.cacheDir, "WebView/Default/Code Cache"),
+            File(context.cacheDir, "WebView/Default/GPUCache"),
+            File(context.cacheDir, "org.chromium.android_webview"),
+        )
     private val crashLogFile: File
         get() = File(context.getExternalFilesDir(null) ?: context.filesDir, "crash.log")
 
@@ -57,8 +66,10 @@ class CacheManager(private val context: Context, private val protectedStorePacka
                 add(scanned)
                 apkBytes += scanned.bytes
             }
-            for (file in sequenceOf(sharesDir, storeIndexDir, discoverDir, readmeDir, translationsDir).flatMap { it.walkTopDown() }) {
-                if (!file.isFile || file.isDownloadPart()) continue
+            val otherDirs = sequenceOf(sharesDir, storeIndexDir, discoverDir, readmeDir, translationsDir) +
+                webViewCacheDirs.asSequence()
+            for (file in otherDirs.flatMap { it.walkTopDown() }) {
+                if (!file.isFile || file.isDownloadPart() || file.isLockFile()) continue
                 val scanned = ScannedFile(file)
                 add(scanned)
                 otherBytes += scanned.bytes
@@ -120,6 +131,8 @@ class CacheManager(private val context: Context, private val protectedStorePacka
     }
 
     private fun File.isDownloadPart(): Boolean = name.endsWith(".part") || name.substringAfterLast(".part-", "").toLongOrNull() != null
+
+    private fun File.isLockFile(): Boolean = name.equals("lock", ignoreCase = true) || name.endsWith(".lock", ignoreCase = true)
 
     companion object {
         private fun cleanExpiredShares(context: Context) {

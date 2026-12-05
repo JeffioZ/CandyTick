@@ -30,12 +30,14 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -43,6 +45,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -291,10 +294,29 @@ fun StoreUpdatesScreen(
             } else null
         }
     }
+    var crossTabJumping by remember { mutableStateOf(false) }
+    val jumpPosition = remember { Animatable(pagerState.currentPage.toFloat()) }
+    var jumpJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val crossTabAlpha = remember { Animatable(1f) }
+    val crossTabShift = remember { Animatable(0f) }
+    LaunchedEffect(pagerState) {
+        pagerState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start && crossTabJumping) {
+                jumpJob?.cancel()
+                crossTabJumping = false
+                crossTabAlpha.snapTo(1f)
+                crossTabShift.snapTo(0f)
+            }
+        }
+    }
     val tabPosition = remember(pagerState) {
         derivedStateOf {
-            (pagerState.currentPage + pagerState.currentPageOffsetFraction)
-                .coerceIn(0f, (StoreFilterTab.entries.size - 1).toFloat())
+            if (crossTabJumping) {
+                jumpPosition.value.coerceIn(0f, (StoreFilterTab.entries.size - 1).toFloat())
+            } else {
+                (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                    .coerceIn(0f, (StoreFilterTab.entries.size - 1).toFloat())
+            }
         }
     }
 
@@ -418,9 +440,43 @@ fun StoreUpdatesScreen(
                         onSelect = { tab ->
                             val idx = StoreFilterTab.entries.indexOf(tab)
                             if (idx >= 0) {
-                                scope.launch {
-                                    if (motionEnabled) pagerState.animateScrollToPage(idx)
-                                    else pagerState.scrollToPage(idx)
+                                val startPos = tabPosition.value
+                                val distance = kotlin.math.abs(idx - pagerState.currentPage)
+                                jumpJob?.cancel()
+                                if (!motionEnabled) {
+                                    crossTabJumping = false
+                                    scope.launch { pagerState.scrollToPage(idx) }
+                                } else if (distance > 1) {
+                                    // 跨页切换（如 可更新 ↔ 已忽略）：直接落位目标页，避免中间「已安装」页与搜索按钮一闪而过；
+                                    // 滑块保持平滑过渡，目标页轻淡入并同向微移 12dp。
+                                    val dir = if (idx > pagerState.currentPage) 1f else -1f
+                                    jumpJob = scope.launch {
+                                        crossTabJumping = true
+                                        try {
+                                            jumpPosition.snapTo(startPos)
+                                            crossTabAlpha.snapTo(0.25f)
+                                            crossTabShift.snapTo(dir)
+                                            pagerState.scrollToPage(idx)
+                                            val spec = tween<Float>(Motion.PHASE, easing = Motion.Decelerate)
+                                            val slideThumb = launch { jumpPosition.animateTo(idx.toFloat(), spec) }
+                                            val fadePage = launch { crossTabAlpha.animateTo(1f, tween(Motion.MICRO, easing = Motion.Decelerate)) }
+                                            val shiftPage = launch { crossTabShift.animateTo(0f, spec) }
+                                            slideThumb.join()
+                                            fadePage.join()
+                                            shiftPage.join()
+                                        } finally {
+                                            if (jumpJob == coroutineContext[kotlinx.coroutines.Job]) {
+                                                crossTabJumping = false
+                                                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                                                    crossTabAlpha.snapTo(1f)
+                                                    crossTabShift.snapTo(0f)
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    crossTabJumping = false
+                                    scope.launch { pagerState.animateScrollToPage(idx) }
                                 }
                             }
                         },
@@ -494,6 +550,12 @@ fun StoreUpdatesScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .graphicsLayer {
+                                        if (crossTabJumping && page == pagerState.currentPage) {
+                                            alpha = crossTabAlpha.value
+                                            translationX = 12.dp.toPx() * crossTabShift.value
+                                        }
+                                    }
                                     .candyScrollBar(
                                         state = pageListState,
                                         trackPadding = PaddingValues(top = 4.dp, bottom = 32.dp),
@@ -1275,77 +1337,262 @@ private fun StoreCheckDetailsSheet(
 ) {
     val context = LocalContext.current
     val scheme = MiuixTheme.colorScheme
+    val motion = rememberMotionEnabled()
+    val haptic = LocalHapticFeedback.current
+    val cardShape = RoundedCornerShape(14.dp)
+    val cardBg = sheetCardColor()
+    val dividerColor = sheetDividerColor()
+
+    val isIncomplete = !checking && state.lastCheckComplete == false
+    val isComplete = !checking && state.lastCheckComplete == true
+    val statusIcon = when {
+        checking -> R.drawable.ic_refresh
+        isComplete -> R.drawable.ic_check_circle
+        else -> R.drawable.ic_info
+    }
+    val statusBadgeBg = when {
+        isIncomplete -> scheme.errorContainer.copy(alpha = 0.55f)
+        checking || isComplete -> scheme.primary.copy(alpha = 0.14f)
+        else -> scheme.secondaryVariant
+    }
+    val statusIconTint = when {
+        isIncomplete -> scheme.onErrorContainer
+        checking || isComplete -> scheme.primaryVariant
+        else -> scheme.onSurfaceContainerVariant
+    }
+    val statusTitle = when {
+        checking -> stringResource(R.string.store_checking_empty_title)
+        isIncomplete -> stringResource(R.string.store_check_incomplete)
+        isComplete -> stringResource(R.string.store_check_complete)
+        else -> stringResource(R.string.store_not_checked_yet)
+    }
+    val statusSubtitle = when {
+        checking -> stringResource(R.string.store_checking_empty_desc)
+        state.lastCheckedAt != null -> stringResource(R.string.store_last_full_check, relTimeString(state.lastCheckedAt))
+        else -> stringResource(R.string.store_check_start_hint)
+    }
+
+    var cachedBytes by remember { mutableStateOf(state.downloadedCacheBytes) }
+    if (state.downloadedCount > 0 && state.downloadedCacheBytes > 0L) {
+        cachedBytes = state.downloadedCacheBytes
+    }
+    val displayBytes = if (state.downloadedCount > 0) state.downloadedCacheBytes else cachedBytes
+
     CandySheet(show = show, title = stringResource(R.string.store_check_details), onDismissRequest = onDismiss) {
         Column(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 480.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            state.lastCheckedAt?.let {
-                Text(
-                    stringResource(R.string.store_last_full_check, relTimeString(it)),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = scheme.onSurfaceContainerVariant,
-                )
-            }
-            val separator = stringResource(R.string.list_separator)
-            val sources = state.enabledStores.map { id ->
-                StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } ?: id
-            }
-            Text(
-                stringResource(R.string.store_check_enabled_sources, sources.joinToString(separator)),
-                style = MiuixTheme.textStyles.body2,
-                color = scheme.onSurfaceContainer,
-            )
-            if (checking) {
-                Text(stringResource(R.string.store_checking_empty_desc), style = MiuixTheme.textStyles.body2)
-            } else if (state.lastCheckComplete == false) {
-                if (state.failedStores.isEmpty()) {
-                    Text(stringResource(R.string.store_check_retry_hint), style = MiuixTheme.textStyles.body2)
-                }
-                state.failedStores.forEach { (id, reason) ->
-                    val name = StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } ?: id
-                    val message = when (reason) {
-                        "E-TIME" -> stringResource(R.string.store_sources_timed_out, name)
-                        "E-NET" -> stringResource(R.string.store_sources_unreachable, name)
-                        "E-DATA" -> stringResource(R.string.store_sources_unreadable, name)
-                        else -> {
-                            val message = stringResource(R.string.store_failed_sources, name)
-                            if (reason?.startsWith("HTTP ") == true || reason?.startsWith("API ") == true) {
-                                Feedback.withErrorCode(message, reason)
-                            } else message
-                        }
-                    }
-                    Text(message, style = MiuixTheme.textStyles.body2, color = scheme.onSurfaceContainerVariant)
-                }
-            }
-            if (state.downloadedCount > 0) {
-                Box(
+            // 1. 检查状态概览卡
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .background(cardBg),
+            ) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(1.dp)
-                        .background(io.candy.tick.ui.common.sheetDividerColor()),
-                )
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (state.downloadedCacheBytes > 0L) {
-                        Text(
-                            text = stringResource(
-                                R.string.store_cached_apks_summary,
-                                Formatter.formatShortFileSize(context, state.downloadedCacheBytes),
-                            ),
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = scheme.onSurfaceContainerVariant,
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(statusBadgeBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(statusIcon),
+                            contentDescription = null,
+                            tint = statusIconTint,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .then(if (checking) Modifier.refreshRotation(true) else Modifier),
                         )
                     }
-                    DeleteDownloadedApkButton(
-                        bytes = state.downloadedCacheBytes,
-                        label = stringResource(R.string.store_clear_cached_apks),
-                        onClick = onClearDownloaded,
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = statusTitle,
+                            style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.SemiBold),
+                            color = scheme.onSurfaceContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = statusSubtitle,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = scheme.onSurfaceContainerVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (isIncomplete && state.failedStores.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp)
+                            .height(1.dp)
+                            .background(dividerColor),
+                    )
+                    Text(
+                        text = stringResource(R.string.store_check_retry_hint),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = scheme.onSurfaceContainerVariant,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     )
                 }
+            }
+
+            // 2. 已启用来源与异常明细卡
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "${stringResource(R.string.store_check_enabled_sources_title)} · ${state.enabledStores.size}",
+                    style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
+                    color = scheme.onSurfaceContainerVariant,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(cardShape)
+                        .background(cardBg),
+                ) {
+                    FlowRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        state.enabledStores.forEach { id ->
+                            val name = StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } ?: id
+                            val failed = isIncomplete && id in state.failedStores
+                            val chipBg = if (failed) {
+                                scheme.errorContainer.copy(alpha = 0.55f)
+                            } else {
+                                scheme.surface.copy(alpha = 0.72f)
+                            }
+                            val dotColor = when {
+                                failed -> scheme.error
+                                isComplete || (isIncomplete && !failed) -> scheme.primaryVariant
+                                else -> scheme.onSurfaceContainerVariant.copy(alpha = 0.45f)
+                            }
+                            val textColor = if (failed) scheme.onErrorContainer else scheme.onSurfaceContainer
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(chipBg)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(dotColor),
+                                )
+                                Text(
+                                    text = name,
+                                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                                    color = textColor,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+
+                    if (isIncomplete && state.failedStores.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp)
+                                .height(1.dp)
+                                .background(dividerColor),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            state.failedStores.forEach { (id, reason) ->
+                                val name = StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } ?: id
+                                val message = when (reason) {
+                                    "E-TIME" -> stringResource(R.string.store_sources_timed_out, name)
+                                    "E-NET" -> stringResource(R.string.store_sources_unreachable, name)
+                                    "E-DATA" -> stringResource(R.string.store_sources_unreadable, name)
+                                    else -> {
+                                        val base = stringResource(R.string.store_failed_sources, name)
+                                        if (reason?.startsWith("HTTP ") == true || reason?.startsWith("API ") == true) {
+                                            Feedback.withErrorCode(base, reason)
+                                        } else base
+                                    }
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(top = 6.dp)
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(scheme.error),
+                                    )
+                                    Text(
+                                        text = message,
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = scheme.onSurfaceContainerVariant,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. 已下载安装包清理卡（按需展开/平滑收起）
+            AnimatedVisibility(
+                visible = state.downloadedCount > 0,
+                enter = if (motion) {
+                    expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
+                } else EnterTransition.None,
+                exit = if (motion) {
+                    shrinkVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeOut(tween(Motion.MICRO))
+                } else ExitTransition.None,
+                label = "storeCheckClearApks",
+            ) {
+                val clearLabel = if (displayBytes > 0L) {
+                    stringResource(
+                        R.string.store_clear_cached_apks_size,
+                        Formatter.formatShortFileSize(context, displayBytes),
+                    )
+                } else {
+                    stringResource(R.string.store_clear_cached_apks)
+                }
+                DeleteDownloadedApkButton(
+                    bytes = displayBytes,
+                    label = clearLabel,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onClearDownloaded()
+                    },
+                )
             }
         }
     }
@@ -1493,7 +1740,7 @@ private fun StoreAppCard(
                     } else {
                         val status = when {
                             row.isSkipped && row.skippedThrough != null ->
-                                stringResource(R.string.store_skipped_through_code, row.skippedThrough)
+                                stringResource(R.string.store_skipped_status)
                             row.update?.candidates?.isNotEmpty() == true && row.best == null ->
                                 stringResource(R.string.store_signature_incompatible_status)
                             row.sourceChecks.values.any { it?.pending == true } ->

@@ -513,6 +513,7 @@ private fun ReleaseDownloadActionArea(
                     Box(modifier = Modifier.weight(1f)) {
                         PrimaryButton(
                             text = stringResource(R.string.install_apk),
+                            leadingIcon = R.drawable.ic_package,
                             onClick = { downloaded?.let(onInstallDownloaded) },
                             enabled = current,
                             modifier = Modifier.fillMaxWidth(),
@@ -550,6 +551,7 @@ private fun ReleaseDownloadActionArea(
                         text = stringResource(
                             if (selected != null) R.string.download_apk else R.string.detail_select_asset_hint,
                         ),
+                        leadingIcon = if (selected != null) R.drawable.ic_download else null,
                         onClick = { selected?.let { onDownload(release, it) } },
                         enabled = selected != null && current && !anyDownloadActive,
                         modifier = Modifier.fillMaxWidth(),
@@ -623,51 +625,50 @@ private fun ReleaseHeader(
         Modifier.longPressCopy(versionLabel, release.tagName)
     }
 
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .then(headerAction)
             .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(top = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Box(modifier = Modifier.weight(1f).padding(top = 2.dp)) {
-                ReleaseInlineTitleWithBadges(
-                    title = customName ?: release.tagName,
-                    isMonoTitle = customName == null,
-                    badges = badges,
-                )
-            }
-            // 右上角纯斜箭头 ↗：专职跳转 GitHub Release，绝不与展开日志打架、也不像「分享」
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .clickable(
-                        role = Role.Button,
-                        onClickLabel = stringResource(R.string.release_open_on_github),
-                        onClick = onOpenOnGitHub,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_arrow_up_right),
-                    contentDescription = stringResource(R.string.release_open_on_github),
-                    tint = scheme.onBackgroundVariant,
-                    modifier = Modifier.size(16.dp),
+            ReleaseInlineTitleWithBadges(
+                title = customName ?: release.tagName,
+                isMonoTitle = customName == null,
+                badges = badges,
+            )
+            if (published != null) {
+                Text(
+                    text = published,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = scheme.onBackgroundVariant,
                 )
             }
         }
-        if (published != null) {
-            Text(
-                text = published,
-                style = MiuixTheme.textStyles.footnote2,
-                color = scheme.onBackgroundVariant,
-                modifier = Modifier.padding(end = 8.dp),
+        // 右上角纯斜箭头 ↗：专职跳转 GitHub Release，绝不与展开日志打架、也不像「分享」
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.release_open_on_github),
+                    onClick = onOpenOnGitHub,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.ic_arrow_up_right),
+                contentDescription = stringResource(R.string.release_open_on_github),
+                tint = scheme.onBackgroundVariant,
+                modifier = Modifier.size(16.dp),
             )
         }
     }

@@ -2,6 +2,7 @@ package io.candy.tick.data
 
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -33,6 +34,7 @@ internal class ReadmeCache(private val cacheDir: File?) {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val memoryLock = Any()
+    private val writeCounter = AtomicInteger(0)
     private val memory = object : LinkedHashMap<String, ReadmeDocument>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ReadmeDocument>?): Boolean =
             size > MAX_MEMORY_ENTRIES
@@ -95,6 +97,26 @@ internal class ReadmeCache(private val cacheDir: File?) {
                 }
             }
             tmp?.let { if (it.exists()) runCatching { it.delete() } }
+            if (writeCounter.incrementAndGet() % PRUNE_EVERY_WRITES == 0) {
+                pruneDiskIfNeeded(file.parentFile)
+            }
+        }
+    }
+
+    private fun pruneDiskIfNeeded(dir: File?) {
+        if (dir == null || !dir.isDirectory) return
+        val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".json") } ?: return
+        var totalBytes = files.sumOf { it.length() }
+        if (files.size <= MAX_DISK_ENTRIES && totalBytes <= MAX_DISK_BYTES) return
+        val sorted = files.sortedBy { it.lastModified() }
+        var remaining = sorted.size
+        for (file in sorted) {
+            if (remaining <= MAX_DISK_ENTRIES && totalBytes <= MAX_DISK_BYTES) break
+            val len = file.length()
+            if (runCatching { file.delete() }.getOrDefault(false)) {
+                remaining--
+                totalBytes = (totalBytes - len).coerceAtLeast(0L)
+            }
         }
     }
 
@@ -113,5 +135,8 @@ internal class ReadmeCache(private val cacheDir: File?) {
     companion object {
         const val DIR_NAME = "readme"
         private const val MAX_MEMORY_ENTRIES = 12
+        internal const val MAX_DISK_ENTRIES = 60
+        internal const val MAX_DISK_BYTES = 8L * 1024L * 1024L
+        private const val PRUNE_EVERY_WRITES = 10
     }
 }

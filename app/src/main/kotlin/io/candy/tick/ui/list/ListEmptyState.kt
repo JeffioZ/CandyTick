@@ -58,6 +58,7 @@ internal fun EmptyState(onAdd: () -> Unit, onImport: () -> Unit, modifier: Modif
         Spacer(Modifier.height(20.dp))
         PrimaryButton(
             text = stringResource(R.string.empty_cta),
+            leadingIcon = R.drawable.ic_add,
             onClick = onAdd,
         )
         // 弱化的次级入口（CTA 之下、同色系次级文字）：主行动仍是「添加第一个仓库」

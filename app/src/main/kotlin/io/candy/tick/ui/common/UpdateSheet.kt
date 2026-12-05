@@ -230,6 +230,7 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
                                 } else {
                                     PrimaryButton(
                                         text = stringResource(R.string.download_update_action),
+                                        leadingIcon = R.drawable.ic_download,
                                         onClick = { runAction { selfUpdater.requestManualDownload(phase) } },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
@@ -249,6 +250,7 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
                                 }
                                 PrimaryButton(
                                     text = stringResource(R.string.settings_install_update),
+                                    leadingIcon = R.drawable.ic_package,
                                     onClick = { runAction { selfUpdater.installDownloaded(phase) } },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -301,6 +303,7 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
                                     // 安装失败：安装包已保留，直接重装
                                     SelfUpdater.Reason.INSTALL -> PrimaryButton(
                                         text = stringResource(R.string.settings_install_update),
+                                        leadingIcon = R.drawable.ic_package,
                                         onClick = { runAction { selfUpdater.installDownloaded(f) } },
                                         modifier = Modifier.fillMaxWidth(),
                                     )

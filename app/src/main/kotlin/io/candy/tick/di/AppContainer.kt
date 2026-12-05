@@ -148,8 +148,8 @@ class AppContainer(
     }
 
     /** 已适配的应用商店数据源集合（单点注册） */
-    val storeSources: Map<String, StoreSource> by lazy {
-        mapOf(
+    private val storeSourcesLazy = lazy {
+        mapOf<String, StoreSource>(
             StoreCatalog.ID_XIAOMI to XiaomiStore(
                 stateDir = File(context.noBackupFilesDir, "xiaomi-store"),
                 previousUpdates = { appStateStore.state.value.storeState.updates },
@@ -174,6 +174,16 @@ class AppContainer(
             StoreCatalog.ID_SAMSUNG to SamsungStore(stateDir = File(context.noBackupFilesDir, "samsung-store")),
             StoreCatalog.ID_TAPTAP to TapTapStore(),
         )
+    }
+
+    val storeSources: Map<String, StoreSource> by storeSourcesLazy
+
+    /** 仅在商店源已初始化时清理其进程内索引解析缓存，避免为清理缓存而提前初始化商店源。 */
+    fun clearStoreIndexMemoryCaches() {
+        if (!storeSourcesLazy.isInitialized()) return
+        storeSources.values.forEach { source ->
+            if (source is FdroidStore) source.clearMemoryCache()
+        }
     }
 
     val installedAppCache: InstalledAppCache by lazy { InstalledAppCache(context) }

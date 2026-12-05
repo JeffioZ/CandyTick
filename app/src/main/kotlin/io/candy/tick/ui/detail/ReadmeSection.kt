@@ -100,6 +100,10 @@ internal const val README_CONTENT_KEY = "readme:content"
 /** 进程级 README 最终高度缓存（key 含屏幕宽度），二次进入同一文档首帧即按最终高度分配，避免图片加载撑大 WebView 触发硬件层重建闪烁 */
 private val readmeHeightCache = android.util.LruCache<String, Int>(64)
 
+internal fun clearReadmeHeightCache() {
+    readmeHeightCache.evictAll()
+}
+
 /**
  * 页面级 WebView 持有者：跨 Tab 切换（README ↔ 发布 ↔ 提交）复用同一个已渲染好的 WebView 实例与高度，
  * 切回 README 时 0ms 瞬时展示、不重刷 HTML、不闪骨架图；仅在离开详情页时才真正销毁。

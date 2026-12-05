@@ -42,6 +42,7 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
@@ -63,6 +64,7 @@ fun PrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     busyText: String? = null,
+    @DrawableRes leadingIcon: Int? = null,
 ) {
     val shownBusyText = rememberBusyValue(busyText)
     val scheme = MiuixTheme.colorScheme
@@ -108,6 +110,7 @@ fun PrimaryButton(
         ) {
             AnimatedContent(
                 targetState = shownBusyText,
+                contentAlignment = Alignment.Center,
                 transitionSpec = {
                     val spec = tween<Float>(if (motion) Motion.MICRO else 0)
                     fadeIn(spec) togetherWith fadeOut(spec)
@@ -115,12 +118,45 @@ fun PrimaryButton(
                 label = "primaryBtnContent",
             ) { currentBusy ->
                 if (currentBusy != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         LoadingDots(color = LocalContentColor.current, contentDescription = null)
-                        Text(text = currentBusy, style = MiuixTheme.textStyles.button)
+                        Text(
+                            text = currentBusy,
+                            style = MiuixTheme.textStyles.button,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                } else if (leadingIcon != null) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(leadingIcon),
+                            contentDescription = null,
+                            tint = LocalContentColor.current,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = text,
+                            style = MiuixTheme.textStyles.button,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
                     }
                 } else {
-                    Text(text = text, style = MiuixTheme.textStyles.button)
+                    Text(
+                        text = text,
+                        style = MiuixTheme.textStyles.button,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

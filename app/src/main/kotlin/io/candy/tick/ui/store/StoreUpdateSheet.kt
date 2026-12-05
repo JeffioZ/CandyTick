@@ -252,7 +252,7 @@ private fun StoreInstalledAppActions(
             }
             if (item.isSkipped && item.skippedThrough != null) {
                 Text(
-                    text = stringResource(R.string.store_skipped_through_code, item.skippedThrough),
+                    text = stringResource(R.string.store_skipped_hint),
                     style = MiuixTheme.textStyles.footnote1,
                     color = scheme.onSurfaceContainerVariant,
                 )
@@ -267,7 +267,9 @@ private fun StoreInstalledAppActions(
                 )
             } else {
                 PrimaryButton(
-                    text = stringResource(if (checkingThisApp) R.string.store_checking_empty_title else R.string.store_action_check_single),
+                    text = stringResource(R.string.store_action_check_single),
+                    busyText = if (checkingThisApp) stringResource(R.string.store_checking_empty_title) else null,
+                    leadingIcon = R.drawable.ic_refresh,
                     onClick = onCheckSingle,
                     enabled = !singleChecking && item.sourceChecks.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
@@ -695,7 +697,7 @@ internal fun StoreUpdateSheet(
                 current.task !is StoreTaskState.Verifying &&
                 current.task !is StoreTaskState.Installing
             val btnLabel = when {
-                needsReview -> stringResource(if (checkingThisApp) R.string.store_checking_empty_title else R.string.store_action_recheck_single)
+                needsReview -> stringResource(R.string.store_action_recheck_single)
                 isIncompatible -> stringResource(R.string.store_sig_different_short)
                 ready != null -> stringResource(R.string.store_install_now)
                 askMeteredConfirm -> stringResource(R.string.store_metered_continue)
@@ -704,9 +706,17 @@ internal fun StoreUpdateSheet(
                 sizeText.isNotBlank() -> stringResource(R.string.store_download_and_install_size, sizeText)
                 else -> stringResource(R.string.store_download_and_install)
             }
+            val btnIcon = when {
+                needsReview -> R.drawable.ic_refresh
+                isIncompatible -> null
+                ready != null -> R.drawable.ic_package
+                else -> R.drawable.ic_download
+            }
             Column(modifier = Modifier.fillMaxWidth()) {
                 PrimaryButton(
                     text = btnLabel,
+                    busyText = if (needsReview && checkingThisApp) stringResource(R.string.store_checking_empty_title) else null,
+                    leadingIcon = btnIcon,
                     enabled = if (needsReview) !singleChecking else !isIncompatible,
                     onClick = {
                         if (needsReview) {

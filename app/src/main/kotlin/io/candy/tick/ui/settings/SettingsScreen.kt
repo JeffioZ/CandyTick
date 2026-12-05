@@ -90,6 +90,10 @@ fun SettingsScreen(
             reconcileStoreDownloads = { app.container.storeDownloadHost.reconcileFiles() },
             translationKeyStore = app.container.translationKeyStore,
             translator = app.container.translator,
+            clearExtraMemoryCaches = {
+                app.container.clearStoreIndexMemoryCaches()
+                io.candy.tick.ui.detail.clearReadmeHeightCache()
+            },
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()

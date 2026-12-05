@@ -154,6 +154,7 @@ internal fun CacheCleanupSheet(
             val freedTemplate = stringResource(R.string.settings_cache_freed)
             PrimaryButton(
                 text = label,
+                leadingIcon = if (hasCache) R.drawable.ic_delete else null,
                 busyText = when {
                     state.scanning -> stringResource(R.string.settings_cache_scanning)
                     state.cleaning -> stringResource(R.string.settings_cache_cleaning)
