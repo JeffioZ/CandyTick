@@ -949,7 +949,7 @@ fun DetailScreen(
                         )
                     }
                 }
-                if (firstPagePending) {
+                if (firstPagePending && !readmeTab) {
                     historyPlaceholders(tab, placeholderCount, motion)
                     return@LazyColumn
                 }
@@ -970,6 +970,7 @@ fun DetailScreen(
                             contentModifier = tabContentModifier,
                             allowWebView = webViewAllowed,
                             isExiting = isExiting,
+                            showLoadingPlaceholder = readmePlaceholderReady,
                             translateEnabled = translateEnabled && hasTranslationKey,
                             targetLang = targetLang,
                             onRequestTranslateBlocks = { blocks, onChunk ->

@@ -428,6 +428,7 @@
     <string name="settings_about_group">About</string>
     <string name="settings_changelog">Changelog</string>
     <string name="changelog_empty">No changelog available for this version</string>
+    <string name="changelog_load_failed">Couldn’t load changelog</string>
     <string name="settings_github_repo">GitHub repository</string>
     <string name="settings_license">License</string>
     <string name="settings_cache_summary">Packages and other cache</string>

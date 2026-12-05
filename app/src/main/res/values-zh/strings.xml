@@ -405,6 +405,7 @@
     <string name="settings_about_group">关于</string>
     <string name="settings_changelog">更新日志</string>
     <string name="changelog_empty">暂无当前版本的更新日志</string>
+    <string name="changelog_load_failed">无法加载更新日志</string>
     <string name="settings_github_repo">GitHub 仓库</string>
     <string name="settings_license">开源许可</string>
     <string name="settings_cache_summary">安装包与其他缓存</string>

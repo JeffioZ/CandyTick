@@ -231,7 +231,7 @@ object ReadmeHtmlBuilder {
 
             function scheduleHeight() {
                 if (timer) clearTimeout(timer);
-                timer = setTimeout(reportHeightNow, 40);
+                timer = setTimeout(reportHeightNow, 180);
             }
 
             // 宽表格包裹横向滚动容器，避免撑爆视口宽度
@@ -248,6 +248,35 @@ object ReadmeHtmlBuilder {
 
             // 修复部分 README 直接粘贴 github.com/.../blob/... 导致图片无法直出的问题（保留 #gh-dark-mode-only 等哈希）
             var imgs = document.querySelectorAll('img');
+            var initialReported = false;
+            var initialTimer = null;
+
+            function hasPendingImages() {
+                for (var m = 0; m < imgs.length; m++) {
+                    if (!imgs[m].complete) return true;
+                }
+                return false;
+            }
+
+            function finishInitialReport() {
+                if (initialTimer) {
+                    clearTimeout(initialTimer);
+                    initialTimer = null;
+                }
+                if (!initialReported) {
+                    initialReported = true;
+                    reportHeightNow();
+                }
+            }
+
+            function onImageSettled() {
+                if (!initialReported) {
+                    if (!hasPendingImages()) finishInitialReport();
+                    return;
+                }
+                scheduleHeight();
+            }
+
             for (var j = 0; j < imgs.length; j++) {
                 var img = imgs[j];
                 var src = img.getAttribute('src') || '';
@@ -258,22 +287,39 @@ object ReadmeHtmlBuilder {
                     var sep = beforeHash.indexOf('?') === -1 ? '?' : '&';
                     img.setAttribute('src', beforeHash + sep + 'raw=true' + hashPart);
                 }
-                img.addEventListener('load', scheduleHeight);
-                img.addEventListener('error', scheduleHeight);
+                img.addEventListener('load', onImageSettled);
+                img.addEventListener('error', onImageSettled);
             }
 
             if (typeof ResizeObserver !== 'undefined') {
-                var ro = new ResizeObserver(scheduleHeight);
+                var ro = new ResizeObserver(function() {
+                    if (initialReported) scheduleHeight();
+                });
                 var observeTarget = document.getElementById('candy-readme-root') || document.body;
                 ro.observe(observeTarget);
             }
             window.__candyReportHeight = function() {
+                if (initialTimer) {
+                    clearTimeout(initialTimer);
+                    initialTimer = null;
+                }
+                initialReported = true;
                 lastHeight = -1;
                 reportHeightNow();
             };
-            window.addEventListener('load', reportHeightNow);
+            window.addEventListener('load', function() {
+                if (!initialReported) {
+                    finishInitialReport();
+                } else {
+                    reportHeightNow();
+                }
+            });
             document.addEventListener('toggle', scheduleHeight, true);
-            reportHeightNow();
+            if (hasPendingImages()) {
+                initialTimer = setTimeout(finishInitialReport, 350);
+            } else {
+                finishInitialReport();
+            }
 
             // 锚点定位：兼容 GitHub HTML API 自动添加的 user-content- 前缀、隐藏 a.anchor 及 <a name>
             window.__candyScrollToAnchor = function(slug) {

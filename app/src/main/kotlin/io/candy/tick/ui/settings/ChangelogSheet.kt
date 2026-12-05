@@ -20,13 +20,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,12 +37,12 @@ import io.candy.tick.R
 import io.candy.tick.data.SelfUpdater
 import io.candy.tick.data.SourceError
 import io.candy.tick.ui.common.CandySheet
-import io.candy.tick.ui.common.InlineErrorRow
 import io.candy.tick.ui.common.LinkText
 import io.candy.tick.ui.common.LoadingDots
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.ReleaseNotesBody
 import io.candy.tick.ui.common.SheetScrollToTopTitle
+import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.rememberMotionEnabled
@@ -190,25 +193,34 @@ internal fun ChangelogSheet(
                             is SettingsViewModel.ChangelogState.Empty -> Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(horizontal = 16.dp),
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(vertical = 12.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(
-                                    text = stringResource(R.string.changelog_empty),
-                                    style = MiuixTheme.textStyles.footnote1,
-                                    color = MiuixTheme.colorScheme.onBackgroundVariant,
+                                StatusPage(
+                                    compact = true,
+                                    isError = false,
+                                    icon = ImageVector.vectorResource(R.drawable.ic_book_open),
+                                    title = stringResource(R.string.changelog_empty),
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
 
                             is SettingsViewModel.ChangelogState.Failed -> Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(horizontal = 16.dp),
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(vertical = 12.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                InlineErrorRow(
-                                    message = sourceErrorText(phase.error),
-                                    onRetry = if (phase.error is SourceError.RateLimited) null else onRetry,
+                                StatusPage(
+                                    compact = true,
+                                    isError = true,
+                                    title = stringResource(R.string.changelog_load_failed),
+                                    subtitle = sourceErrorText(phase.error),
+                                    actionLabel = if (phase.error is SourceError.RateLimited) null else stringResource(R.string.retry),
+                                    onAction = if (phase.error is SourceError.RateLimited) null else onRetry,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                         }
