@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[0.9.0-beta.6]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.6
 [0.9.0-beta.5]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.5
 [0.9.0-beta.4]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.4
 [0.9.0-beta.3]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.3
@@ -31,6 +32,20 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [0.9.0-beta.6] - 2026-12-06
+
+### 优化
+
+- 详情页「发布」卡片更新说明折叠栏改为固定标题，移除标题区重复展开触发并修正标题与发布时间间距，同时统一全应用外链与访问 GitHub 图标。
+- 优化本机应用更新页交互与文案呈现，为主要操作按钮补充图标并优化截断表现，发现页榜单推荐扩充至前 20 项。
+- 完善「清理缓存」范围：补充 WebView 网页图片、README、译文与 F-Droid 内存索引缓存的统计与清理。
+
+### English summary
+
+- Kept the Release notes accordion header fixed on expand, removed duplicate expand triggers from the release title row, tightened title-to-timestamp spacing, and unified external link / open-on-GitHub icons across the app.
+- Polished Store Updates UI & copy, added leading icons with improved truncation to primary action buttons, and expanded Discover rankings to top 20.
+- Expanded "Clear cache" to also cover WebView image caches, README & translation caches, and F-Droid in-memory index state.
 
 ## [0.9.0-beta.5] - 2026-12-06
 
