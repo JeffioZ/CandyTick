@@ -16,11 +16,9 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,9 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -82,7 +78,6 @@ import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.ReleaseNotesBody
 import io.candy.tick.ui.common.SectionDivider
 import io.candy.tick.ui.common.StatusPage
-import io.candy.tick.ui.common.copyTextWithFeedback
 import io.candy.tick.ui.common.downloadActionTransition
 import io.candy.tick.ui.common.longPressCopy
 import io.candy.tick.ui.common.relTimeString
@@ -262,12 +257,6 @@ private fun ReleaseCard(
                 translatedName = release.name?.trim()?.let { translatedTexts[it] },
                 isLatest = isLatest,
                 current = localVersion != null && VersionCompare.matchesTag(release.tagName, localVersion),
-                hasNotes = hasNotes,
-                expanded = notesExpanded,
-                onToggleNotes = {
-                    onRead()
-                    onToggleNotes()
-                },
                 onOpenOnGitHub = {
                     onRead()
                     uriHandler.openUri("$htmlBase/releases/tag/${Uri.encode(release.tagName)}")
@@ -574,16 +563,12 @@ private fun SavedPackageAction(record: DownloadedApk, onInstall: (DownloadedApk)
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ReleaseHeader(
     release: ReleaseRecord,
     translatedName: String?,
     isLatest: Boolean,
     current: Boolean,
-    hasNotes: Boolean,
-    expanded: Boolean,
-    onToggleNotes: () -> Unit,
     onOpenOnGitHub: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -592,10 +577,7 @@ private fun ReleaseHeader(
     }
     val customName = if (rawName != null) translatedName ?: rawName else null
     val published = release.publishedAt?.let { relTimeString(it) }
-    val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
     val versionLabel = stringResource(R.string.copy_label_version)
-    val copyVersionLabel = stringResource(R.string.action_copy_item, versionLabel)
 
     val latestLabel = stringResource(R.string.release_badge_latest)
     val prereleaseLabel = stringResource(R.string.release_badge_prerelease)
@@ -608,27 +590,10 @@ private fun ReleaseHeader(
         }
     }
 
-    val headerAction = if (hasNotes) {
-        val (pressSrc, pressColor) = rememberRowPressTint()
-        Modifier
-            .background(pressColor)
-            .combinedClickable(
-                interactionSource = pressSrc,
-                indication = null,
-                role = Role.Button,
-                onClickLabel = stringResource(if (expanded) R.string.collapse_details else R.string.expand_details),
-                onLongClickLabel = copyVersionLabel,
-                onLongClick = { copyTextWithFeedback(context, haptic, versionLabel, release.tagName) },
-                onClick = onToggleNotes,
-            )
-    } else {
-        Modifier.longPressCopy(versionLabel, release.tagName)
-    }
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(headerAction)
+            .longPressCopy(versionLabel, release.tagName)
             .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -652,7 +617,7 @@ private fun ReleaseHeader(
                 )
             }
         }
-        // 右上角纯斜箭头 ↗：专职跳转 GitHub Release，绝不与展开日志打架、也不像「分享」
+        // 右上角外链图标：与全仓「在浏览器打开 / GitHub 查看」统一使用 ic_external_link
         Box(
             modifier = Modifier
                 .size(36.dp)
@@ -665,7 +630,7 @@ private fun ReleaseHeader(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_arrow_up_right),
+                imageVector = ImageVector.vectorResource(R.drawable.ic_external_link),
                 contentDescription = stringResource(R.string.release_open_on_github),
                 tint = scheme.onBackgroundVariant,
                 modifier = Modifier.size(16.dp),
@@ -1000,10 +965,10 @@ private fun OtherAssetsList(
                     )
                 }
                 Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_arrow_up_right),
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_external_link),
                     contentDescription = null,
                     tint = scheme.onBackgroundVariant,
-                    modifier = Modifier.size(13.dp),
+                    modifier = Modifier.size(14.dp),
                 )
             }
         }
