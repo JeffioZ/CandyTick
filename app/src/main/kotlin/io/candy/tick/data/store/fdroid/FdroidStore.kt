@@ -102,7 +102,20 @@ class FdroidStore(
                     if (response.code == 304 && etag != null) return@execute null
                     if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
                     response.body.byteStream().use { input ->
-                        part.outputStream().use { output -> input.copyTo(output, 64 * 1024) }
+                        part.outputStream().use { output ->
+                            val buf = ByteArray(64 * 1024)
+                            var written = 0L
+                            val maxIndexBytes = 256L * 1024 * 1024
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                written += read
+                                if (written > maxIndexBytes) {
+                                    throw SourceException(SourceError.NetworkUnreachable, detailCode = "INDEX_TOO_LARGE")
+                                }
+                                output.write(buf, 0, read)
+                            }
+                        }
                     }
                     response.header("ETag").orEmpty()
                 } ?: return null
@@ -130,6 +143,8 @@ class FdroidStore(
         }
         return try {
             remember(savedEtag, scan(indexFile))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (_: Exception) {
             // Old releases could cache a truncated 200 response and then keep receiving 304.
             requireNotNull(fetch(null))

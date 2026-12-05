@@ -147,10 +147,15 @@ class MainActivity : ComponentActivity() {
                     val backdrop = if (isRuntimeShaderSupported()) {
                         rememberLayerBackdrop(backgroundColor = bgColor)
                     } else null
-                    // 根 Scaffold + LayerBackdrop：全 App 12 处 CandySheet 通过 GlassBottomSheet(renderInRootScaffold = true)
-                    // 统一在 API 33+ 获得实时液态玻璃采样，API 29-32 自动降级为不透明表面
+                    val backdropController = androidx.compose.runtime.remember {
+                        io.candy.tick.ui.common.AppBackdropController()
+                    }
+                    val activeBackdrop = backdrop?.takeIf { !backdropController.suppressed }
+                    // 根 Scaffold + LayerBackdrop：全 App CandySheet 通过 GlassBottomSheet(renderInRootScaffold = true)
+                    // 统一在 API 33+ 获得实时液态玻璃采样；API 29-32 或页面挂载硬件 WebView 期间自动降级为不透明表面防闪烁
                     androidx.compose.runtime.CompositionLocalProvider(
-                        io.candy.tick.ui.common.LocalAppBackdrop provides backdrop,
+                        io.candy.tick.ui.common.LocalAppBackdrop provides activeBackdrop,
+                        io.candy.tick.ui.common.LocalAppBackdropController provides backdropController,
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             Scaffold(
@@ -160,7 +165,7 @@ class MainActivity : ComponentActivity() {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier),
+                                        .then(if (activeBackdrop != null) Modifier.layerBackdrop(activeBackdrop) else Modifier),
                                 ) {
                                     StorageStatusHost(container.appStateStore) {
                                         val requested = pendingNavTarget

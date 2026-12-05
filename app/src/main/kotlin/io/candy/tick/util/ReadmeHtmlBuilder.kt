@@ -65,7 +65,7 @@ object ReadmeHtmlBuilder {
         html, body {
             margin: 0;
             padding: 0;
-            background: transparent;
+            background: var(--surface);
             color: var(--fg);
             font-family: -apple-system, BlinkMacSystemFont, "Roboto", "Noto Sans CJK SC", "PingFang SC", sans-serif;
             font-size: 14.5px;
@@ -354,6 +354,9 @@ object ReadmeHtmlBuilder {
                                 if (tag === 'A' && name === 'href' && isSafeHref(val)) {
                                     continue;
                                 }
+                                if (tag === 'A' && (name === 'id' || name === 'name') && /^user-content-[a-zA-Z0-9_-]+$/.test(val)) {
+                                    continue;
+                                }
                                 child.removeAttribute(attrs[a].name);
                             }
                             walk(child);
@@ -377,8 +380,8 @@ object ReadmeHtmlBuilder {
                     if (text.length < 2) continue;
                     if (/^[\d\s.,:;!?/\\|()\[\]{}<>+=_*~`"'@#￥$%^&—–-]+$/.test(text)) continue;
                     if (/^https?:\/\/\S+$/i.test(text)) continue;
-                    // 跳过纯图片/徽章段落（不含有效文字）
-                    if (el.querySelector('img') && text.length < 3) continue;
+                    // 跳过含图片/徽章或任务列表复选框的块级整段替换，防止回填清洗吞掉图标与复选框
+                    if (el.querySelector('img, input')) continue;
                     savedBlocks.push({ id: savedBlocks.length, el: el, origHtml: el.innerHTML });
                 }
             }

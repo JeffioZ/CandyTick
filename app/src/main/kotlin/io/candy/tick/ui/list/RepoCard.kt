@@ -32,6 +32,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.res.stringResource
@@ -153,18 +157,17 @@ internal fun RepoCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        // 低调「有更新」标记：6dp 薄荷圆点，自身静态；出现 / 消失走微反馈档（150ms）：圆点缩小 +
-                        // 淡入淡出，间距同步归零——内容被看到记为已读时，后面的文字平移回位，
-                        // 而不是圆点瞬间消失、文字跳 11dp。（不用 AnimatedVisibility：它的宽度收展是矩形裁切，
-                        // 圆点后半段会被竖着切掉一截，不如缩放自然）
+                        // 低调「有更新」标记：仅在折叠态显示（展开后由面板内新行柔和微亮直指更新项，
+                        // 避免展开卡刷新时头部圆点闪现又在 250ms 后缩没的抖动）；出现 / 消失走微反馈档（150ms）
+                        val showHeaderUnread = isChanged && !expanded
                         val motionEnabled = io.candy.tick.ui.common.rememberMotionEnabled()
                         val unreadDot by androidx.compose.animation.core.animateDpAsState(
-                            if (isChanged) 6.dp else 0.dp,
+                            if (showHeaderUnread) 6.dp else 0.dp,
                             androidx.compose.animation.core.tween(if (motionEnabled) Motion.MICRO else 0),
                             label = "unreadDot",
                         )
                         val unreadDotAlpha by androidx.compose.animation.core.animateFloatAsState(
-                            if (isChanged) 1f else 0f,
+                            if (showHeaderUnread) 1f else 0f,
                             androidx.compose.animation.core.tween(if (motionEnabled) Motion.MICRO else 0),
                             label = "unreadDotAlpha",
                         )
@@ -199,21 +202,23 @@ internal fun RepoCard(
                                     }
                                     stringResource(label, relTimeString(instant))
                                 }
-                                val otherUnread = when {
-                                    item.releaseIsLatest && unreadCommit -> R.string.card_unread_commit
-                                    !item.releaseIsLatest && unreadRelease -> R.string.card_unread_release
-                                    else -> null
-                                }
+                                val otherUnread = if (showHeaderUnread) {
+                                    when {
+                                        item.releaseIsLatest && unreadCommit -> R.string.card_unread_commit
+                                        !item.releaseIsLatest && unreadRelease -> R.string.card_unread_release
+                                        else -> null
+                                    }
+                                } else null
                                 val label = when {
-                                    timeLabel == null -> unread ?: if (item.snapshot == null) {
+                                    timeLabel == null -> (unread.takeIf { showHeaderUnread }) ?: if (item.snapshot == null) {
                                         stringResource(R.string.card_unsynced)
                                     } else null
                                     otherUnread != null -> stringResource(R.string.card_activity_with_unread, timeLabel, stringResource(otherUnread))
                                     else -> timeLabel
                                 }
-                                // 与圆点同一条时间线：记为已读时薄荷绿随圆点一起淡回次要色，而不是瞬间换色
+                                // 与圆点同一条时间线：展开或已读时薄荷绿随圆点一起淡回次要色
                                 val labelTint by androidx.compose.animation.animateColorAsState(
-                                    targetValue = if (isChanged) scheme.primaryVariant else scheme.onBackgroundVariant,
+                                    targetValue = if (showHeaderUnread) scheme.primaryVariant else scheme.onBackgroundVariant,
                                     animationSpec = androidx.compose.animation.core.tween(Motion.MICRO),
                                     label = "activityTint",
                                 )
@@ -236,14 +241,10 @@ internal fun RepoCard(
                             )
                         }
                     }
-                    // 「发现新版」直显标识（薄荷胶囊）：收起态的唯一新版提示；
-                    // 展开且版本行可见时隐藏（版本行已给完整 tag 对比，两处同说=重复），
-                    // 版本行暂无数据时保留兜底（展开也不至于零提示）。
-                    // 内衬与状态徽章同值（8/3）：同是 footnote2 文字的胶囊，同一张卡上高度一致。
-                    // 显隐只做淡入淡出（微反馈档）：标签贴着右侧箭头排，宽度一动位置就会跑；
-                    // 不带宽度收展时占位保留到淡出结束，标签在原位淡出后再让出空间
+                    // 「可更新」直显标识（薄荷胶囊）：展开与收起态始终常驻，保持头部稳定不跳动；
+                    // 展开面板版本行改为「旧版 → 新版」展示，不与头部重复表述。
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = updatable && !(expanded && releaseTag != null),
+                        visible = updatable,
                         enter = androidx.compose.animation.fadeIn(
                             animationSpec = androidx.compose.animation.core.tween(Motion.MICRO),
                         ),
@@ -444,10 +445,13 @@ private fun ExpandedDetails(
                     val head = index == 0 && commit.sha == item.snapshot?.lastCommitSha
                     val batch = if (head) activity?.unreadCommitShas.orEmpty() else emptySet()
                     key(item.repo.addedAt, item.repo.branch, item.repo.branch ?: item.snapshot?.defaultBranch, commit.sha, head) {
-                        val observe = activity != null && (commit.sha in activity.unreadCommitShas ||
+                        val isUnreadRow = activity != null && commit.sha in activity.unreadCommitShas
+                        val observe = activity != null && (isUnreadRow ||
                             batch.isNotEmpty() || (index == 0 && commit.sha !in activity.recentlyViewedCommits))
                         Row(
-                            modifier = Modifier.whenRowSeen(readViewport.takeIf { observe }, batch) { onCommitSeen(commit.sha, it) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .whenRowSeen(readViewport, observe, isUnreadRow, batch) { onCommitSeen(commit.sha, it) },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -471,13 +475,16 @@ private fun ExpandedDetails(
                     val head = releaseTag == item.snapshot?.trackedReleaseTag(item.repo.linkedPackage != null)
                     val batch = if (head) activity?.unreadReleaseTags.orEmpty() else emptySet()
                     key(item.repo.addedAt, releaseTag, head) {
-                        val observe = activity != null && (batch.isNotEmpty() || releaseTag in activity.unreadReleaseTags ||
+                        val isUnreadRow = activity != null && releaseTag in activity.unreadReleaseTags
+                        val observe = activity != null && (batch.isNotEmpty() || isUnreadRow ||
                             releaseTag !in activity.recentlyViewedReleases)
                         VersionStatusLine(
                             remoteTag = releaseTag,
                             installed = item.installedVersion,
                             comparison = item.comparisonFor(releaseTag),
-                            modifier = Modifier.whenRowSeen(readViewport.takeIf { observe }, batch) { onReleaseSeen(releaseTag, it) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .whenRowSeen(readViewport, observe, isUnreadRow, batch) { onReleaseSeen(releaseTag, it) },
                         )
                     }
                 }
@@ -489,46 +496,90 @@ private fun ExpandedDetails(
 @Composable
 private fun Modifier.whenRowSeen(
     viewport: CardReadViewport?,
+    active: Boolean,
+    unreadHighlight: Boolean,
     batch: Set<String>,
     onSeen: (Set<String>) -> Unit,
 ): Modifier {
     if (viewport == null) return this
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val scheme = MiuixTheme.colorScheme
+    val motionEnabled = io.candy.tick.ui.common.rememberMotionEnabled()
     // Fresh tokens distinguish a brief loss of visibility or focus, even between emissions.
     var visibleInterval by remember(viewport) { mutableStateOf<Any?>(null) }
+    val latestActive by rememberUpdatedState(active)
+    val latestUnread by rememberUpdatedState(unreadHighlight)
     val latestBatch by rememberUpdatedState(batch)
     val notifySeen by rememberUpdatedState(onSeen)
+    val highlightAlpha = remember(viewport) { androidx.compose.animation.core.Animatable(0f) }
+    var highlightedOnce by remember(viewport) { mutableStateOf(false) }
+    // 独立于 collectLatest 生命周期：250ms 标已读使 active 翻 false 时不会中途掐断淡出动画
+    LaunchedEffect(highlightedOnce, motionEnabled) {
+        if (!highlightedOnce) return@LaunchedEffect
+        if (motionEnabled) {
+            highlightAlpha.animateTo(1f, androidx.compose.animation.core.tween(Motion.MICRO))
+            delay(350L)
+            highlightAlpha.animateTo(0f, androidx.compose.animation.core.tween(500))
+        } else {
+            highlightAlpha.snapTo(1f)
+            delay(600L)
+            highlightAlpha.snapTo(0f)
+        }
+    }
     LaunchedEffect(lifecycle, viewport) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            snapshotFlow { visibleInterval to viewport.focusInterval }.collectLatest { (visible, focused) ->
-                if (visible == null || focused == null) return@collectLatest
-                coroutineScope {
-                    // Entries first displayed together share a timer. A removal followed by a
-                    // rediscovery starts a new timer even if the old one hasn't fired yet.
-                    val timers = mutableMapOf<String, Any>()
-                    var firstBatch = true
-                    snapshotFlow { latestBatch }.collect { displayed ->
-                        timers.keys.retainAll(displayed)
-                        val added = displayed - timers.keys
-                        val includesRow = firstBatch
-                        if (!includesRow && added.isEmpty()) return@collect
-                        firstBatch = false
-                        val timer = Any()
-                        added.forEach { timers[it] = timer }
-                        launch {
-                            delay(250L)
-                            if (visibleInterval !== visible || viewport.focusInterval !== focused ||
-                                lifecycle.currentState != Lifecycle.State.RESUMED
-                            ) return@launch
-                            val ready = added.filterTo(mutableSetOf()) { timers[it] === timer && it in latestBatch }
-                            if (includesRow || ready.isNotEmpty()) notifySeen(ready)
+            snapshotFlow { Triple(latestActive, visibleInterval, viewport.focusInterval) }
+                .collectLatest { (isActive, visible, focused) ->
+                    if (!isActive || visible == null || focused == null) return@collectLatest
+                    coroutineScope {
+                        // 新提交/新版本行首次在屏内被看到时，触发一次克制的淡薄荷底色微亮（不改布局尺寸）
+                        if (latestUnread && !highlightedOnce) {
+                            highlightedOnce = true
+                        }
+                        // Entries first displayed together share a timer. A removal followed by a
+                        // rediscovery starts a new timer even if the old one hasn't fired yet.
+                        val timers = mutableMapOf<String, Any>()
+                        var firstBatch = true
+                        snapshotFlow { latestBatch }.collect { displayed ->
+                            timers.keys.retainAll(displayed)
+                            val added = displayed - timers.keys
+                            val includesRow = firstBatch
+                            if (!includesRow && added.isEmpty()) return@collect
+                            firstBatch = false
+                            val timer = Any()
+                            added.forEach { timers[it] = timer }
+                            launch {
+                                delay(250L)
+                                if (!latestActive || visibleInterval !== visible ||
+                                    viewport.focusInterval !== focused ||
+                                    lifecycle.currentState != Lifecycle.State.RESUMED
+                                ) return@launch
+                                val ready = added.filterTo(mutableSetOf()) { timers[it] === timer && it in latestBatch }
+                                if (includesRow || ready.isNotEmpty()) notifySeen(ready)
+                            }
                         }
                     }
                 }
-            }
         }
     }
-    return onVisibilityChanged(0L, 1f, viewport.bounds) { visible ->
-        visibleInterval = if (visible) visibleInterval ?: Any() else null
-    }
+    val highlightTint = scheme.primaryVariant
+    // 0.8f 容忍 1px 亚像素或动画边缘裁切，且在展开期间持续追踪可见性，避免 active 翻开时对静止节点漏触发
+    return this
+        .drawBehind {
+            val a = highlightAlpha.value
+            if (a > 0.001f) {
+                val padX = 4.dp.toPx()
+                val padY = 2.dp.toPx()
+                val r = 6.dp.toPx()
+                drawRoundRect(
+                    color = highlightTint.copy(alpha = 0.12f * a),
+                    topLeft = Offset(-padX, -padY),
+                    size = Size(size.width + padX * 2f, size.height + padY * 2f),
+                    cornerRadius = CornerRadius(r, r),
+                )
+            }
+        }
+        .onVisibilityChanged(0L, 0.8f, viewport.bounds) { visible ->
+            visibleInterval = if (visible) visibleInterval ?: Any() else null
+        }
 }

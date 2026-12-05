@@ -324,7 +324,9 @@ class GitHubApi(private val tokenProvider: () -> String?) {
     fun fetchAuthenticatedRawResource(url: String): RawResource? {
         if (!hasToken) return null
         val parsed = url.toHttpUrlOrNull() ?: return null
-        if (!parsed.host.equals("raw.githubusercontent.com", ignoreCase = true)) return null
+        if (!parsed.isHttps || !parsed.host.equals("raw.githubusercontent.com", ignoreCase = true) || parsed.port != 443) {
+            return null
+        }
         val req = Request.Builder().url(parsed).apply { addToken() }.build()
         var response: Response? = null
         return try {

@@ -466,17 +466,17 @@ fun DetailScreen(
     val visibleItemKeys by remember(detailListState) {
         derivedStateOf { detailListState.layoutInfo.visibleItemsInfo.map { it.key }.toSet() }
     }
+    val currentTab by androidx.compose.runtime.rememberUpdatedState(tab)
+    val currentDescription by androidx.compose.runtime.rememberUpdatedState(state.snapshot?.description)
+    val currentCommits by androidx.compose.runtime.rememberUpdatedState(state.commits)
+    val currentReleases by androidx.compose.runtime.rememberUpdatedState(releases)
+    val currentExpandedNotes by androidx.compose.runtime.rememberUpdatedState(expandedNotes)
     LaunchedEffect(
         translateEnabled,
         hasTranslationKey,
         targetLang,
         tab,
         repo?.id,
-        state.snapshot?.description,
-        state.commits,
-        releases,
-        expandedNotes,
-        visibleItemKeys,
     ) {
         if (!translateEnabled || !hasTranslationKey) {
             translating = false
@@ -484,114 +484,125 @@ fun DetailScreen(
             return@LaunchedEffect
         }
         val translator = app.container.translator
-        val shortMissing = LinkedHashSet<String>()
-        val markdownMissing = LinkedHashSet<String>()
-        val cachedHits = LinkedHashMap<String, String>()
+        // 使用 collect（而非 collectLatest）观察可见区与列表更新：滚动期间跳过采集，
+        // 停稳后再对当前真正在屏的条目发起翻译，不取消在途 LLM 请求也不浪费配额。
+        snapshotFlow {
+            if (detailListState.isScrollInProgress) null
+            else Triple(visibleItemKeys, currentExpandedNotes, Triple(currentDescription, currentCommits, currentReleases))
+        }.collect { snapshot ->
+            val (keys, expandedSet, data) = snapshot ?: return@collect
+            val (description, commitList, releaseList) = data
+            val shortMissing = LinkedHashSet<String>()
+            val markdownMissing = LinkedHashSet<String>()
+            val cachedHits = LinkedHashMap<String, String>()
 
-        fun collectShort(text: String?) {
-            val trimmed = text?.trim()?.takeIf { it.isNotEmpty() } ?: return
-            if (trimmed in translations) return
-            val cached = translator.getCached(trimmed, targetLang)
-            if (cached != null) cachedHits[trimmed] = cached else shortMissing.add(trimmed)
-        }
-
-        // 1) 仓库简介
-        collectShort(state.snapshot?.description)
-
-        // 2) 当前页签可见内容（不展示的不翻；README 正文由 WebView DOM 桥独立批量翻译）
-        when (tab) {
-            DetailViewModel.DetailTab.COMMITS -> {
-                val visibleIndices = state.commits.indices.filter { "commits:${state.commits[it].sha}" in visibleItemKeys }
-                val start = ((visibleIndices.minOrNull() ?: 0) - 2).coerceAtLeast(0)
-                val end = ((visibleIndices.maxOrNull() ?: (state.commits.size.coerceAtMost(12) - 1)) + 3)
-                    .coerceAtMost(state.commits.lastIndex)
-                if (start <= end) {
-                    for (i in start..end) {
-                        collectShort(commitTitlePreview(state.commits[i].message))
-                    }
-                }
+            fun collectShort(text: String?) {
+                val trimmed = text?.trim()?.takeIf { it.isNotEmpty() } ?: return
+                if (trimmed in translations) return
+                val cached = translator.getCached(trimmed, targetLang)
+                if (cached != null) cachedHits[trimmed] = cached else shortMissing.add(trimmed)
             }
-            DetailViewModel.DetailTab.RELEASES -> {
-                val visibleIndices = releases.indices.filter { "releases:${releases[it].tagName}" in visibleItemKeys }
-                val start = ((visibleIndices.minOrNull() ?: 0) - 1).coerceAtLeast(0)
-                val end = ((visibleIndices.maxOrNull() ?: (releases.size.coerceAtMost(8) - 1)) + 2)
-                    .coerceAtMost(releases.lastIndex)
-                if (start <= end) {
-                    for (i in start..end) {
-                        val rel = releases[i]
-                        val customName = rel.name?.trim()?.takeIf {
-                            it.isNotEmpty() && !io.candy.tick.util.VersionCompare.displayVersion(it)
-                                .equals(io.candy.tick.util.VersionCompare.displayVersion(rel.tagName), ignoreCase = true)
+
+            // 1) 仓库简介
+            collectShort(description)
+
+            // 2) 当前页签可见内容（不展示的不翻；README 正文由 WebView DOM 桥独立批量翻译）
+            when (tab) {
+                DetailViewModel.DetailTab.COMMITS -> {
+                    val visibleIndices = commitList.indices.filter { "commits:${commitList[it].sha}" in keys }
+                    val start = ((visibleIndices.minOrNull() ?: 0) - 2).coerceAtLeast(0)
+                    val end = ((visibleIndices.maxOrNull() ?: (commitList.size.coerceAtMost(12) - 1)) + 3)
+                        .coerceAtMost(commitList.lastIndex)
+                    if (start <= end) {
+                        for (i in start..end) {
+                            collectShort(commitTitlePreview(commitList[i].message))
                         }
-                        collectShort(customName)
                     }
                 }
-                for (rel in releases) {
-                    if (rel.tagName in expandedNotes &&
-                        rel.body.isNotBlank() &&
-                        rel.body !in translations &&
-                        rel.body !in failedBodies
-                    ) {
-                        val cached = translator.getCached(rel.body, targetLang)
-                        if (cached != null) cachedHits[rel.body] = cached else markdownMissing.add(rel.body)
+                DetailViewModel.DetailTab.RELEASES -> {
+                    val visibleIndices = releaseList.indices.filter { "releases:${releaseList[it].tagName}" in keys }
+                    val start = ((visibleIndices.minOrNull() ?: 0) - 1).coerceAtLeast(0)
+                    val end = ((visibleIndices.maxOrNull() ?: (releaseList.size.coerceAtMost(8) - 1)) + 2)
+                        .coerceAtMost(releaseList.lastIndex)
+                    if (start <= end) {
+                        for (i in start..end) {
+                            val rel = releaseList[i]
+                            val customName = rel.name?.trim()?.takeIf {
+                                it.isNotEmpty() && !io.candy.tick.util.VersionCompare.displayVersion(it)
+                                    .equals(io.candy.tick.util.VersionCompare.displayVersion(rel.tagName), ignoreCase = true)
+                            }
+                            collectShort(customName)
+                        }
+                    }
+                    for (rel in releaseList) {
+                        if (rel.tagName in expandedSet &&
+                            rel.body.isNotBlank() &&
+                            rel.body !in translations &&
+                            rel.body !in failedBodies
+                        ) {
+                            val cached = translator.getCached(rel.body, targetLang)
+                            if (cached != null) cachedHits[rel.body] = cached else markdownMissing.add(rel.body)
+                        }
                     }
                 }
+                DetailViewModel.DetailTab.README -> Unit
             }
-            DetailViewModel.DetailTab.README -> Unit
-        }
 
-        if (cachedHits.isNotEmpty()) {
-            translations = translations + cachedHits
-        }
-        if (shortMissing.isEmpty() && markdownMissing.isEmpty()) {
-            translating = false
-            return@LaunchedEffect
-        }
+            if (cachedHits.isNotEmpty()) {
+                translations = translations + cachedHits
+            }
+            if (shortMissing.isEmpty() && markdownMissing.isEmpty()) {
+                translating = false
+                return@collect
+            }
 
-        // 快速滑动期间轻防抖：避免每滚过一项就反复中断/重发翻译请求
-        if (detailListState.isScrollInProgress) {
-            kotlinx.coroutines.delay(180)
-        }
-
-        translating = true
-        try {
-            var anySucceeded = false
-            // 已展开的更新日志优先翻译：用户点开卡片正盯着正文等，先响应视线焦点
-            for (body in markdownMissing) {
-                val translated = translator.translateMarkdown(body, targetLang)
-                if (translated != null) {
-                    anySucceeded = true
-                    failedBodies = failedBodies - body
-                    translations = translations + (body to translated)
-                } else {
-                    failedBodies = failedBodies + body
+            translating = true
+            try {
+                var anySucceeded = false
+                // 已展开的更新日志优先翻译：用户点开卡片正盯着正文等，先响应视线焦点
+                for (body in markdownMissing) {
+                    val translated = translator.translateMarkdown(body, targetLang)
+                    if (translated != null) {
+                        anySucceeded = true
+                        failedBodies = failedBodies - body
+                        translations = translations + (body to translated)
+                    } else {
+                        failedBodies = failedBodies + body
+                    }
                 }
-            }
-            if (shortMissing.isNotEmpty()) {
-                val batch = translator.translateBatch(shortMissing.toList(), targetLang)
-                if (batch.isNotEmpty()) {
-                    anySucceeded = true
-                    translations = translations + batch
+                if (shortMissing.isNotEmpty()) {
+                    val batch = translator.translateBatch(shortMissing.toList(), targetLang)
+                    if (batch.isNotEmpty()) {
+                        anySucceeded = true
+                        translations = translations + batch
+                    }
                 }
+                if (!anySucceeded && cachedHits.isEmpty()) {
+                    io.candy.tick.ui.common.Feedback.show(
+                        translateFailedMsg,
+                        isError = true,
+                        errorCode = translator.lastErrorCode ?: "E-TR",
+                    )
+                    if (translations.isEmpty() && !readmeWebViewHolder.hasAppliedDomTranslations) {
+                        translateEnabled = false
+                    }
+                }
+            } finally {
+                translating = false
             }
-            if (!anySucceeded && cachedHits.isEmpty()) {
-                io.candy.tick.ui.common.Feedback.show(
-                    translateFailedMsg,
-                    isError = true,
-                    errorCode = translator.lastErrorCode ?: "E-TR",
-                )
-                if (translations.isEmpty()) translateEnabled = false
-            }
-        } finally {
-            translating = false
         }
     }
     val pageBackdrop = if (top.yukonga.miuix.kmp.material.isRuntimeShaderSupported()) {
         top.yukonga.miuix.kmp.blur.rememberLayerBackdrop(backgroundColor = scheme.background)
     } else null
     // Chromium WebView 硬件绘制层与 Compose 离屏 GraphicsLayer（layerBackdrop 模糊采样）冲突，
-    // 滚动或转场时会导致图块闪烁与掉帧；README Tab 下停用模糊层（顶栏回退纯色底），发布/提交 Tab 保持不变
+    // 滚动、转场或弹出液态玻璃浮层时会导致图块闪烁与掉帧；README Tab 下同时停用页内与根级模糊层
     val activeBackdrop = pageBackdrop?.takeIf { !readmeTab }
+    val appBackdropController = io.candy.tick.ui.common.LocalAppBackdropController.current
+    androidx.compose.runtime.DisposableEffect(appBackdropController, readmeTab) {
+        val release = if (readmeTab) appBackdropController?.suppress() else null
+        onDispose { release?.invoke() }
+    }
     Scaffold(
         modifier = Modifier
             .onPreviewKeyEvent {
@@ -680,61 +691,18 @@ fun DetailScreen(
                                     } else null,
                                 )
                             }
-                            // 一键翻译总开关：仅在用户配置了 BYOK API 密钥后展示，翻译中图标与底圈柔和呼吸
+                            // 一键翻译总开关：仅在用户配置了 BYOK API 密钥后展示，翻译中在绘制层柔和呼吸避免顶栏全量重组
                             if (hasTranslationKey) {
-                                val translateTint by androidx.compose.animation.animateColorAsState(
-                                    targetValue = if (translateEnabled) scheme.primaryVariant else scheme.onBackground,
-                                    animationSpec = if (motion) tween(Motion.PHASE) else snap(),
-                                    label = "translateTint",
-                                )
-                                val translateBg by androidx.compose.animation.animateColorAsState(
-                                    targetValue = if (translateEnabled) {
-                                        scheme.primaryVariant.copy(alpha = 0.14f)
-                                    } else {
-                                        androidx.compose.ui.graphics.Color.Transparent
-                                    },
-                                    animationSpec = if (motion) tween(Motion.PHASE) else snap(),
-                                    label = "translateBg",
-                                )
-                                val pulseAlpha = if (anyTranslating && motion) {
-                                    val infinite = androidx.compose.animation.core.rememberInfiniteTransition(label = "translatePulse")
-                                    infinite.animateFloat(
-                                        initialValue = 1f,
-                                        targetValue = 0.28f,
-                                        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                                            animation = tween(
-                                                durationMillis = 1000,
-                                                easing = androidx.compose.animation.core.EaseInOutSine,
-                                            ),
-                                            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
-                                        ),
-                                        label = "translatePulseAlpha",
-                                    ).value
-                                } else if (anyTranslating) {
-                                    0.55f
-                                } else 1f
-                                PressIconButton(
+                                TranslateTopBarButton(
+                                    translateEnabled = translateEnabled,
+                                    anyTranslating = anyTranslating,
+                                    motion = motion,
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         failedBodies = emptySet()
                                         translateEnabled = !translateEnabled
                                     },
-                                    contentDescription = stringResource(
-                                        if (translateEnabled) R.string.detail_show_original else R.string.detail_translate,
-                                    ),
-                                    containerColor = if (translateEnabled) {
-                                        translateBg.copy(alpha = translateBg.alpha * pulseAlpha)
-                                    } else {
-                                        androidx.compose.ui.graphics.Color.Unspecified
-                                    },
-                                    glass = true,
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_translate),
-                                        contentDescription = null,
-                                        tint = translateTint.copy(alpha = translateTint.alpha * pulseAlpha),
-                                    )
-                                }
+                                )
                             }
                             // 低频仓库级动作（打开网页 / 复制链接 / 移除订阅）统一收进「更多」，释放顶栏标题空间
                             PressIconButton(
@@ -957,13 +925,24 @@ fun DetailScreen(
                                         if (targetTag != null) {
                                             expandedNotes = expandedNotes + targetTag
                                             scope.launch {
+                                                suspend fun scrollReleaseWhenReady(targetIndex: Int) {
+                                                    val ready = kotlinx.coroutines.withTimeoutOrNull(1_500L) {
+                                                        snapshotFlow { currentTab to detailListState.layoutInfo.totalItemsCount }
+                                                            .first { (activeTab, count) ->
+                                                                activeTab != DetailViewModel.DetailTab.RELEASES || count > targetIndex
+                                                            }
+                                                    }
+                                                    if (ready?.first == DetailViewModel.DetailTab.RELEASES && ready.second > targetIndex) {
+                                                        detailListState.animateScrollToItem(targetIndex)
+                                                    }
+                                                }
                                                 val idx = releases.indexOfFirst { it.tagName == targetTag }
                                                 if (idx >= 0) {
-                                                    detailListState.animateScrollToItem(HISTORY_TABS_INDEX + 1 + idx)
+                                                    scrollReleaseWhenReady(HISTORY_TABS_INDEX + 1 + idx)
                                                 } else {
                                                     packageTag = targetTag
                                                     if (vm.findRelease(targetTag) == null) {
-                                                        detailListState.animateScrollToItem(HISTORY_TABS_INDEX + 1)
+                                                        scrollReleaseWhenReady(HISTORY_TABS_INDEX + 1)
                                                     }
                                                 }
                                             }
@@ -1110,6 +1089,7 @@ fun DetailScreen(
         confirmText = stringResource(R.string.action_remove),
         destructive = true,
         onConfirm = {
+            if (!showRemoveDialog) return@DetailConfirmationSheet
             // 破坏性确认时刻：轻触感（视觉红按钮之外的物理确认）
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             showRemoveDialog = false
@@ -1131,6 +1111,7 @@ fun DetailScreen(
     ReadmeDownloadSheet(
         download = pendingReadmeDownload,
         onDownloadInApp = { dl ->
+            if (pendingReadmeDownload == null) return@ReadmeDownloadSheet
             pendingReadmeDownload = null
             scope.launch {
                 io.candy.tick.ui.common.Feedback.show(readmeResolvingMsg)
@@ -1147,6 +1128,7 @@ fun DetailScreen(
             }
         },
         onOpenInBrowser = { dl ->
+            if (pendingReadmeDownload == null) return@ReadmeDownloadSheet
             pendingReadmeDownload = null
             externalUriHandler.openUri(dl.url)
         },
@@ -1187,19 +1169,78 @@ private fun ReadmeDownloadSheet(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                val actionsEnabled = download != null
                 top.yukonga.miuix.kmp.basic.TextButton(
                     text = stringResource(R.string.readme_download_via_app),
                     onClick = { onDownloadInApp(active) },
+                    enabled = actionsEnabled,
                     colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 top.yukonga.miuix.kmp.basic.TextButton(
                     text = stringResource(R.string.readme_download_via_browser),
                     onClick = { onOpenInBrowser(active) },
+                    enabled = actionsEnabled,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun TranslateTopBarButton(
+    translateEnabled: Boolean,
+    anyTranslating: Boolean,
+    motion: Boolean,
+    onClick: () -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val translateTint by androidx.compose.animation.animateColorAsState(
+        targetValue = if (translateEnabled) scheme.primaryVariant else scheme.onBackground,
+        animationSpec = if (motion) tween(Motion.PHASE) else snap(),
+        label = "translateTint",
+    )
+    val translateBg by androidx.compose.animation.animateColorAsState(
+        targetValue = if (translateEnabled) {
+            scheme.primaryVariant.copy(alpha = 0.14f)
+        } else {
+            androidx.compose.ui.graphics.Color.Transparent
+        },
+        animationSpec = if (motion) tween(Motion.PHASE) else snap(),
+        label = "translateBg",
+    )
+    val pulseState: androidx.compose.runtime.State<Float>? = if (anyTranslating && motion) {
+        val infinite = androidx.compose.animation.core.rememberInfiniteTransition(label = "translatePulse")
+        infinite.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.28f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = tween(
+                    durationMillis = 1000,
+                    easing = androidx.compose.animation.core.EaseInOutSine,
+                ),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            label = "translatePulseAlpha",
+        )
+    } else null
+    PressIconButton(
+        onClick = onClick,
+        contentDescription = stringResource(
+            if (translateEnabled) R.string.detail_show_original else R.string.detail_translate,
+        ),
+        containerColor = if (translateEnabled) translateBg else androidx.compose.ui.graphics.Color.Unspecified,
+        glass = true,
+        modifier = if (anyTranslating) {
+            Modifier.graphicsLayer { alpha = pulseState?.value ?: 0.55f }
+        } else Modifier,
+    ) {
+        Icon(
+            imageVector = ImageVector.vectorResource(R.drawable.ic_translate),
+            contentDescription = null,
+            tint = translateTint,
+        )
     }
 }
 

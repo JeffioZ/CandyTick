@@ -99,6 +99,7 @@ object Feedback {
     val current: StateFlow<Message?> = _current
 
     /** 被逐出的可操作消息（单条暂存；连撤多条时只保最新一条被逐出的） */
+    private val heldLock = Any()
     private var held: Message? = null
 
     /** 展示一条反馈；同屏只保留最新（瞬时消息不排队）。破坏性动作的撤销窗口可放长 */
@@ -116,7 +117,7 @@ object Feedback {
         // 单槽只显示最新，但「可撤销」承诺不因后续消息静默作废（自然到期才作废）
         val evicted = _current.value
         if (evicted?.onAction != null && evicted.remainingMs() > 0) {
-            held = evicted
+            synchronized(heldLock) { held = evicted }
         }
         _current.value = Message(
             text = text,
@@ -143,7 +144,9 @@ object Feedback {
 
     /** Only actions explicitly bound to a retained ViewModel can outlive their Activity. */
     internal fun detach(changingConfiguration: Boolean) {
-        held = held?.takeIf { changingConfiguration && it.retainOnConfigurationChange && it.remainingMs() > 0 }
+        synchronized(heldLock) {
+            held = held?.takeIf { changingConfiguration && it.retainOnConfigurationChange && it.remainingMs() > 0 }
+        }
         val message = _current.value
         if (message != null && (!changingConfiguration || !message.retainOnConfigurationChange || message.remainingMs() <= 0)) {
             dismiss(message)
@@ -152,13 +155,16 @@ object Feedback {
 
     /** 槽空出后取回仍在窗口内的暂存消息（过期即作废，返回 null） */
     internal fun retakeHeld(): Message? {
-        val m = held ?: return null
-        held = null
+        val m = synchronized(heldLock) {
+            val cur = held
+            held = null
+            cur
+        } ?: return null
         return m.takeIf { it.remainingMs() > 0 }
     }
 
     internal fun resurface(message: Message) {
-        _current.value = message
+        _current.compareAndSet(null, message)
     }
 }
 
@@ -257,9 +263,11 @@ fun FeedbackHost() {
                         width = 0.5.dp,
                         brush = Brush.verticalGradient(
                             if (dark) {
-                                listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f))
+                                // 顶部保留玻璃微高光，底边适当提亮避免在深色卡片上边缘发虚
+                                listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.08f))
                             } else {
-                                listOf(Color.White.copy(alpha = 0.65f), Color.Black.copy(alpha = 0.06f))
+                                // 浅色胶囊与白卡/浅灰底接近，避免顶部用纯白高光导致上边缘融进背景
+                                listOf(Color.Black.copy(alpha = 0.07f), Color.Black.copy(alpha = 0.11f))
                             },
                         ),
                         shape = feedbackShape,

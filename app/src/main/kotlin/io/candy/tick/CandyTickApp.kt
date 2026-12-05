@@ -156,7 +156,9 @@ class CandyTickApp : Application() {
                     .distinctUntilChanged(),
                 container.installedAppCache.scan,
             ) { _, _ -> Unit }.collect {
-                Notifications.reconcileStoreSummary(this@CandyTickApp, container.appStateStore.state, container.installedAppCache.scan)
+                runCatching {
+                    Notifications.reconcileStoreSummary(this@CandyTickApp, container.appStateStore.state, container.installedAppCache.scan)
+                }
             }
         }
         // 「每次打开应用」同步：前后台切换计数，0→1 即回到前台（冷/热启动都覆盖）

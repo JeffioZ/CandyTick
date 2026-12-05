@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -37,8 +39,32 @@ import top.yukonga.miuix.kmp.blur.progressiveBlur
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 根页面液态玻璃采样层（API 33+ 非空；API 29-32 为 null，自动降级为不透明表面） */
+/** 根页面液态玻璃采样层（API 33+ 非空；API 29-32 或当前页含硬件 WebView 时为 null，自动降级为不透明表面） */
 internal val LocalAppBackdrop = compositionLocalOf<Backdrop?> { null }
+
+/**
+ * 根 `LayerBackdrop` 引用计数抑制器：
+ * Chromium WebView 硬件合成层与 Compose 离屏 `GraphicsLayer`（`layerBackdrop` 采样）冲突，
+ * 打开底部浮层/提示胶囊时会引发 WebView 图块闪烁；页面挂载 WebView 期间通过此控制器临时停用根采样层，
+ * 浮层与提示胶囊自动回退不透明表面，切离后立即恢复液态玻璃效果。
+ */
+internal class AppBackdropController {
+    private var suppressCount by mutableIntStateOf(0)
+    val suppressed: Boolean get() = suppressCount > 0
+
+    fun suppress(): () -> Unit {
+        suppressCount++
+        var released = false
+        return {
+            if (!released) {
+                released = true
+                suppressCount = (suppressCount - 1).coerceAtLeast(0)
+            }
+        }
+    }
+}
+
+internal val LocalAppBackdropController = compositionLocalOf<AppBackdropController?> { null }
 
 /**
  * 浮层内部卡片统一底色：
@@ -241,13 +267,11 @@ internal fun Modifier.topBarProgressiveBlur(
                 }
             },
         )
-        .then(
+        .drawBehind {
             if (strength > 0.001f) {
-                Modifier.background(topBarSmootherstepBrush(bg, strength))
-            } else {
-                Modifier
-            },
-        )
+                drawRect(brush = topBarSmootherstepBrush(bg, strength))
+            }
+        }
 }
 
 /** 按列表滚动距离在 0..[range] 内连续计算顶缘羽化强度（仅在绘制期读取，零重组） */

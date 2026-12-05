@@ -255,6 +255,43 @@ class RepoRepositoryTest {
         assertTrue(afterDelete.activity.unreadReleaseTags.isEmpty())
     }
 
+    @Test fun unlinkedRepoDetectsNewerStablePublishedAfterOutOfOrderBeta() = runBlocking {
+        // 复现 WhiteBr1ck/agy-powertools 并行发布线：GitHub /releases 把更早发布的 beta 排在列表首位，
+        // 后发布的正式版 v2.19.16 落在索引第 2 位；按 publishedAt 倒序后应识别并标未读。
+        var page = SyncReleasesResult.Page(
+            listOf(
+                ReleaseRecord("v2.20.0-beta.14", null, Instant.parse("2026-12-04T23:12:48Z"), prerelease = true),
+                ReleaseRecord("v2.20.0-beta.13", null, Instant.parse("2026-12-04T10:34:00Z"), prerelease = true),
+                ReleaseRecord("v2.19.15", null, Instant.parse("2026-12-04T13:15:23Z"), prerelease = false),
+            ),
+            etag = "e1",
+        )
+        val repo = repositoryWithSync(
+            fetchInfo = { RepoInfoResult.Fetched(info) },
+            fetchReleases = { page },
+        )
+        repo.restoreRepo(tracked, info.toSnapshot())
+        repo.syncLatestReleaseTag(tracked.id)
+        val baseline = repo.state.value.snapshots.getValue(tracked.id)
+        assertEquals("v2.20.0-beta.14", baseline.latestRelease?.tag)
+        assertTrue(baseline.activity.unreadReleaseTags.isEmpty())
+
+        page = SyncReleasesResult.Page(
+            listOf(
+                ReleaseRecord("v2.20.0-beta.14", null, Instant.parse("2026-12-04T23:12:48Z"), prerelease = true),
+                ReleaseRecord("v2.20.0-beta.13", null, Instant.parse("2026-12-04T10:34:00Z"), prerelease = true),
+                ReleaseRecord("v2.19.16", null, Instant.parse("2026-12-04T23:52:44Z"), prerelease = false),
+                ReleaseRecord("v2.19.15", null, Instant.parse("2026-12-04T13:15:23Z"), prerelease = false),
+            ),
+            etag = "e2",
+        )
+        repo.syncLatestReleaseTag(tracked.id)
+        val updated = repo.state.value.snapshots.getValue(tracked.id)
+        assertEquals("v2.19.16", updated.latestRelease?.tag)
+        assertEquals(setOf("v2.19.16"), updated.activity.unreadReleaseTags)
+        assertTrue(SnapshotDiff.hasNewActivity(baseline, updated, linked = false))
+    }
+
     private fun repository(fetch: suspend () -> RepoInfoResult): RepoRepository =
         repositoryWithSync(fetchInfo = fetch, fetchReleases = { SyncReleasesResult.Page(emptyList(), null) })
 

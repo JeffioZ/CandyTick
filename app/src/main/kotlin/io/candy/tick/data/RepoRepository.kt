@@ -245,10 +245,13 @@ class RepoRepository(
         tracked: TrackedRepo, baseline: RepoSnapshot, result: SyncReleasesResult, forNotification: Boolean,
     ): SyncTagOutcome {
         val page = result as? SyncReleasesResult.Page
-        val allReleases = page?.releases.orEmpty().filter { it.tagName.isNotEmpty() }
+        val rawReleases = page?.releases.orEmpty().filter { it.tagName.isNotEmpty() }
+        // 并行发布线（如 beta 预发布 + 稳定版热修）在 GitHub /releases 中不严格按 published_at 倒序，
+        // 未关联仓库追踪「最新发布动态」必须按 publishedAt 倒序，避免后发的正式版排在 beta 后被漏判
+        val allReleases = rawReleases.sortedByPublishedAtDesc()
         val latestAny = allReleases.firstOrNull()
         val allTags = allReleases.map { it.tagName }
-        val releases = allReleases.filter { it.apkAssets.isNotEmpty() }
+        val releases = rawReleases.filter { it.apkAssets.isNotEmpty() }
         val latest = releases.firstOrNull()
         val tags = releases.map { it.tagName }
         val knownTag = baseline.currentReleaseTag
@@ -495,16 +498,17 @@ class RepoRepository(
     ) {
         discoverMemory[category] = fetchedAtEpochMs to items
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            var tmp: File? = null
             runCatching {
                 val file = discoverCacheFile(category)
                 file.parentFile?.mkdirs()
-                val tmp = File(file.parentFile, "${file.name}.tmp")
+                tmp = File(file.parentFile, "${file.name}.${System.nanoTime()}.tmp")
                 tmp.writeText(DiscoverCacheCodec.encode(fetchedAtEpochMs, items))
                 if (!tmp.renameTo(file)) {
                     file.writeText(tmp.readText())
-                    tmp.delete()
                 }
             }
+            tmp?.let { if (it.exists()) runCatching { it.delete() } }
         }
     }
 
@@ -840,6 +844,19 @@ class RepoRepository(
     }
 
 }
+
+/**
+ * 按 `publishedAt` 倒序重排（同时间或缺失时间保持原列表相对顺序）：
+ * GitHub `/releases` 在并行维护 beta / stable 多分支时，新发布的稳定版可能排在旧 beta 之后。
+ */
+internal fun List<ReleaseRecord>.sortedByPublishedAtDesc(): List<ReleaseRecord> =
+    if (size <= 1 || none { it.publishedAt != null }) this
+    else withIndex()
+        .sortedWith(
+            compareByDescending<IndexedValue<ReleaseRecord>> { it.value.publishedAt ?: Instant.MIN }
+                .thenBy { it.index },
+        )
+        .map { it.value }
 
 /** 空仓库后的第一页全部为新增；找不到上次的锚点时，仅能确定最新一项发生了变化。 */
 private fun List<String>.newerThan(previous: String?): List<String> {

@@ -104,8 +104,10 @@ internal const val README_CONTENT_KEY = "readme:content"
 internal class ReadmeWebViewHolder {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var webView: ReadmeWebView? = null
+    private var lastSurfaceArgb: Int? = null
     @Volatile
     private var disposed = false
+    @Volatile
     private var loadGen = 0
     private var pendingFinishRunnable: Runnable? = null
     private var pendingSafetyRunnable: Runnable? = null
@@ -114,7 +116,10 @@ internal class ReadmeWebViewHolder {
     var lastDocPath: String? = null
     var lastHeightDp: Int by mutableIntStateOf(0)
     var pageReady: Boolean by mutableStateOf(false)
+    var domReadyGen: Int by mutableIntStateOf(0)
     var recoveryEpoch: Int by mutableIntStateOf(0)
+
+    fun currentLoadGen(): Int = loadGen
     var appliedLang: String? = null
     var hasAppliedDomTranslations: Boolean = false
 
@@ -147,11 +152,20 @@ internal class ReadmeWebViewHolder {
         pendingSafetyRunnable?.let(mainHandler::removeCallbacks)
         // 硬超时兜底：即便外部慢图阻塞 onPageFinished 也保证不会永久卡在骨架图
         val safety = Runnable {
-            if (!disposed && expectedGen == loadGen && !pageReady) pageReady = true
+            if (!disposed && expectedGen == loadGen) {
+                if (!pageReady) pageReady = true
+                if (domReadyGen != expectedGen) domReadyGen = expectedGen
+            }
         }
         pendingSafetyRunnable = safety
         mainHandler.postDelayed(safety, 1500L)
         wv.loadDataWithBaseURL(baseUrl, wrappedHtml, "text/html", "UTF-8", null)
+    }
+
+    fun syncSurfaceBackground(wv: ReadmeWebView, surfaceArgb: Int) {
+        if (lastSurfaceArgb == surfaceArgb) return
+        lastSurfaceArgb = surfaceArgb
+        wv.setBackgroundColor(surfaceArgb)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -159,10 +173,11 @@ internal class ReadmeWebViewHolder {
         val existing = webView
         if (existing != null && !disposed) {
             (existing.parent as? ViewGroup)?.removeView(existing)
-            existing.setBackgroundColor(surfaceArgb)
+            syncSurfaceBackground(existing, surfaceArgb)
             existing.onResume()
             return existing
         }
+        lastSurfaceArgb = surfaceArgb
         val created = ReadmeWebView(context).apply {
             setBackgroundColor(surfaceArgb)
             isVerticalScrollBarEnabled = false
@@ -189,6 +204,7 @@ internal class ReadmeWebViewHolder {
                             if (disposed || expectedGen != loadGen) return@post
                             lastHeightDp = h + 8
                             if (!pageReady) pageReady = true
+                            if (domReadyGen != expectedGen) domReadyGen = expectedGen
                         }
                     },
                     onScroll = { y ->
@@ -223,7 +239,10 @@ internal class ReadmeWebViewHolder {
                     val expectedGen = loadGen
                     pendingFinishRunnable?.let(mainHandler::removeCallbacks)
                     val runnable = Runnable {
-                        if (!disposed && expectedGen == loadGen && !pageReady) pageReady = true
+                        if (!disposed && expectedGen == loadGen) {
+                            if (!pageReady) pageReady = true
+                            if (domReadyGen != expectedGen) domReadyGen = expectedGen
+                        }
                     }
                     pendingFinishRunnable = runnable
                     mainHandler.postDelayed(runnable, 160L)
@@ -238,8 +257,10 @@ internal class ReadmeWebViewHolder {
                         if (disposed) return@post
                         val dead = webView
                         webView = null
+                        lastSurfaceArgb = null
                         lastLoadKey = null
                         pageReady = false
+                        domReadyGen = 0
                         appliedLang = null
                         hasAppliedDomTranslations = false
                         if (dead != null) {
@@ -281,6 +302,7 @@ internal class ReadmeWebViewHolder {
         interceptRequestCallback = null
         val wv = webView
         webView = null
+        lastSurfaceArgb = null
         if (wv != null) {
             (wv.parent as? ViewGroup)?.removeView(wv)
             wv.removeJavascriptInterface(ReadmeHtmlBuilder.JS_BRIDGE_NAME)
@@ -514,14 +536,15 @@ private fun ReadmeDocumentCard(
     val scheme = MiuixTheme.colorScheme
     val motion = rememberMotionEnabled()
     val density = LocalDensity.current
-    val isDark = scheme.surface.luminance() < 0.5f || isSystemInDarkTheme() && scheme.background.luminance() < 0.5f
+    val isDark = io.candy.tick.ui.theme.LocalDarkTheme.current
+    val cardColor = scheme.surfaceContainer
     val themeColors = remember(scheme, isDark) {
         ReadmeThemeColors(
             isDark = isDark,
             textHex = scheme.onSurface.toCssHex(),
             mutedTextHex = scheme.onSurfaceVariantSummary.toCssHex(),
             linkHex = scheme.primaryVariant.toCssHex(),
-            surfaceHex = scheme.surface.toCssHex(),
+            surfaceHex = cardColor.toCssHex(),
             subtleSurfaceHex = scheme.secondaryVariant.toCssHex(),
             borderHex = scheme.dividerLine.toCssRgba(),
             accentHex = scheme.primary.toCssHex(),
@@ -546,6 +569,10 @@ private fun ReadmeDocumentCard(
 
     val pageReady = webViewHolder.pageReady &&
         (webViewHolder.lastLoadKey == loadKey || webViewHolder.lastDocPath == document.path)
+    // 同路径静默刷新时骨架保持隐藏（pageReady=true），但翻译与锚点必须等当前 loadGen 的新 DOM 就绪后再触发
+    val domReady = webViewHolder.lastLoadKey == loadKey &&
+        webViewHolder.domReadyGen > 0 &&
+        webViewHolder.domReadyGen == webViewHolder.currentLoadGen()
     val contentHeightDp = webViewHolder.lastHeightDp
     var translateProgress by remember(loadKey, targetLang) { mutableStateOf<Pair<Int, Int>?>(null) }
     var webContainerTopPx by remember { mutableIntStateOf(0) }
@@ -601,9 +628,9 @@ private fun ReadmeDocumentCard(
     val showSkeleton = firstPagePlaceholderReady(!allowWebView || !pageReady)
 
     // 锚点跳转：文档就绪后驱动 JS 查找目标标题并回调滚动
-    LaunchedEffect(pageReady, pendingAnchor) {
+    LaunchedEffect(domReady, pendingAnchor) {
         val anchor = pendingAnchor ?: return@LaunchedEffect
-        if (!pageReady) return@LaunchedEffect
+        if (!domReady) return@LaunchedEffect
         val wv = webViewHolder.current() ?: return@LaunchedEffect
         val quoted = Json.encodeToString(JsonPrimitive.serializer(), JsonPrimitive(anchor))
         wv.evaluateJavascript("window.__candyScrollToAnchor && window.__candyScrollToAnchor($quoted);", null)
@@ -611,9 +638,9 @@ private fun ReadmeDocumentCard(
     }
 
     // 一键翻译开关联动：单协程直接采集 DOM 块并逐段流式翻译回填，关闭时瞬间恢复原文（含中途点停止后的部分译文）
-    LaunchedEffect(pageReady, translateEnabled, targetLang, loadKey) {
+    LaunchedEffect(domReady, translateEnabled, targetLang, loadKey) {
         val wv = webViewHolder.current() ?: return@LaunchedEffect
-        if (!pageReady) return@LaunchedEffect
+        if (!domReady) return@LaunchedEffect
         if (!translateEnabled) {
             translateProgress = null
             if (webViewHolder.appliedLang != null || webViewHolder.hasAppliedDomTranslations) {
@@ -668,7 +695,13 @@ private fun ReadmeDocumentCard(
         }
     }
 
-    Card(modifier = modifier.fillMaxWidth()) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(
+            color = cardColor,
+            contentColor = scheme.onSurfaceContainer,
+        ),
+    ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             AnimatedVisibility(
                 visible = inSubDoc,
@@ -768,7 +801,7 @@ private fun ReadmeDocumentCard(
                 } else {
                     heightModifier
                 }
-                val surfaceArgb = scheme.surface.toArgb()
+                val surfaceArgb = cardColor.toArgb()
 
                 if (allowWebView) {
                     key(webViewHolder.recoveryEpoch) {
@@ -776,7 +809,7 @@ private fun ReadmeDocumentCard(
                             modifier = webModifier,
                             factory = { ctx -> webViewHolder.acquire(ctx, surfaceArgb) },
                             update = { wv ->
-                                wv.setBackgroundColor(surfaceArgb)
+                                webViewHolder.syncSurfaceBackground(wv, surfaceArgb)
                                 webViewHolder.loadIfNeeded(wv, document.path, loadKey, baseUrl, wrappedHtml)
                             },
                         )

@@ -171,9 +171,9 @@ class StoreDownloadHost(
     fun busyPackages(): Set<String> = jobs.keys.toSet() + queuedInstalls
 
     suspend fun onPackageUninstalled(pkg: String) {
+        // 先在锁外做 PackageManager 校验，避免后台卸载广播持有对象锁阻塞主线程点击
+        if (!checker.isConfirmedUninstalled(pkg)) return
         val record = synchronized(this) {
-            // The user can reinstall while an earlier uninstall is waiting for the checker.
-            if (!checker.isConfirmedUninstalled(pkg)) return
             cancel(pkg)
             _states.update { it - pkg }
             stateStore.state.value.storeState.downloaded[pkg]
@@ -321,7 +321,7 @@ class StoreDownloadHost(
                 val code = installedCode(pkg)
                 val pending = original.copy(store = details.copy(sessionId = id))
                 if (code == null || code >= details.versionCode || !canSubmit()) false else {
-                    val saved = replaceRecord(pkg, original, pending)
+                    val saved = replaceRecord(pkg, original, pending).saved
                     if (stateStore.state.value.storeState.downloaded[pkg] == pending) current = pending
                     saved && canSubmit()
                 }
@@ -359,7 +359,7 @@ class StoreDownloadHost(
             checker.reconcilePackage(pkg)
             return
         }
-        if (current.store?.sessionId != null && !replaceRecord(pkg, current, original.copy(store = details.copy(sessionId = null)))) {
+        if (current.store?.sessionId != null && !replaceRecord(pkg, current, original.copy(store = details.copy(sessionId = null))).saved) {
             showFailure(pkg, details.sourceId, details.versionCode, StoreDownloadFailure.INSTALL_FAILED)
             return
         }
@@ -386,25 +386,37 @@ class StoreDownloadHost(
         }
     }
 
-    private suspend fun replaceRecord(pkg: String, expected: DownloadedApk?, replacement: DownloadedApk?): Boolean {
+    private data class ReplaceOutcome(val applied: Boolean, val saved: Boolean)
+
+    private suspend fun replaceRecord(
+        pkg: String,
+        expected: DownloadedApk?,
+        replacement: DownloadedApk?,
+        expectedGen: Long? = null,
+    ): ReplaceOutcome {
         var applies = false
         val saved = stateStore.updateAndConfirm { state ->
             val records = state.storeState.downloaded
-            if (records[pkg] != expected) state else {
+            if (records[pkg] != expected || (expectedGen != null && !isCurrentGen(pkg, expectedGen))) state else {
                 applies = true
                 val next = if (replacement == null) records - pkg else records + (pkg to replacement)
                 state.copy(storeState = state.storeState.copy(downloaded = next))
             }
         }
-        return applies && saved
+        return ReplaceOutcome(applies, applies && saved)
     }
 
-    private suspend fun discard(pkg: String, record: DownloadedApk, previousState: StoreTaskState? = _states.value[pkg]) {
-        if (replaceRecord(pkg, record, null)) {
-            filesFor(pkg, record).forEach { it.delete() }
+    private suspend fun discard(pkg: String, record: DownloadedApk, previousState: StoreTaskState? = _states.value[pkg]): Long {
+        var deletedBytes = 0L
+        val outcome = replaceRecord(pkg, record, null)
+        if (outcome.applied) {
+            filesFor(pkg, record).forEach { file ->
+                val size = if (file.isFile) file.length() else 0L
+                if (file.delete()) deletedBytes += size
+            }
         }
         // Clearing the in-memory task does not depend on a successful disk write.
-        if (stateStore.state.value.storeState.downloaded[pkg] != null) return
+        if (stateStore.state.value.storeState.downloaded[pkg] != null) return deletedBytes
         val matches = when (previousState) {
             is StoreTaskState.ReadyToInstall -> previousState.fileName == record.fileName
             is StoreTaskState.Failed -> previousState.storeId == record.store?.sourceId &&
@@ -413,6 +425,7 @@ class StoreDownloadHost(
             else -> false
         }
         if (matches) _states.update { if (it[pkg] === previousState) it - pkg else it }
+        return deletedBytes
     }
 
     private fun enqueue(
@@ -535,14 +548,11 @@ class StoreDownloadHost(
         }
     }
 
-    /** 手动删除单个应用的已下载安装包（含 split APK），返回释放的字节数。 */
+    /** 手动删除单个应用的已下载安装包（含 split APK），返回实际释放的字节数。 */
     suspend fun deleteDownloaded(packageName: String): Long = withContext(Dispatchers.IO) {
         if (packageName in busyPackages()) return@withContext 0L
         val record = stateStore.state.value.storeState.downloaded[packageName] ?: return@withContext 0L
-        val bytes = filesFor(packageName, record).sumOf { if (it.isFile) it.length() else 0L }
-            .takeIf { it > 0L } ?: record.store?.verifiedLengths?.sum() ?: 0L
         discard(packageName, record)
-        if (stateStore.state.value.storeState.downloaded[packageName] == null) bytes else 0L
     }
 
     /** 清理本机应用更新全部非忙态的已下载安装包，返回总释放字节数。 */
@@ -565,7 +575,7 @@ class StoreDownloadHost(
         target: InstallTarget,
     ) {
         val pkg = app.packageName
-        val dir = storeApkDir(pkg)
+        val dir = storeApkDir(pkg, create = true)
         val fileId = UUID.randomUUID().toString()
         val createdFiles = mutableListOf<File>()
         var dest = File(dir, "$fileId.apk")
@@ -751,11 +761,18 @@ class StoreDownloadHost(
                         signatureVerified = passed.signature == SignatureVerdict.MATCH, checksum = release.checksum))
             }
             val previous = stateStore.state.value.storeState.downloaded[pkg]
-            val saved = replaceRecord(pkg, previous, record)
-            if (saved && previous != null) filesFor(pkg, previous).forEach { it.delete() }
-            if (!isCurrentGen(pkg, gen) || stateStore.state.value.storeState.downloaded[pkg] != record) return
+            val outcome = replaceRecord(pkg, previous, record, expectedGen = gen)
+            if (outcome.applied && previous != null) filesFor(pkg, previous).forEach { it.delete() }
+            if (!isCurrentGen(pkg, gen)) {
+                if (outcome.applied) discard(pkg, record) else createdFiles.forEach { it.delete() }
+                return
+            }
+            if (stateStore.state.value.storeState.downloaded[pkg] != record) {
+                if (!outcome.applied) createdFiles.forEach { it.delete() }
+                return
+            }
             _states.update { it + (pkg to ready(record)) }
-            if (saved && canAutoInstall(requireNotNull(record.store))) {
+            if (outcome.saved && canAutoInstall(requireNotNull(record.store))) {
                 enqueue(pkg, record, target)
             }
         } catch (e: CancellationException) {
@@ -803,6 +820,6 @@ class StoreDownloadHost(
         }
     }
 
-    private fun storeApkDir(packageName: String): File =
-        File(appContext.filesDir, "apks/store/$packageName").apply { mkdirs() }
+    private fun storeApkDir(packageName: String, create: Boolean = false): File =
+        File(appContext.filesDir, "apks/store/$packageName").apply { if (create) mkdirs() }
 }

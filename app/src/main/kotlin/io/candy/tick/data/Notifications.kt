@@ -277,7 +277,7 @@ object Notifications {
         val current = state.value
         val prefs = current.settings.storePrefs
         if (prefs.enabledStores.isEmpty() || !current.settings.notificationsEnabled || current.storeState.updates.isEmpty()) {
-            if (posted != null) manager.cancel(STORE_SUMMARY_ID)
+            if (posted != null) runCatching { manager.cancel(STORE_SUMMARY_ID) }
             return
         }
         val scan = installedScan.value ?: return
@@ -304,7 +304,7 @@ object Notifications {
         val remaining = existing.filter { (pkg, version) -> actionable[pkg] == version }
         val next = remaining + fresh
         if (next.isEmpty()) {
-            if (posted != null) manager.cancel(STORE_SUMMARY_ID)
+            if (posted != null) runCatching { manager.cancel(STORE_SUMMARY_ID) }
         } else if (next != existing) {
             notifyStoreUpdatesSummary(context.forAppLanguage(current.settings.language), next, silent = fresh.isEmpty())
         }

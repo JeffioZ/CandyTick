@@ -41,7 +41,8 @@ fun VersionStatusLine(remoteTag: String, installed: String?, comparison: Int?, m
     val text = when {
         local == null -> stringResource(R.string.version_latest_only, release)
         comparison == null -> stringResource(R.string.version_incomparable_full, release, local)
-        highlight -> stringResource(R.string.version_update_available, release)
+        // 头部已常驻「可更新」胶囊，展开面板直接给版本跃迁，避免重复表述且信息量更高
+        highlight -> "$local → $release"
         comparison < 0 -> stringResource(R.string.version_installed_ahead, local, release)
         else -> stringResource(R.string.version_line, release)
     }

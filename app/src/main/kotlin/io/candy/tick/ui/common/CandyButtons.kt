@@ -201,7 +201,7 @@ fun PressIconButton(
 ) {
     val dark = LocalDarkTheme.current
     val resolvedInset = if (tintInset != Dp.Unspecified) tintInset else if (glass) 3.dp else 4.dp
-    val glassEnabled = glass && LocalAppBackdrop.current != null
+    val glassEnabled = glass && top.yukonga.miuix.kmp.material.isRuntimeShaderSupported()
     val resolvedSurface = when {
         !glass -> containerColor
         glassEnabled -> {

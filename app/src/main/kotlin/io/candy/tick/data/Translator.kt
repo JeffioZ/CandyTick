@@ -174,7 +174,13 @@ class Translator(
                     .build()
                 executeAsync(request, quickClient) { response ->
                     when (response.code) {
-                        in 200..299 -> VerifyResult.Valid
+                        in 200..299 -> {
+                            val ok = runCatching {
+                                val root = json.parseToJsonElement(response.body.string()).jsonObject
+                                root["choices"]?.jsonArray?.isNotEmpty() == true
+                            }.getOrDefault(false)
+                            if (ok) VerifyResult.Valid else VerifyResult.NetworkError("E-PARSE")
+                        }
                         401, 403 -> VerifyResult.InvalidKey
                         404 -> VerifyResult.ModelNotFound
                         429 -> VerifyResult.RateLimited
@@ -227,7 +233,8 @@ class Translator(
         val cfg = activeCredentials() ?: return null
         cache.get(targetLang, cfg.model, text)?.let { return it }
         val systemPrompt = buildTextSystemPrompt(targetLang, preserveMarkdown = false)
-        val translated = callChatCompletion(cfg, systemPrompt, text) ?: return null
+        val outcome = callChatCompletion(cfg, systemPrompt, text)
+        val translated = (outcome as? CallOutcome.Success)?.text ?: return null
         cache.put(targetLang, cfg.model, text, translated)
         return translated
     }
@@ -259,12 +266,12 @@ class Translator(
             val payload = buildJsonObject {
                 chunk.forEachIndexed { i, s -> put(i.toString(), s) }
             }.toString()
-            val raw = callChatCompletion(cfg, buildJsonMapPrompt(targetLang, isHtml = false), payload)
-            if (raw == null) {
-                if (isFatalError(lastErrorCode)) break
+            val outcome = callChatCompletion(cfg, buildJsonMapPrompt(targetLang, isHtml = false), payload)
+            if (outcome is CallOutcome.Failure) {
+                if (isFatalError(outcome.code)) break
                 continue
             }
-            val map = parseIndexedJsonMap(raw)
+            val map = parseIndexedJsonMap((outcome as CallOutcome.Success).text)
             for (i in chunk.indices) {
                 val translated = map[i]?.trim()?.takeIf { it.isNotEmpty() } ?: continue
                 cache.put(targetLang, cfg.model, chunk[i], translated)
@@ -280,7 +287,8 @@ class Translator(
         val cfg = activeCredentials() ?: return null
         cache.get(targetLang, cfg.model, markdown)?.let { return it }
         val systemPrompt = buildTextSystemPrompt(targetLang, preserveMarkdown = true)
-        val translated = callChatCompletion(cfg, systemPrompt, markdown) ?: return null
+        val outcome = callChatCompletion(cfg, systemPrompt, markdown)
+        val translated = (outcome as? CallOutcome.Success)?.text ?: return null
         cache.put(targetLang, cfg.model, markdown, translated)
         return translated
     }
@@ -327,11 +335,11 @@ class Translator(
             val payload = buildJsonObject {
                 chunk.forEach { (id, html) -> put(id.toString(), html) }
             }.toString()
-            val raw = callChatCompletion(cfg, buildJsonMapPrompt(targetLang, isHtml = true), payload)
-            if (raw == null) {
-                if (isFatalError(lastErrorCode)) break
+            val outcome = callChatCompletion(cfg, buildJsonMapPrompt(targetLang, isHtml = true), payload)
+            if (outcome is CallOutcome.Failure) {
+                if (isFatalError(outcome.code)) break
             } else {
-                val parsed = parseIndexedJsonMap(raw)
+                val parsed = parseIndexedJsonMap((outcome as CallOutcome.Success).text)
                 val delivered = LinkedHashMap<Int, String>()
                 for ((id, origHtml) in chunk) {
                     val translated = parsed[id]?.trim()?.takeIf { it.isNotEmpty() } ?: continue
@@ -357,14 +365,19 @@ class Translator(
         return ActiveCreds(url, model, key)
     }
 
+    private sealed interface CallOutcome {
+        data class Success(val text: String) : CallOutcome
+        data class Failure(val code: String) : CallOutcome
+    }
+
     private suspend fun callChatCompletion(
         creds: ActiveCreds,
         systemPrompt: String,
         userContent: String,
-    ): String? = withContext(Dispatchers.IO) {
+    ): CallOutcome = withContext(Dispatchers.IO) {
         val endpoint = chatCompletionsUrl(creds.baseUrl) ?: run {
             lastErrorCode = "E-URL"
-            return@withContext null
+            return@withContext CallOutcome.Failure("E-URL")
         }
         val body = buildJsonObject {
             put("model", creds.model)
@@ -390,8 +403,9 @@ class Translator(
                 .build()
             executeAsync(request, client) { response ->
                 if (response.code !in 200..299) {
-                    lastErrorCode = "HTTP ${response.code}"
-                    return@executeAsync null
+                    val code = "HTTP ${response.code}"
+                    lastErrorCode = code
+                    return@executeAsync CallOutcome.Failure(code)
                 }
                 val text = response.body.string()
                 val root = json.parseToJsonElement(text).jsonObject
@@ -404,26 +418,26 @@ class Translator(
                     ?.trim()
                 if (content.isNullOrEmpty()) {
                     lastErrorCode = "E-PARSE"
-                    null
+                    CallOutcome.Failure("E-PARSE")
                 } else {
                     lastErrorCode = null
-                    content
+                    CallOutcome.Success(content)
                 }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: IllegalArgumentException) {
             lastErrorCode = "E-KEY"
-            null
+            CallOutcome.Failure("E-KEY")
         } catch (_: InterruptedIOException) {
             lastErrorCode = "E-TIME"
-            null
+            CallOutcome.Failure("E-TIME")
         } catch (_: IOException) {
             lastErrorCode = "E-NET"
-            null
+            CallOutcome.Failure("E-NET")
         } catch (_: Exception) {
             lastErrorCode = "E-TR"
-            null
+            CallOutcome.Failure("E-TR")
         }
     }
 
@@ -466,9 +480,20 @@ class Translator(
         internal fun chatCompletionsUrl(baseUrl: String): String? {
             val parsedBase = baseUrl.trim().toHttpUrlOrNull() ?: return null
             if (parsedBase.scheme != "http" && parsedBase.scheme != "https") return null
-            val clean = parsedBase.toString().trimEnd('/')
-            return if (clean.endsWith("/chat/completions", ignoreCase = true)) clean
-            else "$clean/chat/completions"
+            val trimmedPath = parsedBase.encodedPath.trimEnd('/')
+            if (trimmedPath.endsWith("/chat/completions", ignoreCase = true)) {
+                return parsedBase.newBuilder().encodedPath(trimmedPath).build().toString()
+            }
+            val segments = parsedBase.pathSegments.filter { it.isNotEmpty() }
+            return parsedBase.newBuilder()
+                .encodedPath("/")
+                .apply {
+                    segments.forEach(::addPathSegment)
+                    addPathSegment("chat")
+                    addPathSegment("completions")
+                }
+                .build()
+                .toString()
         }
 
         internal fun parseDeepSeekBalance(body: String): String? = runCatching {

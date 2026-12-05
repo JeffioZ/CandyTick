@@ -32,11 +32,15 @@ class TranslationKeyStore(private val noBackupDir: File) {
 
     fun read(): String? = synchronized(lock) {
         if (loaded) return cachedKey
-        loaded = true
-        val decrypted = readEncryptedFromDisk()
-        cachedKey = decrypted
-        _hasKey.value = !decrypted.isNullOrBlank()
-        decrypted
+        when (val outcome = readEncryptedFromDisk()) {
+            is ReadOutcome.Loaded -> {
+                loaded = true
+                cachedKey = outcome.key
+                _hasKey.value = !outcome.key.isNullOrBlank()
+                outcome.key
+            }
+            ReadOutcome.TransientFailure -> null
+        }
     }
 
     fun write(apiKey: String?): Boolean = synchronized(lock) {
@@ -61,24 +65,38 @@ class TranslationKeyStore(private val noBackupDir: File) {
         ok
     }
 
-    private fun readEncryptedFromDisk(): String? {
-        if (!file.isFile) return null
+    private sealed interface ReadOutcome {
+        data class Loaded(val key: String?) : ReadOutcome
+        data object TransientFailure : ReadOutcome
+    }
+
+    private fun readEncryptedFromDisk(): ReadOutcome {
+        if (!file.isFile) return ReadOutcome.Loaded(null)
         return try {
             val bytes = file.readBytes()
             if (bytes.size <= IV_LENGTH) {
                 runCatching { file.delete() }
-                return null
+                return ReadOutcome.Loaded(null)
             }
-            val key = getOrCreateKey() ?: return null
+            val key = getOrCreateKey() ?: return ReadOutcome.TransientFailure
             val iv = bytes.copyOfRange(0, IV_LENGTH)
             val cipherText = bytes.copyOfRange(IV_LENGTH, bytes.size)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, iv))
-            String(cipher.doFinal(cipherText), Charsets.UTF_8).trim().takeIf { it.isNotEmpty() }
-        } catch (_: Exception) {
-            // 密文或认证标签损坏时清理坏文件，防止下次启动仍误判 hasKey = true
-            runCatching { file.delete() }
-            null
+            ReadOutcome.Loaded(String(cipher.doFinal(cipherText), Charsets.UTF_8).trim().takeIf { it.isNotEmpty() })
+        } catch (e: Exception) {
+            // 仅在明确的密文/密钥永久损坏异常时删文件，避免锁屏/KeyStore 瞬断误删有效 API Key
+            val permanentCorruption = e is javax.crypto.AEADBadTagException ||
+                e is android.security.keystore.KeyPermanentlyInvalidatedException ||
+                e is java.security.InvalidKeyException ||
+                e is javax.crypto.BadPaddingException ||
+                e is javax.crypto.IllegalBlockSizeException
+            if (permanentCorruption) {
+                runCatching { file.delete() }
+                ReadOutcome.Loaded(null)
+            } else {
+                ReadOutcome.TransientFailure
+            }
         }
     }
 

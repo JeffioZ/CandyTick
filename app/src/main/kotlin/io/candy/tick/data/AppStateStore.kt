@@ -60,6 +60,7 @@ class AppStateStore internal constructor(filesDir: File, noBackupDir: File) {
     private val legacyCorrupt = File(filesDir, "$STATE_FILE.corrupt")
     private var savedToken: String? = null
     private var needsMigration = false
+    private var needsTokenEncryption = false
     private var savedProjection: AppState? = null
     private val _saveStatus = MutableStateFlow(SaveStatus.SAVED)
     internal val saveStatus = _saveStatus.asStateFlow()
@@ -202,18 +203,22 @@ class AppStateStore internal constructor(filesDir: File, noBackupDir: File) {
         return added
     }
 
-    private fun loadOrReset(source: File): AppState = try {
+    private fun loadOrReset(source: File, recordCorruptReset: Boolean = true): AppState = try {
         readStateFile(source)
     } catch (_: NoSuchFileException) {
         AppState()
     } catch (e: kotlinx.serialization.SerializationException) {
-        Log.w(TAG, "state file corrupt, keeping a copy", e)
-        // Record detection time before moving the only copy. Renaming a file retains its mtime.
-        markRecovery()
+        runCatching { Log.w(TAG, "state file corrupt, keeping a copy", e) }
+        if (recordCorruptReset) {
+            // Record detection time before moving the only copy. Renaming a file retains its mtime.
+            markRecovery()
+        }
         archiveCorrupt(source)
-        // 留下检测时间和原始字节，供后续恢复。
-        corruptReset = true
-        _corruptResetNotices.tryEmit(Unit)
+        if (recordCorruptReset) {
+            // 留下检测时间和原始字节，供后续恢复。
+            corruptReset = true
+            _corruptResetNotices.tryEmit(Unit)
+        }
         AppState()
     }
 
@@ -237,7 +242,10 @@ class AppStateStore internal constructor(filesDir: File, noBackupDir: File) {
         val restoredInput = restoreId?.let { File(localFile.parentFile, "state-$it.restore") }
         val localSource = if (localFile.isFile) localFile else file
         val hadSource = localSource.isFile || restoredInput?.isFile == true
-        var state = loadOrReset(localSource)
+        // 当 device_state.json 存在且另有 app_state.json 兜底时，先静默尝试读取本机文件；
+        // 若本机文件损坏但 app_state.json 完好恢复，则不误报 E-STATE 也不残留 recoveryMarker。
+        val hasPortableFallback = localSource == localFile && file.isFile
+        var state = loadOrReset(localSource, recordCorruptReset = !hasPortableFallback)
         // Old local preferences could only be set for installed apps. Staged and applied system
         // restores may contain apps that have never been present here.
         val tracked = state.settings.storePrefs.trackedPackages
@@ -254,11 +262,9 @@ class AppStateStore internal constructor(filesDir: File, noBackupDir: File) {
         val migrateSeenVersions = !state.storeState.seenUpdateVersionsMigrated
         if (migrateSeenVersions) state = state.copy(storeState = state.storeState.migrateSeenUpdateVersions())
         val legacy = state.settings.githubToken
-        savedToken = try {
-            String(Files.readAllBytes(tokenFile.toPath()), Charsets.UTF_8)
-        } catch (_: NoSuchFileException) {
-            null
-        }
+        val tokenRead = readTokenFile()
+        savedToken = tokenRead.token
+        needsTokenEncryption = tokenRead.needsRewrite
         // 空文件表示用户明确清除了 token，进程中断时也不会重新启用旧 JSON 的值。
         val token = (savedToken ?: legacy)?.takeIf { it.isNotBlank() }
         val restored = state.copy(settings = state.settings.copy(githubToken = token), backupFileStamp = null)
@@ -266,7 +272,7 @@ class AppStateStore internal constructor(filesDir: File, noBackupDir: File) {
         val published = !fromRestore && localFile.isFile && file.isFile && state.backupFileStamp == file.stamp() &&
             !temporaryFile(file).exists()
         savedProjection = if (published) restored.portable() else null
-        if (hadSource && (!published || needsMigration || migrateLocalPrefs || migrateSeenVersions || corruptReset || restoreId != null)) {
+        if (hadSource && (!published || needsMigration || needsTokenEncryption || migrateLocalPrefs || migrateSeenVersions || corruptReset || restoreId != null)) {
             val recovered = fromRestore && restored.appliedRestoreId == restoreId && restored.repos.isNotEmpty()
             if (!persist(restored, finishRecovery = recovered)) _saveStatus.value = SaveStatus.FAILED
         }
@@ -283,9 +289,11 @@ class AppStateStore internal constructor(filesDir: File, noBackupDir: File) {
     private fun persist(state: AppState, finishRecovery: Boolean): Boolean =
         try {
             val token = state.settings.githubToken.orEmpty()
-            if (token != savedToken.orEmpty() || (needsMigration && savedToken == null)) {
-                atomicWrite(tokenFile) { it.write(token.toByteArray(Charsets.UTF_8)) }
+            if (token != savedToken.orEmpty() || (needsMigration && savedToken == null) || needsTokenEncryption) {
+                val encoded = encodeTokenBytes(token)
+                atomicWrite(tokenFile) { it.write(encoded) }
                 savedToken = token
+                needsTokenEncryption = false
             }
             val projected = state.portable()
             val staged = if (savedProjection != projected || !file.isFile || temporaryFile(file).exists()) {
@@ -320,6 +328,103 @@ class AppStateStore internal constructor(filesDir: File, noBackupDir: File) {
             false
         }
 
+    private data class TokenRead(val token: String?, val needsRewrite: Boolean = false)
+
+    private fun readTokenFile(): TokenRead {
+        val raw = try {
+            Files.readAllBytes(tokenFile.toPath())
+        } catch (_: NoSuchFileException) {
+            return TokenRead(null)
+        }
+        if (raw.isEmpty()) return TokenRead("")
+        val hasMagic = raw.size > TOKEN_MAGIC.size + TOKEN_IV_LENGTH &&
+            TOKEN_MAGIC.indices.all { raw[it] == TOKEN_MAGIC[it] }
+        if (!hasMagic) {
+            // 历史明文 Token：读出后标记平滑升级为 AndroidKeyStore AES-GCM 密文
+            val plain = String(raw, Charsets.UTF_8)
+            val canEncrypt = plain.isNotBlank() && isAndroidKeyStoreAvailable()
+            return TokenRead(plain, needsRewrite = canEncrypt)
+        }
+        val ivStart = TOKEN_MAGIC.size
+        val cipherStart = ivStart + TOKEN_IV_LENGTH
+        return try {
+            val key = getOrCreateTokenKey() ?: return TokenRead("")
+            val iv = raw.copyOfRange(ivStart, cipherStart)
+            val cipherText = raw.copyOfRange(cipherStart, raw.size)
+            val cipher = javax.crypto.Cipher.getInstance(TOKEN_TRANSFORMATION)
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key, javax.crypto.spec.GCMParameterSpec(TOKEN_TAG_BITS, iv))
+            TokenRead(String(cipher.doFinal(cipherText), Charsets.UTF_8))
+        } catch (e: Exception) {
+            // 仅在明确的密文/密钥永久损坏异常时清空坏密文，避免锁屏/KeyStore 瞬断误删有效 Token
+            val permanentCorruption = e is javax.crypto.AEADBadTagException ||
+                e is android.security.keystore.KeyPermanentlyInvalidatedException ||
+                e is java.security.InvalidKeyException ||
+                e is javax.crypto.BadPaddingException ||
+                e is javax.crypto.IllegalBlockSizeException
+            TokenRead("", needsRewrite = permanentCorruption)
+        }
+    }
+
+    private fun encodeTokenBytes(token: String): ByteArray {
+        if (token.isEmpty()) return ByteArray(0)
+        val encrypted = encryptTokenOrNull(token) ?: run {
+            deleteTokenKeyAlias()
+            encryptTokenOrNull(token)
+        }
+        return encrypted ?: token.toByteArray(Charsets.UTF_8)
+    }
+
+    private fun encryptTokenOrNull(token: String): ByteArray? = try {
+        val key = getOrCreateTokenKey() ?: return null
+        val cipher = javax.crypto.Cipher.getInstance(TOKEN_TRANSFORMATION)
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key)
+        val iv = cipher.iv
+        if (iv == null || iv.size != TOKEN_IV_LENGTH) return null
+        val cipherText = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+        ByteArray(TOKEN_MAGIC.size + iv.size + cipherText.size).also { out ->
+            System.arraycopy(TOKEN_MAGIC, 0, out, 0, TOKEN_MAGIC.size)
+            System.arraycopy(iv, 0, out, TOKEN_MAGIC.size, iv.size)
+            System.arraycopy(cipherText, 0, out, TOKEN_MAGIC.size + iv.size, cipherText.size)
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun isAndroidKeyStoreAvailable(): Boolean = runCatching {
+        java.security.KeyStore.getInstance(ANDROID_KEYSTORE).load(null)
+        true
+    }.getOrDefault(false)
+
+    private fun getOrCreateTokenKey(): javax.crypto.SecretKey? = try {
+        val ks = java.security.KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        val existing = ks.getEntry(TOKEN_KEY_ALIAS, null) as? java.security.KeyStore.SecretKeyEntry
+        if (existing != null) return existing.secretKey
+        val generator = javax.crypto.KeyGenerator.getInstance(
+            android.security.keystore.KeyProperties.KEY_ALGORITHM_AES,
+            ANDROID_KEYSTORE,
+        )
+        val spec = android.security.keystore.KeyGenParameterSpec.Builder(
+            TOKEN_KEY_ALIAS,
+            android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or
+                android.security.keystore.KeyProperties.PURPOSE_DECRYPT,
+        )
+            .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        generator.init(spec)
+        generator.generateKey()
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun deleteTokenKeyAlias() {
+        runCatching {
+            val ks = java.security.KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            if (ks.containsAlias(TOKEN_KEY_ALIAS)) ks.deleteEntry(TOKEN_KEY_ALIAS)
+        }
+    }
+
     private fun temporaryFile(destination: File) = File(destination.parentFile, destination.name + ".tmp")
 
     private fun writeTemporary(destination: File, write: (OutputStream) -> Unit): File {
@@ -348,6 +453,12 @@ class AppStateStore internal constructor(filesDir: File, noBackupDir: File) {
         const val DEVICE_STATE_FILE = "device_state.json"
         const val RECOVERY_MARKER = "state_recovery_pending"
         const val RESTORE_MARKER = "system_restore_pending"
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        private const val TOKEN_KEY_ALIAS = "candytick_github_token_v1"
+        private const val TOKEN_TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val TOKEN_IV_LENGTH = 12
+        private const val TOKEN_TAG_BITS = 128
+        private val TOKEN_MAGIC = byteArrayOf('C'.code.toByte(), 'T'.code.toByte(), 'K'.code.toByte(), '1'.code.toByte())
     }
 }
 

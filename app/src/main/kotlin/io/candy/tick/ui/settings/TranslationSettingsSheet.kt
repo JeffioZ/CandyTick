@@ -132,7 +132,10 @@ internal fun TranslationSettingsSheet(
         val storedKey = withContext(Dispatchers.IO) { keyStore.read().orEmpty() }
         apiKey = storedKey
         if (storedKey.isNotBlank()) {
-            balanceText = translator.fetchBalance(config.providerId, config.baseUrl, storedKey)
+            val fetched = translator.fetchBalance(config.providerId, config.baseUrl, storedKey)
+            if (providerId == config.providerId && baseUrl.trim().equals(config.baseUrl.trim(), ignoreCase = true)) {
+                balanceText = fetched
+            }
         }
     }
 

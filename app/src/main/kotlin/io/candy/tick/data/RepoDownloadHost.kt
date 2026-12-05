@@ -90,7 +90,11 @@ class RepoDownloadHost(
             installManager.packageInstalled.collect { pkg ->
                 val repos = repository.state.value.repos
                 val matching = repos.mapNotNull { repo ->
-                    repo.downloadedApk?.takeIf { it.packageName == pkg }?.let { repo to it }
+                    val record = repo.downloadedApk ?: return@mapNotNull null
+                    val matchesPkg = record.packageName == pkg ||
+                        (record.packageName == null && repo.linkedPackage == pkg &&
+                            ApkPicker.packageExtension(record.displayAssetName)?.let { it != "apk" } == true)
+                    if (matchesPkg) repo to record else null
                 }
                 if (matching.isNotEmpty()) {
                     val pm = appContext.packageManager

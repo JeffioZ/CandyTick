@@ -408,6 +408,7 @@ class AddViewModel(
 
     fun selectDiscoverCategory(category: DiscoverCategory) {
         val currentPage = _state.value.discover.page(category)
+        if (category == activeDiscoverCategory && currentPage.loading) return
         if (currentPage.trending.isNotEmpty() && !currentPage.isStale) {
             discoverJob?.cancel()
             activeDiscoverCategory = category

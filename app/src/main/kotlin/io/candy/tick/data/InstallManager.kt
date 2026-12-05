@@ -123,7 +123,12 @@ class InstallManager(private val context: Context, private val scope: CoroutineS
                 } else if (confirm != null && runCatching {
                         ctx.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }.isSuccess
-                ) InstallResult.PendingUserAction else InstallResult.Failed(null, false)
+                ) {
+                    InstallResult.PendingUserAction
+                } else {
+                    if (sessionId >= 0) runCatching { ctx.packageManager.packageInstaller.abandonSession(sessionId) }
+                    InstallResult.Failed(null, false)
+                }
             }
             PackageInstaller.STATUS_FAILURE_ABORTED -> InstallResult.Cancelled
             else -> {
@@ -259,7 +264,11 @@ class InstallManager(private val context: Context, private val scope: CoroutineS
         try {
             while (true) {
                 if (waiter.isCompleted) return waiter.await()
-                val info = installer.getSessionInfo(id) ?: return InstallResult.Cancelled
+                val info = installer.getSessionInfo(id)
+                if (info == null) {
+                    // PackageInstaller 先销毁 session 再异步派发广播；短暂宽限等待结果，避免误把真实失败判成 Cancelled
+                    return withTimeoutOrNull(1_000L) { waiter.await() } ?: InstallResult.Cancelled
+                }
                 // A process can die between persisting the session ID and submitting its commit.
                 if (recovering && !info.isCommitted) {
                     runCatching { installer.abandonSession(id) }
@@ -331,6 +340,8 @@ class InstallManager(private val context: Context, private val scope: CoroutineS
                 uncommittedId = null
                 return sessionId
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             // 会话异常（磁盘满/安全异常等）此前裸抛到点击回调直接崩
             onFailure(InstallResult.Failed(message = e.message, signatureMismatch = false))

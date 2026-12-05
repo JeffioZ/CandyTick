@@ -54,15 +54,16 @@ internal class TranslationCache(private val cacheDir: File?) {
         synchronized(lock) { memory[hash] = translated }
         withContext(Dispatchers.IO) {
             val file = diskFile(hash) ?: return@withContext
+            var tmp: File? = null
             runCatching {
                 file.parentFile?.mkdirs()
-                val tmp = File(file.parentFile, "${file.name}.${System.nanoTime()}.tmp")
+                tmp = File(file.parentFile, "${file.name}.${System.nanoTime()}.tmp")
                 tmp.writeText(translated, Charsets.UTF_8)
                 if (!tmp.renameTo(file)) {
                     file.writeText(translated, Charsets.UTF_8)
-                    tmp.delete()
                 }
             }
+            tmp?.let { if (it.exists()) runCatching { it.delete() } }
         }
     }
 

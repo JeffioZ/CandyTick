@@ -242,7 +242,7 @@ fun StoreSettingsScreen(
                 )
             }
 
-            if (permissionDenied && enabledSet.isNotEmpty() && needsInstalledAppsPermission(context)) {
+            if (permissionDenied && enabledSet.isNotEmpty()) {
                 item(key = "permission_warning") {
                     Card(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
                         SettingRow(

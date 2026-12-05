@@ -107,10 +107,10 @@ class HuaweiStore : StoreSource {
             .build()
         return StoreHttp.execute(request) { response ->
             if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-            val raw = response.body.bytes()
+            val raw = StoreHttp.readBytesBounded(response)
             // 华为接口即使收到 Accept-Encoding: identity 仍可能直接返回 GZIP 压缩体，需按魔数自动解压
             val decoded = if (raw.size >= 2 && raw[0] == 0x1f.toByte() && raw[1] == 0x8b.toByte()) {
-                GZIPInputStream(ByteArrayInputStream(raw)).use { it.readBytes() }
+                StoreHttp.gunzipBounded(raw)
             } else {
                 raw
             }

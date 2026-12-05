@@ -77,9 +77,10 @@ internal class ReadmeCache(private val cacheDir: File?) {
         synchronized(memoryLock) { memory[k] = doc }
         withContext(Dispatchers.IO) {
             val file = diskFile(k) ?: return@withContext
+            var tmp: File? = null
             runCatching {
                 file.parentFile?.mkdirs()
-                val tmp = File(file.parentFile, "${file.name}.${System.nanoTime()}.tmp")
+                tmp = File(file.parentFile, "${file.name}.${System.nanoTime()}.tmp")
                 val entry = DiskEntry(
                     path = doc.path,
                     branch = doc.branch,
@@ -91,9 +92,9 @@ internal class ReadmeCache(private val cacheDir: File?) {
                 tmp.writeText(json.encodeToString(DiskEntry.serializer(), entry), Charsets.UTF_8)
                 if (!tmp.renameTo(file)) {
                     file.writeText(tmp.readText(Charsets.UTF_8), Charsets.UTF_8)
-                    tmp.delete()
                 }
             }
+            tmp?.let { if (it.exists()) runCatching { it.delete() } }
         }
     }
 

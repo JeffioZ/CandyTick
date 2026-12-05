@@ -471,7 +471,6 @@ fun StoreUpdatesScreen(
                         topOffset = 0.dp,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     ) {
-                        val progress by vm.checkProgress.collectAsStateWithLifecycle()
                         HorizontalPager(
                             state = pagerState,
                             beyondViewportPageCount = 1,
@@ -502,7 +501,7 @@ fun StoreUpdatesScreen(
                                     .topEdgeFeather(progress = { topFeatherProgress(pageListState) }),
                             ) {
                                 item(key = "check_summary") {
-                                    StoreCheckSummaryCard(state, checking, progress, onDetails = { showCheckDetails = true })
+                                    StoreCheckSummaryCard(state, checking, vm.checkProgress, onDetails = { showCheckDetails = true })
                                 }
 
                                 if (pageTab == StoreFilterTab.ALL_INSTALLED) {
@@ -1078,9 +1077,10 @@ private fun StoreSheetActionRow(
 private fun StoreCheckSummaryCard(
     state: StoreUpdatesUiState,
     checking: Boolean,
-    progress: StoreCheckProgress?,
+    progressFlow: kotlinx.coroutines.flow.StateFlow<StoreCheckProgress?>,
     onDetails: () -> Unit,
 ) {
+    val progress by progressFlow.collectAsStateWithLifecycle()
     val scheme = MiuixTheme.colorScheme
     val available = state.availableCount
     val pending = state.pendingCandidateCount

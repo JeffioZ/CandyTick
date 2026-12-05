@@ -4,10 +4,13 @@ import android.util.Log
 import io.candy.tick.data.SourceError
 import io.candy.tick.data.SourceException
 import io.candy.tick.data.errorCode
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -27,6 +30,41 @@ internal object StoreHttp {
     private const val CALL_TIMEOUT_S = 30L
     const val DEFAULT_MAX_RETRIES = 2
     val DEFAULT_RETRY_DELAYS_MS = longArrayOf(500L, 1500L)
+    const val DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+    const val DEFAULT_MAX_GUNZIP_BYTES = 16 * 1024 * 1024
+
+    /** 带上限读取响应体，防止异常超大响应触发 OOM。 */
+    fun readBytesBounded(response: Response, maxBytes: Int = DEFAULT_MAX_RESPONSE_BYTES): ByteArray {
+        val declared = response.body.contentLength()
+        if (declared > maxBytes) {
+            throw SourceException(SourceError.NetworkUnreachable, detailCode = "BODY_TOO_LARGE")
+        }
+        return response.body.byteStream().use { input ->
+            readStreamBounded(input, maxBytes)
+        }
+    }
+
+    /** 带上限 GZIP 解压，防止高压缩比异常包触发 OOM。 */
+    fun gunzipBounded(bytes: ByteArray, maxBytes: Int = DEFAULT_MAX_GUNZIP_BYTES): ByteArray =
+        GZIPInputStream(ByteArrayInputStream(bytes)).use { input ->
+            readStreamBounded(input, maxBytes)
+        }
+
+    private fun readStreamBounded(input: java.io.InputStream, maxBytes: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0
+        while (true) {
+            val read = input.read(buf)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) {
+                throw SourceException(SourceError.NetworkUnreachable, detailCode = "BODY_TOO_LARGE")
+            }
+            out.write(buf, 0, read)
+        }
+        return out.toByteArray()
+    }
 
     val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(CONNECT_TIMEOUT_S, TimeUnit.SECONDS)

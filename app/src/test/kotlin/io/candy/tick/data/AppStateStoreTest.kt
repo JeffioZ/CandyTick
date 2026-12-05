@@ -90,4 +90,19 @@ class AppStateStoreTest {
         assertTrue(SnapshotDiff.hasNewActivity(target.state.value.snapshots.getValue(1), after))
         assertFalse(SnapshotDiff.hasNewActivity(target.state.value.snapshots.getValue(2), after))
     }
+
+    @Test fun corruptDeviceStateRecoversCleanlyFromPortableBackupWithoutFalseReset() = runBlocking {
+        val files = temporary.newFolder("files-recover")
+        val noBackup = temporary.newFolder("noBackup-recover")
+        val initial = AppStateStore(files, noBackup)
+        initial.update { it.copy(repos = listOf(repo(7))) }
+
+        // 破坏 device_state.json，保留完好的 app_state.json
+        File(noBackup, AppStateStore.DEVICE_STATE_FILE).writeText("{corrupt json")
+        val recovered = AppStateStore(files, noBackup)
+        assertEquals(listOf(7L), recovered.state.value.repos.map { it.id })
+        assertFalse(recovered.corruptReset)
+        assertFalse(File(noBackup, AppStateStore.RECOVERY_MARKER).exists())
+        assertTrue(recovered.corruptResetNotices.replayCache.isEmpty())
+    }
 }

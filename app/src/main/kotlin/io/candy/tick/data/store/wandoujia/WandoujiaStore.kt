@@ -37,7 +37,7 @@ class WandoujiaStore : StoreSource {
             .build()
         return StoreHttp.execute(request) { response ->
             if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-            val decoded = WandoujiaProtocol.decodeM90Response(response.body.bytes()).decodeToString()
+            val decoded = WandoujiaProtocol.decodeM90Response(StoreHttp.readBytesBounded(response)).decodeToString()
             WandoujiaProtocol.parseCheckResponse(decoded, apps.associateBy { it.packageName })
         }
     }

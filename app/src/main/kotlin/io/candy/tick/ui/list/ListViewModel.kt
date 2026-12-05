@@ -14,6 +14,7 @@ import io.candy.tick.data.RepoRepository
 import io.candy.tick.data.RepoReleaseCheck
 import io.candy.tick.data.SourceError
 import io.candy.tick.data.SyncStatus
+import io.candy.tick.data.sortedByPublishedAtDesc
 import io.candy.tick.data.model.CommitRecord
 import io.candy.tick.data.model.RepoSnapshot
 import io.candy.tick.data.model.RepoStatus
@@ -160,6 +161,7 @@ class ListViewModel(
 
     // If the remote head changes, refresh any cached preview the next time it is shown.
     private var lastSnapshots: Map<Long, RepoSnapshot> = emptyMap()
+    private val previewRetryAttempted = mutableMapOf<Long, String>()
 
     /** 自动同步信号（打开即同步 / 定时）：首页细线 + 结果胶囊消费 */
     private val workerSync = (context.applicationContext as CandyTickApp).container.syncStatus
@@ -208,11 +210,22 @@ class ListViewModel(
                 }
                 for ((id, snapshot) in newState.snapshots) {
                     val head = snapshot.lastCommitSha ?: continue
-                    if (head == lastSnapshots[id]?.lastCommitSha) continue
                     val card = cards.value[id] ?: continue
-                    if (card.commits != null && card.commits.firstOrNull()?.sha.orEmpty() == head) continue
+                    if (card.commits != null && card.commits.firstOrNull()?.sha.orEmpty() == head) {
+                        previewRetryAttempted.remove(id)
+                        continue
+                    }
+                    val headChanged = head != lastSnapshots[id]?.lastCommitSha
+                    val stuckExpandedUnread = id in expanded.value &&
+                        snapshot.activity.unreadCommitShas.isNotEmpty() &&
+                        card.load == CardLoad.IDLE && !card.failed &&
+                        previewRetryAttempted[id] != head
+                    if (!headChanged && !stuckExpandedUnread) continue
                     silentLoaded.value -= id
-                    if (id in expanded.value) loadCard(id, background = true, knownHead = head)
+                    if (id in expanded.value) {
+                        previewRetryAttempted[id] = head
+                        loadCard(id, background = true, knownHead = head)
+                    }
                 }
                 lastSnapshots = newState.snapshots
             }
@@ -477,7 +490,10 @@ class ListViewModel(
         if (!next.add(id)) next.remove(id)
         expanded.value = next
         if (id in next) {
-            if (cards.value[id]?.commits == null || id !in silentLoaded.value) loadCard(id)
+            val card = cards.value[id]
+            val snapshotHead = repository.state.value.snapshots[id]?.lastCommitSha
+            val commitHeadStale = snapshotHead != null && card?.commits?.firstOrNull()?.sha != snapshotHead
+            if (card?.commits == null || id !in silentLoaded.value || commitHeadStale) loadCard(id)
         }
     }
 
@@ -529,7 +545,7 @@ class ListViewModel(
         cards.value = cards.value + (id to pending)
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
-                var requestedHead = knownHead ?: current.snapshots[id]?.lastCommitSha
+                var requestedPreviewHead = knownHead
                 val commitsJob = if (loadCommits) async {
                     fetchPreview {
                         if (knownHead == null) repository.commits(id, 1) else repository.previewCommitsAt(id, knownHead)
@@ -550,12 +566,13 @@ class ListViewModel(
                     if (tracked.addedAt != repo.addedAt || (tracked.branch ?: snapshot?.defaultBranch) != branch) return@launch
                     val active = cards.value[id] ?: return@launch
                     val head = snapshot?.lastCommitSha
-                    val stale = head != null && head != requestedHead &&
+                    val mismatch = head != null &&
                         (commits == null || commits.firstOrNull()?.sha.orEmpty() != head)
+                    val stale = mismatch && head != requestedPreviewHead
                     if (stale && id in expanded.value) {
                         // Only a new target can cause another read. Don't let a late preview move
-                        // the repository's head backwards.
-                        requestedHead = head
+                        // the repository's head backwards, and catch up if `/commits?page=1` lagged behind `lastCommitSha`.
+                        requestedPreviewHead = head
                         commits = fetchPreview { repository.previewCommitsAt(id, head) }
                         continue
                     }
@@ -569,7 +586,7 @@ class ListViewModel(
                             if (tracked.linkedPackage != null) {
                                 releases.firstOrNull { it.apkAssets.isNotEmpty() }
                             } else {
-                                releases.firstOrNull { it.tagName.isNotEmpty() }
+                                releases.sortedByPublishedAtDesc().firstOrNull { it.tagName.isNotEmpty() }
                             }
                         } else active.latestRelease,
                         commitsFailed = commits == null,

@@ -246,7 +246,7 @@ internal object WandoujiaProtocol {
     }
 
     private fun gunzip(bytes: ByteArray): ByteArray =
-        GZIPInputStream(ByteArrayInputStream(bytes)).use { it.readBytes() }
+        io.candy.tick.data.store.StoreHttp.gunzipBounded(bytes)
 
     private fun md5Hex(input: String): String =
         MessageDigest.getInstance("MD5").digest(input.toByteArray()).joinToString("") { "%02x".format(it) }

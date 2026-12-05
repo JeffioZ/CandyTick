@@ -170,6 +170,9 @@ object ApkVerifier {
         if (expectedPackage != null && archive.packageName != expectedPackage) {
             return VerificationResult.Failed(VerificationFailure.PACKAGE_MISMATCH)
         }
+        if (archive.certSha256s.isEmpty()) {
+            return VerificationResult.Failed(VerificationFailure.INVALID_ARCHIVE)
+        }
         if (installedVersionCode != null && archive.versionCode <= installedVersionCode) {
             return VerificationResult.Failed(VerificationFailure.VERSION_NOT_NEWER)
         }

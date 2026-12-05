@@ -780,7 +780,7 @@ fun ListScreen(
                                 val scrolledPx = when {
                                     listState.firstVisibleItemIndex == 0 ->
                                         listState.firstVisibleItemScrollOffset.toFloat()
-                                    state.banner == null && listState.firstVisibleItemIndex == 1 ->
+                                    state.banner == null && !storeCardVisible && listState.firstVisibleItemIndex == 1 ->
                                         8.dp.toPx() + listState.firstVisibleItemScrollOffset
                                     else -> rangePx
                                 }
