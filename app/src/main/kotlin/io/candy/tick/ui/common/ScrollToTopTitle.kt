@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import io.candy.tick.R
+import kotlin.math.abs
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
@@ -219,11 +221,64 @@ internal suspend fun LazyListState.scrollToTop(animated: Boolean) {
         scrollToItem(0)
         return
     }
-    // 长距离先跳到目标附近再动画收尾：直达 0 的长动画途经未测量内容
-    //（如第一个版本展开的更新日志）时会中途重新估算目标，表现为
-    //「先滚到一半停顿、再滚到顶」的两段式
-    if (firstVisibleItemIndex > 1) scrollToItem(1)
-    animateScrollToItem(0)
+    val info = layoutInfo
+    val viewportH = info.viewportSize.height.coerceAtLeast(1)
+    // 超远距离（超过 ~10 项或超长单 Item > 3 屏）先无感拉近，避免长距离久滚
+    val landing = info.visibleItemsInfo.size.coerceIn(4, 6)
+    when {
+        firstVisibleItemIndex > landing + 6 -> scrollToItem(landing)
+        firstVisibleItemScrollOffset > viewportH * 3 ->
+            scrollToItem(firstVisibleItemIndex, viewportH * 3)
+    }
+
+    // 单段连续阻尼帧驱动回顶，替代 LazyListState.animateScrollToItem(0)：
+    // - 连续速度曲线，不等高分组（设置页）不再「先顿一下再起第二段」
+    // - 限制最大速度（约 4.5 屏/秒），详情页不一闪而过、首页单帧不集中塞爆重组
+    // - 运行在 scroll {} 内，用户手指介入立即打断
+    scroll {
+        val maxSpeed = viewportH * 4.5f
+        val minSpeed = viewportH * 0.10f
+        var currentSpeed = minSpeed
+        var lastNanos = 0L
+        var elapsedSec = 0f
+        while (canScrollBackward && elapsedSec < 1.2f) {
+            val frameNanos = withFrameNanos { it }
+            if (lastNanos == 0L) {
+                lastNanos = frameNanos
+                continue
+            }
+            val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+            lastNanos = frameNanos
+            elapsedSec += dt
+
+            val curInfo = layoutInfo
+            val visible = curInfo.visibleItemsInfo
+            val item0 = visible.firstOrNull { it.index == 0 }
+            val remainingPx = when {
+                firstVisibleItemIndex == 0 -> firstVisibleItemScrollOffset.toFloat()
+                item0 != null -> (-item0.offset).coerceAtLeast(0).toFloat()
+                else -> {
+                    val avgStride = if (visible.isNotEmpty()) {
+                        visible.sumOf { it.size }.toFloat() / visible.size + curInfo.mainAxisItemSpacing
+                    } else {
+                        viewportH * 0.25f
+                    }
+                    firstVisibleItemIndex * avgStride + firstVisibleItemScrollOffset
+                }
+            }
+            if (remainingPx <= 1.5f) {
+                scrollBy(-remainingPx)
+                break
+            }
+            val targetSpeed = (remainingPx * 8.5f).coerceIn(minSpeed, maxSpeed)
+            val blend = (dt * 24f).coerceIn(0f, 1f)
+            currentSpeed += (targetSpeed - currentSpeed) * blend
+            val step = minOf(currentSpeed * dt, remainingPx)
+            val consumed = scrollBy(-step)
+            if (abs(consumed) < 0.5f) break
+        }
+    }
+    if (canScrollBackward) scrollToItem(0)
 }
 
 internal suspend fun ScrollState.scrollToTop(animated: Boolean) {
