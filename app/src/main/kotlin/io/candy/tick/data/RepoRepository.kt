@@ -36,7 +36,23 @@ class RepoRepository(
     val state: StateFlow<AppState> get() = store.state
     private val releaseCheckOrder = AtomicLong()
     private val discoverMemory = ConcurrentHashMap<DiscoverCategory, Pair<Long, List<RepoInfo>>>()
+    private val discoverRandomMemory = ConcurrentHashMap<DiscoverCategory, Pair<Long, List<RepoInfo>>>()
+    private val previewSeeds = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, RepoInfo>(32, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, RepoInfo>?): Boolean = size > 32
+        },
+    )
     private val readmeCache = ReadmeCache(cacheDir)
+
+    private fun previewSeedKey(providerName: String, owner: String, repo: String): String =
+        "${providerName.lowercase()}:${owner.lowercase()}/${repo.lowercase()}"
+
+    fun putPreviewSeed(info: RepoInfo, providerName: String = PROVIDER_GITHUB) {
+        previewSeeds[previewSeedKey(providerName, info.owner, info.repo)] = info
+    }
+
+    fun peekPreviewSeed(owner: String, repo: String, providerName: String = PROVIDER_GITHUB): RepoInfo? =
+        previewSeeds[previewSeedKey(providerName, owner, repo)]
 
     internal fun beginReleaseCheck(addedAt: Instant): RepoReleaseCheck =
         RepoReleaseCheck(addedAt, releaseCheckOrder.incrementAndGet())
@@ -63,12 +79,18 @@ class RepoRepository(
     }
 
     /** 添加订阅：按 GitHub id 查重 → 落库。用户确认的预览已含完整快照，订阅与关联一次写入。 */
-    suspend fun addRepo(info: RepoInfo, linkedPackage: String? = null, linkedLabel: String? = null): AddResult {
+    suspend fun addRepo(
+        info: RepoInfo,
+        linkedPackage: String? = null,
+        linkedLabel: String? = null,
+        branch: String? = null,
+    ): AddResult {
         val tracked = TrackedRepo(
             id = info.githubId, owner = info.owner, repo = info.repo, addedAt = Instant.now(),
             linkedPackage = linkedPackage,
             noteName = linkedLabel,
             autoNote = linkedLabel != null,
+            branch = branch,
         )
         var outcome: AddResult = AddResult.Duplicate
         store.update { s ->
@@ -356,6 +378,7 @@ class RepoRepository(
     /** 清空进程内榜单与 README 内存缓存（配合设置页「清理缓存」一并清理干净） */
     fun clearDiscoverCache() {
         discoverMemory.clear()
+        discoverRandomMemory.clear()
         readmeCache.clearMemory()
     }
 
@@ -382,22 +405,61 @@ class RepoRepository(
         val effectiveBranch = refOverride?.takeIf { it.isNotBlank() }
             ?: tracked.branch
             ?: current.snapshots[repoId]?.defaultBranch
+        return loadReadmeInternal(
+            providerName = tracked.provider,
+            owner = tracked.owner,
+            repo = tracked.repo,
+            effectiveBranch = effectiveBranch,
+            path = path,
+            cacheRepoId = repoId,
+            forceRefresh = forceRefresh,
+        )
+    }
+
+    /** 预览态只读拉取 README（不要求已入库；有正数 cacheRepoId 时复用磁盘/内存缓存）。 */
+    suspend fun previewReadme(
+        owner: String,
+        repo: String,
+        providerName: String = PROVIDER_GITHUB,
+        branch: String? = null,
+        path: String? = null,
+        cacheRepoId: Long? = null,
+        forceRefresh: Boolean = false,
+    ): ReadmeLoadResult = loadReadmeInternal(
+        providerName = providerName,
+        owner = owner,
+        repo = repo,
+        effectiveBranch = branch?.takeIf { it.isNotBlank() },
+        path = path,
+        cacheRepoId = cacheRepoId?.takeIf { it > 0L },
+        forceRefresh = forceRefresh,
+    )
+
+    private suspend fun loadReadmeInternal(
+        providerName: String,
+        owner: String,
+        repo: String,
+        effectiveBranch: String?,
+        path: String?,
+        cacheRepoId: Long?,
+        forceRefresh: Boolean,
+    ): ReadmeLoadResult {
         val normalizedPath = path?.trim('/')?.takeIf { it.isNotEmpty() }
-        val cached = readmeCache.read(repoId, effectiveBranch, normalizedPath)
+        val cached = cacheRepoId?.let { readmeCache.read(it, effectiveBranch, normalizedPath) }
         val etag = if (forceRefresh) null else cached?.etag
-        val p = provider(tracked.provider)
+        val p = provider(providerName)
         return try {
             val res = if (normalizedPath == null) {
-                p.readme(tracked.owner, tracked.repo, effectiveBranch, etag)
+                p.readme(owner, repo, effectiveBranch, etag)
             } else {
-                p.markdownFile(tracked.owner, tracked.repo, normalizedPath, effectiveBranch, etag)
+                p.markdownFile(owner, repo, normalizedPath, effectiveBranch, etag)
             }
             when (res) {
                 is ReadmeResult.Fetched -> {
                     val doc = if (res.document.branch == "HEAD" && !effectiveBranch.isNullOrBlank()) {
                         res.document.copy(branch = effectiveBranch)
                     } else res.document
-                    readmeCache.write(repoId, effectiveBranch, normalizedPath, doc)
+                    cacheRepoId?.let { readmeCache.write(it, effectiveBranch, normalizedPath, doc) }
                     ReadmeLoadResult.Loaded(doc, isStale = false)
                 }
                 ReadmeResult.NotModified -> {
@@ -405,27 +467,27 @@ class RepoRepository(
                     else {
                         // 极少数缓存丢失但带了 etag 的兜底重拉
                         val retry = if (normalizedPath == null) {
-                            p.readme(tracked.owner, tracked.repo, effectiveBranch, etag = null)
+                            p.readme(owner, repo, effectiveBranch, etag = null)
                         } else {
-                            p.markdownFile(tracked.owner, tracked.repo, normalizedPath, effectiveBranch, etag = null)
+                            p.markdownFile(owner, repo, normalizedPath, effectiveBranch, etag = null)
                         }
                         when (retry) {
                             is ReadmeResult.Fetched -> {
                                 val doc = if (retry.document.branch == "HEAD" && !effectiveBranch.isNullOrBlank()) {
                                     retry.document.copy(branch = effectiveBranch)
                                 } else retry.document
-                                readmeCache.write(repoId, effectiveBranch, normalizedPath, doc)
+                                cacheRepoId?.let { readmeCache.write(it, effectiveBranch, normalizedPath, doc) }
                                 ReadmeLoadResult.Loaded(doc, isStale = false)
                             }
                             else -> {
-                                readmeCache.evict(repoId, effectiveBranch, normalizedPath)
+                                cacheRepoId?.let { readmeCache.evict(it, effectiveBranch, normalizedPath) }
                                 ReadmeLoadResult.NotFound
                             }
                         }
                     }
                 }
                 ReadmeResult.NotFound -> {
-                    readmeCache.evict(repoId, effectiveBranch, normalizedPath)
+                    cacheRepoId?.let { readmeCache.evict(it, effectiveBranch, normalizedPath) }
                     ReadmeLoadResult.NotFound
                 }
             }
@@ -447,24 +509,33 @@ class RepoRepository(
         return cached.second.takeIf { nowEpochMs - cached.first < DISCOVER_CACHE_TTL_MS }
     }
 
-    /** 添加页空态榜单：内存 + 磁盘 TTL 缓存（30 分钟），网络失败且有旧缓存时优雅降级 */
-    suspend fun loadDiscover(
+    /** 独立 1 年维护随机池：新鲜内存缓存快速读取 */
+    fun cachedDiscoverRandomPoolIfFresh(
+        category: DiscoverCategory,
+        nowEpochMs: Long = System.currentTimeMillis(),
+    ): List<RepoInfo>? {
+        val cached = discoverRandomMemory[category] ?: return null
+        return cached.second.takeIf { nowEpochMs - cached.first < DISCOVER_CACHE_TTL_MS }
+    }
+
+    /** 独立 1 年维护随机池：内存 + 磁盘 TTL 缓存（30 分钟），限流/断网有旧缓存时优雅降级 */
+    suspend fun loadDiscoverRandomPool(
         category: DiscoverCategory,
         forceRefresh: Boolean = false,
         nowEpochMs: Long = System.currentTimeMillis(),
     ): DiscoverResult {
-        val cached = readDiscoverCache(category)
+        val cached = readDiscoverCache(category, randomPool = true)
         if (!forceRefresh && cached != null && nowEpochMs - cached.first < DISCOVER_CACHE_TTL_MS) {
             return DiscoverResult(cached.second, isStale = false)
         }
         return try {
             val page = provider(PROVIDER_GITHUB).search(
-                query = category.buildQuery(),
-                sort = category.sort,
-                order = category.order,
+                query = category.buildRandomPoolQuery(),
+                sort = category.randomSort,
+                order = category.randomOrder,
                 perPage = DISCOVER_PAGE_SIZE,
             )
-            writeDiscoverCache(category, nowEpochMs, page.repositories)
+            writeDiscoverCache(category, nowEpochMs, page.repositories, randomPool = true)
             DiscoverResult(page.repositories, isStale = false)
         } catch (e: SourceException) {
             if (cached != null && cached.second.isNotEmpty()) {
@@ -475,17 +546,49 @@ class RepoRepository(
         }
     }
 
-    private suspend fun readDiscoverCache(category: DiscoverCategory): Pair<Long, List<RepoInfo>>? {
-        discoverMemory[category]?.let { return it }
+    /** 添加页空态榜单：内存 + 磁盘 TTL 缓存（30 分钟），网络失败且有旧缓存时优雅降级 */
+    suspend fun loadDiscover(
+        category: DiscoverCategory,
+        forceRefresh: Boolean = false,
+        nowEpochMs: Long = System.currentTimeMillis(),
+    ): DiscoverResult {
+        val cached = readDiscoverCache(category, randomPool = false)
+        if (!forceRefresh && cached != null && nowEpochMs - cached.first < DISCOVER_CACHE_TTL_MS) {
+            return DiscoverResult(cached.second, isStale = false)
+        }
+        return try {
+            val page = provider(PROVIDER_GITHUB).search(
+                query = category.buildQuery(),
+                sort = category.sort,
+                order = category.order,
+                perPage = DISCOVER_PAGE_SIZE,
+            )
+            writeDiscoverCache(category, nowEpochMs, page.repositories, randomPool = false)
+            DiscoverResult(page.repositories, isStale = false)
+        } catch (e: SourceException) {
+            if (cached != null && cached.second.isNotEmpty()) {
+                DiscoverResult(cached.second, isStale = true)
+            } else {
+                throw e
+            }
+        }
+    }
+
+    private suspend fun readDiscoverCache(
+        category: DiscoverCategory,
+        randomPool: Boolean = false,
+    ): Pair<Long, List<RepoInfo>>? {
+        val memory = if (randomPool) discoverRandomMemory else discoverMemory
+        memory[category]?.let { return it }
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val file = discoverCacheFile(category)
+            val file = discoverCacheFile(category, randomPool)
             if (!file.isFile) return@withContext null
             val parsed = runCatching { DiscoverCacheCodec.decode(file.readText()) }.getOrNull()
             if (parsed == null) {
                 runCatching { file.delete() }
                 null
             } else {
-                discoverMemory[category] = parsed
+                memory[category] = parsed
                 parsed
             }
         }
@@ -495,12 +598,14 @@ class RepoRepository(
         category: DiscoverCategory,
         fetchedAtEpochMs: Long,
         items: List<RepoInfo>,
+        randomPool: Boolean = false,
     ) {
-        discoverMemory[category] = fetchedAtEpochMs to items
+        val memory = if (randomPool) discoverRandomMemory else discoverMemory
+        memory[category] = fetchedAtEpochMs to items
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             var tmp: File? = null
             runCatching {
-                val file = discoverCacheFile(category)
+                val file = discoverCacheFile(category, randomPool)
                 file.parentFile?.mkdirs()
                 tmp = File(file.parentFile, "${file.name}.${System.nanoTime()}.tmp")
                 tmp.writeText(DiscoverCacheCodec.encode(fetchedAtEpochMs, items))
@@ -512,8 +617,10 @@ class RepoRepository(
         }
     }
 
-    private fun discoverCacheFile(category: DiscoverCategory): File =
-        File(File(cacheDir, "discover"), "${category.name.lowercase()}.json")
+    private fun discoverCacheFile(category: DiscoverCategory, randomPool: Boolean = false): File {
+        val prefix = if (randomPool) "random_" else ""
+        return File(File(cacheDir, "discover"), "$prefix${category.name.lowercase()}.json")
+    }
 
     companion object {
         internal const val DISCOVER_CACHE_TTL_MS = 30 * 60 * 1000L
@@ -521,8 +628,70 @@ class RepoRepository(
     }
 
     /** 添加页信息预览（不落库） */
-    suspend fun addPreview(owner: String, repo: String): RepoInfoResult =
-        provider(PROVIDER_GITHUB).repoInfo(owner, repo)
+    suspend fun addPreview(owner: String, repo: String, providerName: String = PROVIDER_GITHUB): RepoInfoResult =
+        provider(providerName).repoInfo(owner, repo)
+
+    // ---- 预览态只读查询（不读写 AppStateStore、活动未读或通知游标） ----
+
+    suspend fun previewCommits(
+        owner: String,
+        repo: String,
+        page: Int,
+        branch: String? = null,
+        providerName: String = PROVIDER_GITHUB,
+    ): List<CommitRecord> = provider(providerName).commits(owner, repo, page, branch)
+
+    suspend fun previewReleases(
+        owner: String,
+        repo: String,
+        page: Int,
+        providerName: String = PROVIDER_GITHUB,
+    ): List<ReleaseRecord> = provider(providerName).releases(owner, repo, page, perPage = RELEASES_PER_PAGE)
+
+    suspend fun previewReleaseByTag(
+        owner: String,
+        repo: String,
+        tag: String,
+        providerName: String = PROVIDER_GITHUB,
+    ): ReleaseRecord? = provider(providerName).releaseByTag(owner, repo, tag)
+
+    suspend fun previewBranchPage(
+        owner: String,
+        repo: String,
+        page: Int,
+        providerName: String = PROVIDER_GITHUB,
+    ): BranchPage? = try {
+        provider(providerName).branches(owner, repo, page)
+    } catch (_: SourceException) {
+        null
+    }
+
+    suspend fun previewBranchDates(
+        owner: String,
+        repo: String,
+        names: List<String>,
+        providerName: String = PROVIDER_GITHUB,
+        startRequest: (String) -> Boolean = { true },
+        onDate: (String, Instant?) -> Unit,
+    ) {
+        val source = provider(providerName)
+        coroutineScope {
+            val gate = Semaphore(6)
+            names.distinct().map { name ->
+                async {
+                    val date = gate.withPermit {
+                        if (!startRequest(name)) return@async
+                        try {
+                            source.branchTipDate(owner, repo, name)
+                        } catch (_: SourceException) {
+                            null
+                        }
+                    }
+                    onDate(name, date)
+                }
+            }.awaitAll()
+        }
+    }
 
     /** 备份：导出 / 合并导入（按 id 去重）。null = 数据未就绪，调用方中止导出 */
     fun exportState(): String? = store.exportJson()

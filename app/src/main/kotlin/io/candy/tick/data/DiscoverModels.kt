@@ -1,11 +1,19 @@
 package io.candy.tick.data
 
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+
+/** 判定仓库在指定天数内是否仍在维护（与 RepoStatus 一致：未归档且最近推送在 365 天内）。 */
+fun RepoInfo.isMaintainedWithin(days: Long = 365L, now: Instant = Instant.now()): Boolean {
+    if (archived) return false
+    val pushed = pushedAt ?: return false
+    return Duration.between(pushed, now).toDays() <= days
+}
 
 /** 添加页空态榜单分类：Android 高星应用 / 近半年新应用 / 全站近两周热榜（互不撞车）。 */
 enum class DiscoverCategory {
@@ -15,13 +23,22 @@ enum class DiscoverCategory {
     ;
 
     fun buildQuery(today: LocalDate = LocalDate.now(ZoneOffset.UTC)): String = when (this) {
-        ANDROID -> "topic:android-app pushed:>=${today.minusDays(90)} stars:>100"
-        NEW_APPS -> "topic:android-app created:>=${today.minusDays(180)} stars:30..5000"
-        TRENDING -> "created:>=${today.minusDays(14)} stars:>100"
+        ANDROID -> "topic:android-app archived:false pushed:>=${today.minusDays(90)} stars:>100"
+        NEW_APPS -> "topic:android-app archived:false created:>=${today.minusDays(180)} stars:30..5000"
+        TRENDING -> "archived:false created:>=${today.minusDays(14)} stars:>100"
+    }
+
+    /** 独立随机推荐池：1 年内仍在维护、未归档，避开头部老面孔以提升多样性。 */
+    fun buildRandomPoolQuery(today: LocalDate = LocalDate.now(ZoneOffset.UTC)): String = when (this) {
+        ANDROID -> "topic:android-app archived:false pushed:>=${today.minusDays(365)} stars:50..5000"
+        NEW_APPS -> "topic:android-app archived:false pushed:>=${today.minusDays(365)} created:>=${today.minusDays(365)} stars:20..1000"
+        TRENDING -> "archived:false pushed:>=${today.minusDays(365)} stars:100..5000"
     }
 
     val sort: String get() = "stars"
     val order: String get() = "desc"
+    val randomSort: String get() = "updated"
+    val randomOrder: String get() = "desc"
 }
 
 data class DiscoverResult(

@@ -106,12 +106,12 @@ internal fun BranchPickerSheet(
     // GitHub 式分支切换器：纯分支列表，当前查看的分支打勾——
     // branch=null（跟随默认）时勾打在上游默认分支上；无「Default branch」幻影行
     val defaultBranch = state.snapshot?.defaultBranch
-    val currentViewed = state.repo?.branch ?: defaultBranch
+    val currentViewed = state.displayExplicitBranch ?: defaultBranch
     val keyword = query.trim()
     val listReady = state.branches != null && state.nextBranchPage == null
     val ordered = remember(
         branches,
-        state.repo?.branch,
+        state.displayExplicitBranch,
         defaultBranch,
         state.branches != null,
         listReady,
@@ -120,7 +120,7 @@ internal fun BranchPickerSheet(
     ) {
         orderBranchPickerItems(
             branches = branches,
-            explicitBranch = state.repo?.branch,
+            explicitBranch = state.displayExplicitBranch,
             defaultBranch = defaultBranch,
             loaded = state.branches != null,
             listReady = listReady,

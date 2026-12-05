@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -20,8 +21,11 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import io.candy.tick.CandyTickApp
+import io.candy.tick.data.PROVIDER_GITHUB
 import io.candy.tick.ui.add.AddScreen
 import io.candy.tick.ui.detail.DetailScreen
+import io.candy.tick.ui.detail.DetailTarget
 import io.candy.tick.ui.list.ListScreen
 import io.candy.tick.ui.settings.SettingsScreen
 import io.candy.tick.ui.store.StoreSettingsScreen
@@ -48,6 +52,14 @@ data class RouteDetail(
 ) : AppRoute
 
 @Serializable
+data class RoutePreview(
+    val owner: String,
+    val repo: String,
+    val repoId: Long = -1L,
+    val provider: String = PROVIDER_GITHUB,
+) : AppRoute
+
+@Serializable
 data object RouteStoreUpdates : AppRoute
 
 @Serializable
@@ -58,6 +70,7 @@ fun AppNavHost(
     pendingTarget: AppRoute? = null,
     onNavConsumed: (AppRoute) -> Unit = {},
 ) {
+    val app = LocalContext.current.applicationContext as CandyTickApp
     // 冷启动：初始栈直达目标（返回语义：目标 → 首页 → 桌面）
     val backStack = rememberNavBackStack(
         *buildList {
@@ -68,7 +81,12 @@ fun AppNavHost(
     androidx.compose.runtime.LaunchedEffect(pendingTarget) {
         val target = pendingTarget ?: return@LaunchedEffect
         val existing = backStack.indexOfLast { key ->
-            key == target || (target is RouteDetail && key is RouteDetail && key.repoId == target.repoId)
+            key == target || (
+                target is RouteDetail && (
+                    (key is RouteDetail && key.repoId == target.repoId) ||
+                        (key is RoutePreview && key.repoId > 0L && key.repoId == target.repoId)
+                    )
+                )
         }
         if (existing < 0) {
             backStack.add(target)
@@ -154,11 +172,18 @@ fun AppNavHost(
                             )
                             RouteAdd -> AddScreen(
                                 onClose = { goBackFrom(k) },
-                                onAdded = { id ->
-                                    // Completion may arrive during the outgoing animation after Back or a notification.
-                                    val stillOnAdd = backStack.lastOrNull() == k
-                                    if (stillOnAdd) backStack[backStack.lastIndex] = RouteDetail(id)
-                                    else backStack.remove(k)
+                                onOpenRepo = { info, subscribed ->
+                                    val next: AppRoute = if (subscribed) {
+                                        RouteDetail(info.githubId)
+                                    } else {
+                                        app.container.repoRepository.putPreviewSeed(info)
+                                        RoutePreview(owner = info.owner, repo = info.repo, repoId = info.githubId)
+                                    }
+                                    if (backStack.lastOrNull() == k) backStack.add(next)
+                                },
+                                onOpenDirectPreview = { owner, repo ->
+                                    val next = RoutePreview(owner = owner, repo = repo)
+                                    if (backStack.lastOrNull() == k) backStack.add(next)
                                 },
                             )
                             is RouteSettings -> SettingsScreen(
@@ -175,13 +200,30 @@ fun AppNavHost(
                                 onOpenStoreUpdates = { openOrPopTo(RouteStoreUpdates) },
                             )
                             is RouteDetail -> DetailScreen(
-                                repoId = k.repoId,
+                                target = DetailTarget.Tracked(k.repoId),
                                 onBack = { goBackFrom(k) },
                                 onRemoved = {
-                                    backStack.removeAll { it is RouteDetail && it.repoId == k.repoId }
+                                    backStack.removeAll {
+                                        (it is RouteDetail && it.repoId == k.repoId) ||
+                                            (it is RoutePreview && it.repoId == k.repoId)
+                                    }
                                 },
                                 releaseRequestId = k.releaseRequestId,
                                 releaseTag = k.releaseTag,
+                            )
+                            is RoutePreview -> DetailScreen(
+                                target = DetailTarget.Preview(
+                                    owner = k.owner,
+                                    repo = k.repo,
+                                    repoId = k.repoId.takeIf { it > 0L },
+                                    provider = k.provider,
+                                ),
+                                onBack = { goBackFrom(k) },
+                                onRemoved = {
+                                    backStack.removeAll {
+                                        it == k || (k.repoId > 0L && it is RouteDetail && it.repoId == k.repoId)
+                                    }
+                                },
                             )
                         }
                     }

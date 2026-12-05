@@ -1,5 +1,6 @@
 package io.candy.tick.ui.detail
 
+import io.candy.tick.data.RepoInfo
 import io.candy.tick.data.model.BranchInfo
 import io.candy.tick.ui.common.computeElasticRowWidths
 import java.time.Instant
@@ -157,5 +158,41 @@ class DetailPagesTest {
         val (leftMax, rightMax) = computeElasticRowWidths(totalWidth = 300, gap = 6, leftNatural = 240, rightNatural = 220)
         assertEquals(153, leftMax)
         assertEquals(141, rightMax)
+    }
+
+    @Test fun previewUiStateExposesDisplayFieldsAndPreservesPreviewBranch() {
+        val info = RepoInfo(
+            githubId = 42L,
+            owner = "CandyOrg",
+            repo = "CandyApp",
+            stars = 123,
+            pushedAt = null,
+            archived = false,
+            description = "desc",
+            etag = null,
+            defaultBranch = "main",
+        )
+        val preview = DetailViewModel.UiState(
+            previewInfo = info,
+            snapshot = info.toSnapshot(),
+            previewBranch = "dev",
+        )
+        assertTrue(preview.isPreview)
+        assertFalse(preview.isTracked)
+        assertEquals("CandyOrg", preview.displayOwner)
+        assertEquals("CandyApp", preview.displayRepo)
+        assertEquals("dev", preview.displayExplicitBranch)
+        assertEquals("dev", preview.displayBranch)
+        assertEquals(42L, preview.displayRepoId)
+
+        val reset = preview.forNewBranch()
+        assertEquals(info, reset.previewInfo)
+        assertEquals("dev", reset.previewBranch)
+    }
+
+    @Test fun previewTargetUsesCaseInsensitiveStableRouteKey() {
+        val a = DetailTarget.Preview(owner = "CandyOrg", repo = "CandyApp")
+        val b = DetailTarget.Preview(owner = "candyorg", repo = "candyapp", repoId = 99L)
+        assertEquals(a.routeKey, b.routeKey)
     }
 }

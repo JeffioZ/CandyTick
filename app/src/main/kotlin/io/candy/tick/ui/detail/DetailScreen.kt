@@ -102,25 +102,26 @@ import kotlin.math.roundToInt
 
 @Composable
 fun DetailScreen(
-    repoId: Long,
+    target: DetailTarget,
     releaseRequestId: String? = null,
     releaseTag: String? = null,
     onBack: () -> Unit,
     onRemoved: () -> Unit,
 ) {
+    val stateKey = target.routeKey
     val app = LocalContext.current.applicationContext as CandyTickApp
-    var interacted by rememberSaveable(repoId) { mutableStateOf(false) }
-    var browsing by rememberSaveable(repoId, releaseRequestId) { mutableStateOf(releaseRequestId == null) }
-    var positioned by rememberSaveable(repoId, releaseRequestId) { mutableStateOf(false) }
+    var interacted by rememberSaveable(stateKey) { mutableStateOf(false) }
+    var browsing by rememberSaveable(stateKey, releaseRequestId) { mutableStateOf(releaseRequestId == null) }
+    var positioned by rememberSaveable(stateKey, releaseRequestId) { mutableStateOf(false) }
     // 版本更新日志与提交正文的展开集合（页面级持有：滚出屏/跨页签保持，标题「已在顶部再点一下」可全收起）
-    var expandedNotes by rememberSaveable(repoId) { mutableStateOf(setOf<String>()) }
-    var expandedCommits by rememberSaveable(repoId) { mutableStateOf(setOf<String>()) }
-    var savedTab by rememberSaveable(repoId, releaseRequestId) {
+    var expandedNotes by rememberSaveable(stateKey) { mutableStateOf(setOf<String>()) }
+    var expandedCommits by rememberSaveable(stateKey) { mutableStateOf(setOf<String>()) }
+    var savedTab by rememberSaveable(stateKey, releaseRequestId) {
         mutableStateOf(if (releaseRequestId == null) DetailViewModel.DetailTab.README else DetailViewModel.DetailTab.RELEASES)
     }
-    val vm: DetailViewModel = viewModel(key = "detail-$repoId") {
+    val vm: DetailViewModel = viewModel(key = stateKey) {
         DetailViewModel(
-            repoId = repoId,
+            target = target,
             repository = app.container.repoRepository,
             installManager = app.container.installManager,
             downloadHost = app.container.repoDownloadHost,
@@ -164,7 +165,7 @@ fun DetailScreen(
     LaunchedEffect(releaseRequestId) {
         if (!browsing) vm.setTab(DetailViewModel.DetailTab.RELEASES)
     }
-    var packageTag by rememberSaveable(repoId, releaseRequestId) { mutableStateOf<String?>(null) }
+    var packageTag by rememberSaveable(stateKey, releaseRequestId) { mutableStateOf<String?>(null) }
     val tag = packageTag ?: releaseTag?.takeIf { releaseRequestId != null }
     val extraRelease = state.requestedRelease?.takeIf { it.tagName == tag }
     val releaseTagNames = remember(state.releases, extraRelease) {
@@ -183,8 +184,8 @@ fun DetailScreen(
     val awaitingTag = !browsing && tag != null && releaseIndex < 0
     val pageAvailable = !state.releasesReloading &&
         (state.releases.isNotEmpty() || state.releasesEnd || state.releasesFailed)
-    var lookupError by remember(repoId, releaseRequestId, tag) { mutableStateOf<SourceError?>(null) }
-    var attempt by remember(repoId, releaseRequestId) { mutableIntStateOf(0) }
+    var lookupError by remember(stateKey, releaseRequestId, tag) { mutableStateOf<SourceError?>(null) }
+    var attempt by remember(stateKey, releaseRequestId) { mutableIntStateOf(0) }
     LaunchedEffect(releaseRequestId, tag, awaitingTag, pageAvailable, attempt) {
         if (awaitingTag && pageAvailable) {
             lookupError = null
@@ -197,9 +198,9 @@ fun DetailScreen(
         entryTransition.targetState == EnterExitState.Visible
     val isExiting = entryTransition.targetState == EnterExitState.PostExit
     // WebView 延迟到进场转场完全落定后再挂载，并在页面生命周期内跨 Tab 复用（切回 README 0ms 无闪烁）
-    var webViewAllowed by remember(repoId) { mutableStateOf(false) }
-    val readmeWebViewHolder = remember(repoId) { ReadmeWebViewHolder() }
-    androidx.compose.runtime.DisposableEffect(repoId) {
+    var webViewAllowed by remember(stateKey) { mutableStateOf(false) }
+    val readmeWebViewHolder = remember(stateKey) { ReadmeWebViewHolder() }
+    androidx.compose.runtime.DisposableEffect(stateKey) {
         onDispose { readmeWebViewHolder.dispose() }
     }
     LaunchedEffect(entrySettled) {
@@ -253,12 +254,12 @@ fun DetailScreen(
         DetailViewModel.DetailTab.COMMITS -> commitsPending
     }
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
-    var showAppPicker by rememberSaveable(repoId) { mutableStateOf(false) }
-    var showBranchSheet by rememberSaveable(repoId) { mutableStateOf(false) }
-    var showRemoveDialog by remember(repoId) { mutableStateOf(false) }
-    var showMoreSheet by remember(repoId) { mutableStateOf(false) }
-    var pendingMeteredDownload by remember(repoId) { mutableStateOf<Pair<Long?, () -> Unit>?>(null) }
-    var pendingReadmeDownload by remember(repoId) { mutableStateOf<io.candy.tick.util.ReadmeLinkAction.DirectPackageDownload?>(null) }
+    var showAppPicker by rememberSaveable(stateKey) { mutableStateOf(false) }
+    var showBranchSheet by rememberSaveable(stateKey) { mutableStateOf(false) }
+    var showRemoveDialog by remember(stateKey) { mutableStateOf(false) }
+    var showMoreSheet by remember(stateKey) { mutableStateOf(false) }
+    var pendingMeteredDownload by remember(stateKey) { mutableStateOf<Pair<Long?, () -> Unit>?>(null) }
+    var pendingReadmeDownload by remember(stateKey) { mutableStateOf<io.candy.tick.util.ReadmeLinkAction.DirectPackageDownload?>(null) }
     LaunchedEffect(showBranchSheet) { if (showBranchSheet) vm.loadBranches() }
     val context = LocalContext.current
     val externalUriHandler = rememberExternalUriHandler()
@@ -294,7 +295,7 @@ fun DetailScreen(
         awaitDispose { accessibility.removeTouchExplorationStateChangeListener(listener) }
     }
     // Keep the item transition enabled through the frame that publishes new first-page rows.
-    var animateRefreshChanges by remember(repoId, tab) { mutableStateOf(false) }
+    var animateRefreshChanges by remember(stateKey, tab) { mutableStateOf(false) }
     LaunchedEffect(tabReloading, tabEmpty, tabMoving, motion) {
         if (motion && !tabEmpty && !tabMoving && tabReloading) {
             animateRefreshChanges = true
@@ -304,9 +305,9 @@ fun DetailScreen(
         }
     }
     // Requests start on entry/tab selection, so switching tabs should not restart each grace period.
-    val readmePlaceholderReady = key(repoId, state.repo?.branch, state.readmeTargetPath) { firstPagePlaceholderReady(readmePending) }
-    val commitsPlaceholderReady = key(repoId, state.repo?.branch) { firstPagePlaceholderReady(commitsPending) }
-    val releasesPlaceholderReady = key(repoId) { firstPagePlaceholderReady(releasesPending) }
+    val readmePlaceholderReady = key(stateKey, state.displayExplicitBranch, state.readmeTargetPath) { firstPagePlaceholderReady(readmePending) }
+    val commitsPlaceholderReady = key(stateKey, state.displayExplicitBranch) { firstPagePlaceholderReady(commitsPending) }
+    val releasesPlaceholderReady = key(stateKey) { firstPagePlaceholderReady(releasesPending) }
     val showPlaceholders = when (tab) {
         DetailViewModel.DetailTab.README -> readmePlaceholderReady
         DetailViewModel.DetailTab.RELEASES -> releasesPlaceholderReady
@@ -315,7 +316,7 @@ fun DetailScreen(
     val placeholderCount = if (showPlaceholders) {
         historyPlaceholderCount(detailListState, tab, if (lookupTag != null) RELEASE_LOOKUP_KEY else HISTORY_TABS_KEY)
     } else 0
-    val historyOpacity = key(repoId, tab) {
+    val historyOpacity = key(stateKey, tab) {
         rememberHistoryContentOpacity(detailListState, tab, showPlaceholders, motion)
     }
     val historyFading by remember(historyOpacity) { derivedStateOf { historyOpacity.value < 1f } }
@@ -404,6 +405,8 @@ fun DetailScreen(
     val autoLinkedFmt = stringResource(R.string.detail_auto_linked)
     val needPermMsg = stringResource(R.string.detail_need_install_permission)
     val missingDownloadMsg = stringResource(R.string.download_missing)
+    val addedToast = stringResource(R.string.toast_subscription_added)
+    val removedFmt = stringResource(R.string.removed_named)
     val localVersion = remember(context, state.repo, state.installEpoch) {
         state.repo?.let { io.candy.tick.util.installedVersionName(context, it) }
     }
@@ -442,14 +445,23 @@ fun DetailScreen(
                         packageTag = event.tag
                         attempt++
                     }
+                    DetailViewModel.Event.SubscriptionAdded ->
+                        io.candy.tick.ui.common.Feedback.show(addedToast)
+                    is DetailViewModel.Event.SubscriptionRemoved ->
+                        io.candy.tick.ui.common.Feedback.show(removedFmt.format(event.displayName))
                 }
             }
         }
     }
 
     val repo = state.repo
-    val webUrl = remember(repo?.owner, repo?.repo) {
-        repo?.let { "https://github.com/${Uri.encode(it.owner)}/${Uri.encode(it.repo)}" }
+    val displayOwner = state.displayOwner
+    val displayRepo = state.displayRepo
+    val hasRepoIdentity = displayOwner != null && displayRepo != null
+    val webUrl = remember(displayOwner, displayRepo) {
+        if (displayOwner != null && displayRepo != null) {
+            "https://github.com/${Uri.encode(displayOwner)}/${Uri.encode(displayRepo)}"
+        } else null
     }
     // ── 一键翻译（BYOK：未配置 API 密钥时隐藏按钮，配置后按需翻译可见内容与 README）──
     val appState by app.container.appStateStore.state.collectAsStateWithLifecycle()
@@ -457,15 +469,15 @@ fun DetailScreen(
     val targetLang = remember(appState.settings.language) {
         app.container.translator.resolveTargetLanguage(appState.settings.language)
     }
-    var translateEnabled by rememberSaveable(repoId) { mutableStateOf(false) }
+    var translateEnabled by rememberSaveable(stateKey) { mutableStateOf(false) }
     LaunchedEffect(hasTranslationKey) {
         if (!hasTranslationKey) translateEnabled = false
     }
     var translating by remember { mutableStateOf(false) }
     var readmeTranslating by remember { mutableStateOf(false) }
     val anyTranslating = translating || readmeTranslating
-    var failedBodies by remember(repoId, targetLang) { mutableStateOf<Set<String>>(emptySet()) }
-    var translations by remember(repoId, targetLang) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var failedBodies by remember(stateKey, targetLang) { mutableStateOf<Set<String>>(emptySet()) }
+    var translations by remember(stateKey, targetLang) { mutableStateOf<Map<String, String>>(emptyMap()) }
     val translateFailedMsg = stringResource(R.string.detail_translate_failed)
     val visibleItemKeys by remember(detailListState) {
         derivedStateOf { detailListState.layoutInfo.visibleItemsInfo.map { it.key }.toSet() }
@@ -481,7 +493,7 @@ fun DetailScreen(
         hasTranslationKey,
         targetLang,
         tab,
-        repo?.id,
+        state.displayRepoId ?: stateKey,
     ) {
         if (!translateEnabled || !hasTranslationKey) {
             translating = false
@@ -623,7 +635,7 @@ fun DetailScreen(
                 interacted = true
                 false
             }
-            .pointerInput(repoId) {
+            .pointerInput(stateKey) {
                 awaitPointerEventScope {
                     do {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -658,9 +670,9 @@ fun DetailScreen(
                             }
                             Spacer(Modifier.width(8.dp))
                             val titleRevealPx = with(LocalDensity.current) { 56.dp.roundToPx() }
-                            val showTopTitle by remember(repo != null, titleRevealPx) {
+                            val showTopTitle by remember(hasRepoIdentity, titleRevealPx) {
                                 derivedStateOf {
-                                    repo == null ||
+                                    !hasRepoIdentity ||
                                         detailListState.firstVisibleItemIndex > 0 ||
                                         detailListState.firstVisibleItemScrollOffset > titleRevealPx
                                 }
@@ -677,7 +689,7 @@ fun DetailScreen(
                                     .then(if (!showTopTitle) Modifier.clearAndSetSemantics { } else Modifier),
                             ) {
                                 ScrollToTopTitle(
-                                    text = repo?.let { it.noteName ?: it.repo } ?: stringResource(R.string.detail_title),
+                                    text = state.displayTitle ?: stringResource(R.string.detail_title),
                                     actionLabel = if (detailAtTop && (
                                             (releasesTab && expandedNotes.count { it in releaseTagNames } > 0) ||
                                                 (commitsTab && expandedCommits.count { it in commitShas } > 0)
@@ -709,8 +721,27 @@ fun DetailScreen(
                                     } else null,
                                 )
                             }
+                            // 预览态且头卡已滚出视口时，在顶栏浮现快捷「添加订阅」按钮，无需滚回顶部
+                            if (state.isPreview && hasRepoIdentity && showTopTitle) {
+                                PressIconButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        vm.addToSubscriptions()
+                                    },
+                                    enabled = !state.addingSubscription,
+                                    contentDescription = stringResource(R.string.add_confirm),
+                                    containerColor = scheme.primaryVariant.copy(alpha = 0.14f),
+                                    glass = true,
+                                ) {
+                                    Icon(
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_add),
+                                        contentDescription = null,
+                                        tint = scheme.primaryVariant,
+                                    )
+                                }
+                            }
                             // 一键翻译总开关：仅在用户配置了 BYOK API 密钥后展示，翻译中在绘制层柔和呼吸避免顶栏全量重组
-                            if (hasTranslationKey) {
+                            if (hasTranslationKey && hasRepoIdentity) {
                                 TranslateTopBarButton(
                                     translateEnabled = translateEnabled,
                                     anyTranslating = anyTranslating,
@@ -723,17 +754,19 @@ fun DetailScreen(
                                 )
                             }
                             // 低频仓库级动作（打开网页 / 复制链接 / 移除订阅）统一收进「更多」，释放顶栏标题空间
-                            PressIconButton(
-                                onClick = { showMoreSheet = true },
-                                contentDescription = stringResource(R.string.detail_more_actions),
-                                containerColor = androidx.compose.ui.graphics.Color.Unspecified,
-                                glass = true,
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_more),
-                                    contentDescription = null,
-                                    tint = scheme.onBackground,
-                                )
+                            if (hasRepoIdentity) {
+                                PressIconButton(
+                                    onClick = { showMoreSheet = true },
+                                    contentDescription = stringResource(R.string.detail_more_actions),
+                                    containerColor = androidx.compose.ui.graphics.Color.Unspecified,
+                                    glass = true,
+                                ) {
+                                    Icon(
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_more),
+                                        contentDescription = null,
+                                        tint = scheme.onBackground,
+                                    )
+                                }
                             }
                         }
                     },
@@ -743,6 +776,28 @@ fun DetailScreen(
         },
     ) { padding ->
         val topPad = padding.calculateTopPadding()
+        if (!hasRepoIdentity) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = topPad, bottom = padding.calculateBottomPadding(), start = 16.dp, end = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (state.previewFailed != null) {
+                    io.candy.tick.ui.common.StatusPage(
+                        isError = true,
+                        title = stringResource(R.string.add_preview_failed),
+                        subtitle = io.candy.tick.ui.common.sourceErrorText(state.previewFailed),
+                        actionLabel = stringResource(R.string.retry),
+                        onAction = vm::retryInitialPreview,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    io.candy.tick.ui.common.LoadingDots(dotSize = 5.dp)
+                }
+            }
+            return@Scaffold
+        }
         io.candy.tick.ui.common.CandyPullToRefresh(
             requestState = vm.state,
             refreshing = { it.refreshing },
@@ -803,6 +858,10 @@ fun DetailScreen(
                             },
                             onInstallUpdate = { repo?.downloadedApk?.let { vm.installDownloaded(it, fromHeader = true) } },
                             onCancelDownload = vm::cancelDownload,
+                            onAddSubscription = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                vm.addToSubscriptions()
+                            },
                             translatedDescription = if (translateEnabled) {
                                 state.snapshot?.description?.trim()?.let { translations[it] }
                             } else null,
@@ -901,11 +960,10 @@ fun DetailScreen(
                 val activeTranslations = if (translateEnabled) translations else emptyMap()
                 when (tab) {
                     DetailViewModel.DetailTab.README -> {
-                        val currentRepo = repo ?: return@LazyColumn
                         readmeSection(
                             state = state,
-                            owner = currentRepo.owner,
-                            repo = currentRepo.repo,
+                            owner = displayOwner,
+                            repo = displayRepo,
                             githubApi = app.container.githubApi,
                             webViewHolder = readmeWebViewHolder,
                             contentModifier = historyRowModifier,
@@ -1050,6 +1108,7 @@ fun DetailScreen(
                             onInstallDownloaded = { vm.installDownloaded(it) },
                             onDeleteDownloaded = vm::deleteDownloaded,
                             onCancelDownload = vm::cancelDownload,
+                            allowDownload = state.isTracked,
                             translatedTexts = activeTranslations,
                             translateEnabled = translateEnabled,
                             failedBodies = failedBodies,
@@ -1074,7 +1133,7 @@ fun DetailScreen(
         show = showBranchSheet,
         state = state,
         onSelect = { selected ->
-            val effectiveCurrent = state.repo?.branch ?: state.snapshot?.defaultBranch
+            val effectiveCurrent = state.displayExplicitBranch ?: state.snapshot?.defaultBranch
             val effectiveSelected = selected ?: state.snapshot?.defaultBranch
             val changed = effectiveSelected != effectiveCurrent
             vm.setBranch(selected)
@@ -1098,8 +1157,9 @@ fun DetailScreen(
     // 更多操作浮层（收拢低频仓库级操作：完整路径展示 / 打开网页 / 复制链接 / 移除仓库）
     DetailMoreActionsSheet(
         show = showMoreSheet,
-        repoPath = repo?.let { "${it.owner}/${it.repo}" },
+        repoPath = if (displayOwner != null && displayRepo != null) "$displayOwner/$displayRepo" else null,
         webUrl = webUrl,
+        showRemove = state.isTracked,
         onRemove = {
             showMoreSheet = false
             showRemoveDialog = true
@@ -1107,11 +1167,17 @@ fun DetailScreen(
         onDismiss = { showMoreSheet = false },
     )
 
-    // 移除确认（破坏性操作）：show 直通，退场有动效
+    // 移除确认（破坏性操作）：show 直通，退场有动效；按关联应用与已下载包状态给出精准说明
+    val removeMessageRes = when {
+        repo?.linkedPackage != null && repo.downloadedApk != null -> R.string.remove_confirm_body_linked_with_apk
+        repo?.linkedPackage != null -> R.string.remove_confirm_body_linked
+        repo?.downloadedApk != null -> R.string.remove_confirm_body_with_apk
+        else -> R.string.remove_confirm_body
+    }
     DetailConfirmationSheet(
         show = showRemoveDialog && repo != null,
         title = stringResource(R.string.remove_confirm_title),
-        message = stringResource(R.string.remove_confirm_body, repo?.let { it.noteName ?: "${it.owner}/${it.repo}" }.orEmpty()),
+        message = stringResource(removeMessageRes, repo?.let { it.noteName ?: "${it.owner}/${it.repo}" }.orEmpty()),
         confirmText = stringResource(R.string.action_remove),
         destructive = true,
         onConfirm = {
@@ -1136,6 +1202,7 @@ fun DetailScreen(
     )
     ReadmeDownloadSheet(
         download = pendingReadmeDownload,
+        allowInAppDownload = state.isTracked,
         onDownloadInApp = { dl ->
             if (pendingReadmeDownload == null) return@ReadmeDownloadSheet
             pendingReadmeDownload = null
@@ -1165,6 +1232,7 @@ fun DetailScreen(
 @Composable
 private fun ReadmeDownloadSheet(
     download: io.candy.tick.util.ReadmeLinkAction.DirectPackageDownload?,
+    allowInAppDownload: Boolean,
     onDownloadInApp: (io.candy.tick.util.ReadmeLinkAction.DirectPackageDownload) -> Unit,
     onOpenInBrowser: (io.candy.tick.util.ReadmeLinkAction.DirectPackageDownload) -> Unit,
     onDismiss: () -> Unit,
@@ -1196,17 +1264,24 @@ private fun ReadmeDownloadSheet(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 val actionsEnabled = download != null
-                top.yukonga.miuix.kmp.basic.TextButton(
-                    text = stringResource(R.string.readme_download_via_app),
-                    onClick = { onDownloadInApp(active) },
-                    enabled = actionsEnabled,
-                    colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (allowInAppDownload) {
+                    top.yukonga.miuix.kmp.basic.TextButton(
+                        text = stringResource(R.string.readme_download_via_app),
+                        onClick = { onDownloadInApp(active) },
+                        enabled = actionsEnabled,
+                        colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 top.yukonga.miuix.kmp.basic.TextButton(
                     text = stringResource(R.string.readme_download_via_browser),
                     onClick = { onOpenInBrowser(active) },
                     enabled = actionsEnabled,
+                    colors = if (allowInAppDownload) {
+                        top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColors()
+                    } else {
+                        top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary()
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -1279,6 +1354,7 @@ private fun DetailMoreActionsSheet(
     show: Boolean,
     repoPath: String?,
     webUrl: String?,
+    showRemove: Boolean,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1359,20 +1435,22 @@ private fun DetailMoreActionsSheet(
                     )
                 }
             }
-            androidx.compose.foundation.layout.Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(cardShape)
-                    .background(groupBg),
-            ) {
-                DetailSheetActionRow(
-                    icon = R.drawable.ic_delete,
-                    title = stringResource(R.string.detail_remove_repo),
-                    titleColor = scheme.onErrorContainer,
-                    iconTint = scheme.onErrorContainer,
-                    badgeBg = dangerBadgeBg,
-                    onClick = onRemove,
-                )
+            if (showRemove) {
+                androidx.compose.foundation.layout.Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(cardShape)
+                        .background(groupBg),
+                ) {
+                    DetailSheetActionRow(
+                        icon = R.drawable.ic_delete,
+                        title = stringResource(R.string.detail_remove_repo),
+                        titleColor = scheme.onErrorContainer,
+                        iconTint = scheme.onErrorContainer,
+                        badgeBg = dangerBadgeBg,
+                        onClick = onRemove,
+                    )
+                }
             }
         }
     }

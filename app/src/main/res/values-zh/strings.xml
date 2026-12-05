@@ -65,8 +65,11 @@
     <string name="copy_repo_link">复制仓库链接</string>
     <string name="copy_repo_link_failed">仓库链接复制失败</string>
     <string name="detail_remove_repo">移除仓库</string>
-    <string name="remove_confirm_title">移除这个仓库？</string>
-    <string name="remove_confirm_body">将停止检查 %1$s 的更新。下次启动时会清理从此仓库下载的安装包。</string>
+    <string name="remove_confirm_title">移除仓库？</string>
+    <string name="remove_confirm_body">将停止检查 %1$s 的更新。</string>
+    <string name="remove_confirm_body_linked">将停止检查 %1$s 的更新，不会影响已安装的应用。</string>
+    <string name="remove_confirm_body_with_apk">将停止检查 %1$s 的更新。已下载的安装包将在下次启动时清理。</string>
+    <string name="remove_confirm_body_linked_with_apk">将停止检查 %1$s 的更新，不会影响已安装的应用。已下载的安装包将在下次启动时清理。</string>
     <string name="action_cancel">取消</string>
     <string name="action_remove">移除</string>
     <string name="empty_title">尚未订阅仓库</string>
@@ -198,12 +201,8 @@
     <string name="clear_input">清空输入</string>
     <string name="add_guide_title">粘贴仓库链接，或输入关键词搜索</string>
     <string name="add_guide_formats">支持 github.com/owner/repo 或 owner/repo</string>
-    <string name="add_back_to_results">返回搜索结果</string>
-    <string name="add_open_existing">打开已订阅的仓库</string>
     <string name="add_confirm">添加仓库</string>
-    <string name="add_matching_app">正在匹配本机应用</string>
     <string name="add_saving">正在添加仓库</string>
-    <string name="add_back_to_list">返回列表</string>
     <string name="add_discover_random_title">随机推荐</string>
     <string name="add_discover_shuffle">换一批</string>
     <string name="add_discover_trending_title">热门榜单</string>
@@ -235,7 +234,6 @@
     <string name="detail_auto_link_hint">关联已安装的「%1$s」</string>
     <string name="detail_auto_linked">已自动关联：%1$s</string>
     <string name="detail_linked_app">已关联：%1$s</string>
-    <string name="linked_app_pending">已关联应用</string>
     <string name="detail_link_change">更改关联应用</string>
     <string name="detail_unlink">解除关联</string>
     <string name="detail_delete_download">删除下载的安装包</string>

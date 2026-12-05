@@ -164,27 +164,33 @@ internal fun HeaderCard(
     onDownloadUpdate: () -> Unit,
     onInstallUpdate: () -> Unit,
     onCancelDownload: () -> Unit = {},
+    onAddSubscription: () -> Unit = {},
     translatedDescription: String? = null,
 ) {
-    val repo = state.repo ?: return
+    val owner = state.displayOwner ?: return
+    val repoName = state.displayRepo ?: return
+    val repo = state.repo
+    val isTracked = repo != null
     val snapshot = state.snapshot
     val defaultBranch = snapshot?.defaultBranch
-    val currentBranch = repo.branch ?: defaultBranch
-    val isNonDefaultBranch = repo.branch != null && repo.branch != defaultBranch
+    val explicitBranch = state.displayExplicitBranch
+    val currentBranch = explicitBranch ?: defaultBranch
+    val isNonDefaultBranch = explicitBranch != null && explicitBranch != defaultBranch
     val scheme = MiuixTheme.colorScheme
     val context = LocalContext.current
-    val linked = remember(context, repo.linkedPackage, repo.autoNote, repo.noteName, state.installEpoch) {
-        repo.linkedPackage?.let {
+    val linked = remember(context, repo?.linkedPackage, repo?.autoNote, repo?.noteName, state.installEpoch) {
+        repo?.linkedPackage?.let {
             val label = repo.noteName.takeIf { repo.autoNote } ?: io.candy.tick.util.labelOf(context, it) ?: it
             LinkRow(it, label, false)
         }
     }
-    val link = linked ?: state.linkSuggestion?.let { LinkRow(it.first, it.second, true) }
+    val link = if (isTracked) linked ?: state.linkSuggestion?.let { LinkRow(it.first, it.second, true) } else null
     val iconResult = rememberAppIconResult(link?.packageName, refreshKey = state.installEpoch)
     val avatar = repoAvatarIcon(linked?.packageName, iconResult.takeIf { linked != null })
-    val targetTitle = repo.noteName?.takeIf { it.isNotBlank() } ?: repo.repo
+    val targetTitle = repo?.noteName?.takeIf { it.isNotBlank() } ?: repoName
+    val headerKey = state.displayRepoId ?: "$owner/$repoName"
     // Keep the previous avatar, title, local version, and link row together while another app's icon is being read.
-    val headerApp by key(repo.id) {
+    val headerApp by key(headerKey) {
         produceState(
             HeaderApp(avatar, localVersion, targetTitle, link, iconResult),
             linked?.packageName,
@@ -203,8 +209,8 @@ internal fun HeaderCard(
         // 双层间距体系：跨组 8dp（Spacer）、组内 6dp——头卡多组累加，组距收紧一档防松散
         Column(modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
             RepoIdentityHeader(
-                owner = repo.owner,
-                repo = repo.repo,
+                owner = owner,
+                repo = repoName,
                 title = headerApp.title,
                 stars = snapshot?.stars,
                 branch = currentBranch,
@@ -223,8 +229,8 @@ internal fun HeaderCard(
                 },
             ) {
                 LinkedRepoAvatar(
-                    owner = repo.owner,
-                    repo = repo.repo,
+                    owner = owner,
+                    repo = repoName,
                     icon = headerApp.icon,
                     label = headerApp.title,
                 )
@@ -256,7 +262,7 @@ internal fun HeaderCard(
             // star 挪名称旁，push 时间由首页折叠卡表达）
 
             // ── 版本分区（有 tag 时显示分隔线 + 版本行 + 操作按钮）──
-            val isLinked = headerApp.link?.let { !it.suggested } == true
+            val isLinked = isTracked && headerApp.link?.let { !it.suggested } == true
             val apkTag = snapshot?.currentReleaseTag
             val tag = snapshot?.trackedReleaseTag(isLinked)
             val displayedVersion = headerApp.version.takeIf { isLinked }
@@ -273,8 +279,8 @@ internal fun HeaderCard(
                 Spacer(Modifier.height(6.dp))
                 LinkedVersionSummary(shown.tag, shown.local, shown.comparison)
             }
-            val hasUpdate = isLinked && apkTag != null && version?.comparison?.let { it > 0 } == true
-            val downloadedMatches = apkTag != null && repo.downloadedApk?.version == apkTag
+            val hasUpdate = isTracked && isLinked && apkTag != null && version?.comparison?.let { it > 0 } == true
+            val downloadedMatches = isTracked && apkTag != null && repo.downloadedApk?.version == apkTag
             val updatePhase = when {
                 // 进度必须绑定正在浏览的 tag：下载中改选资产/换版本后，旧传输不得显示到新版本行下
                 apkTag != null && state.download is RepoDownloadState.Active &&
@@ -325,10 +331,31 @@ internal fun HeaderCard(
                 }
             }
 
-            // ── 关联分区（始终存在，固定卡底）；前置 8dp 与上方版本区呼吸对称 ──
+            // ── 卡底分区：已订阅态为本地应用关联行，预览态为「添加订阅」主按钮（原地升级平滑过渡）──
             Spacer(Modifier.height(8.dp))
             SectionDivider()
-            LinkedAppRow(headerApp.link, headerApp.linkIcon, onChangeLinked, onLinkSuggestion, onUnlink)
+            val footerDuration = if (rememberMotionEnabled()) Motion.PHASE else 0
+            AnimatedContent(
+                targetState = isTracked,
+                transitionSpec = {
+                    (fadeIn(tween(footerDuration)) togetherWith fadeOut(tween(footerDuration / 2)))
+                        .using(SizeTransform(clip = false) { _, _ -> tween(footerDuration, easing = Motion.Decelerate) })
+                },
+                label = "headerFooterMode",
+            ) { trackedMode ->
+                if (trackedMode) {
+                    LinkedAppRow(headerApp.link, headerApp.linkIcon, onChangeLinked, onLinkSuggestion, onUnlink)
+                } else {
+                    PrimaryButton(
+                        text = stringResource(R.string.add_confirm),
+                        onClick = onAddSubscription,
+                        busyText = if (state.addingSubscription) stringResource(R.string.add_saving) else null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                    )
+                }
+            }
         }
     }
 }

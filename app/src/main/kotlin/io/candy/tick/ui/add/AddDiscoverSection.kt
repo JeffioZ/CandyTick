@@ -101,7 +101,7 @@ internal fun AddDiscoverSection(
     onSelectCategory: (DiscoverCategory) -> Unit,
     onShuffle: (DiscoverCategory) -> Unit,
     onRetry: (DiscoverCategory, Boolean) -> Unit,
-    onPick: (RepoInfo, ResultIcon?) -> Unit,
+    onPick: (RepoInfo) -> Unit,
 ) {
     val motion = rememberMotionEnabled()
     val scope = rememberCoroutineScope()
@@ -182,7 +182,7 @@ private fun DiscoverCategoryPage(
     isInitialPage: Boolean,
     onShuffle: () -> Unit,
     onRetry: (Boolean) -> Unit,
-    onPick: (RepoInfo, ResultIcon?) -> Unit,
+    onPick: (RepoInfo) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val shuffleRotation = remember(category) { Animatable(0f) }
@@ -275,7 +275,7 @@ private fun DiscoverCategoryPage(
 
                     item(key = "discover-random-header") {
                         RandomHeaderRow(
-                            shuffleEnabled = true,
+                            shuffleEnabled = !pageState.randomLoading,
                             rotationDegrees = shuffleRotation.value,
                             onShuffle = {
                                 shuffleGeneration++
@@ -291,8 +291,9 @@ private fun DiscoverCategoryPage(
                     }
 
                     item(key = "discover-random-cards") {
+                        val showRandomSkeleton = pageState.randomLoading && pageState.randomPicks.isEmpty()
                         AnimatedContent(
-                            targetState = shuffleGeneration to pageState.randomPicks,
+                            targetState = Triple(showRandomSkeleton, shuffleGeneration, pageState.randomPicks),
                             transitionSpec = {
                                 if (!motion) {
                                     EnterTransition.None togetherWith ExitTransition.None
@@ -303,8 +304,17 @@ private fun DiscoverCategoryPage(
                                 }
                             },
                             label = "randomPicks",
-                        ) { (_, picks) ->
+                        ) { (skeleton, _, picks) ->
                             when {
+                                skeleton -> {
+                                    val pulseState = rememberSkeletonPulseState(motion)
+                                    val baseColor = skeletonBaseColor()
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        repeat(2) {
+                                            DiscoverSkeletonCard(baseColor, pulseState)
+                                        }
+                                    }
+                                }
                                 pageState.randomAllSubscribed -> AllSubscribedPlaceholder()
                                 picks.isEmpty() -> Unit
                                 else -> {

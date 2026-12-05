@@ -67,8 +67,11 @@
     <string name="copy_repo_link">Copy repository link</string>
     <string name="copy_repo_link_failed">Couldn’t copy the repository link</string>
     <string name="detail_remove_repo">Remove repository</string>
-    <string name="remove_confirm_title">Remove this repository?</string>
-    <string name="remove_confirm_body">CandyTick will stop checking %1$s for updates. Packages downloaded from this repository will be removed the next time you open CandyTick.</string>
+    <string name="remove_confirm_title">Remove repository?</string>
+    <string name="remove_confirm_body">CandyTick will stop checking %1$s for updates.</string>
+    <string name="remove_confirm_body_linked">CandyTick will stop checking %1$s for updates. Your installed app won’t be affected.</string>
+    <string name="remove_confirm_body_with_apk">CandyTick will stop checking %1$s for updates. Downloaded packages from this repository will be removed the next time you open CandyTick.</string>
+    <string name="remove_confirm_body_linked_with_apk">CandyTick will stop checking %1$s for updates. Your installed app won’t be affected, and downloaded packages will be removed the next time you open CandyTick.</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_remove">Remove</string>
     <string name="empty_title">No repositories yet</string>
@@ -213,12 +216,8 @@
     <string name="clear_input">Clear input</string>
     <string name="add_guide_title">Paste a repository link, or search by keyword</string>
     <string name="add_guide_formats">github.com/owner/repo or owner/repo</string>
-    <string name="add_back_to_results">Back to results</string>
-    <string name="add_open_existing">Open existing subscription</string>
     <string name="add_confirm">Add repository</string>
-    <string name="add_matching_app">Looking for a matching app</string>
     <string name="add_saving">Adding repository</string>
-    <string name="add_back_to_list">Back to list</string>
     <string name="add_discover_random_title">Random picks</string>
     <string name="add_discover_shuffle">Shuffle</string>
     <string name="add_discover_trending_title">Trending</string>
@@ -250,7 +249,6 @@
     <string name="detail_auto_link_hint">Link to %1$s</string>
     <string name="detail_auto_linked">Auto-linked: %1$s</string>
     <string name="detail_linked_app">Linked: %1$s</string>
-    <string name="linked_app_pending">Linked app</string>
     <string name="detail_link_change">Change linked app</string>
     <string name="detail_unlink">Unlink</string>
     <string name="detail_delete_download">Delete downloaded package</string>

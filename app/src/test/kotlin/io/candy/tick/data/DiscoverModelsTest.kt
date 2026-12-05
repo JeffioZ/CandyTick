@@ -36,9 +36,29 @@ class DiscoverModelsTest {
 
     @Test fun categoryQueriesContainExpectedDateWindows() {
         val today = LocalDate.of(2026, 12, 2)
-        assertEquals("topic:android-app pushed:>=2026-09-03 stars:>100", DiscoverCategory.ANDROID.buildQuery(today))
-        assertEquals("topic:android-app created:>=2026-06-05 stars:30..5000", DiscoverCategory.NEW_APPS.buildQuery(today))
-        assertEquals("created:>=2026-11-18 stars:>100", DiscoverCategory.TRENDING.buildQuery(today))
+        assertEquals("topic:android-app archived:false pushed:>=2026-09-03 stars:>100", DiscoverCategory.ANDROID.buildQuery(today))
+        assertEquals("topic:android-app archived:false created:>=2026-06-05 stars:30..5000", DiscoverCategory.NEW_APPS.buildQuery(today))
+        assertEquals("archived:false created:>=2026-11-18 stars:>100", DiscoverCategory.TRENDING.buildQuery(today))
+        assertEquals(
+            "topic:android-app archived:false pushed:>=2025-12-02 stars:50..5000",
+            DiscoverCategory.ANDROID.buildRandomPoolQuery(today),
+        )
+        assertEquals(
+            "topic:android-app archived:false pushed:>=2025-12-02 created:>=2025-12-02 stars:20..1000",
+            DiscoverCategory.NEW_APPS.buildRandomPoolQuery(today),
+        )
+        assertEquals(
+            "archived:false pushed:>=2025-12-02 stars:100..5000",
+            DiscoverCategory.TRENDING.buildRandomPoolQuery(today),
+        )
+    }
+
+    @Test fun maintainedWithinChecksArchiveAndPushedWindow() {
+        val now = Instant.parse("2026-12-05T00:00:00Z")
+        assertTrue(sampleRepo(1).copy(pushedAt = Instant.parse("2026-01-01T00:00:00Z"), archived = false).isMaintainedWithin(365, now))
+        assertFalse(sampleRepo(2).copy(pushedAt = Instant.parse("2026-11-01T00:00:00Z"), archived = true).isMaintainedWithin(365, now))
+        assertFalse(sampleRepo(3).copy(pushedAt = Instant.parse("2025-11-01T00:00:00Z"), archived = false).isMaintainedWithin(365, now))
+        assertFalse(sampleRepo(4).copy(pushedAt = null, archived = false).isMaintainedWithin(365, now))
     }
 
     @Test fun cacheCodecRoundTripsAndHandlesCorruptInput() {

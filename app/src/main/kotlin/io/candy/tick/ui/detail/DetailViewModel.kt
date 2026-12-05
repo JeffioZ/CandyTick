@@ -10,13 +10,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.candy.tick.data.COMMITS_PER_PAGE
 import io.candy.tick.data.InstallManager
+import io.candy.tick.data.PROVIDER_GITHUB
 import io.candy.tick.data.RELEASES_PER_PAGE
 import io.candy.tick.data.ReadmeDocument
 import io.candy.tick.data.ReadmeLoadResult
+import io.candy.tick.data.RepoInfo
+import io.candy.tick.data.RepoInfoResult
 import io.candy.tick.data.RepoRepository
 import io.candy.tick.data.SourceError
+import io.candy.tick.data.SourceException
 import io.candy.tick.data.isInaccessible
 import io.candy.tick.data.model.ApkAsset
+import io.candy.tick.data.model.ApkPublication
 import io.candy.tick.data.model.BranchInfo
 import io.candy.tick.data.model.CommitRecord
 import io.candy.tick.data.model.RepoSnapshot
@@ -26,6 +31,7 @@ import io.candy.tick.data.model.DownloadedApk
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +39,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.map
@@ -40,14 +48,34 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
+sealed interface DetailTarget {
+    val routeKey: String
+
+    data class Tracked(val repoId: Long) : DetailTarget {
+        override val routeKey: String get() = "detail-$repoId"
+    }
+
+    data class Preview(
+        val owner: String,
+        val repo: String,
+        val repoId: Long? = null,
+        val provider: String = PROVIDER_GITHUB,
+    ) : DetailTarget {
+        override val routeKey: String get() = "preview-$provider-${owner.lowercase()}/${repo.lowercase()}"
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
 class DetailViewModel(
-    val repoId: Long,
+    val target: DetailTarget,
     private val repository: RepoRepository,
     private val installManager: InstallManager,
     private val downloadHost: RepoDownloadHost,
     context: Context,
     initialTab: DetailTab = DetailTab.README,
 ) : ViewModel() {
+
+    val repoId: Long get() = resolvedRepoId.value ?: -1L
 
     @Immutable
     data class ReadmeNavTarget(
@@ -58,6 +86,11 @@ class DetailViewModel(
     @Immutable
     data class UiState(
         val repo: TrackedRepo? = null,
+        val previewInfo: RepoInfo? = null,
+        val previewBranch: String? = null,
+        val previewProvider: String = PROVIDER_GITHUB,
+        val previewFailed: SourceError? = null,
+        val addingSubscription: Boolean = false,
         val snapshot: RepoSnapshot? = null,
         val manualRefresh: Boolean = false,
         val snapshotLoading: Boolean = false,
@@ -99,6 +132,16 @@ class DetailViewModel(
         val nextBranchPage: Int? = 1,
         val installEpoch: Int = 0, // ON_RESUME 递增：安装完成后破除版本对比的重组跳过
     ) {
+        val isTracked: Boolean get() = repo != null
+        val isPreview: Boolean get() = repo == null
+        val displayOwner: String? get() = repo?.owner ?: previewInfo?.owner
+        val displayRepo: String? get() = repo?.repo ?: previewInfo?.repo
+        val displayProvider: String get() = repo?.provider ?: previewProvider
+        val displayExplicitBranch: String? get() = if (repo != null) repo.branch else previewBranch
+        val displayBranch: String? get() = displayExplicitBranch ?: snapshot?.defaultBranch
+        val displayTitle: String? get() = repo?.let { it.noteName?.takeIf(String::isNotBlank) ?: it.repo } ?: previewInfo?.repo
+        val displayRepoId: Long? get() = repo?.id ?: previewInfo?.githubId
+
         val syncing: Boolean get() = snapshotLoading || commitsReloading || releasesReloading || readmeReloading
         val refreshing: Boolean get() = manualRefresh && syncing
 
@@ -123,6 +166,8 @@ class DetailViewModel(
         data class AutoLinked(val displayName: String) : Event
         data object DownloadMissing : Event
         data class ChoosePackage(val tag: String) : Event
+        data object SubscriptionAdded : Event
+        data class SubscriptionRemoved(val displayName: String) : Event
     }
 
     /** 详情页浏览页签：README / 发布 / 提交 */
@@ -131,16 +176,44 @@ class DetailViewModel(
     private val _events = Channel<Event>(Channel.BUFFERED)
     val events: Flow<Event> = _events.receiveAsFlow()
 
+    private val initialSeed: RepoInfo? = (target as? DetailTarget.Preview)?.let {
+        repository.peekPreviewSeed(it.owner, it.repo, it.provider)
+    }
+
+    private val initialTrackedId: Long? = when (target) {
+        is DetailTarget.Tracked -> target.repoId
+        is DetailTarget.Preview -> {
+            val repos = repository.state.value.repos
+            val byId = target.repoId?.takeIf { it > 0L } ?: initialSeed?.githubId?.takeIf { it > 0L }
+            byId ?: repos.firstOrNull {
+                it.provider == target.provider &&
+                    it.owner.equals(target.owner, ignoreCase = true) &&
+                    it.repo.equals(target.repo, ignoreCase = true)
+            }?.id
+        }
+    }
+
+    private val resolvedRepoId = MutableStateFlow<Long?>(initialTrackedId)
+
     private val _state = MutableStateFlow(repository.state.value.let { current ->
-        val tracked = current.repos.find { it.id == repoId }
-        val snapshot = current.snapshots[repoId]
+        val id = initialTrackedId
+        val tracked = id?.let { rid -> current.repos.find { it.id == rid } }
+        val previewTarget = target as? DetailTarget.Preview
+        val seed = if (tracked == null) initialSeed else null
+        val snapshot = if (tracked != null) current.snapshots[tracked.id] else seed?.toSnapshot()
         val cache = tracked?.let { DetailHistoryCache.pages(it) }
         val effectiveBranch = tracked?.branch ?: snapshot?.defaultBranch
         val commits = cache?.takeIf { it.branch == effectiveBranch }?.commits
         val releases = cache?.releases
-        val cachedReadme = tracked?.let { repository.peekCachedReadme(it.id, effectiveBranch, null) }
+        val cacheId = tracked?.id ?: seed?.githubId?.takeIf { it > 0L }
+        val cachedReadme = cacheId?.let { repository.peekCachedReadme(it, effectiveBranch, null) }
         UiState(
-            repo = tracked, snapshot = snapshot, tab = initialTab,
+            repo = tracked,
+            previewInfo = seed,
+            previewProvider = previewTarget?.provider ?: PROVIDER_GITHUB,
+            snapshot = snapshot,
+            snapshotLoading = tracked == null && seed == null,
+            tab = initialTab,
             readme = cachedReadme,
             commits = commits.orEmpty(), commitsEnd = commits != null && commits.size < COMMITS_PER_PAGE,
             releases = releases.orEmpty(), releasesEnd = releases != null && releases.size < RELEASES_PER_PAGE,
@@ -149,7 +222,8 @@ class DetailViewModel(
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private val appContext: Context = context.applicationContext
-    private val apkDir: File = File(context.filesDir, "apks/$repoId")
+    private fun apkDirFor(id: Long): File = File(appContext.filesDir, "apks/$id")
+    private fun currentRepoId(): Long? = _state.value.repo?.id ?: resolvedRepoId.value
     private val commitCursor = HistoryCursor(COMMITS_PER_PAGE, CommitRecord::sha)
     private val releaseCursor = HistoryCursor(RELEASES_PER_PAGE, ReleaseRecord::tagName)
     private val completedBranchDates = mutableSetOf<String>()
@@ -178,16 +252,22 @@ class DetailViewModel(
             _state.value = shown.copy(
                 manualRefresh = true, snapshotLoading = true,
                 readmeReloading = next.readmeReloading,
-                commitsReloading = true, commitsLoading = !shown.commitsEnd && !shown.commitsFailed,
-                releasesReloading = true, releasesLoading = !shown.releasesEnd && !shown.releasesFailed,
+                commitsReloading = next.commitsReloading,
+                commitsLoading = next.commitsReloading && !shown.commitsEnd && !shown.commitsFailed,
+                releasesReloading = next.releasesReloading,
+                releasesLoading = next.releasesReloading && !shown.releasesEnd && !shown.releasesFailed,
             )
         } else if (pending != null) {
             val applyPullReadme = pullReadmeGen == readmeGen
             pullReadmeGen = null
             pendingPull = null
             val store = repository.state.value
+            val id = currentRepoId()
+            val tracked = id?.let { rid -> store.repos.firstOrNull { it.id == rid } }
             _state.value = shown.copy(
-                repo = store.repos.firstOrNull { it.id == repoId }, snapshot = store.snapshots[repoId],
+                repo = tracked,
+                previewInfo = next.previewInfo,
+                snapshot = if (tracked != null) store.snapshots[tracked.id] else next.snapshot,
                 manualRefresh = false, snapshotLoading = next.snapshotLoading, banner = next.banner,
                 sourceGone = next.sourceGone,
                 readme = if (applyPullReadme) next.readme else shown.readme,
@@ -213,7 +293,7 @@ class DetailViewModel(
     // A candidate belongs to the repository and installed apps, independently of the current link.
     private var suggestionLookup: Pair<String, Int>? = null
 
-    private suspend fun resolveSuggestion(owner: String, repo: String) {
+    private suspend fun resolveSuggestion(id: Long, owner: String, repo: String) {
         val lookup = repo to _state.value.installEpoch
         if (lookup == suggestionLookup) return
         val candidate = withContext(Dispatchers.IO) {
@@ -227,7 +307,7 @@ class DetailViewModel(
                 io.candy.tick.util.AppMatcher.containmentSuggestion(appContext, repo)
             }
         }
-        if (repository.state.value.repos.find { it.id == repoId }?.repo != repo) return
+        if (repository.state.value.repos.find { it.id == id }?.repo != repo) return
         if (suggestionLookup?.let { it.first == repo && it.second > lookup.second } == true) return
         suggestionLookup = lookup
         _state.update { it.copy(linkSuggestion = candidate?.let { app -> app.packageName to app.label }) }
@@ -235,29 +315,47 @@ class DetailViewModel(
 
     init {
         viewModelScope.launch {
-            repository.state.collect {
-                val s = repository.state.value
-                val tracked = s.repos.find { it.id == repoId }
+            resolvedRepoId.filterNotNull().distinctUntilChanged().flatMapLatest { id ->
+                repository.state.map { s -> id to s }
+            }.collect { (id, s) ->
+                val tracked = s.repos.find { it.id == id }
                 _state.update {
                     val shown = it.repo
+                    if (tracked == null && it.previewInfo != null) {
+                        // 纯预览态，或从 RoutePreview 原地添加后又移除：保留内存快照与当前分支，原地降级回预览态
+                        if (shown != null) suggestionLookup = null
+                        return@update if (shown == null) it else it.copy(
+                            repo = null,
+                            previewBranch = shown.branch,
+                            snapshot = it.snapshot ?: it.previewInfo.toSnapshot(),
+                            linkSuggestion = null,
+                            download = null,
+                        )
+                    }
                     val holdOverview = it.refreshing && tracked != null && shown != null && tracked.addedAt == shown.addedAt
                     it.copy(
                         repo = if (holdOverview && (tracked.owner != shown.owner || tracked.repo != shown.repo)) {
                             tracked.copy(owner = shown.owner, repo = shown.repo)
                         } else tracked,
-                        snapshot = if (holdOverview) it.snapshot else s.snapshots[repoId],
+                        snapshot = when {
+                            holdOverview -> it.snapshot
+                            tracked != null -> s.snapshots[id] ?: it.snapshot
+                            else -> s.snapshots[id]
+                        },
                         linkSuggestion = if (it.repo?.repo == tracked?.repo) it.linkSuggestion else null,
                     )
                 }
             }
         }
         viewModelScope.launch {
-            combine(
-                repository.state.map { state ->
-                    state.repos.find { it.id == repoId }?.linkKey()
-                }.distinctUntilChanged(),
-                _state.map { it.installEpoch }.distinctUntilChanged(),
-            ) { key, _ -> key }.conflate().collect { key ->
+            resolvedRepoId.filterNotNull().distinctUntilChanged().flatMapLatest { id ->
+                combine(
+                    repository.state.map { state ->
+                        state.repos.find { it.id == id }?.linkKey()
+                    }.distinctUntilChanged(),
+                    _state.map { it.installEpoch }.distinctUntilChanged(),
+                ) { key, _ -> id to key }
+            }.conflate().collect { (id, key) ->
                 if (key == null) return@collect
                 if (key.pkg != null) {
                     val installed = withContext(Dispatchers.IO) {
@@ -270,52 +368,150 @@ class DetailViewModel(
                             true // A visibility restriction is not evidence of an uninstall.
                         }
                     }
-                    if (!installed && repository.state.value.repos.find { it.id == repoId }?.linkKey() == key) {
-                        repository.setLinkedPackage(repoId, null, autoClear = true, expectedPackage = key.pkg)
+                    if (!installed && repository.state.value.repos.find { it.id == id }?.linkKey() == key) {
+                        repository.setLinkedPackage(id, null, autoClear = true, expectedPackage = key.pkg)
                     }
                 } else {
                     val auto = if (key.dismissed) null else withContext(Dispatchers.IO) {
                         io.candy.tick.util.AppMatcher.bestAutoMatch(appContext, key.owner, key.repo)
                     }
-                    if (repository.state.value.repos.find { it.id == repoId }?.linkKey() != key) return@collect
+                    if (repository.state.value.repos.find { it.id == id }?.linkKey() != key) return@collect
                     if (auto != null) {
-                        if (repository.setLinkedPackage(repoId, auto.packageName, newLabel = auto.label, onlyIfUnlinked = true)) {
+                        if (repository.setLinkedPackage(id, auto.packageName, newLabel = auto.label, onlyIfUnlinked = true)) {
                             _events.send(Event.AutoLinked(auto.label.ifBlank { auto.packageName }))
                         }
                     } else {
-                        resolveSuggestion(key.owner, key.repo)
+                        resolveSuggestion(id, key.owner, key.repo)
                     }
                 }
             }
         }
         viewModelScope.launch {
             installManager.packageInstalled.collect { pkg ->
-                val repo = repository.state.value.repos.find { it.id == repoId } ?: return@collect
+                val id = currentRepoId() ?: return@collect
+                val repo = repository.state.value.repos.find { it.id == id } ?: return@collect
                 if (repo.linkedPackage == pkg || repo.linkedPackage == null) onAppResume()
             }
         }
         viewModelScope.launch {
             downloadHost.autoLinked.collect { (id, displayName) ->
-                if (id == repoId) _events.send(Event.AutoLinked(displayName))
+                if (id == currentRepoId()) _events.send(Event.AutoLinked(displayName))
             }
         }
         viewModelScope.launch {
-            installManager.resultsFor(repoId).collect { result ->
+            resolvedRepoId.filterNotNull().distinctUntilChanged().flatMapLatest { id ->
+                installManager.resultsFor(id)
+            }.collect { result ->
                 _events.send(Event.InstallResultEvent(result))
             }
         }
         // 下载进度按 repoId 重绑：App 级宿主持有状态，离开详情页不中断（重进接上进度）
         viewModelScope.launch {
-            downloadHost.states.collect { m ->
-                _state.update { it.copy(download = m[repoId]) }
+            resolvedRepoId.filterNotNull().distinctUntilChanged().flatMapLatest { id ->
+                downloadHost.states.map { it[id] }
+            }.collect { transfer ->
+                _state.update { it.copy(download = transfer) }
             }
         }
-        refresh(silent = true)
+        when {
+            _state.value.isTracked -> refresh(silent = true)
+            _state.value.previewInfo != null -> loadActivePreviewTab()
+            else -> loadInitialPreview()
+        }
+    }
+
+    private fun loadActivePreviewTab() {
+        when (_state.value.tab) {
+            DetailTab.README -> ensureReadmeLoaded()
+            DetailTab.RELEASES -> {
+                val s = _state.value
+                if (!s.releasesLoading && !s.releasesReloading && s.releases.isEmpty() && !s.releasesEnd && !s.releasesFailed) {
+                    loadReleases()
+                }
+            }
+            DetailTab.COMMITS -> {
+                val s = _state.value
+                if (!s.commitsLoading && !s.commitsReloading && s.commits.isEmpty() && !s.commitsEnd && !s.commitsFailed) {
+                    loadCommits()
+                }
+            }
+        }
+    }
+
+    fun retryInitialPreview() {
+        if (_state.value.isTracked || _state.value.previewInfo != null) {
+            refresh()
+            return
+        }
+        loadInitialPreview()
+    }
+
+    private fun loadInitialPreview() {
+        val previewTarget = target as? DetailTarget.Preview ?: return
+        _state.update { it.copy(snapshotLoading = true, previewFailed = null, banner = null) }
+        viewModelScope.launch {
+            try {
+                when (val res = repository.addPreview(previewTarget.owner, previewTarget.repo, previewTarget.provider)) {
+                    is RepoInfoResult.Fetched -> {
+                        val info = res.info
+                        repository.putPreviewSeed(info, previewTarget.provider)
+                        val existingTracked = repository.state.value.repos.find { it.id == info.githubId }
+                        resolvedRepoId.value = info.githubId
+                        if (existingTracked != null) {
+                            _state.update {
+                                it.copy(
+                                    repo = existingTracked,
+                                    previewInfo = info,
+                                    snapshot = repository.state.value.snapshots[info.githubId] ?: info.toSnapshot(),
+                                    snapshotLoading = false,
+                                    previewFailed = null,
+                                )
+                            }
+                            refresh(silent = true)
+                        } else {
+                            val cachedReadme = repository.peekCachedReadme(info.githubId, info.defaultBranch, null)
+                            _state.update {
+                                it.copy(
+                                    previewInfo = info,
+                                    snapshot = info.toSnapshot(),
+                                    snapshotLoading = false,
+                                    previewFailed = null,
+                                    readme = it.readme ?: cachedReadme,
+                                )
+                            }
+                            loadActivePreviewTab()
+                        }
+                    }
+                    RepoInfoResult.NotModified -> {
+                        _state.update { it.copy(snapshotLoading = false, previewFailed = SourceError.Http(304)) }
+                    }
+                }
+            } catch (e: SourceException) {
+                _state.update { it.copy(snapshotLoading = false, previewFailed = e.error) }
+            } catch (_: Exception) {
+                _state.update { it.copy(snapshotLoading = false, previewFailed = SourceError.NetworkUnreachable) }
+            }
+        }
     }
 
     fun setTab(newTab: DetailTab) {
         _state.update { it.copy(tab = newTab) }
-        if (newTab == DetailTab.README) ensureReadmeLoaded()
+        if (_state.value.isPreview && _state.value.previewInfo == null) return
+        when (newTab) {
+            DetailTab.README -> ensureReadmeLoaded()
+            DetailTab.RELEASES -> {
+                val s = _state.value
+                if (!s.releasesLoading && !s.releasesReloading && s.releases.isEmpty() && !s.releasesEnd && !s.releasesFailed) {
+                    loadReleases()
+                }
+            }
+            DetailTab.COMMITS -> {
+                val s = _state.value
+                if (!s.commitsLoading && !s.commitsReloading && s.commits.isEmpty() && !s.commitsEnd && !s.commitsFailed) {
+                    loadCommits()
+                }
+            }
+        }
     }
 
     fun ensureReadmeLoaded() {
@@ -431,8 +627,16 @@ class DetailViewModel(
         }
         findIn(_state.value.releases)?.let { return it }
         if (tag == null) return null
+        val cur = _state.value
         return try {
-            val rel = repository.releaseByTag(repoId, tag) ?: return null
+            val rel = if (cur.isTracked) {
+                val id = cur.repo?.id ?: return null
+                repository.releaseByTag(id, tag)
+            } else {
+                val owner = cur.displayOwner ?: return null
+                val repo = cur.displayRepo ?: return null
+                repository.previewReleaseByTag(owner, repo, tag, cur.displayProvider)
+            } ?: return null
             val asset = rel.apkAssets.firstOrNull { it.name.equals(fileName, ignoreCase = true) } ?: return null
             rel to asset
         } catch (_: Exception) {
@@ -471,9 +675,11 @@ class DetailViewModel(
         viewModelScope.launch {
             // 若内存无快取，先尝试极速读取磁盘缓存，避免无谓骨架闪烁
             val current = _state.value
-            if (current.readme == null && !forceRefresh) {
-                val effectiveBranch = refOverride ?: current.repo?.branch ?: current.snapshot?.defaultBranch
-                val disk = repository.readCachedReadme(repoId, effectiveBranch, path)
+            val trackedId = current.repo?.id
+            val cacheId = trackedId ?: current.displayRepoId?.takeIf { it > 0L }
+            val effectiveBranch = refOverride ?: current.displayBranch
+            if (current.readme == null && !forceRefresh && cacheId != null) {
+                val disk = repository.readCachedReadme(cacheId, effectiveBranch, path)
                 if (disk != null && gen == readmeGen) {
                     _state.update {
                         if (it.readme == null) it.copy(readme = disk, readmeNotFound = false, readmeError = null)
@@ -481,12 +687,30 @@ class DetailViewModel(
                     }
                 }
             }
-            val result = repository.loadReadme(
-                repoId = repoId,
-                path = path,
-                refOverride = refOverride,
-                forceRefresh = forceRefresh,
-            )
+            val result = if (trackedId != null) {
+                repository.loadReadme(
+                    repoId = trackedId,
+                    path = path,
+                    refOverride = refOverride,
+                    forceRefresh = forceRefresh,
+                )
+            } else {
+                val owner = current.displayOwner
+                val repo = current.displayRepo
+                if (owner == null || repo == null) {
+                    ReadmeLoadResult.NotFound
+                } else {
+                    repository.previewReadme(
+                        owner = owner,
+                        repo = repo,
+                        providerName = current.displayProvider,
+                        branch = effectiveBranch,
+                        path = path,
+                        cacheRepoId = cacheId,
+                        forceRefresh = forceRefresh,
+                    )
+                }
+            }
             if (gen != readmeGen) return@launch
             val apply: (UiState) -> UiState = { s ->
                 when (result) {
@@ -531,7 +755,15 @@ class DetailViewModel(
     /** A notification or a package selection can target a release outside the loaded history. */
     suspend fun findRelease(tag: String): SourceError? {
         return try {
-            val release = repository.releaseByTag(repoId, tag)
+            val cur = _state.value
+            val release = if (cur.isTracked) {
+                val id = cur.repo?.id ?: return SourceError.NotFound
+                repository.releaseByTag(id, tag)
+            } else {
+                val owner = cur.displayOwner ?: return SourceError.NotFound
+                val repo = cur.displayRepo ?: return SourceError.NotFound
+                repository.previewReleaseByTag(owner, repo, tag, cur.displayProvider)
+            }
             if (release?.tagName != tag) return SourceError.NotFound
             _state.update { it.copy(requestedRelease = release) }
             null
@@ -543,13 +775,14 @@ class DetailViewModel(
     fun markVisibleActivity(releaseTags: Set<String> = emptySet(), commitShas: Set<String> = emptySet()) {
         if (releaseTags.isEmpty() && commitShas.isEmpty()) return
         val history = _state.value
-        val linked = history.repo?.linkedPackage != null
+        val id = history.repo?.id ?: return // 预览态不记录活动已读
+        val linked = history.repo.linkedPackage != null
         val releaseHead = history.releases.take(RELEASES_PER_PAGE)
             .firstOrNull { if (linked) it.apkAssets.isNotEmpty() else it.tagName.isNotEmpty() }
             ?.tagName?.takeIf { it in releaseTags }
         val commitHead = history.commits.firstOrNull()?.sha?.takeIf { it in commitShas }
         viewModelScope.launch {
-            repository.markActivityRead(repoId, releaseTags, commitShas, releaseHead, commitHead)
+            repository.markActivityRead(id, releaseTags, commitShas, releaseHead, commitHead)
         }
     }
 
@@ -563,7 +796,14 @@ class DetailViewModel(
         if (current.branchesLoading) return
         _state.update { it.copy(branchesLoading = true, branchesFailed = false) }
         viewModelScope.launch {
-            val result = repository.branchPage(repoId, page)
+            val trackedId = current.repo?.id
+            val result = if (trackedId != null) {
+                repository.branchPage(trackedId, page)
+            } else {
+                val owner = current.displayOwner
+                val repo = current.displayRepo
+                if (owner != null && repo != null) repository.previewBranchPage(owner, repo, page, current.displayProvider) else null
+            }
             if (result == null) {
                 _state.update { it.copy(branchesLoading = false, branchesFailed = true) }
                 return@launch
@@ -583,13 +823,15 @@ class DetailViewModel(
     suspend fun loadVisibleBranchDates(visible: List<String>) {
         val wanted = visible.filterNot { it in completedBranchDates }
         if (wanted.isEmpty()) return
-        repository.branchDates(repoId, wanted, startRequest = {
+        val current = _state.value
+        val startRequest: (String) -> Boolean = {
             val anonymous = !(appContext as CandyTickApp).container.githubApi.hasToken
             if (anonymous && anonymousDateRequests >= 20) false else {
                 if (anonymous) anonymousDateRequests++
                 true
             }
-        }) { name, date ->
+        }
+        val onDate: (String, Instant?) -> Unit = { name, date ->
             completedBranchDates.add(name)
             if (date != null) _state.update { state ->
                 state.copy(branches = state.branches?.map { row ->
@@ -597,20 +839,39 @@ class DetailViewModel(
                 })
             }
         }
+        val trackedId = current.repo?.id
+        if (trackedId != null) {
+            repository.branchDates(trackedId, wanted, startRequest = startRequest, onDate = onDate)
+        } else {
+            val owner = current.displayOwner ?: return
+            val repo = current.displayRepo ?: return
+            repository.previewBranchDates(owner, repo, wanted, current.displayProvider, startRequest = startRequest, onDate = onDate)
+        }
     }
 
-    /** 切换浏览分支：落库 + 重置提交列表与 README 栈（发布列表仍按仓库级，不动） */
+    /** 切换浏览分支：已订阅落库 / 预览态仅存内存 + 重置提交列表与 README 栈（发布列表仍按仓库级，不动） */
     fun setBranch(branch: String?) {
-        if (_state.value.repo?.branch == branch) return
+        val cur = _state.value
+        if (cur.displayExplicitBranch == branch) return
         viewModelScope.launch {
-            repository.setBranch(repoId, branch)
+            val trackedId = cur.repo?.id
+            if (trackedId != null) {
+                repository.setBranch(trackedId, branch)
+            }
             commitCursor.reset()
             commitsGen++
             readmeGen++
             detachReadmeFromPull()
-            pendingPull = pendingPull?.forNewBranch()
-            _state.update { it.forNewBranch() }
-            loadCommits()
+            pendingPull = pendingPull?.forNewBranch()?.let {
+                if (trackedId == null) it.copy(previewBranch = branch) else it
+            }
+            _state.update {
+                val reset = it.forNewBranch()
+                if (trackedId == null) reset.copy(previewBranch = branch) else reset
+            }
+            if (trackedId != null || _state.value.tab == DetailTab.COMMITS) {
+                loadCommits()
+            }
             if (_state.value.tab == DetailTab.README) {
                 loadReadme(reloading = false, forceRefresh = false)
             }
@@ -620,7 +881,12 @@ class DetailViewModel(
     /** The header and active pages are independent. Start each once for this visit,
      * keeping previous results visible until their replacements arrive. */
     fun refresh(silent: Boolean = false) {
-        if (!silent && _state.value.requestedRelease != null) _state.update { it.copy(requestedRelease = null) }
+        val cur = _state.value
+        if (!cur.isTracked && cur.previewInfo == null) {
+            loadInitialPreview()
+            return
+        }
+        if (!silent && cur.requestedRelease != null) _state.update { it.copy(requestedRelease = null) }
         if ((pendingPull ?: _state.value).syncing) {
             // A user pull can take over the requests already started on entry.
             if (!silent && pendingPull == null) updateHistory {
@@ -639,47 +905,94 @@ class DetailViewModel(
             }
             return
         }
-        val shouldReloadReadme = _state.value.tab == DetailTab.README || _state.value.readme != null
-        commitCursor.startReload()
-        releaseCursor.startReload()
-        commitsGen++
-        releasesGen++
+        val isTrackedNow = cur.isTracked
+        val shouldReloadReadme = cur.tab == DetailTab.README || cur.readme != null
+        val shouldReloadCommits = isTrackedNow || cur.tab == DetailTab.COMMITS || cur.commits.isNotEmpty()
+        val shouldReloadReleases = isTrackedNow || cur.tab == DetailTab.RELEASES || cur.releases.isNotEmpty()
+        if (shouldReloadCommits) {
+            commitCursor.startReload()
+            commitsGen++
+        }
+        if (shouldReloadReleases) {
+            releaseCursor.startReload()
+            releasesGen++
+        }
         updateHistory {
             it.copy(
                 manualRefresh = !silent,
                 snapshotLoading = true,
                 banner = null,
                 readmeReloading = shouldReloadReadme,
-                commitsLoading = false, commitsReloading = true, commitsPagingPaused = false,
-                releasesLoading = false, releasesReloading = true, releasesPagingPaused = false,
+                commitsLoading = false, commitsReloading = shouldReloadCommits, commitsPagingPaused = false,
+                releasesLoading = false, releasesReloading = shouldReloadReleases, releasesPagingPaused = false,
             )
         }
         if (shouldReloadReadme) {
             loadReadme(reloading = true, forceRefresh = !silent)
         }
-        loadCommits()
-        loadReleases()
+        if (shouldReloadCommits) loadCommits()
+        if (shouldReloadReleases) loadReleases()
         viewModelScope.launch {
-            val checkedBranch = repository.state.value.repos.firstOrNull { it.id == repoId }?.branch
-            val error = try {
-                repository.refreshRepo(repoId)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                SourceError.NetworkUnreachable
-            }
-            val currentBranch = repository.state.value.repos.firstOrNull { it.id == repoId }?.branch
-            updateHistory {
-                val banner = when {
-                    error == SourceError.BranchUnavailable && checkedBranch != currentBranch -> it.banner
-                    error == null && it.banner == SourceError.BranchUnavailable -> it.banner
-                    else -> error
+            val trackedId = _state.value.repo?.id
+            if (trackedId != null) {
+                val checkedBranch = repository.state.value.repos.firstOrNull { it.id == trackedId }?.branch
+                val error = try {
+                    repository.refreshRepo(trackedId)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    SourceError.NetworkUnreachable
                 }
-                it.copy(
-                    snapshotLoading = false,
-                    banner = banner,
-                    sourceGone = error?.isInaccessible == true,
-                ).withManualRefresh()
+                val currentBranch = repository.state.value.repos.firstOrNull { it.id == trackedId }?.branch
+                updateHistory {
+                    val banner = when {
+                        error == SourceError.BranchUnavailable && checkedBranch != currentBranch -> it.banner
+                        error == null && it.banner == SourceError.BranchUnavailable -> it.banner
+                        else -> error
+                    }
+                    it.copy(
+                        snapshotLoading = false,
+                        banner = banner,
+                        sourceGone = error?.isInaccessible == true,
+                    ).withManualRefresh()
+                }
+            } else {
+                val owner = cur.displayOwner
+                val repo = cur.displayRepo
+                var fetchedInfo: RepoInfo? = null
+                val error = if (owner == null || repo == null) {
+                    SourceError.NotFound
+                } else {
+                    try {
+                        when (val res = repository.addPreview(owner, repo, cur.displayProvider)) {
+                            is RepoInfoResult.Fetched -> {
+                                fetchedInfo = res.info
+                                repository.putPreviewSeed(res.info, cur.displayProvider)
+                                resolvedRepoId.value = res.info.githubId
+                                null
+                            }
+                            RepoInfoResult.NotModified -> null
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: SourceException) {
+                        e.error
+                    } catch (_: Exception) {
+                        SourceError.NetworkUnreachable
+                    }
+                }
+                updateHistory {
+                    val nextSnapshot = fetchedInfo?.toSnapshot()?.copy(
+                        latestRelease = it.snapshot?.latestRelease,
+                    ) ?: it.snapshot
+                    it.copy(
+                        previewInfo = fetchedInfo ?: it.previewInfo,
+                        snapshot = nextSnapshot,
+                        snapshotLoading = false,
+                        banner = error,
+                        sourceGone = error?.isInaccessible == true,
+                    ).withManualRefresh()
+                }
             }
         }
     }
@@ -692,18 +1005,28 @@ class DetailViewModel(
         val gen = commitsGen
         updateHistory { it.copy(commitsLoading = true) }
         viewModelScope.launch {
+            val trackedId = current.repo?.id
             val store = repository.state.value
-            val tracked = store.repos.firstOrNull { it.id == repoId }
-            val branch = tracked?.branch ?: store.snapshots[repoId]?.defaultBranch
+            val tracked = trackedId?.let { rid -> store.repos.firstOrNull { it.id == rid } }
+            val branch = current.displayBranch
+            val explicitBranch = current.displayExplicitBranch
             val cache = if (page == 1 && tracked != null) DetailHistoryCache.pages(tracked) else null
             val request = cache?.let { ++it.commitRequest }
             var unavailable = false
             val data = try {
-                repository.commits(repoId, page)
+                if (tracked != null) {
+                    repository.commits(tracked.id, page)
+                } else {
+                    val owner = current.displayOwner
+                    val repo = current.displayRepo
+                    if (owner != null && repo != null) {
+                        repository.previewCommits(owner, repo, page, explicitBranch, current.displayProvider)
+                    } else null
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: io.candy.tick.data.SourceException) {
-                unavailable = tracked?.branch != null && e.error == SourceError.BranchUnavailable
+                unavailable = explicitBranch != null && e.error == SourceError.BranchUnavailable
                 null
             } catch (_: Exception) {
                 null
@@ -739,11 +1062,20 @@ class DetailViewModel(
         val gen = releasesGen
         updateHistory { it.copy(releasesLoading = true) }
         viewModelScope.launch {
-            val tracked = repository.state.value.repos.firstOrNull { it.id == repoId }
+            val trackedId = current.repo?.id
+            val tracked = trackedId?.let { rid -> repository.state.value.repos.firstOrNull { it.id == rid } }
             val cache = if (page == 1 && tracked != null) DetailHistoryCache.pages(tracked) else null
             val request = cache?.let { ++it.releaseRequest }
             val data = try {
-                repository.releases(repoId, page)
+                if (tracked != null) {
+                    repository.releases(tracked.id, page)
+                } else {
+                    val owner = current.displayOwner
+                    val repo = current.displayRepo
+                    if (owner != null && repo != null) {
+                        repository.previewReleases(owner, repo, page, current.displayProvider)
+                    } else null
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -755,7 +1087,14 @@ class DetailViewModel(
             }
             updateHistory {
                 val result = releaseCursor.accept(it.releases, it.releasesEnd, page, data, it.releasesReloading && !it.manualRefresh)
+                val nextSnapshot = if (it.isPreview && page == 1 && !data.isNullOrEmpty() && it.snapshot != null) {
+                    val latest = data.firstOrNull { r -> r.tagName.isNotEmpty() }
+                    if (latest != null) {
+                        it.snapshot.copy(latestRelease = ApkPublication(latest.tagName, latest.publishedAt))
+                    } else it.snapshot
+                } else it.snapshot
                 it.copy(
+                    snapshot = nextSnapshot,
                     releases = result.rows,
                     releasesLoading = false, releasesReloading = false,
                     releasesPagingPaused = releaseCursor.pagingPaused && !result.end,
@@ -767,15 +1106,32 @@ class DetailViewModel(
         }
     }
 
+    /** 预览态一键添加订阅：落库后由 repository.state 自动原地升级为 Tracked 模式 */
+    fun addToSubscriptions() {
+        val current = _state.value
+        if (current.isTracked || current.addingSubscription) return
+        val info = current.previewInfo ?: return
+        _state.update { it.copy(addingSubscription = true) }
+        viewModelScope.launch {
+            val result = repository.addRepo(info, branch = current.previewBranch)
+            resolvedRepoId.value = info.githubId
+            _state.update { it.copy(addingSubscription = false) }
+            if (result is RepoRepository.AddResult.Added) {
+                _events.send(Event.SubscriptionAdded)
+            }
+        }
+    }
+
     fun selectAsset(releaseKey: String, asset: ApkAsset) {
         _state.update { it.copy(selectedAssets = it.selectedAssets + (releaseKey to asset)) }
     }
 
     /** 下载 APK → App 级宿主（离开详情页不中断；完成落库/自动关联/自动安装均在宿主） */
     fun downloadAsset(release: ReleaseRecord, asset: ApkAsset, fromHeader: Boolean = false) {
+        val id = _state.value.repo?.id ?: return
         markVisibleActivity(releaseTags = setOf(release.tagName))
         downloadHost.download(
-            repoId = repoId,
+            repoId = id,
             release = release,
             asset = asset,
             fromHeader = fromHeader,
@@ -783,7 +1139,10 @@ class DetailViewModel(
     }
 
     /** 取消下载：停任务 + 清半成品，状态归位让动作区回到「下载」相 */
-    fun cancelDownload() = downloadHost.cancel(repoId)
+    fun cancelDownload() {
+        val id = _state.value.repo?.id ?: return
+        downloadHost.cancel(id)
+    }
 
     fun retryDownload(release: ReleaseRecord, asset: ApkAsset) = downloadAsset(release, asset)
 
@@ -798,6 +1157,7 @@ class DetailViewModel(
      */
     fun downloadUpdate() {
         val s = _state.value
+        if (!s.isTracked) return
         val tag = s.snapshot?.currentReleaseTag ?: return
         val release = s.releases.find { it.tagName == tag } ?: s.requestedRelease?.takeIf { it.tagName == tag } ?: run {
             choosePackage(tag)
@@ -829,17 +1189,18 @@ class DetailViewModel(
 
     /** 下载保留复用：已下载过的文件直接安装 */
     fun installDownloaded(record: DownloadedApk, fromHeader: Boolean = false) {
-        if (repository.state.value.repos.find { it.id == repoId }?.downloadedApk != record) return
-        val file = File(apkDir, record.fileName)
+        val id = _state.value.repo?.id ?: return
+        if (repository.state.value.repos.find { it.id == id }?.downloadedApk != record) return
+        val file = File(apkDirFor(id), record.fileName)
         if (!file.isFile) {
             viewModelScope.launch {
-                downloadHost.deleteRecord(repoId, record)
+                downloadHost.deleteRecord(id, record)
                 _events.send(Event.DownloadMissing)
             }
             return
         }
         viewModelScope.launch {
-            if (!downloadHost.installRetained(repoId, record, fromHeader) && fromHeader) {
+            if (!downloadHost.installRetained(id, record, fromHeader) && fromHeader) {
                 choosePackage(record.version)
             }
         }
@@ -847,33 +1208,44 @@ class DetailViewModel(
 
     /** Only remove the file the user saw, even if a newer transfer finishes during the tap. */
     fun deleteDownloaded(record: DownloadedApk) {
+        val id = _state.value.repo?.id ?: return
         viewModelScope.launch {
-            downloadHost.deleteRecord(repoId, record)
+            downloadHost.deleteRecord(id, record)
         }
     }
 
     /** 关联 / 解除；newLabel 供手选与建议路径传入（自定义备注由 autoNote 标记保护） */
     fun setLinkedApp(packageName: String?, newLabel: String? = null) {
+        val repo = _state.value.repo ?: return
+        val id = repo.id
         viewModelScope.launch {
             if (packageName == null) {
-                val repo = _state.value.repo ?: return@launch
                 val previous = repo.linkedPackage ?: return@launch
                 // Prepare the next row while its current linked app is still visible.
-                resolveSuggestion(repo.owner, repo.repo)
-                repository.setLinkedPackage(repoId, null, expectedPackage = previous)
+                resolveSuggestion(id, repo.owner, repo.repo)
+                repository.setLinkedPackage(id, null, expectedPackage = previous)
             } else {
-                repository.setLinkedPackage(repoId, packageName, newLabel)
+                repository.setLinkedPackage(id, packageName, newLabel)
             }
         }
     }
 
     /** 详情页删除入口（确认对话框后调用；下载的 APK 文件保留） */
     fun removeRepo(onRemoved: () -> Unit) {
+        val current = _state.value
+        val tracked = current.repo ?: return
+        val id = tracked.id
+        val downgradeToPreview = target is DetailTarget.Preview && current.previewInfo != null
+        val displayName = tracked.noteName?.takeIf(String::isNotBlank) ?: tracked.repo
         // 退订清场：撤掉在跑的下载任务（否则孤儿 job 会继续下完并给已退订仓库自动装包）
-        downloadHost.clear(repoId)
+        downloadHost.clear(id)
         viewModelScope.launch {
-            repository.removeRepo(repoId)
-            onRemoved()
+            repository.removeRepo(id)
+            if (downgradeToPreview) {
+                _events.send(Event.SubscriptionRemoved(displayName))
+            } else {
+                onRemoved()
+            }
         }
     }
 

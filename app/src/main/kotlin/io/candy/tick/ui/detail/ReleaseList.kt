@@ -167,6 +167,7 @@ fun LazyListScope.releaseList(
     onInstallDownloaded: (DownloadedApk) -> Unit,
     onDeleteDownloaded: (DownloadedApk) -> Unit,
     onCancelDownload: () -> Unit,
+    allowDownload: Boolean = true,
     translatedTexts: Map<String, String> = emptyMap(),
     translateEnabled: Boolean = false,
     failedBodies: Set<String> = emptySet(),
@@ -210,6 +211,7 @@ fun LazyListScope.releaseList(
             },
             onDeleteDownloaded = onDeleteDownloaded,
             onCancelDownload = onCancelDownload,
+            allowDownload = allowDownload,
             translatedTexts = translatedTexts,
             translateEnabled = translateEnabled,
             failedBodies = failedBodies,
@@ -254,6 +256,7 @@ private fun ReleaseCard(
     onInstallDownloaded: (DownloadedApk) -> Unit,
     onDeleteDownloaded: (DownloadedApk) -> Unit,
     onCancelDownload: () -> Unit,
+    allowDownload: Boolean = true,
     translatedTexts: Map<String, String> = emptyMap(),
     translateEnabled: Boolean = false,
     failedBodies: Set<String> = emptySet(),
@@ -391,7 +394,7 @@ private fun ReleaseCard(
                         ) { bodyText ->
                             ReleaseNotesBody(
                                 markdown = bodyText,
-                                repoSlug = state.repo?.let { "${it.owner}/${it.repo}" },
+                                repoSlug = state.displayOwner?.let { o -> state.displayRepo?.let { r -> "$o/$r" } },
                                 repoUrl = htmlBase,
                                 tag = release.tagName,
                                 maxHeight = 260.dp,
@@ -431,16 +434,18 @@ private fun ReleaseCard(
                         }
                         if (candidates.isNotEmpty()) {
                             val multiple = candidates.size > 1
-                            Column(if (multiple) Modifier.selectableGroup() else Modifier) {
+                            Column(if (allowDownload && multiple) Modifier.selectableGroup() else Modifier) {
                                 candidates.forEach { asset ->
                                     AssetRow(
                                         asset = asset,
                                         recommended = multiple && isAuto && autoPick?.name == asset.name,
-                                        selectable = multiple,
-                                        selected = selected?.name == asset.name,
+                                        selectable = allowDownload && multiple,
+                                        selected = allowDownload && selected?.name == asset.name,
                                         onSelect = {
-                                            onRead()
-                                            onSelectAsset(release.tagName, asset)
+                                            if (allowDownload) {
+                                                onRead()
+                                                onSelectAsset(release.tagName, asset)
+                                            }
                                         },
                                     )
                                 }
@@ -482,7 +487,7 @@ private fun ReleaseCard(
                             }
                         }
 
-                        if (candidates.isNotEmpty()) {
+                        if (allowDownload && candidates.isNotEmpty()) {
                             ReleaseDownloadActionArea(
                                 release = release,
                                 candidates = candidates,
