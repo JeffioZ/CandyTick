@@ -589,7 +589,7 @@ fun StoreSettingsScreen(
                                 }
                             }
                             Feedback.show(
-                                text = resources.getString(R.string.store_settings_restored_all_toast, previous.size),
+                                text = resources.getQuantityString(R.plurals.store_settings_restored_all_toast, previous.size, previous.size),
                                 actionLabel = resources.getString(R.string.undo),
                                 onAction = {
                                     scope.launch {

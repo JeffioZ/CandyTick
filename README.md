@@ -27,7 +27,7 @@
 ## 🏠 首页
 
 <p align="center"><sub>订阅的仓库以卡片呈现，刷新与阅读时保持当前位置不跳屏。<br>
-支持按最近推送、可用更新、活跃程度等五种方式排序，均可反向排列。</sub></p>
+支持按最近活动、可用更新、活跃程度等五种方式排序，均可反向排列。</sub></p>
 
 <p align="center">
   <a href="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/1.png"><img src="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/1.png" alt="浅色模式下的首页，列出订阅的仓库及其活跃程度" width="42%"></a>

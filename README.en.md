@@ -27,7 +27,7 @@
 ## 🏠 Home
 
 <p align="center"><sub>Subscribed repositories appear as cards that keep your reading position steady across refreshes.<br>
-Sort five ways — recent pushes, available updates, activity, and more — each reversible.</sub></p>
+Sort five ways — recent activity, available updates, activity level, and more — each reversible.</sub></p>
 
 <p align="center">
   <a href="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png"><img src="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Home screen in light mode showing subscribed repositories and their activity levels" width="42%"></a>

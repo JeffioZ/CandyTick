@@ -740,7 +740,7 @@ fun StoreUpdatesScreen(
             showMoreSheet = false
             val canceled = vm.cancelAllDownloads(downloadingPackages)
             if (canceled > 0) {
-                Feedback.show(resources.getString(R.string.store_cancel_all_downloads_toast, canceled))
+                Feedback.show(resources.getQuantityString(R.plurals.store_cancel_all_downloads_toast, canceled, canceled))
             }
         },
         onSkipAll = {
@@ -748,7 +748,7 @@ fun StoreUpdatesScreen(
             val prev = vm.skipAllUpdatable(ignorableTargets)
             if (prev.isNotEmpty()) {
                 Feedback.show(
-                    text = resources.getString(R.string.store_skip_all_toast, prev.size),
+                    text = resources.getQuantityString(R.plurals.store_skip_all_toast, prev.size, prev.size),
                     actionLabel = resources.getString(R.string.undo),
                     onAction = { vm.restoreSkippedVersions(prev) },
                 )
@@ -760,7 +760,7 @@ fun StoreUpdatesScreen(
             val prev = vm.unskipAll(pkgs)
             if (prev.isNotEmpty()) {
                 Feedback.show(
-                    text = resources.getString(R.string.store_unskip_all_toast, prev.size),
+                    text = resources.getQuantityString(R.plurals.store_unskip_all_toast, prev.size, prev.size),
                     actionLabel = resources.getString(R.string.undo),
                     onAction = { vm.restoreSkippedVersions(prev) },
                 )
@@ -957,7 +957,7 @@ private fun StoreMoreSheet(
                         StoreSheetActionRow(
                             icon = R.drawable.ic_download,
                             title = stringResource(R.string.store_update_all),
-                            summary = stringResource(R.string.store_batch_count, snap.updateAllCount),
+                            summary = pluralStringResource(R.plurals.store_batch_count, snap.updateAllCount, snap.updateAllCount),
                             titleColor = scheme.onSurface,
                             iconTint = scheme.primaryVariant,
                             badgeBg = actionBadgeBg,
@@ -970,7 +970,7 @@ private fun StoreMoreSheet(
                         StoreSheetActionRow(
                             icon = R.drawable.ic_close_circle,
                             title = stringResource(R.string.store_cancel_all_downloads),
-                            summary = stringResource(R.string.store_batch_count, snap.downloadingCount),
+                            summary = pluralStringResource(R.plurals.store_batch_count, snap.downloadingCount, snap.downloadingCount),
                             titleColor = scheme.onErrorContainer,
                             iconTint = scheme.onErrorContainer,
                             badgeBg = dangerBadgeBg,
@@ -983,7 +983,7 @@ private fun StoreMoreSheet(
                         StoreSheetActionRow(
                             icon = R.drawable.ic_hide,
                             title = stringResource(R.string.store_skip_all),
-                            summary = stringResource(R.string.store_batch_count, snap.ignorableCount),
+                            summary = pluralStringResource(R.plurals.store_batch_count, snap.ignorableCount, snap.ignorableCount),
                             titleColor = scheme.onSurface,
                             iconTint = scheme.primaryVariant,
                             badgeBg = actionBadgeBg,
@@ -996,7 +996,7 @@ private fun StoreMoreSheet(
                         StoreSheetActionRow(
                             icon = R.drawable.ic_show,
                             title = stringResource(R.string.store_unskip_all),
-                            summary = stringResource(R.string.store_batch_count, snap.skippedCount),
+                            summary = pluralStringResource(R.plurals.store_batch_count, snap.skippedCount, snap.skippedCount),
                             titleColor = scheme.onSurface,
                             iconTint = scheme.primaryVariant,
                             badgeBg = actionBadgeBg,

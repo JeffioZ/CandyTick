@@ -107,7 +107,6 @@
     <string name="version_incomparable_full">最新发布 %1$s · 本机版本 %2$s</string>
     <string name="version_line">已是最新 · %1$s</string>
     <string name="version_installed_ahead">已安装 %1$s · 最新发布 %2$s</string>
-    <string name="version_update_available">可更新至 %1$s</string>
     <string name="version_local_current">已是最新</string>
     <string name="version_release_label">最新发布</string>
     <string name="version_installed_label">本机版本</string>
@@ -118,7 +117,7 @@
     <string name="err_network">网络不可用</string>
     <string name="err_timeout">请求超时</string>
     <string name="err_not_found">内容不存在或无权访问</string>
-    <string name="err_token_rejected">Token 无效或无权访问此仓库，请检查设置中的 Token</string>
+    <string name="err_token_rejected">令牌无效或无权访问此仓库，请检查设置中的令牌。</string>
     <string name="err_rate_limited">已达到 GitHub 请求上限，%1$s可重试；设置中配置令牌可提升限额。</string>
     <string name="err_rate_limited_plain">已达到 GitHub 请求上限，请稍后再试。</string>
     <string name="err_http">请求失败（HTTP %1$d）</string>
@@ -198,8 +197,6 @@
     <string name="picker_search_app">搜索应用名称或包名</string>
     <string name="picker_no_match">没有匹配的应用</string>
     <string name="clear_input">清空输入</string>
-    <string name="add_guide_title">粘贴仓库链接，或输入关键词搜索</string>
-    <string name="add_guide_formats">支持 github.com/owner/repo 或 owner/repo</string>
     <string name="add_confirm">添加仓库</string>
     <string name="add_saving">正在添加仓库</string>
     <string name="add_discover_random_title">随机推荐</string>
@@ -504,7 +501,9 @@
     <string name="store_settings_excluded_empty_desc">在应用更新详情中点击「排除此应用」，即可将其移出更新检查</string>
     <string name="store_settings_restore">恢复</string>
     <string name="store_settings_restore_all">全部恢复</string>
-    <string name="store_settings_restored_all_toast">已恢复 %1$d 个应用</string>
+    <plurals name="store_settings_restored_all_toast">
+        <item quantity="other">已恢复 %1$d 个应用</item>
+    </plurals>
     <string name="store_fdroid_mirror_title">F-Droid 镜像源</string>
     <string name="store_fdroid_mirror_tuna_short">清华镜像</string>
     <string name="store_fdroid_mirror_tuna_desc">国内网络同步更快（推荐）</string>
@@ -541,7 +540,7 @@
     <string name="store_checking_progress">正在检查（%1$d/%2$d）…</string>
     <string name="store_checking_progress_names">正在检查（%1$d/%2$d）：%3$s…</string>
     <string name="store_checking_empty_title">正在检查更新…</string>
-    <string name="store_checking_empty_desc">正在检查已启用的来源，请稍候</string>
+    <string name="store_checking_empty_desc">正在检查已启用的来源，请稍候…</string>
     <string name="store_empty_updatable_title">未发现可用更新</string>
     <string name="store_empty_updatable_desc">检查范围仅包括已启用的来源</string>
     <string name="store_recheck_now">检查更新</string>
@@ -642,13 +641,21 @@
     <string name="store_clear_cached_apks">清理已下载安装包</string>
     <string name="store_more_actions">更多操作</string>
     <string name="store_more_settings">更多设置</string>
-    <string name="store_batch_count">共 %1$d 个应用</string>
+    <plurals name="store_batch_count">
+        <item quantity="other">共 %1$d 个应用</item>
+    </plurals>
     <string name="store_cancel_all_downloads">取消全部下载</string>
-    <string name="store_cancel_all_downloads_toast">已取消 %1$d 个下载</string>
+    <plurals name="store_cancel_all_downloads_toast">
+        <item quantity="other">已取消 %1$d 个下载</item>
+    </plurals>
     <string name="store_skip_all">全部忽略</string>
-    <string name="store_skip_all_toast">已忽略 %1$d 个更新</string>
+    <plurals name="store_skip_all_toast">
+        <item quantity="other">已忽略 %1$d 个更新</item>
+    </plurals>
     <string name="store_unskip_all">全部取消忽略</string>
-    <string name="store_unskip_all_toast">已恢复 %1$d 个应用</string>
+    <plurals name="store_unskip_all_toast">
+        <item quantity="other">已恢复 %1$d 个应用</item>
+    </plurals>
     <string name="toast_copied_item">已复制%1$s</string>
     <string name="copy_failed">复制失败</string>
     <string name="action_copy_item">复制%1$s</string>

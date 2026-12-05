@@ -109,7 +109,6 @@
     <string name="version_incomparable_full">Latest release %1$s · Installed %2$s</string>
     <string name="version_line">Up to date · %1$s</string>
     <string name="version_installed_ahead">Installed %1$s · Latest release %2$s</string>
-    <string name="version_update_available">Update available: %1$s</string>
     <string name="version_local_current">Up to date</string>
     <string name="version_release_label">Latest release</string>
     <string name="version_installed_label">Installed</string>
@@ -213,13 +212,11 @@
     <string name="picker_search_app">Search apps or packages</string>
     <string name="picker_no_match">No matching apps</string>
     <string name="clear_input">Clear input</string>
-    <string name="add_guide_title">Paste a repository link, or search by keyword</string>
-    <string name="add_guide_formats">github.com/owner/repo or owner/repo</string>
     <string name="add_confirm">Add repository</string>
     <string name="add_saving">Adding repository</string>
     <string name="add_discover_random_title">Random picks</string>
     <string name="add_discover_shuffle">Shuffle</string>
-    <string name="add_discover_trending_title">Trending</string>
+    <string name="add_discover_trending_title">Top charts</string>
     <string name="add_discover_cat_android">Android</string>
     <string name="add_discover_cat_new_apps">New apps</string>
     <string name="add_discover_cat_trending">Trending</string>
@@ -300,7 +297,7 @@
     <string name="download_incomplete">The file did not finish downloading</string>
     <string name="download_save_failed">The file could not be saved</string>
     <string name="download_progress_percent">%1$d%%</string>
-    <string name="download_in_progress">Downloading…</string>
+    <string name="download_in_progress">Downloading</string>
 
     <string name="cancel">Cancel</string>
     <string name="install_apk">Install</string>
@@ -315,14 +312,14 @@
     <string name="notif_repo_download_ready">Package for %1$s downloaded. Tap to view.</string>
     <string name="notif_channel_release_desc">Notifies you when a subscribed repository releases a new APK.</string>
     <string name="notif_channel_update">CandyTick updates</string>
-    <string name="notif_channel_update_desc">Notifies you when a CandyTick update is ready to install</string>
+    <string name="notif_channel_update_desc">Notifies you when a CandyTick update is ready to install.</string>
     <string name="notif_new_release">New release: %1$s</string>
     <plurals name="notif_updates_summary">
         <item quantity="one">%1$d repository has a new release</item>
         <item quantity="other">%1$d repositories have new releases</item>
     </plurals>
     <string name="notif_update_ready_title">CandyTick update</string>
-    <string name="notif_update_ready">Version %1$s is ready to install in CandyTick settings.</string>
+    <string name="notif_update_ready">Version %1$s is ready to install in CandyTick Settings.</string>
     <string name="notif_channel_sync">Background sync</string>
     <string name="notif_channel_sync_desc">Shown while repositories sync in the background.</string>
     <string name="notif_syncing_repos">Syncing repositories</string>
@@ -342,7 +339,7 @@
     <string name="settings_backup_group">Data</string>
     <string name="settings_export">Export subscriptions</string>
     <string name="settings_export_summary">Save, copy, or share a JSON backup</string>
-    <string name="export_unavailable">Subscriptions aren’t ready; export cancelled</string>
+    <string name="export_unavailable">Subscriptions aren’t ready; export canceled</string>
     <string name="export_to_file">File</string>
     <string name="export_to_clipboard">Clipboard</string>
     <string name="export_to_share">Share</string>
@@ -365,7 +362,7 @@
     <string name="settings_theme_mode">Theme</string>
     <string name="settings_sync_and_notify">Sync &amp; notifications</string>
     <string name="settings_sync_frequency">Sync frequency</string>
-    <string name="settings_sync_wifi_only">Pause auto-sync on data</string>
+    <string name="settings_sync_wifi_only">Pause auto-sync on mobile data</string>
     <string name="settings_sync_wifi_only_summary">Pull to refresh still works</string>
     <string name="settings_token_row">GitHub token</string>
     <string name="settings_token_hint_short">Raises the API rate limit</string>
@@ -407,8 +404,8 @@
     <string name="detail_need_install_permission">Allow CandyTick to install unknown apps in system settings, then try again.</string>
     <string name="settings_app_updates">Updates and installation</string>
     <string name="settings_current_version_title">Check for updates</string>
-    <string name="settings_self_update_check">Auto-check for app updates</string>
-    <string name="settings_self_update_download">Auto-download app updates</string>
+    <string name="settings_self_update_check">Auto-check for CandyTick updates</string>
+    <string name="settings_self_update_download">Auto-download CandyTick updates</string>
     <string name="settings_self_update_download_requires_check">Available when auto-check is on</string>
     <string name="settings_checking">Checking…</string>
     <string name="settings_install_update">Install downloaded update</string>
@@ -524,10 +521,13 @@
     <string name="store_settings_excluded_short">%1$d</string>
     <string name="store_settings_none">None</string>
     <string name="store_settings_excluded_empty">No excluded apps</string>
-    <string name="store_settings_excluded_empty_desc">Tap \"Exclude this app\" in an app\'s update sheet to stop checking it</string>
+    <string name="store_settings_excluded_empty_desc">Tap “Exclude this app” in an app’s update sheet to stop checking it</string>
     <string name="store_settings_restore">Restore</string>
     <string name="store_settings_restore_all">Restore all</string>
-    <string name="store_settings_restored_all_toast">Restored %1$d apps</string>
+    <plurals name="store_settings_restored_all_toast">
+        <item quantity="one">Restored %1$d app</item>
+        <item quantity="other">Restored %1$d apps</item>
+    </plurals>
     <string name="store_fdroid_mirror_title">F-Droid mirror</string>
     <string name="store_fdroid_mirror_tuna_short">Tsinghua mirror</string>
     <string name="store_fdroid_mirror_tuna_desc">Faster in mainland China (recommended)</string>
@@ -603,7 +603,7 @@
     <string name="store_exclude_app">Exclude this app</string>
     <string name="store_skipped_toast">Ignored this version</string>
     <string name="store_excluded_toast">App excluded</string>
-    <string name="store_metered_confirm">You are on mobile data (%1$s). Continue downloading?</string>
+    <string name="store_metered_confirm">Continue downloading (%1$s) on mobile data?</string>
     <string name="store_metered_confirm_unknown">You are on mobile data. Continue downloading?</string>
     <string name="store_metered_confirm_all">The selected updates will use about %1$s of mobile data. Continue?</string>
     <string name="store_metered_continue">Download anyway</string>
@@ -661,20 +661,32 @@
     <string name="store_sources_unreachable">Could not reach %1$s. Check your connection and try again.</string>
     <string name="store_sources_unreadable">Could not read the update information returned by %1$s.</string>
     <string name="store_skipped_through_code">Ignored through build %1$d</string>
-    <string name="store_delete_apk">Delete installer</string>
-    <string name="store_delete_apk_size">Delete installer · %1$s</string>
-    <string name="store_apk_deleted">Installer deleted, freed %1$s</string>
-    <string name="store_cached_apks_summary">Downloaded installers · %1$s</string>
-    <string name="store_clear_cached_apks">Clear downloaded installers</string>
+    <string name="store_delete_apk">Delete package</string>
+    <string name="store_delete_apk_size">Delete package · %1$s</string>
+    <string name="store_apk_deleted">Package deleted · freed %1$s</string>
+    <string name="store_cached_apks_summary">Downloaded packages · %1$s</string>
+    <string name="store_clear_cached_apks">Clear downloaded packages</string>
     <string name="store_more_actions">More actions</string>
     <string name="store_more_settings">More settings</string>
-    <string name="store_batch_count">%1$d apps</string>
+    <plurals name="store_batch_count">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
     <string name="store_cancel_all_downloads">Cancel all downloads</string>
-    <string name="store_cancel_all_downloads_toast">Canceled %1$d downloads</string>
+    <plurals name="store_cancel_all_downloads_toast">
+        <item quantity="one">Canceled %1$d download</item>
+        <item quantity="other">Canceled %1$d downloads</item>
+    </plurals>
     <string name="store_skip_all">Ignore all updates</string>
-    <string name="store_skip_all_toast">Ignored %1$d updates</string>
-    <string name="store_unskip_all">Unignore all</string>
-    <string name="store_unskip_all_toast">Restored %1$d apps</string>
+    <plurals name="store_skip_all_toast">
+        <item quantity="one">Ignored %1$d update</item>
+        <item quantity="other">Ignored %1$d updates</item>
+    </plurals>
+    <string name="store_unskip_all">Stop ignoring all</string>
+    <plurals name="store_unskip_all_toast">
+        <item quantity="one">Restored %1$d app</item>
+        <item quantity="other">Restored %1$d apps</item>
+    </plurals>
     <string name="toast_copied_item">Copied %1$s</string>
     <string name="copy_failed">Failed to copy</string>
     <string name="action_copy_item">Copy %1$s</string>
@@ -689,7 +701,7 @@
     <string name="store_filter_system">System apps</string>
     <string name="store_filter_headless">Background</string>
     <string name="store_system_apps_off_title">System app check is off</string>
-    <string name="store_system_apps_off_desc">Enable \"Check system apps\" in settings to browse system apps</string>
+    <string name="store_system_apps_off_desc">Enable “Check system apps” in Settings to browse system apps</string>
     <string name="store_open_settings">Open settings</string>
     <string name="detail_readme">README</string>
     <string name="readme_empty_title">No README found</string>
@@ -704,7 +716,7 @@
     <string name="readme_download_via_app">Download &amp; install in CandyTick</string>
     <string name="readme_download_via_browser">Open in browser</string>
     <string name="readme_download_resolving">Finding release package…</string>
-    <string name="readme_download_not_found">Package not found in releases, opening in browser</string>
+    <string name="readme_download_not_found">Package not found in releases. Opening in browser…</string>
     <string name="settings_translation_row">Translation service</string>
     <string name="settings_translation_summary_unset">Translate README, description &amp; release notes</string>
     <string name="settings_translation_hint">Optional. Add an OpenAI-compatible API key to translate repo descriptions, READMEs, and release notes. The key is encrypted on-device, excluded from backups, and sent only to your chosen provider.</string>
