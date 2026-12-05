@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[0.9.0-beta.7]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.7
 [0.9.0-beta.6]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.6
 [0.9.0-beta.5]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.5
 [0.9.0-beta.4]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.4
@@ -32,6 +33,20 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [0.9.0-beta.7] - 2026-12-06
+
+### 优化
+
+- 首页展开卡与详情页头部统一采用两行对齐版本对比与四字状态轻胶囊（「有新版本」「已是最新」「版本较新」「无法比较」），超长版本号展示更规整；详情页版本区支持整体长按一次复制两行版本信息。
+- 重写长列表点击标题返回顶部动效，改为单段连续阻尼曲线，消除首页掉帧、详情页一闪而过与设置页两段顿挫。
+- 抽取公共跨页签切换控制器并复用到添加页发现区，同时统一详情页跨页微移幅度，全应用多页签切换体验一致。
+
+### English summary
+
+- Unified two-line aligned version comparisons and compact status pills across the Home expanded card and Detail header, improving readability for long version strings; added whole-block long-press copy for the Detail version summary.
+- Replaced `LazyListState` scroll-to-top with a single continuous damped curve to eliminate frame drops on Home, overly abrupt jumps on Detail, and two-stage pauses on Settings.
+- Shared the cross-tab pager jump controller with the Add screen's Discover section and aligned Detail tab shift distance for consistent multi-tab transitions across the app.
 
 ## [0.9.0-beta.6] - 2026-12-06
 
