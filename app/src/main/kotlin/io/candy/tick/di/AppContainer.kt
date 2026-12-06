@@ -11,9 +11,9 @@ import io.candy.tick.data.RepoDownloadHost
 import io.candy.tick.data.RepoRepository
 import io.candy.tick.data.CacheManager
 import io.candy.tick.data.SelfUpdater
-import io.candy.tick.data.SyncStatus
-import io.candy.tick.data.TranslationKeyStore
-import io.candy.tick.data.Translator
+import io.candy.tick.data.model.SyncStatus
+import io.candy.tick.data.translation.TranslationKeyStore
+import io.candy.tick.data.translation.Translator
 import kotlinx.coroutines.launch
 import io.candy.tick.data.download.ApkDownloader
 import io.candy.tick.data.store.InstalledAppCache

@@ -1,6 +1,6 @@
 package io.candy.tick.ui.list
 
-import io.candy.tick.data.SyncStatus
+import io.candy.tick.data.model.SyncStatus
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

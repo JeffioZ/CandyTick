@@ -1,4 +1,4 @@
-package io.candy.tick.data
+package io.candy.tick.data.translation
 
 import io.candy.tick.util.runQuietly
 import java.io.File
@@ -10,7 +10,7 @@ import kotlinx.coroutines.withContext
 /**
  * 译文两级缓存（纯 JVM 同步 LRU + `cacheDir/translations/` 磁盘持久化）。
  * 按 `(targetLang, model, sourceText)` 哈希落盘，同一篇 README / 更新日志只消费一次 Token；
- * 磁盘目录受最大条目数与总体积双重上限保护，并纳入 [CacheManager] 统一清理。
+ * 磁盘目录受最大条目数与总体积双重上限保护，并纳入 [io.candy.tick.data.CacheManager] 统一清理。
  */
 internal class TranslationCache(private val cacheDir: File?) {
 

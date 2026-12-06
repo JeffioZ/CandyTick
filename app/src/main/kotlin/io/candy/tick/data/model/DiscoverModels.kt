@@ -1,5 +1,6 @@
-package io.candy.tick.data
+package io.candy.tick.data.model
 
+import io.candy.tick.data.RepoInfo
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate

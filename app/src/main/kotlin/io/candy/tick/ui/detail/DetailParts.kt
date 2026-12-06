@@ -32,7 +32,6 @@ import io.candy.tick.R
 import io.candy.tick.data.RepoDownloadState
 import io.candy.tick.data.model.statusAt
 import io.candy.tick.ui.common.AppIconResult
-import io.candy.tick.ui.common.AppLinkRow
 import io.candy.tick.ui.common.downloadActionTransition
 import io.candy.tick.ui.common.DownloadProgress
 import io.candy.tick.ui.common.InlineErrorRow

@@ -73,7 +73,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.candy.tick.CandyTickApp
 import io.candy.tick.R
-import io.candy.tick.data.DiscoverCategory
+import io.candy.tick.data.model.DiscoverCategory
 import io.candy.tick.data.RepoInfo
 import io.candy.tick.ui.common.CandyTextField
 import io.candy.tick.ui.common.FooterText

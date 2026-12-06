@@ -1,7 +1,14 @@
-package io.candy.tick.data
+package io.candy.tick.data.model
 
-import io.candy.tick.data.model.CommitRecord
-import io.candy.tick.data.model.ReleaseRecord
+import io.candy.tick.data.AppStateStore
+import io.candy.tick.data.PROVIDER_GITHUB
+import io.candy.tick.data.RepoInfo
+import io.candy.tick.data.RepoInfoResult
+import io.candy.tick.data.RepoRepository
+import io.candy.tick.data.RepoSearchPage
+import io.candy.tick.data.SourceError
+import io.candy.tick.data.SourceException
+import io.candy.tick.data.SourceProvider
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate

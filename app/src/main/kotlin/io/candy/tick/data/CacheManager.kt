@@ -2,6 +2,7 @@ package io.candy.tick.data
 
 import android.content.Context
 import io.candy.tick.data.model.AppState
+import io.candy.tick.data.translation.TranslationCache
 import java.io.File
 import java.util.concurrent.TimeUnit
 

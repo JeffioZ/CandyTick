@@ -72,7 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
-import io.candy.tick.data.DiscoverCategory
+import io.candy.tick.data.model.DiscoverCategory
 import io.candy.tick.data.RepoInfo
 import io.candy.tick.ui.common.CompactTextAction
 import io.candy.tick.ui.common.InlineErrorRow

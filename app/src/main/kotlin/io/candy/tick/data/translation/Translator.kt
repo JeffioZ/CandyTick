@@ -1,4 +1,4 @@
-package io.candy.tick.data
+package io.candy.tick.data.translation
 
 import io.candy.tick.data.model.TranslationConfig
 import java.io.File

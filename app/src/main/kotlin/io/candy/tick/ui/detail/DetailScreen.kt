@@ -59,7 +59,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import io.candy.tick.CandyTickApp
 import io.candy.tick.R
-import io.candy.tick.ui.common.AppPickerSheet
 import io.candy.tick.ui.common.ErrorBanner
 import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.MeteredDownloadConfirmSheet

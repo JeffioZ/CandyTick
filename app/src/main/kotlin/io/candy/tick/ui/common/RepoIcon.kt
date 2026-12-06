@@ -1,5 +1,7 @@
 package io.candy.tick.ui.common
 
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
@@ -40,7 +42,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.core.graphics.createBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -613,4 +617,22 @@ private fun smartRepoMonogram(label: String): String {
 private fun avatarGradient(seed: String): Pair<Color, Color> {
     val index = Math.floorMod(seed.hashCode(), AvatarPalette.size)
     return AvatarPalette[index]
+}
+
+/** Use the largest display slot as the allocation ceiling, including drawables without an intrinsic size. */
+private fun Drawable.toImageBitmap(maxSizePx: Int): ImageBitmap {
+    val sourceWidth = intrinsicWidth.takeIf { it > 0 } ?: maxSizePx
+    val sourceHeight = intrinsicHeight.takeIf { it > 0 } ?: maxSizePx
+    val scale = minOf(1f, maxSizePx.toFloat() / maxOf(sourceWidth, sourceHeight))
+    val width = (sourceWidth * scale).roundToInt().coerceAtLeast(1)
+    val height = (sourceHeight * scale).roundToInt().coerceAtLeast(1)
+    val bitmap = createBitmap(width, height)
+    val previousBounds = copyBounds()
+    try {
+        setBounds(0, 0, width, height)
+        draw(Canvas(bitmap))
+    } finally {
+        bounds = previousBounds
+    }
+    return bitmap.asImageBitmap()
 }

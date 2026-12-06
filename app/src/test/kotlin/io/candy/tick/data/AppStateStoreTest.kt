@@ -4,6 +4,7 @@ import io.candy.tick.data.model.AppState
 import io.candy.tick.data.model.DownloadedApk
 import io.candy.tick.data.model.TrackedRepo
 import io.candy.tick.data.model.RepoSnapshot
+import io.candy.tick.data.model.SnapshotDiff
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers

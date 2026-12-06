@@ -1,4 +1,4 @@
-package io.candy.tick.ui.common
+package io.candy.tick.ui.detail
 
 import androidx.compose.animation.togetherWith
 
@@ -38,6 +38,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
+import io.candy.tick.ui.common.AppIconImage
+import io.candy.tick.ui.common.CandySheet
+import io.candy.tick.ui.common.LoadingDots
+import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.common.PICKER_SEARCH_THRESHOLD
+import io.candy.tick.ui.common.PickerList
+import io.candy.tick.ui.common.SheetChoiceRow
+import io.candy.tick.ui.common.SheetScrollToTopTitle
+import io.candy.tick.ui.common.StatusPage
+import io.candy.tick.ui.common.rememberAppIcon
+import io.candy.tick.ui.common.rememberMotionEnabled
+import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.util.appDisplayName
 import io.candy.tick.util.launcherEntries
 import io.candy.tick.util.labelOf

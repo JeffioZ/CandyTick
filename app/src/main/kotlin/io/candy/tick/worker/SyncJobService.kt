@@ -4,12 +4,12 @@ import android.app.job.JobParameters
 import android.app.job.JobService
 import io.candy.tick.CandyTickApp
 import io.candy.tick.data.Notifications
-import io.candy.tick.data.RepoReleaseCheck
+import io.candy.tick.data.model.RepoReleaseCheck
 import io.candy.tick.data.RepoRepository
 import io.candy.tick.data.SelfUpdater
-import io.candy.tick.data.SnapshotDiff
+import io.candy.tick.data.model.SnapshotDiff
 import io.candy.tick.data.SourceError
-import io.candy.tick.data.SyncStatus
+import io.candy.tick.data.model.SyncStatus
 import io.candy.tick.data.forEachSyncRepo
 import io.candy.tick.util.forAppLanguage
 import java.util.concurrent.ConcurrentHashMap

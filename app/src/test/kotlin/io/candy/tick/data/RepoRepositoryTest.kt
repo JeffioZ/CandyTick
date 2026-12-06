@@ -3,6 +3,7 @@ package io.candy.tick.data
 import io.candy.tick.data.model.ApkAsset
 import io.candy.tick.data.model.CommitRecord
 import io.candy.tick.data.model.ReleaseRecord
+import io.candy.tick.data.model.SnapshotDiff
 import io.candy.tick.data.model.TrackedRepo
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred

@@ -59,8 +59,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
-import io.candy.tick.data.TranslationPresets
-import io.candy.tick.data.Translator
+import io.candy.tick.data.translation.TranslationPresets
+import io.candy.tick.data.translation.Translator
 import io.candy.tick.data.model.TranslationConfig
 import io.candy.tick.ui.common.CandySheet
 import io.candy.tick.ui.common.CandyTextField

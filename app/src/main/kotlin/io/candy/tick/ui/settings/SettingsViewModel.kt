@@ -7,8 +7,8 @@ import io.candy.tick.data.GitHubApi
 import io.candy.tick.data.RepoRepository
 import io.candy.tick.data.SelfUpdater
 import io.candy.tick.data.SourceException
-import io.candy.tick.data.TranslationKeyStore
-import io.candy.tick.data.Translator
+import io.candy.tick.data.translation.TranslationKeyStore
+import io.candy.tick.data.translation.Translator
 import io.candy.tick.data.model.AppIconMode
 import io.candy.tick.data.model.MeteredDownloadPolicy
 import io.candy.tick.data.model.Settings

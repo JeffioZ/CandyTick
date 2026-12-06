@@ -1,4 +1,4 @@
-package io.candy.tick.ui.common
+package io.candy.tick.ui.detail
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -27,6 +27,11 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
+import io.candy.tick.ui.common.AppIconImage
+import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.common.PressIconButton
+import io.candy.tick.ui.common.rememberMotionEnabled
+import io.candy.tick.ui.common.rememberRowPressTint
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 

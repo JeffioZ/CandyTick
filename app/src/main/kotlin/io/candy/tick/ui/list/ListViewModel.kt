@@ -11,9 +11,9 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import io.candy.tick.CandyTickApp
 import io.candy.tick.data.RepoRepository
-import io.candy.tick.data.RepoReleaseCheck
+import io.candy.tick.data.model.RepoReleaseCheck
 import io.candy.tick.data.SourceError
-import io.candy.tick.data.SyncStatus
+import io.candy.tick.data.model.SyncStatus
 import io.candy.tick.data.sortedByPublishedAtDesc
 import io.candy.tick.data.model.CommitRecord
 import io.candy.tick.data.model.RepoSnapshot

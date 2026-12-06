@@ -1,7 +1,5 @@
-package io.candy.tick.data
+package io.candy.tick.data.model
 
-import io.candy.tick.data.model.RepoSnapshot
-import io.candy.tick.data.model.ApkPublication
 import java.time.Instant
 
 data class RepoReleaseCheck(val addedAt: Instant, val order: Long)

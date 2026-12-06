@@ -4,11 +4,16 @@ import io.candy.tick.util.runQuietly
 import io.candy.tick.data.model.AppState
 import io.candy.tick.data.model.ApkPublication
 import io.candy.tick.data.model.CommitRecord
+import io.candy.tick.data.model.DiscoverCacheCodec
+import io.candy.tick.data.model.DiscoverCategory
+import io.candy.tick.data.model.DiscoverResult
 import io.candy.tick.data.model.DownloadedApk
 import io.candy.tick.data.model.ReleaseRecord
 import io.candy.tick.data.model.RepoActivity
+import io.candy.tick.data.model.RepoReleaseCheck
 import io.candy.tick.data.model.RepoSnapshot
 import io.candy.tick.data.model.Settings
+import io.candy.tick.data.model.SnapshotDiff
 import io.candy.tick.data.model.TrackedRepo
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
