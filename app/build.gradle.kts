@@ -79,6 +79,12 @@ android {
         compose = true
     }
 
+    dependenciesInfo {
+        // 通过 GitHub Release 分发，不向 APK/AAB 写入 Google Play 专属加密依赖元数据
+        includeInApk = false
+        includeInBundle = false
+    }
+
     androidResources {
         // 应用内只维护中英两语，裁掉依赖库携带的其他语言资源
         localeFilters += listOf("zh", "en")
@@ -134,4 +140,11 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
+}
+
+// localRelease 为本地快速验收包，跳过发布级 lintVital 分析以提速（正式发布仍由 assembleRelease 与 CI 的 lintDebug 兜底）
+tasks.configureEach {
+    if (name.contains("lintVital", ignoreCase = true) && name.contains("LocalRelease")) {
+        enabled = false
+    }
 }
