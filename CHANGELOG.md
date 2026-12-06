@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[0.9.0-beta.8]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.8
 [0.9.0-beta.7]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.7
 [0.9.0-beta.6]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.6
 [0.9.0-beta.5]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.5
@@ -33,6 +34,28 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [0.9.0-beta.8] - 2026-12-06
+
+### 新增
+
+- 设置页「关于」新增「开源许可」独立页面，集中展示依赖的开源项目与致谢说明。
+
+### 优化
+
+- 将设置页「检查更新」与「更新日志」合并为统一的「版本与更新」入口及单浮层：本机版本号改为页底静态落款，支持单次请求（含 ETag 条件缓存）同时核对更新与加载本机日志，优化双测试版长版本号排版、冷启动单焦点加载、操作按钮图标及液态玻璃次要按钮质感。
+- 后台同步与自动下载迁移至系统原生 JobScheduler，精简依赖并降低后台调度开销。
+
+### 修复
+
+- 修复顶栏渐进模糊在页面切换时的闪烁问题，并加固网络请求、并发状态与界面重组稳定性。
+
+### English summary
+
+- Added a dedicated "Licenses" screen under Settings -> About listing open-source dependencies and credits.
+- Merged "Check for updates" and "Changelog" into a unified "Version & updates" entry and bottom sheet: moved the installed version to a static Settings footer, combined update checks and local release notes into a single ETag-cached request, improved long dual-prerelease layouts, unified cold-start loading focus, added leading icons to sheet action buttons, and adapted secondary buttons for liquid glass.
+- Migrated background sync and update downloads to native Android `JobScheduler` for a lighter footprint.
+- Fixed top bar progressive blur flicker across navigation transitions and hardened networking, concurrency, and Compose stability.
 
 ## [0.9.0-beta.7] - 2026-12-06
 
