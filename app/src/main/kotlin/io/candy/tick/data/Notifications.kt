@@ -32,7 +32,6 @@ object Notifications {
     private const val DOWNLOAD_READY_ID = 1
     private const val EXTRA_DOWNLOAD_FILE = "download_file"
     const val CHANNEL_SELF_UPDATE = "self_update"
-    const val CHANNEL_SYNC = "sync" // 加急同步前台服务（API 29-30）：独立渠道，不与自更新提醒捆绑
 
     private const val GROUP_REPO_UPDATES = "repo_updates" // 多仓库同轮发版折叠为一组
     private const val SUMMARY_ID = 1001 // 组摘要固定 id：每轮覆盖更新
@@ -64,15 +63,8 @@ object Notifications {
                 description = context.getString(R.string.notif_channel_update_desc)
             },
         )
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_SYNC,
-                context.getString(R.string.notif_channel_sync),
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = context.getString(R.string.notif_channel_sync_desc)
-            },
-        )
+        // 清理旧版 WorkManager 前台服务遗留的同步渠道
+        manager.deleteNotificationChannel("sync")
     }
 
     /** 13+ 未授权时静默跳过（不 crash、不弹窗） */
@@ -242,7 +234,7 @@ object Notifications {
             val tag = entry.notification.extras.getString(EXTRA_NAV_RELEASE_TAG)
                 ?: repo?.let { state.snapshots[it.id]?.latestReleaseTag }
             val local = repo?.let { installedVersionName(context, it) }
-            // 与 SyncWorker 推送通知同一规则（不可比视为已追平）：过期通知撤下，不再半边口径
+            // 与 SyncJobService 推送通知同一规则（不可比视为已追平）：过期通知撤下，不再半边口径
             val installed = tag != null && VersionCompare.installedIsUpToDate(tag, local)
             val noPublishedApk = repo?.let { state.snapshots[it.id] }?.let {
                 it.releaseBaselineKnown && it.currentReleaseTag == null

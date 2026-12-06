@@ -43,7 +43,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 应用自身更新弹窗（全局宿主：挂 MainActivity 层，设置页未打开也能弹——
- * SyncWorker 后台自动检查发现新版同样触发）。
+ * SyncJobService 后台自动检查发现新版同样触发）。
  *
  * 弹出策略：
  * - 自动：state 变为 NewVersion 且该 tag 未被用户关过。dismissedTag 用 rememberSaveable 保存：

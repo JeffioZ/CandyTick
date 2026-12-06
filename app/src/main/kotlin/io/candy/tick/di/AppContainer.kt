@@ -57,7 +57,7 @@ class AppContainer(
 
     val appStateStore: AppStateStore by lazy { AppStateStore(context) }
 
-    /** 自动同步信号（SyncWorker 写，首页读）：进度细线 + 结果胶囊；同进程直写无边界问题 */
+    /** 自动同步信号（SyncJobService 写，首页读）：进度细线 + 结果胶囊；同进程直写无边界问题 */
     val syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
 
     val githubApi: GitHubApi by lazy {

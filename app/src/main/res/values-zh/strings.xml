@@ -297,8 +297,6 @@
     </plurals>
     <string name="notif_update_ready_title">CandyTick 更新</string>
     <string name="notif_update_ready">版本 %1$s 已下载，可在 CandyTick 设置中安装。</string>
-    <string name="notif_channel_sync">后台同步</string>
-    <string name="notif_channel_sync_desc">后台同步仓库时显示</string>
     <string name="notif_syncing_repos">正在同步仓库</string>
     <string name="open_failed">无法打开链接</string>
     <string name="picker_empty_apps">未找到可关联的应用</string>

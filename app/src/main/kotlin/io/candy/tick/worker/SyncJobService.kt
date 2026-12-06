@@ -1,61 +1,90 @@
 package io.candy.tick.worker
 
-import android.content.Context
-import androidx.work.CoroutineWorker
-import androidx.work.WorkerParameters
+import android.app.job.JobParameters
+import android.app.job.JobService
 import io.candy.tick.CandyTickApp
 import io.candy.tick.data.Notifications
-import io.candy.tick.data.RepoRepository
 import io.candy.tick.data.RepoReleaseCheck
+import io.candy.tick.data.RepoRepository
 import io.candy.tick.data.SelfUpdater
 import io.candy.tick.data.SnapshotDiff
 import io.candy.tick.data.SourceError
 import io.candy.tick.data.SyncStatus
 import io.candy.tick.data.forEachSyncRepo
 import io.candy.tick.util.forAppLanguage
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.concurrent.ConcurrentHashMap
 
 /**
- * 周期同步：刷新全部快照（ETag 条件请求）→ 记录 / 通知新版本 → 自身更新检查。
- * 一切失败静默退避（WorkManager 自带重试），不打扰。
+ * 周期同步与「打开即同步」JobService：刷新全部快照（ETag 条件请求）→ 记录 / 通知新版本 → 自身更新检查。
+ * 一切失败静默退避（JobScheduler 指数退避，最多重试 2 次），不打扰。
  * 进度与结果经 container.syncStatus 供首页展示（细线 + 胶囊）。
  */
-class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+class SyncJobService : JobService() {
 
-    /** API 29-30 上加急作业以前台服务执行，必须提供此信息（否则运行时崩） */
-    override suspend fun getForegroundInfo(): androidx.work.ForegroundInfo {
-        val store = (applicationContext as CandyTickApp).container.appStateStore
-        val localized = applicationContext.forAppLanguage(store.state.value.settings.language)
-        val notification = androidx.core.app.NotificationCompat.Builder(
-            applicationContext,
-            io.candy.tick.data.Notifications.CHANNEL_SYNC,
-        )
-            .setSmallIcon(io.candy.tick.R.drawable.ic_notification)
-            .setContentTitle(localized.getString(io.candy.tick.R.string.app_name))
-            .setContentText(localized.getString(io.candy.tick.R.string.notif_syncing_repos))
-            .setSilent(true)
-            .build()
-        return androidx.work.ForegroundInfo(id.hashCode(), notification)
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    override fun onStartJob(params: JobParameters): Boolean {
+        val jobId = params.jobId
+        val job = serviceScope.launch {
+            val self = coroutineContext[Job]
+            var shouldRetry = false
+            var cancelled = false
+            try {
+                shouldRetry = runSync(jobId)
+            } catch (e: CancellationException) {
+                cancelled = true
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("SyncJobService", "sync job $jobId failed", e)
+            } finally {
+                if (self != null) runningJobs.remove(jobId, self)
+                if (!cancelled) {
+                    if (shouldRetry) {
+                        SyncScheduler.incrementAttempts(applicationContext, jobId)
+                    } else {
+                        SyncScheduler.resetAttempts(applicationContext, jobId)
+                    }
+                    jobFinished(params, shouldRetry)
+                }
+            }
+        }
+        runningJobs[jobId] = job
+        return true
     }
 
-    override suspend fun doWork(): Result = syncLock.withLock {
+    override fun onStopJob(params: JobParameters): Boolean {
+        runningJobs.remove(params.jobId)?.cancel()
+        return true
+    }
+
+    override fun onDestroy() {
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    private suspend fun runSync(jobId: Int): Boolean = syncLock.withLock {
         val container = (applicationContext as CandyTickApp).container
         try {
-            sync(container)
+            sync(container, SyncScheduler.currentAttempts(applicationContext, jobId))
         } finally {
             val current = container.syncStatus.value
             if (current is SyncStatus.Running) container.syncStatus.compareAndSet(current, SyncStatus.Idle)
         }
     }
 
-    private suspend fun sync(container: io.candy.tick.di.AppContainer): Result {
-        // 读盘持续失败：封顶后按成功收尾——Result.failure 会让周期任务永久 FAILED（不再排下一轮），
-        // 读盘问题留给下一个调度周期再试
+    private suspend fun sync(container: io.candy.tick.di.AppContainer, attemptCount: Int): Boolean {
+        // 读盘持续失败：封顶后按成功收尾，读盘问题留给下一个调度周期再试
         if (!container.appStateStore.ensureLoaded()) {
-            return if (runAttemptCount < 2) Result.retry() else Result.success()
+            return attemptCount < MAX_RETRIES
         }
         val state = container.appStateStore.state.value
         val total = state.repos.size
@@ -73,7 +102,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
-                android.util.Log.w("SyncWorker", "refresh failed for repo ${tracked.id}", e)
+                android.util.Log.w("SyncJobService", "refresh failed for repo ${tracked.id}", e)
                 SourceError.NetworkUnreachable
             }
             if (error != null) errors[tracked.id] = error
@@ -106,7 +135,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
-                android.util.Log.w("SyncWorker", "tag sync failed for repo ${tracked.id}", e)
+                android.util.Log.w("SyncJobService", "tag sync failed for repo ${tracked.id}", e)
                 RepoRepository.SyncTagOutcome.Failed(SourceError.NetworkUnreachable)
             }
             when (outcome) {
@@ -151,8 +180,9 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             Notifications.notifyRepoUpdatesSummary(applicationContext.forAppLanguage(notificationSettings.language), notifiedReleaseRepos.size)
         }
         // 通知对账：装完新版的仓库撤下过期通知（纯本地判定，autoCancel 只在点击时生效）
-        runCatching {
+        try {
             Notifications.reconcileRepoNotifications(applicationContext, container.appStateStore.state.value)
+        } catch (_: Exception) {
         }
 
         // 3) 结果：有更新数与首页圆点同口径（SnapshotDiff 共享判定）
@@ -197,7 +227,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val updateSettings = container.appStateStore.state.value.settings
         if (updateSettings.selfUpdateCheck) {
             val hasNew = container.selfUpdater.check { it.selfUpdateCheck }
-            // 已留存的安装包仅在符合自动安装条件时才需要再唤起 worker。
+            // 已留存的安装包仅在符合自动安装条件时才需要再唤起下载任务。
             val downloaded = container.selfUpdater.state.value as? SelfUpdater.State.Downloaded
             val pendingInstall = downloaded != null && container.selfUpdater.canAutoInstall(downloaded)
             if ((hasNew || pendingInstall) && updateSettings.canAutoDownloadUpdate) {
@@ -205,11 +235,10 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
         }
 
-        // 网络类失败整轮退避重试：此前恒 success（头注释「WorkManager 自带重试」从不触发）。
-        // 限流不重试（等下轮周期，避免 403 循环）、混合失败不重试（单仓问题留给下轮）
+        // 网络类失败整轮退避重试；限流不重试（等下轮周期，避免 403 循环）、混合失败不重试
         val allNetworkFailed = total > 0 && errors.size == total &&
             errors.values.all { it is SourceError.NetworkUnreachable || it is SourceError.Timeout }
-        return if (allNetworkFailed && runAttemptCount < 2) Result.retry() else Result.success()
+        return allNetworkFailed && attemptCount < MAX_RETRIES
     }
 
     /** 本机已装版本已追平该 tag：不推送可能误报的「发现新版」通知。规则见 [io.candy.tick.util.VersionCompare.installedIsUpToDate]。 */
@@ -218,14 +247,19 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             tag, io.candy.tick.util.installedVersionName(applicationContext, tracked),
         )
 
-    private companion object {
-        // 周期任务与「每次打开」使用不同唯一名，设置切换时两者仍可能交叠。
-        val syncLock = Mutex()
-    }
-
     private fun errorSeverity(error: SourceError): Int = when (error) {
         is SourceError.NotFound, is SourceError.TokenRejected -> 2
         is SourceError.RateLimited -> 1
         else -> 0
+    }
+
+    companion object {
+        private const val MAX_RETRIES = 2
+
+        // 周期任务与「每次打开」使用不同 jobId，设置切换时两者仍可能交叠。
+        private val syncLock = Mutex()
+        private val runningJobs = ConcurrentHashMap<Int, Job>()
+
+        internal fun isRunning(jobId: Int): Boolean = runningJobs[jobId]?.isActive == true
     }
 }

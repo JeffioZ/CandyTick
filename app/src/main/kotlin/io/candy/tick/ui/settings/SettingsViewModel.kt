@@ -83,7 +83,7 @@ class SettingsViewModel(
     private val tokenTest = MutableStateFlow<TokenTest?>(null)
     private val rateLimitLoading = MutableStateFlow(false)
     // 设置页展示的额度快照：只在进入设置/打开弹窗/手动刷新/保存清空 Token 时更新，
-    // 避免后台 SyncWorker 并发同步期间数字逐条跳动
+    // 避免后台 SyncJobService 并发同步期间数字逐条跳动
     private val displayedRateLimit = MutableStateFlow(githubApi.rateLimit.value)
     private var tokenValidation: Job? = null
     private var rateLimitJob: Job? = null

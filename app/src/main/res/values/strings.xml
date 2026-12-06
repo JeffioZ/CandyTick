@@ -319,8 +319,6 @@
     </plurals>
     <string name="notif_update_ready_title">CandyTick update</string>
     <string name="notif_update_ready">Version %1$s is ready to install in CandyTick Settings.</string>
-    <string name="notif_channel_sync">Background sync</string>
-    <string name="notif_channel_sync_desc">Shown while repositories sync in the background.</string>
     <string name="notif_syncing_repos">Syncing repositories</string>
     <string name="open_failed">Couldn’t open the link</string>
     <string name="picker_empty_apps">No apps available to link</string>

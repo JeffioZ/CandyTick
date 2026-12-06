@@ -30,7 +30,7 @@ sealed interface SyncStatus {
  * pushedAt 判定已退场（2026-11-21）：GitHub 的 pushed_at 统计**任意分支**的推送——
  * dev 分支推进会让它前进而浏览分支毫无动静（InstallerX-Revived 实例：pushed_at
  * 当天更新、main 最新提交停在 9 天前），圆点误亮且详情页无从查证。改为 lastCommitSha
- * （SyncWorker 按浏览分支条件请求维护，304 表示内容未变）。基线缺失（null：首次/切分支/导入）
+ * （SyncJobService 按浏览分支条件请求维护，304 表示内容未变）。基线缺失（null：首次/切分支/导入）
  * 只记录不亮灯。
  */
 object SnapshotDiff {

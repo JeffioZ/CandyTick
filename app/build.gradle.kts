@@ -98,6 +98,7 @@ android {
                 "DebugProbesKt.bin",
                 "META-INF/*.version",
                 "META-INF/*.kotlin_module",
+                "META-INF/com/android/build/gradle/app-metadata.properties",
                 "kotlin/**",
             )
         }
@@ -132,6 +133,5 @@ dependencies {
     implementation(libs.jbcrypt)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.androidx.work.runtime.ktx)
     testImplementation(libs.junit)
 }
