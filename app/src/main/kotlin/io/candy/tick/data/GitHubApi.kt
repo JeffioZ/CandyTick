@@ -181,48 +181,41 @@ class GitHubApi(
             }
         }
 
-    suspend fun latestStableRelease(owner: String, repo: String): ReleaseRecord? =
-        withContext(Dispatchers.IO) {
-            try {
-                readAuthenticated(request(apiUrl("repos", owner, repo, "releases", "latest"), etag = null)) {
-                    if (it.code == 404) return@readAuthenticated null
-                    checkHttp(it)
-                    toReleaseRecord(json.decodeFromString<GhRelease>(it.body.string()))
-                }
-            } catch (e: Exception) {
-                rethrowMapped(e)
-            }
-        }
+    sealed interface SelfReleasesResult {
+        data object NotModified : SelfReleasesResult
+        data class Page(val releases: List<ReleaseRecord>, val etag: String?) : SelfReleasesResult
+    }
 
     /**
-     * 拉取最新发布版本：
-     * - [includePrerelease] = false：走 `/releases/latest`（仅正式版，供后台自动更新）。
-     * - [includePrerelease] = true：拉取近期发布，过滤草稿后按版本号择优（供手动检查包含测试版）。
+     * 自身更新与本机更新日志共用接口：单次拉取近期发布列表（过滤草稿与空 tag）并支持 ETag 条件请求。
+     * 304 响应不传输正文，由调用方复用已缓存的原始列表按 includePrerelease 重新筛选，避免正式版/测试版口径污染。
      */
-    suspend fun latestRelease(
+    suspend fun selfReleases(
         owner: String,
         repo: String,
-        includePrerelease: Boolean,
-    ): ReleaseRecord? {
-        if (!includePrerelease) return latestStableRelease(owner, repo)
-        return withContext(Dispatchers.IO) {
-            try {
-                val url = apiUrl("repos", owner, repo, "releases")
-                    .newBuilder()
-                    .addQueryParameter("per_page", "10")
-                    .addQueryParameter("page", "1")
-                    .build()
-                readAuthenticated(request(url, etag = null)) {
-                    if (it.code == 404) return@readAuthenticated null
-                    checkHttp(it)
-                    val published = json.decodeFromString<List<GhRelease>>(it.body.string())
-                        .filter { r -> !r.draft && r.tag_name.isNotBlank() }
-                        .map(::toReleaseRecord)
-                    pickLatestRelease(published)
+        etag: String? = null,
+    ): SelfReleasesResult = withContext(Dispatchers.IO) {
+        try {
+            val url = apiUrl("repos", owner, repo, "releases")
+                .newBuilder()
+                .addQueryParameter("per_page", "10")
+                .addQueryParameter("page", "1")
+                .build()
+            readAuthenticated(request(url, etag = etag)) {
+                when (it.code) {
+                    304 -> SelfReleasesResult.NotModified
+                    404 -> SelfReleasesResult.Page(emptyList(), it.header("etag"))
+                    else -> {
+                        checkHttp(it)
+                        val published = json.decodeFromString<List<GhRelease>>(it.body.string())
+                            .filter { r -> !r.draft && r.tag_name.isNotBlank() }
+                            .map(::toReleaseRecord)
+                        SelfReleasesResult.Page(published, it.header("etag"))
+                    }
                 }
-            } catch (e: Exception) {
-                rethrowMapped(e)
             }
+        } catch (e: Exception) {
+            rethrowMapped(e)
         }
     }
 

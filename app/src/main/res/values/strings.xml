@@ -401,6 +401,9 @@
     <string name="detail_need_install_permission">Allow CandyTick to install unknown apps in system settings, then try again.</string>
     <string name="settings_app_updates">Updates and installation</string>
     <string name="settings_current_version_title">Check for updates</string>
+    <string name="settings_version_and_updates">Version &amp; updates</string>
+    <string name="settings_version_up_to_date">Up to date</string>
+    <string name="self_update_current_version_subtitle">Current %1$s</string>
     <string name="settings_self_update_check">Auto-check for CandyTick updates</string>
     <string name="settings_self_update_download">Auto-download CandyTick updates</string>
     <string name="settings_self_update_download_requires_check">Available when auto-check is on</string>
@@ -415,12 +418,11 @@
     <string name="self_update_view_releases">View all releases on GitHub</string>
     <string name="self_update_incomparable_note">Can’t tell if this release is newer than your installed version.</string>
     <string name="self_update_prerelease_title">CandyTick pre-release</string>
-    <string name="self_update_prerelease_note">Pre-releases may be unstable. You can wait for a stable release.</string>
+    <string name="self_update_prerelease_note">This is a pre-release build and may be unstable</string>
     <string name="self_update_install_failed_note">Installation failed. The downloaded APK is still available.</string>
 
     <!-- 关于 -->
     <string name="settings_about_group">About</string>
-    <string name="settings_changelog">Changelog</string>
     <string name="changelog_empty">No changelog available for this version</string>
     <string name="changelog_load_failed">Couldn’t load changelog</string>
     <string name="settings_github_repo">GitHub repository</string>

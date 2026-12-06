@@ -109,14 +109,14 @@ fun PrimaryButton(
             ),
         ) {
             AnimatedContent(
-                targetState = shownBusyText,
+                targetState = Triple(shownBusyText, leadingIcon, text),
                 contentAlignment = Alignment.Center,
                 transitionSpec = {
                     val spec = tween<Float>(if (motion) Motion.MICRO else 0)
                     fadeIn(spec) togetherWith fadeOut(spec)
                 },
                 label = "primaryBtnContent",
-            ) { currentBusy ->
+            ) { (currentBusy, currentIcon, currentText) ->
                 if (currentBusy != null) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -131,19 +131,19 @@ fun PrimaryButton(
                             modifier = Modifier.weight(1f, fill = false),
                         )
                     }
-                } else if (leadingIcon != null) {
+                } else if (currentIcon != null) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = ImageVector.vectorResource(leadingIcon),
+                            imageVector = ImageVector.vectorResource(currentIcon),
                             contentDescription = null,
                             tint = LocalContentColor.current,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
-                            text = text,
+                            text = currentText,
                             style = MiuixTheme.textStyles.button,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -152,7 +152,7 @@ fun PrimaryButton(
                     }
                 } else {
                     Text(
-                        text = text,
+                        text = currentText,
                         style = MiuixTheme.textStyles.button,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -169,20 +169,98 @@ fun SecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    busyText: String? = null,
+    @DrawableRes leadingIcon: Int? = null,
 ) {
+    val shownBusyText = rememberBusyValue(busyText)
     val scheme = MiuixTheme.colorScheme
+    val dark = LocalDarkTheme.current
+    val motion = rememberMotionEnabled()
+    val interactive = enabled && busyText == null && shownBusyText == null
+    val busy = busyText != null || shownBusyText != null
+    val glassSurface = LocalAppBackdrop.current != null
+    val activeBg = if (glassSurface) {
+        if (dark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.075f)
+    } else {
+        scheme.secondary
+    }
+    val disabledBg = if (glassSurface) {
+        if (dark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.035f)
+    } else {
+        scheme.disabledSecondary
+    }
+    val bg by animateColorAsState(
+        targetValue = if (interactive || busy) activeBg else disabledBg,
+        animationSpec = tween(if (motion) Motion.PHASE else 0),
+        label = "secondaryBtnBg",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (interactive || busy) scheme.onSecondary else scheme.disabledOnSecondary,
+        animationSpec = tween(if (motion) Motion.PHASE else 0),
+        label = "secondaryBtnFg",
+    )
     Button(
         onClick = onClick,
         modifier = modifier,
-        enabled = enabled,
+        enabled = interactive,
         colors = ButtonDefaults.buttonColors(
-            color = scheme.secondary,
-            disabledColor = scheme.disabledSecondary,
-            contentColor = scheme.onSecondary,
-            disabledContentColor = scheme.disabledOnSecondary,
+            color = bg,
+            disabledColor = bg,
+            contentColor = contentColor,
+            disabledContentColor = contentColor,
         ),
     ) {
-        Text(text = text, style = MiuixTheme.textStyles.button)
+        AnimatedContent(
+            targetState = Triple(shownBusyText, leadingIcon, text),
+            contentAlignment = Alignment.Center,
+            transitionSpec = {
+                val spec = tween<Float>(if (motion) Motion.MICRO else 0)
+                fadeIn(spec) togetherWith fadeOut(spec)
+            },
+            label = "secondaryBtnContent",
+        ) { (currentBusy, currentIcon, currentText) ->
+            if (currentBusy != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LoadingDots(color = LocalContentColor.current, contentDescription = null)
+                    Text(
+                        text = currentBusy,
+                        style = MiuixTheme.textStyles.button,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+            } else if (currentIcon != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(currentIcon),
+                        contentDescription = null,
+                        tint = LocalContentColor.current,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = currentText,
+                        style = MiuixTheme.textStyles.button,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+            } else {
+                Text(
+                    text = currentText,
+                    style = MiuixTheme.textStyles.button,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

@@ -67,6 +67,19 @@ class SelfUpdater(
         val isPrerelease: Boolean = false,
     )
 
+    /** 本机当前已装版本的更新日志状态（与自身更新检查共用近期 Release 响应，进程内缓存） */
+    sealed interface LocalChangelog {
+        data object Idle : LocalChangelog
+        data object Loading : LocalChangelog
+        data class Loaded(
+            val tag: String,
+            val notes: String,
+            val publishedAt: java.time.Instant?,
+        ) : LocalChangelog
+        data class Empty(val tag: String?) : LocalChangelog
+        data class Failed(val error: SourceError) : LocalChangelog
+    }
+
     enum class Reason { NETWORK, RATE_LIMITED, DOWNLOAD, INSTALL }
 
     private val updateDir = File(context.filesDir, "updates")
@@ -77,7 +90,12 @@ class SelfUpdater(
     val state: StateFlow<State> = _state.asStateFlow()
     private val _releaseMeta = MutableStateFlow<ReleaseMeta?>(null)
     val releaseMeta: StateFlow<ReleaseMeta?> = _releaseMeta.asStateFlow()
+    private val _localChangelog = MutableStateFlow<LocalChangelog>(LocalChangelog.Idle)
+    val localChangelog: StateFlow<LocalChangelog> = _localChangelog.asStateFlow()
     private var lastNewVersion: State.NewVersion? = null
+    /** 近期发布列表的 ETag 与原始列表缓存：304 时仍按当次 includePrerelease 重新筛选，防止正式版/测试版口径污染 */
+    private var releasesEtag: String? = null
+    private var cachedReleases: List<ReleaseRecord>? = null
 
     private fun savedDownload(): State.Downloaded? {
         val saved = store.state.value.downloadedSelfUpdate ?: return null
@@ -115,40 +133,98 @@ class SelfUpdater(
         includePrerelease: Boolean = true,
     ): State? = checkRelease(expected = downloaded, includePrerelease = includePrerelease)
 
+    /**
+     * 手动打开「版本与更新」浮层时按需加载：
+     * - 已有可操作新版/下载中/已下载/下载安装失败态时不打断；
+     * - 已有本机日志缓存且处于 UpToDate 时零网络秒开；
+     * - 其余场景（首次打开或上次拉取失败）发起一次合并检查并填充本机更新日志。
+     */
+    suspend fun ensureLoadedForManualOpen(): State? {
+        val currentState = _state.value
+        val currentLog = _localChangelog.value
+        if (currentState is State.NewVersion ||
+            currentState is State.Downloading ||
+            currentState is State.Downloaded ||
+            (currentState is State.Failed && (currentState.reason == Reason.DOWNLOAD || currentState.reason == Reason.INSTALL))
+        ) {
+            return null
+        }
+        if (currentState is State.UpToDate && (currentLog is LocalChangelog.Loaded || currentLog is LocalChangelog.Empty)) {
+            return currentState
+        }
+        return manualCheck()
+    }
+
+    /** 手动检查更新（含测试版）：已有本机日志缓存时不清空，未命中前 10 条 Release 时按需补拉本机 tag 日志。 */
+    suspend fun manualCheck(): State {
+        val result = checkRelease(includePrerelease = true, loadLocalChangelog = true)
+        return result ?: _state.value
+    }
+
     private suspend fun checkRelease(
         expected: State.Downloaded? = null,
         includePrerelease: Boolean = false,
+        loadLocalChangelog: Boolean = false,
         allowed: (Settings) -> Boolean = { true },
     ): State? = operations.withLock {
         if (expected != null && _state.value != expected) return@withLock null
         discardInstalledDownload()
         if (!allowed(store.state.value.settings)) return@withLock null
         val previous = _state.value
-        val silentBackground = !includePrerelease && expected == null
+        val silentBackground = !includePrerelease && expected == null && !loadLocalChangelog
         // 后台静默检查不打断正在展示/待处理的更新或已下载安装包，避免已打开的浮层闪成「正在检查…」
         val preserveActive = silentBackground && (previous is State.NewVersion || previous is State.Downloaded)
         if (!preserveActive) {
             _state.value = State.Checking
         }
+        val shouldMarkLogLoading = loadLocalChangelog &&
+            _localChangelog.value !is LocalChangelog.Loaded &&
+            _localChangelog.value !is LocalChangelog.Empty
+        if (shouldMarkLogLoading) {
+            _localChangelog.value = LocalChangelog.Loading
+        }
         try {
-            val latest = githubApi.latestRelease(APP_OWNER, APP_REPO, includePrerelease)
+            val etag = if (cachedReleases != null) releasesEtag else null
+            val releases = when (val page = githubApi.selfReleases(APP_OWNER, APP_REPO, etag = etag)) {
+                GitHubApi.SelfReleasesResult.NotModified -> cachedReleases.orEmpty()
+                is GitHubApi.SelfReleasesResult.Page -> {
+                    releasesEtag = page.etag
+                    cachedReleases = page.releases
+                    page.releases
+                }
+            }
             val installed = localVersionName()
+            val candidates = if (includePrerelease) releases else releases.filter { !it.prerelease }
+            val latest = GitHubApi.pickLatestRelease(candidates)
             val comparison = if (latest != null && installed != null) VersionCompare.compare(latest.tagName, installed) else null
+            val localFromReleases = resolveLocalChangelogFromReleases(releases, installed)
             if (latest == null || (comparison != null && comparison <= 0)) {
+                val finalLocal = localFromReleases ?: if (
+                    loadLocalChangelog &&
+                    _localChangelog.value !is LocalChangelog.Loaded &&
+                    _localChangelog.value !is LocalChangelog.Empty
+                ) {
+                    fetchLocalChangelogByTag(installed)
+                } else null
                 // 后台只查正式版：未发现更新的正式版时，保留已查到的手动测试版或已下载安装包不覆写
                 if (silentBackground && (previous is State.Downloaded || (previous is State.NewVersion && previous.isPrerelease))) {
+                    if (finalLocal != null) _localChangelog.value = finalLocal
                     return@withLock State.UpToDate
                 }
                 lastNewVersion = null
                 _releaseMeta.value = null
+                // 同步落定本机日志与 UpToDate 状态，消除版本卡右侧「空 → 时间 → 已是最新 · 时间」二次跳变
+                if (finalLocal != null) _localChangelog.value = finalLocal
                 _state.value = State.UpToDate
                 return@withLock State.UpToDate
             }
-            val body = latest.body.takeIf { it.isNotBlank() }?.let { markdown ->
-                val lines = markdown.lineSequence()
-                if (lines.first().trimStart('#', ' ') == latest.tagName) lines.drop(1).joinToString("\n") else markdown
+            if (localFromReleases != null) {
+                _localChangelog.value = localFromReleases
+            } else if (_localChangelog.value is LocalChangelog.Loading) {
+                // 已有新版本可展示：跳过本机旧 tag 回退请求，复位 Loading 避免悬挂
+                _localChangelog.value = LocalChangelog.Idle
             }
-            val notes = body?.takeIf { it.isNotBlank() } ?: latest.name
+            val notes = formatReleaseNotes(latest)
             val asset = pickSelfAsset(latest)
             _releaseMeta.value = ReleaseMeta(
                 tag = latest.tagName,
@@ -175,6 +251,9 @@ class SelfUpdater(
             available
         } catch (cancelled: CancellationException) {
             _state.value = previous
+            if (_localChangelog.value is LocalChangelog.Loading) {
+                _localChangelog.value = LocalChangelog.Idle
+            }
             throw cancelled
         } catch (e: SourceException) {
             // 限流折成「网络失败」会诱导立刻重试（再吃一次 403），单列出来
@@ -184,8 +263,63 @@ class SelfUpdater(
             if (!preserveActive) {
                 _state.value = savedDownload() ?: failure
             }
+            if (_localChangelog.value is LocalChangelog.Loading) {
+                _localChangelog.value = LocalChangelog.Failed(e.error)
+            }
             failure
         }
+    }
+
+    private fun resolveLocalChangelogFromReleases(releases: List<ReleaseRecord>, installed: String?): LocalChangelog? {
+        if (installed.isNullOrBlank()) {
+            return if (_localChangelog.value !is LocalChangelog.Loaded) LocalChangelog.Empty(null) else null
+        }
+        val expectedTag = localReleaseTag(installed)
+        val matched = releases.firstOrNull { r ->
+            VersionCompare.compare(r.tagName, installed) == 0 ||
+                (expectedTag != null && r.tagName.equals(expectedTag, ignoreCase = true))
+        } ?: return null
+        val resolvedTag = matched.tagName.ifBlank { expectedTag ?: installed }
+        val notes = formatReleaseNotes(matched, resolvedTag)
+        return if (notes.isNullOrEmpty()) {
+            LocalChangelog.Empty(resolvedTag)
+        } else {
+            LocalChangelog.Loaded(resolvedTag, notes, matched.publishedAt)
+        }
+    }
+
+    private suspend fun fetchLocalChangelogByTag(installed: String?): LocalChangelog {
+        val tag = localReleaseTag(installed) ?: return LocalChangelog.Empty(null)
+        return try {
+            val release = githubApi.releaseByTag(APP_OWNER, APP_REPO, tag)
+            val resolvedTag = release.tagName.ifBlank { tag }
+            val notes = formatReleaseNotes(release, resolvedTag)
+            if (notes.isNullOrEmpty()) {
+                LocalChangelog.Empty(resolvedTag)
+            } else {
+                LocalChangelog.Loaded(resolvedTag, notes, release.publishedAt)
+            }
+        } catch (e: SourceException) {
+            if (e.error is SourceError.NotFound) {
+                LocalChangelog.Empty(tag)
+            } else {
+                LocalChangelog.Failed(e.error)
+            }
+        }
+    }
+
+    private fun localReleaseTag(installed: String?): String? = installed
+        ?.substringBefore('+')
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?.let { "v${VersionCompare.displayVersion(it)}" }
+
+    private fun formatReleaseNotes(release: ReleaseRecord, resolvedTag: String = release.tagName): String? {
+        val body = release.body.takeIf { it.isNotBlank() }?.let { markdown ->
+            val lines = markdown.trimStart().lineSequence()
+            if (lines.first().trimStart('#', ' ') == resolvedTag) lines.drop(1).joinToString("\n") else markdown
+        }
+        return (body?.takeIf { it.isNotBlank() } ?: release.name)?.trim()?.takeIf { it.isNotEmpty() }
     }
 
     private fun pickSelfAsset(release: ReleaseRecord): ApkAsset? =

@@ -113,12 +113,24 @@ internal fun SheetScrollToTopTitle(
     scrollToTop: suspend (Boolean) -> Unit,
     // 统一 40dp：使所有带可滚标题的浮层（排序 / 关联应用 / 切换分支）与普通 title 浮层上下留白一致
     minHeight: Dp = 40.dp,
+    animateText: Boolean = false,
+    subtitle: String? = null,
 ) {
     val scope = rememberCoroutineScope()
     val animated = rememberMotionEnabled()
     val onClick: (() -> Unit)? = if (canScroll) {
         { scope.launch { scrollToTop(animated) } }
     } else null
+    @Composable
+    fun titleText(value: String) {
+        Text(
+            text = value,
+            fontSize = MiuixTheme.textStyles.title4.fontSize,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            color = MiuixTheme.colorScheme.onSurface,
+        )
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -127,13 +139,47 @@ internal fun SheetScrollToTopTitle(
             .sizeIn(minWidth = 48.dp, minHeight = minHeight),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = text,
-            fontSize = MiuixTheme.textStyles.title4.fontSize,
-            fontWeight = FontWeight.Medium,
-            textAlign = TextAlign.Center,
-            color = MiuixTheme.colorScheme.onSurface,
-        )
+        androidx.compose.foundation.layout.Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (animateText) {
+                val enterDur = if (animated) Motion.PHASE else 0
+                val exitDur = if (animated) Motion.MICRO else 0
+                AnimatedContent(
+                    targetState = text,
+                    contentAlignment = Alignment.Center,
+                    transitionSpec = {
+                        (fadeIn(tween(enterDur)) togetherWith fadeOut(tween(exitDur))).using(null)
+                    },
+                    label = "sheetScrollToTopTitle",
+                ) { titleText(it) }
+            } else {
+                titleText(text)
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !subtitle.isNullOrBlank(),
+                enter = androidx.compose.animation.expandVertically(
+                    animationSpec = tween(if (animated) Motion.PANEL else 0, easing = Motion.Decelerate),
+                ) + fadeIn(tween(if (animated) Motion.PHASE else 0)),
+                exit = androidx.compose.animation.shrinkVertically(
+                    animationSpec = tween(if (animated) Motion.PHASE else 0),
+                ) + fadeOut(tween(if (animated) Motion.MICRO else 0)),
+            ) {
+                var lastSubtitle by remember { mutableStateOf(subtitle) }
+                if (!subtitle.isNullOrBlank()) lastSubtitle = subtitle
+                lastSubtitle?.let { sub ->
+                    Text(
+                        text = sub,
+                        style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+                        color = MiuixTheme.colorScheme.onBackgroundVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+        }
     }
 }
 

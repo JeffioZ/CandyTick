@@ -14,12 +14,14 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -100,13 +102,7 @@ fun SettingsScreen(
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val cacheState by vm.cacheState.collectAsStateWithLifecycle()
-    val changelogState by vm.changelog.collectAsStateWithLifecycle()
 
-    // 检查更新的结果走全局 toast（与全 App 反馈同通道）：瞬时结论用胶囊；需要行动的
-    // （发现新版 → UpdateSheet、下载/安装失败 → 各自重试入口）仍走既有路径
-    val upToDateMsg = stringResource(R.string.version_local_current)
-    val checkFailedMsg = stringResource(R.string.settings_update_failed)
-    val rateLimitedMsg = stringResource(R.string.err_rate_limited_plain)
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -152,14 +148,8 @@ fun SettingsScreen(
     var showCrashLogDialog by rememberSaveable { mutableStateOf(false) }
     var crashLogSizeBytes by rememberSaveable { mutableLongStateOf(0L) }
     var showCacheCleanup by remember { mutableStateOf(false) }
-    var showChangelogSheet by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(showChangelogSheet) {
-        if (showChangelogSheet) vm.loadCurrentChangelog()
-    }
     var showTranslationSheet by rememberSaveable { mutableStateOf(false) }
     val hasTranslationKey by app.container.translator.isConfigured.collectAsStateWithLifecycle()
-    // 仅用户手动点击「检查更新」时行尾显示「正在检查…」；后台静默检查不打扰版本号显示
-    var manualChecking by remember { mutableStateOf(false) }
     // 空态「导入已有订阅」直达：等页面滑入转场落稳（entrySettled）再拉起玻璃浮层，
     // 避免导航动画、首帧布局与液态玻璃初始化撞在同一帧导致掉帧；系统关动画时首帧即 settled
     val entryTransition = androidx.navigation3.ui.LocalNavAnimatedContentScope.current.transition
@@ -542,67 +532,36 @@ fun SettingsScreen(
             }
             }
 
-            // ── 关于：纯信息（版本 + 链接），更新行为偏好独立成组 ──
+            // ── 关于：版本与更新合并为恒单行入口，当前版本号落款置页底 ──
             item(key = "about") {
             SettingsGroup(title = stringResource(R.string.settings_about_group)) {
-
-                val (versionValue, versionMono) = versionRowDisplay(
-                    update = state.selfUpdate,
-                    installed = state.localVersion,
-                    manualChecking = manualChecking,
-                )
+                val update = state.selfUpdate
+                val upgradeTag = when (update) {
+                    is SelfUpdater.State.NewVersion -> if (update.incomparable) null else VersionCompare.displayVersion(update.tag)
+                    is SelfUpdater.State.Downloaded -> VersionCompare.displayVersion(update.tag)
+                    else -> null
+                }
+                val rowValue = when (update) {
+                    SelfUpdater.State.UpToDate -> stringResource(R.string.settings_version_up_to_date)
+                    is SelfUpdater.State.NewVersion -> if (update.incomparable) {
+                        stringResource(R.string.settings_new_release_incomparable, VersionCompare.displayVersion(update.tag))
+                    } else null
+                    is SelfUpdater.State.Failed -> when (update.reason) {
+                        SelfUpdater.Reason.DOWNLOAD -> stringResource(R.string.settings_download_failed)
+                        SelfUpdater.Reason.INSTALL -> stringResource(R.string.settings_install_failed)
+                        else -> null
+                    }
+                    else -> null
+                }
                 SettingRow(
-                    // 版本行 = 检查更新入口（微信/Telegram/Shizuku 同款惯例）：
-                    // 常态只展示版本号，仅手动检查时短暂显示「正在检查…」，有新版本/下载失败等可操作状态才切换文案
-                    title = stringResource(R.string.settings_current_version_title),
-                    value = versionValue,
+                    title = stringResource(R.string.settings_version_and_updates),
+                    value = rowValue,
                     icon = ImageVector.vectorResource(R.drawable.ic_info),
-                    iconTint = ChipSlate,
-                    valueMonospace = versionMono,
-                    onClick = {
-                        // 已下载/下载中：直接重开弹窗（重复检查会覆盖已下载文件）
-                        when (state.selfUpdate) {
-                            is SelfUpdater.State.Downloaded, is SelfUpdater.State.Downloading ->
-                                io.candy.tick.ui.common.UpdateSheetController.manualRequest = true
-                            else -> {
-                                if (manualChecking) return@SettingRow
-                                manualChecking = true
-                                scope.launch {
-                                    val result = try {
-                                        // 始终显式发起含测试版的手动检查，避免复用后台仅正式版的检查结果
-                                        vm.checkUpdate()
-                                    } finally {
-                                        manualChecking = false
-                                    }
-                                    when (result) {
-                                        SelfUpdater.State.UpToDate ->
-                                            io.candy.tick.ui.common.Feedback.show(upToDateMsg)
-                                        is SelfUpdater.State.Failed -> when (result.reason) {
-                                            SelfUpdater.Reason.NETWORK ->
-                                                io.candy.tick.ui.common.Feedback.show(checkFailedMsg, isError = true, errorCode = "E-NET")
-                                            // 限流：Failed 无 tag，弹窗打不开（contentTag=null 被静默消费）——胶囊直接给原因
-                                            SelfUpdater.Reason.RATE_LIMITED ->
-                                                io.candy.tick.ui.common.Feedback.show(rateLimitedMsg, isError = true, errorCode = "HTTP 403")
-                                            else -> io.candy.tick.ui.common.UpdateSheetController.manualRequest = true
-                                        }
-                                        is SelfUpdater.State.NewVersion, is SelfUpdater.State.Downloaded ->
-                                            io.candy.tick.ui.common.UpdateSheetController.manualRequest = true
-                                        else -> Unit
-                                    }
-                                }
-                            }
-                        }
-                    },
-                )
-                RowDivider()
-                SettingRow(
-                    icon = ImageVector.vectorResource(R.drawable.ic_book_open),
                     iconTint = ChipTeal,
-                    title = stringResource(R.string.settings_changelog),
-                    onClick = {
-                        vm.loadCurrentChangelog()
-                        showChangelogSheet = true
+                    trailing = upgradeTag?.let { tag ->
+                        { VersionUpdateDotLabel(tag = tag, isPrerelease = state.selfUpdatePrerelease) }
                     },
+                    onClick = { io.candy.tick.ui.common.UpdateSheetController.openManual() },
                 )
                 RowDivider()
                 SettingRow(
@@ -642,7 +601,31 @@ fun SettingsScreen(
             }
             }
 
-            item(key = "footer") { Spacer(Modifier.size(32.dp)) }
+            item(key = "footer") {
+                val versionTag = state.localVersion
+                    ?.substringBefore('+')
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { "v${VersionCompare.displayVersion(it)}" }
+                val footerText = if (versionTag != null) {
+                    "${stringResource(R.string.app_name)} · $versionTag"
+                } else {
+                    stringResource(R.string.app_name)
+                }
+                androidx.compose.foundation.layout.Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 18.dp, bottom = 24.dp),
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = footerText,
+                        style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+                        color = MiuixTheme.colorScheme.onBackgroundVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 
@@ -892,14 +875,6 @@ fun SettingsScreen(
         },
         onDismiss = { showCacheCleanup = false },
     )
-
-    ChangelogSheet(
-        show = showChangelogSheet,
-        localVersion = state.localVersion,
-        state = changelogState,
-        onRetry = { vm.loadCurrentChangelog(force = true) },
-        onDismiss = { showChangelogSheet = false },
-    )
 }
 
 @Composable
@@ -927,32 +902,35 @@ private fun appIconModeLabel(mode: io.candy.tick.data.model.AppIconMode): String
     },
 )
 
-/** 版本行 value 与等宽标记：常态与瞬时结果统一显示干净版本号，仅手动检查中或可操作状态切换文案 */
+/** 「版本与更新」行尾无底框圆点目标版本号：正式版薄荷色，测试版琥珀色 */
 @Composable
-private fun versionRowDisplay(
-    update: SelfUpdater.State,
-    installed: String?,
-    manualChecking: Boolean,
-): Pair<String, Boolean> {
-    if (manualChecking) return stringResource(R.string.settings_checking) to false
-    val localVersion = installed?.let(VersionCompare::displayVersion) ?: stringResource(R.string.status_unknown)
-    val localMono = installed != null
-    return when (update) {
-        is SelfUpdater.State.NewVersion ->
-            // 无法比较版本：明说「无法比较」，不宣称「有更新」（design.md:183）
-            if (update.incomparable) {
-                stringResource(R.string.settings_new_release_incomparable, VersionCompare.displayVersion(update.tag)) to false
-            } else {
-                VersionCompare.displayVersion(update.tag) to true
-            }
-        is SelfUpdater.State.Downloaded -> VersionCompare.displayVersion(update.tag) to true
-        is SelfUpdater.State.Failed -> when (update.reason) {
-            SelfUpdater.Reason.DOWNLOAD -> stringResource(R.string.settings_download_failed) to false
-            SelfUpdater.Reason.INSTALL -> stringResource(R.string.settings_install_failed) to false
-            // 网络/限流失败已有手动点击 Toast，后台失败不污染版本号行
-            else -> localVersion to localMono
-        }
-        else -> localVersion to localMono
+private fun VersionUpdateDotLabel(
+    tag: String,
+    isPrerelease: Boolean,
+) {
+    val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
+    val betaColors = if (dark) io.candy.tick.ui.theme.ReleasePrereleaseDark else io.candy.tick.ui.theme.ReleasePrereleaseLight
+    val dotColor = if (isPrerelease) betaColors.border else MiuixTheme.colorScheme.primaryVariant
+    val textColor = if (isPrerelease) betaColors.text else MiuixTheme.colorScheme.primaryVariant
+    androidx.compose.foundation.layout.Row(
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+    ) {
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(dotColor),
+        )
+        top.yukonga.miuix.kmp.basic.Text(
+            text = tag,
+            style = io.candy.tick.ui.theme.MonoTokenStyle.copy(
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            ),
+            color = textColor,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
     }
 }
 

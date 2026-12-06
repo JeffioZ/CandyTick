@@ -49,21 +49,10 @@ class SettingsViewModel(
         data object SaveFailed : TranslationSaveResult
     }
 
-    sealed interface ChangelogState {
-        data object Idle : ChangelogState
-        data object Loading : ChangelogState
-        data class Loaded(
-            val tag: String,
-            val notes: String,
-            val publishedAt: java.time.Instant?,
-        ) : ChangelogState
-        data class Empty(val tag: String?) : ChangelogState
-        data class Failed(val error: io.candy.tick.data.SourceError) : ChangelogState
-    }
-
     data class UiState(
         val settings: Settings = Settings(),
         val selfUpdate: SelfUpdater.State = SelfUpdater.State.Idle,
+        val selfUpdatePrerelease: Boolean = false,
         val tokenInput: String = "",
         val tokenTest: TokenTest? = null,
         val tokenRejected: Boolean = false,
@@ -101,6 +90,13 @@ class SettingsViewModel(
         UiState(
             settings = s.settings,
             selfUpdate = update,
+            selfUpdatePrerelease = when (update) {
+                is SelfUpdater.State.NewVersion -> update.isPrerelease
+                is SelfUpdater.State.Downloaded -> selfUpdater.releaseMeta.value
+                    ?.takeIf { it.tag == update.tag }
+                    ?.isPrerelease == true
+                else -> false
+            },
             tokenInput = transient.input,
             tokenTest = transient.test,
             tokenRejected = rejected,
@@ -111,6 +107,13 @@ class SettingsViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState(
         settings = repository.state.value.settings,
         selfUpdate = selfUpdater.state.value,
+        selfUpdatePrerelease = when (val initial = selfUpdater.state.value) {
+            is SelfUpdater.State.NewVersion -> initial.isPrerelease
+            is SelfUpdater.State.Downloaded -> selfUpdater.releaseMeta.value
+                ?.takeIf { it.tag == initial.tag }
+                ?.isPrerelease == true
+            else -> false
+        },
         tokenInput = tokenInput.value,
         tokenRejected = githubApi.tokenRejected.value,
         rateLimit = displayedRateLimit.value,
@@ -385,57 +388,5 @@ class SettingsViewModel(
     suspend fun importSubscriptions(text: String): Int = withContext(Dispatchers.Default) { repository.importState(text) }
 
     suspend fun importSubscriptions(input: java.io.InputStream): Int = repository.importState(input)
-
-    // ---- 自身更新 ----
-
-    private val _changelog = MutableStateFlow<ChangelogState>(ChangelogState.Idle)
-    val changelog: StateFlow<ChangelogState> = _changelog.asStateFlow()
-    private var changelogJob: Job? = null
-
-    /** 在线拉取当前安装版本的 GitHub Release 日志（进程内缓存，避免重复消耗 API 额度） */
-    fun loadCurrentChangelog(force: Boolean = false) {
-        val current = _changelog.value
-        if (!force && (current is ChangelogState.Loading || current is ChangelogState.Loaded)) {
-            return
-        }
-        val tag = selfUpdater.localVersionName()
-            ?.substringBefore('+')
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { "v${io.candy.tick.util.VersionCompare.displayVersion(it)}" }
-        if (tag == null) {
-            _changelog.value = ChangelogState.Empty(null)
-            return
-        }
-        changelogJob?.cancel()
-        changelogJob = viewModelScope.launch {
-            _changelog.value = ChangelogState.Loading
-            try {
-                val release = githubApi.releaseByTag(SelfUpdater.APP_OWNER, SelfUpdater.APP_REPO, tag)
-                val resolvedTag = release.tagName.ifBlank { tag }
-                val body = release.body.takeIf { it.isNotBlank() }?.let { markdown ->
-                    val lines = markdown.trimStart().lineSequence()
-                    if (lines.first().trimStart('#', ' ') == resolvedTag) lines.drop(1).joinToString("\n") else markdown
-                }
-                val notes = (body?.takeIf { it.isNotBlank() } ?: release.name)?.trim()
-                _changelog.value = if (notes.isNullOrEmpty()) {
-                    ChangelogState.Empty(resolvedTag)
-                } else {
-                    ChangelogState.Loaded(resolvedTag, notes, release.publishedAt)
-                }
-            } catch (e: SourceException) {
-                _changelog.value = if (e.error is io.candy.tick.data.SourceError.NotFound) {
-                    ChangelogState.Empty(tag)
-                } else {
-                    ChangelogState.Failed(e.error)
-                }
-            }
-        }
-    }
-
-    suspend fun checkUpdate(): SelfUpdater.State {
-        selfUpdater.check(includePrerelease = true)
-        return selfUpdater.state.value
-    }
 
 }
