@@ -8,10 +8,8 @@ import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.net.Uri
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -34,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
@@ -224,8 +223,8 @@ fun DetailScreen(
     val tabPosition = animateFloatAsState(
         targetPosition, tween(if (motion) Motion.PHASE else 0, easing = Motion.Decelerate), label = "detailTab",
     )
-    var lastTargetPosition by remember { mutableStateOf(targetPosition) }
-    var tabJumpSpan by remember { mutableStateOf(1f) }
+    var lastTargetPosition by remember { mutableFloatStateOf(targetPosition) }
+    var tabJumpSpan by remember { mutableFloatStateOf(1f) }
     if (targetPosition != lastTargetPosition) {
         tabJumpSpan = kotlin.math.abs(targetPosition - tabPosition.value).coerceAtLeast(1f)
         lastTargetPosition = targetPosition

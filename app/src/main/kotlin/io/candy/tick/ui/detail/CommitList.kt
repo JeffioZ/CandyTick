@@ -32,9 +32,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
@@ -54,7 +54,6 @@ import io.candy.tick.ui.theme.MonoTokenStyle
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -157,7 +156,7 @@ private fun CommitDateHeaderRow(
 @Composable
 private fun commitDateHeaderText(date: LocalDate?): String {
     if (date == null) return stringResource(R.string.commit_date_unknown)
-    val locale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
+    val locale = LocalLocale.current.platformLocale
     val today = remember { LocalDate.now(ZoneId.systemDefault()) }
     val sameYear = date.year == today.year
     val formatted = remember(date, locale, sameYear) {

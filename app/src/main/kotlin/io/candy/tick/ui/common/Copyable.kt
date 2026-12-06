@@ -13,6 +13,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import io.candy.tick.R
 
 /**
@@ -55,7 +56,7 @@ fun Modifier.longPressCopy(
         interactionSource = interactionSource,
         indication = null,
         onClick = {},
-        onLongClickLabel = context.getString(R.string.action_copy_item, label),
+        onLongClickLabel = stringResource(R.string.action_copy_item, label),
         onLongClick = { copyTextWithFeedback(context, haptic, label, value) },
     )
 }

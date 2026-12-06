@@ -63,6 +63,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshotFlow
 import io.candy.tick.ui.common.CandyTextField
@@ -1126,7 +1127,7 @@ private fun StoreCheckSummaryCard(
                     ) { shownMode ->
                         if (shownMode == "available") {
                             val sentinel = 987654321
-                            val locale = java.util.Locale.getDefault()
+                            val locale = androidx.compose.ui.platform.LocalLocale.current.platformLocale
                             val template = stringResource(R.string.store_available_count, sentinel)
                             val marker = String.format(locale, "%d", sentinel)
                             val markerIdx = template.indexOf(marker)
@@ -1303,7 +1304,7 @@ private fun StoreCheckDetailsSheet(
         else -> stringResource(R.string.store_check_start_hint)
     }
 
-    var cachedBytes by remember { mutableStateOf(state.downloadedCacheBytes) }
+    var cachedBytes by remember { mutableLongStateOf(state.downloadedCacheBytes) }
     if (state.downloadedCount > 0 && state.downloadedCacheBytes > 0L) {
         cachedBytes = state.downloadedCacheBytes
     }

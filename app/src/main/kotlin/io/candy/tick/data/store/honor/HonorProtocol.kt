@@ -1,13 +1,9 @@
 package io.candy.tick.data.store.honor
 
-import io.candy.tick.data.download.ExpectedHash
-import io.candy.tick.data.download.HashAlgorithm
 import io.candy.tick.data.model.StoreReleaseInfo
 import io.candy.tick.data.store.LocalInstalledApp
 import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.data.store.StoreDevice
-import io.candy.tick.data.store.StoreDownloadPart
-import io.candy.tick.data.store.StoreDownloadSpec
 import io.candy.tick.data.store.StoreHttp
 import io.candy.tick.data.store.StoreResponseException
 import java.security.MessageDigest
@@ -156,11 +152,6 @@ internal object HonorProtocol {
         val release: StoreReleaseInfo,
         val candidates: List<DetailApkCandidate>,
     )
-
-    fun parseUpdateResponse(
-        body: String,
-        installedByPkg: Map<String, LocalInstalledApp>,
-    ): Map<String, StoreReleaseInfo> = parseUpdateEntries(body, installedByPkg).mapValues { it.value.release }
 
     fun parseUpdateEntries(
         body: String,
@@ -333,26 +324,6 @@ internal object HonorProtocol {
                 sizeBytes = size,
                 sha256 = sha,
             ),
-        )
-    }
-
-    fun parseDetailDownload(body: String, packageName: String): StoreDownloadSpec? {
-        val candidates = parseDetailCandidates(body, packageName)
-        if (candidates.isEmpty() || candidates.any { it.directUrl.isBlank() }) return null
-        val base = candidates.singleOrNull { it.isBase } ?: return null
-        val splits = candidates.filter { it !== base }.mapIndexed { idx, c ->
-            StoreDownloadPart(
-                name = "split_${idx + 1}.apk",
-                url = c.directUrl,
-                sizeBytes = c.sizeBytes,
-                expectedHash = c.sha256?.let { ExpectedHash(HashAlgorithm.SHA256, it) },
-            )
-        }
-        return StoreDownloadSpec(
-            url = base.directUrl,
-            sizeBytes = base.sizeBytes,
-            expectedHash = base.sha256?.let { ExpectedHash(HashAlgorithm.SHA256, it) },
-            extraParts = splits,
         )
     }
 

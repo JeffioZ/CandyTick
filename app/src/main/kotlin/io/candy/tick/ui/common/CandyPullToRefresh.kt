@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,7 +44,7 @@ internal fun <T> CandyPullToRefresh(
     var headerRefreshing by remember(requestState, refreshing) { mutableStateOf(refreshing(requestState.value)) }
     // 最短显示：失败/304 来得快时刷新头一闪而过（loading 反馈要匹配等待、避免闪烁）。
     // 自首次置忙起保底 300ms（Motion.PROGRESS 档，与 SyncDots 的防闪延迟共用同一取值）。
-    var busySince by remember(requestState, refreshing) { mutableStateOf(0L) }
+    var busySince by remember(requestState, refreshing) { mutableLongStateOf(0L) }
     LaunchedEffect(requestState, refreshing) {
         requestState.collect {
             if (refreshing(it)) {

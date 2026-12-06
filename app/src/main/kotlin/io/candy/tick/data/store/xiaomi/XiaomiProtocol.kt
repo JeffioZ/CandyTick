@@ -287,11 +287,7 @@ internal object XiaomiProtocol {
     data class UpdateResult(
         val updates: Map<String, StoreReleaseInfo>,
         val recognizedPackages: Set<String>,
-        val hasSystemList: Boolean,
     )
-
-    fun parseUpdateResponse(rawJson: String, installed: Map<String, LocalInstalledApp>): Map<String, StoreReleaseInfo> =
-        parseUpdateResult(rawJson, installed).updates
 
     fun parseUpdateResult(rawJson: String, installed: Map<String, LocalInstalledApp>): UpdateResult {
         val root = Json.parseToJsonElement(rawJson) as? JsonObject
@@ -342,11 +338,8 @@ internal object XiaomiProtocol {
                 )
             }
         }
-        return UpdateResult(out, recognized, root["miuiApp"] is JsonArray)
+        return UpdateResult(out, recognized)
     }
-
-    fun parseDownloadUrl(rawJson: String): Pair<String, Long>? =
-        parseDownloadSpec(rawJson)?.let { it.url to it.sizeBytes }
 
     sealed interface DownloadSpecResult {
         data class Ok(val spec: StoreDownloadSpec) : DownloadSpecResult

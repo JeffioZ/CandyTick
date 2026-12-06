@@ -137,7 +137,7 @@ fun ListScreen(
             .map { it.settings.storePrefs to it.storeState }
             .distinctUntilChanged()
     }.collectAsStateWithLifecycle(
-        initialValue = app.container.appStateStore.state.value.let { it.settings.storePrefs to it.storeState },
+        initialValue = remember(app) { readStoreSlice(app) },
     )
     val (storePrefs, storeState) = storeSlice
     val storeChecking = app.container.storeUpdateChecker.checking
@@ -915,4 +915,8 @@ private fun rememberSyncResult(vm: ListViewModel, lifecycle: Lifecycle): SyncSta
     // A pull can own the visual result while update counts and errors still reach the user.
     return result?.takeUnless { it.run === vm.titleSync.interruptedRun }
 }
+
+private fun readStoreSlice(app: CandyTickApp) =
+    app.container.appStateStore.state.value.let { it.settings.storePrefs to it.storeState }
+
 

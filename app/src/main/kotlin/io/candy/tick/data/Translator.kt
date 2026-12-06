@@ -277,18 +277,6 @@ class Translator(
         }
     }
 
-    /** 单条文本翻译（命中缓存直接返回；失败返回 null） */
-    suspend fun translateText(text: String, targetLang: String): String? {
-        if (text.isBlank()) return text
-        val cfg = activeCredentials() ?: return null
-        cache.get(targetLang, cfg.model, text)?.let { return it }
-        val systemPrompt = buildTextSystemPrompt(targetLang, preserveMarkdown = false)
-        val outcome = callChatCompletion(cfg, systemPrompt, text)
-        val translated = (outcome as? CallOutcome.Success)?.text ?: return null
-        cache.put(targetLang, cfg.model, text, translated)
-        return translated
-    }
-
     /** 批量短文本翻译（用于 Commit 列表与版本标题，JSON 键值映射一次返回） */
     suspend fun translateBatch(texts: List<String>, targetLang: String): BatchResult {
         val unique = texts.filter { it.isNotBlank() }.distinct()
@@ -342,7 +330,7 @@ class Translator(
         if (markdown.isBlank()) return MarkdownResult(markdown)
         val cfg = activeCredentials() ?: return MarkdownResult(null, errorCode = "E-CFG")
         cache.get(targetLang, cfg.model, markdown)?.let { return MarkdownResult(it) }
-        val systemPrompt = buildTextSystemPrompt(targetLang, preserveMarkdown = true)
+        val systemPrompt = buildMarkdownSystemPrompt(targetLang)
         val chunks = splitMarkdownChunks(markdown, MARKDOWN_CHUNK_MAX_CHARS)
         if (chunks.size <= 1) {
             return when (val outcome = callChatCompletion(cfg, systemPrompt, markdown)) {
@@ -692,14 +680,10 @@ class Translator(
             else -> targetLang
         }
 
-        private fun buildTextSystemPrompt(targetLang: String, preserveMarkdown: Boolean): String = buildString {
+        private fun buildMarkdownSystemPrompt(targetLang: String): String = buildString {
             append("You are a concise technical translator for GitHub software projects. ")
             append("Translate the user's text naturally into ").append(languageName(targetLang)).append(". ")
-            if (preserveMarkdown) {
-                append("Preserve all Markdown syntax, fenced code blocks, inline code, URLs, and version numbers exactly. ")
-            } else {
-                append("Keep code identifiers, package names, and version numbers intact. ")
-            }
+            append("Preserve all Markdown syntax, fenced code blocks, inline code, URLs, and version numbers exactly. ")
             append("Output ONLY the translation without explanations or extra quotes.")
         }
 

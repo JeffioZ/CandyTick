@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -300,7 +301,7 @@ private fun AnimatedDeleteDownloadedApkRow(
     val motion = rememberMotionEnabled()
     val haptic = LocalHapticFeedback.current
     // 退场动画期间保留最后一次展示的体积，避免点击删除瞬间按钮硬消失或文案跳变
-    var cachedBytes by remember { mutableStateOf(bytes) }
+    var cachedBytes by remember { mutableLongStateOf(bytes) }
     if (visible && bytes > 0L) cachedBytes = bytes
     val displayBytes = if (visible) bytes else cachedBytes
     AnimatedVisibility(

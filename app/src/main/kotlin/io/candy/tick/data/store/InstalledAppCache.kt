@@ -24,8 +24,6 @@ class InstalledAppCache(private val appContext: Context) {
     @Volatile
     private var loadedForSystemFlag: Boolean? = null
 
-    val isLoaded: Boolean get() = loadedForSystemFlag != null
-
     suspend fun ensureLoaded(includeSystemApps: Boolean) {
         if (loadedForSystemFlag == includeSystemApps) return
         refresh(includeSystemApps)

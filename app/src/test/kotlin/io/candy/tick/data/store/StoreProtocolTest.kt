@@ -122,7 +122,7 @@ class StoreProtocolTest {
               ]
             }
         """.trimIndent()
-        val updates = XiaomiProtocol.parseUpdateResponse(updateJson, installed)
+        val updates = XiaomiProtocol.parseUpdateResult(updateJson, installed).updates
         assertEquals(20L, updates["com.demo.app"]?.versionCode)
 
         val dlJson = """
@@ -131,9 +131,9 @@ class StoreProtocolTest {
               "apks": [ { "type": "base", "apk": "app/demo.apk", "size": 2048 } ]
             }
         """.trimIndent()
-        val dl = XiaomiProtocol.parseDownloadUrl(dlJson)
-        assertEquals("https://dl.example.com/download/app/demo.apk", dl?.first)
-        assertEquals(2048L, dl?.second)
+        val dl = XiaomiProtocol.parseDownloadSpec(dlJson)
+        assertEquals("https://dl.example.com/download/app/demo.apk", dl?.url)
+        assertEquals(2048L, dl?.sizeBytes)
     }
 
     @Test
@@ -414,7 +414,7 @@ class StoreProtocolTest {
         val updateJson = """
             { "data": { "appLst": [ { "pName": "com.demo.app", "ver": 50, "versionName": "5.0", "fileSize": 1000, "verUptDes": "Hi" } ] } }
         """.trimIndent()
-        val upd = HonorProtocol.parseUpdateResponse(updateJson, installed)["com.demo.app"]
+        val upd = HonorProtocol.parseUpdateEntries(updateJson, installed)["com.demo.app"]?.release
         assertEquals(50L, upd?.versionCode)
 
         val detailJson = """
@@ -432,11 +432,12 @@ class StoreProtocolTest {
               }
             }
         """.trimIndent()
-        val spec = HonorProtocol.parseDetailDownload(detailJson, "com.demo.app")
-        assertNotNull(spec)
-        assertEquals("https://cdn.honor.com/base.apk", spec!!.url)
-        assertEquals(1, spec.extraParts.size)
-        assertEquals("https://cdn.honor.com/split_arm64.apk", spec.extraParts.first().url)
+        val candidates = HonorProtocol.parseDetailCandidates(detailJson, "com.demo.app")
+        assertEquals(2, candidates.size)
+        val base = candidates.single { it.isBase }
+        val split = candidates.single { !it.isBase }
+        assertEquals("https://cdn.honor.com/base.apk", base.directUrl)
+        assertEquals("https://cdn.honor.com/split_arm64.apk", split.directUrl)
     }
 
     @Test

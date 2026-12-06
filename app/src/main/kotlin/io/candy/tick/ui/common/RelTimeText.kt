@@ -3,11 +3,8 @@ package io.candy.tick.ui.common
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.candy.tick.R
 import io.candy.tick.util.RelTime
@@ -21,7 +18,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
-import top.yukonga.miuix.kmp.basic.Text
 
 /** Visible timestamps share one clock. Returning to the app publishes the current time immediately. */
 private val relativeClock: StateFlow<Instant> = flow {
@@ -34,13 +30,6 @@ private val relativeClock: StateFlow<Instant> = flow {
     SharingStarted.WhileSubscribed(),
     Instant.now(),
 )
-
-/** 「3 天前」双语相对时间文本 */
-@Composable
-fun RelTimeText(date: Instant?, modifier: Modifier = Modifier, color: Color, style: TextStyle) {
-    if (date == null) return
-    Text(text = relTimeString(date), modifier = modifier, color = color, style = style)
-}
 
 /** 过去时间 → 「3 天前 / 3 days ago」（分钟节拍自动重算，不冻结） */
 @Composable

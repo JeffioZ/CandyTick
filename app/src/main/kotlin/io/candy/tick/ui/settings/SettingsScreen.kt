@@ -12,7 +12,6 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -23,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -148,7 +148,7 @@ fun SettingsScreen(
     var showExportDialog by rememberSaveable { mutableStateOf(false) }
     var showImportDialog by rememberSaveable { mutableStateOf(false) }
     var showCrashLogDialog by rememberSaveable { mutableStateOf(false) }
-    var crashLogSizeBytes by rememberSaveable { mutableStateOf(0L) }
+    var crashLogSizeBytes by rememberSaveable { mutableLongStateOf(0L) }
     var showCacheCleanup by remember { mutableStateOf(false) }
     var showChangelogSheet by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(showChangelogSheet) {

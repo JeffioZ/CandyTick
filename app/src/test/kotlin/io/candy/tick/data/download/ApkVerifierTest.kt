@@ -1,6 +1,5 @@
 package io.candy.tick.data.download
 
-import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
