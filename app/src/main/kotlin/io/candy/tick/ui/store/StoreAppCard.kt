@@ -1,0 +1,472 @@
+package io.candy.tick.ui.store
+
+import android.text.format.Formatter
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import io.candy.tick.ui.common.rememberAppIcon
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.candy.tick.R
+import io.candy.tick.data.errorCode
+import io.candy.tick.data.store.StoreCatalog
+import io.candy.tick.data.store.StoreDownloadFailure
+import io.candy.tick.data.store.StoreTaskState
+import io.candy.tick.ui.common.Feedback
+import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.common.PressableCard
+import io.candy.tick.ui.common.PrimaryButton
+import io.candy.tick.ui.common.SecondaryButton
+import io.candy.tick.ui.common.collectPressTint
+import io.candy.tick.ui.common.downloadActionTransition
+import io.candy.tick.ui.common.rememberMotionEnabled
+import io.candy.tick.ui.theme.MonoTokenStyle
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+internal enum class AllInstalledFilter { ALL, USER, SYSTEM, HEADLESS }
+
+@Composable
+internal fun InstalledFilterBar(
+    selected: AllInstalledFilter,
+    allCount: Int,
+    userCount: Int,
+    systemCount: Int,
+    headlessCount: Int,
+    showHeadless: Boolean,
+    onSelect: (AllInstalledFilter) -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val motion = rememberMotionEnabled()
+    val haptic = LocalHapticFeedback.current
+    val entries = buildList {
+        add(Triple(AllInstalledFilter.ALL, stringResource(R.string.store_filter_all), allCount))
+        add(Triple(AllInstalledFilter.USER, stringResource(R.string.store_filter_user), userCount))
+        add(Triple(AllInstalledFilter.SYSTEM, stringResource(R.string.store_filter_system), systemCount))
+        if (showHeadless) {
+            add(Triple(AllInstalledFilter.HEADLESS, stringResource(R.string.store_filter_headless), headlessCount))
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        entries.forEach { (filter, label, count) ->
+            val isSelected = filter == selected
+            val source = remember(filter) { MutableInteractionSource() }
+            val press = remember(filter) { Animatable(0f) }
+            LaunchedEffect(source) { collectPressTint(source, press) {} }
+            val bg by animateColorAsState(
+                targetValue = if (isSelected) scheme.primary.copy(alpha = 0.14f) else scheme.secondaryVariant,
+                animationSpec = if (motion) tween(Motion.MICRO) else snap(),
+                label = "filterChipBg",
+            )
+            val fg by animateColorAsState(
+                targetValue = if (isSelected) scheme.primaryVariant else scheme.onBackgroundVariant,
+                animationSpec = if (motion) tween(Motion.MICRO) else snap(),
+                label = "filterChipFg",
+            )
+            val shape = RoundedCornerShape(12.dp)
+            Row(
+                modifier = Modifier
+                    .graphicsLayer {
+                        val s = if (motion) 1f - 0.035f * press.value else 1f
+                        scaleX = s
+                        scaleY = s
+                    }
+                    .clip(shape)
+                    .background(bg)
+                    .selectable(
+                        selected = isSelected,
+                        interactionSource = source,
+                        indication = null,
+                        role = androidx.compose.ui.semantics.Role.Tab,
+                        onClick = {
+                            if (!isSelected) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(filter)
+                            }
+                        },
+                    )
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Text(
+                    text = label,
+                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                    color = fg,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                if (count > 0) {
+                    Text(
+                        text = count.toString(),
+                        style = MiuixTheme.textStyles.footnote2.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = fg.copy(alpha = if (isSelected) 0.90f else 0.72f),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private sealed interface StoreCardRightAction {
+    data object Downloading : StoreCardRightAction
+    data object Verifying : StoreCardRightAction
+    data object Installing : StoreCardRightAction
+    data class Ready(val ready: StoreTaskState.ReadyToInstall) : StoreCardRightAction
+    data class Failed(
+        val reason: StoreDownloadFailure,
+        val storeId: String,
+        val canSwitchSource: Boolean,
+    ) : StoreCardRightAction
+    data object Skipped : StoreCardRightAction
+    data class Update(val pendingRecheck: Boolean) : StoreCardRightAction
+    data object None : StoreCardRightAction
+
+    val phaseKey: Any
+        get() = when (this) {
+            is Ready -> "ready"
+            is Failed -> "failed:${reason.name}:$canSwitchSource"
+            is Update -> "update:$pendingRecheck"
+            else -> this
+        }
+}
+
+private enum class StoreCardFooterPhase {
+    RESOLVING, PROGRESS, WARNING_32BIT, FAILED, NONE,
+}
+
+@Composable
+private fun StoreCardStatusPill(
+    text: String,
+    accent: Boolean,
+) {
+    val scheme = MiuixTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .heightIn(min = 36.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (accent) scheme.primary.copy(alpha = 0.12f) else scheme.secondaryVariant)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+            color = if (accent) scheme.primaryVariant else scheme.onSurfaceContainerVariant,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
+internal fun StoreAppCard(
+    row: StoreUpdateRowItem,
+    onCardClick: () -> Unit,
+    onCardLongClick: () -> Unit,
+    onRetry: () -> Unit,
+    onInstallReady: (StoreTaskState.ReadyToInstall) -> Unit,
+    onCancel: () -> Unit,
+    onDismissError: () -> Unit,
+    onOpenInMarket: (String) -> Unit,
+    onUnskip: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val scheme = MiuixTheme.colorScheme
+    val motion = rememberMotionEnabled()
+    val pkg = row.local.packageName
+    val icon = rememberAppIcon(pkg)
+    val task = row.recommendedTask
+    val rightAction = when (task) {
+        is StoreTaskState.Downloading -> StoreCardRightAction.Downloading
+        is StoreTaskState.Verifying -> StoreCardRightAction.Verifying
+        is StoreTaskState.Installing -> StoreCardRightAction.Installing
+        is StoreTaskState.ReadyToInstall -> StoreCardRightAction.Ready(task)
+        is StoreTaskState.Failed -> StoreCardRightAction.Failed(
+            reason = task.reason,
+            storeId = task.storeId,
+            canSwitchSource = task.reason == StoreDownloadFailure.SIGNATURE_MISMATCH && row.best != null,
+        )
+        null -> when {
+            row.isSkipped -> StoreCardRightAction.Skipped
+            row.best != null -> StoreCardRightAction.Update(pendingRecheck = row.hasPendingCandidate)
+            else -> StoreCardRightAction.None
+        }
+    }
+    val footerPhase = when (task) {
+        is StoreTaskState.Downloading -> if (task.resolving) StoreCardFooterPhase.RESOLVING else StoreCardFooterPhase.PROGRESS
+        is StoreTaskState.ReadyToInstall -> if (task.is32BitWarning) StoreCardFooterPhase.WARNING_32BIT else StoreCardFooterPhase.NONE
+        is StoreTaskState.Failed -> StoreCardFooterPhase.FAILED
+        else -> StoreCardFooterPhase.NONE
+    }
+    val phaseDuration = if (motion) Motion.PHASE else 0
+    PressableCard(
+        onClick = onCardClick,
+        onLongClick = onCardLongClick,
+        onLongClickLabel = stringResource(R.string.action_copy_item, stringResource(R.string.copy_label_package_name)),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                StoreAppIconSlot(icon = icon, size = 44.dp, corner = 12.dp)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = row.local.displayName,
+                        style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.SemiBold),
+                        color = scheme.onSurfaceContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val release = row.displayedRelease
+                    val needsReview = task == null && release?.let { !row.isConfirmed(it) } == true
+                    val sourceId = task?.storeId ?: release?.storeId
+                    val version = task?.versionName ?: release?.versionName
+                    if (sourceId != null && version != null) {
+                        val storeName = StoreCatalog.descriptorOf(sourceId)?.let { stringResource(it.nameRes) } ?: sourceId
+                        val sourceCount = row.update?.candidates?.size ?: 1
+                        val sourceLabel = if (task == null && sourceCount > 1) {
+                            stringResource(R.string.store_sources_multi, storeName, sourceCount)
+                        } else storeName
+                        Text(
+                            text = "${row.local.versionName} → $version",
+                            style = MonoTokenStyle,
+                            color = if (needsReview) scheme.onSurfaceContainerVariant else scheme.primaryVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val bytes = (task as? StoreTaskState.Downloading)?.totalBytes?.takeIf { it > 0 } ?: release?.sizeBytes ?: 0L
+                        val sizePart = if (bytes > 0L) " · ${Formatter.formatShortFileSize(context, bytes)}" else ""
+                        Text(
+                            text = sourceLabel + if (needsReview) " · " + stringResource(R.string.store_pending_review) else sizePart,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = scheme.onSurfaceContainerVariant,
+                            maxLines = 1,
+                        )
+                    } else {
+                        val status = when {
+                            row.isSkipped && row.skippedThrough != null ->
+                                stringResource(R.string.store_skipped_status)
+                            row.update?.candidates?.isNotEmpty() == true && row.best == null ->
+                                stringResource(R.string.store_signature_incompatible_status)
+                            row.sourceChecks.values.any { it?.pending == true } ->
+                                stringResource(R.string.store_pending_review)
+                            else -> null
+                        }
+                        Text(
+                            text = if (status == null) row.local.versionName else "${row.local.versionName} · $status",
+                            style = MonoTokenStyle,
+                            color = scheme.onSurfaceContainerVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                AnimatedContent(
+                    targetState = rightAction,
+                    contentKey = { it.phaseKey },
+                    contentAlignment = Alignment.CenterEnd,
+                    transitionSpec = {
+                        if (motion) {
+                            (fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
+                                scaleIn(tween(Motion.MICRO, easing = Motion.Decelerate), initialScale = 0.94f))
+                                .togetherWith(fadeOut(tween(90)))
+                                .using(SizeTransform(clip = false) { _, _ -> tween(Motion.MICRO, easing = Motion.Decelerate) })
+                        } else {
+                            (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                        }
+                    },
+                    label = "storeCardAction",
+                ) { shown ->
+                    val isCurrent = shown.phaseKey == rightAction.phaseKey
+                    when (shown) {
+                        StoreCardRightAction.Downloading -> SecondaryButton(
+                            text = stringResource(R.string.cancel),
+                            onClick = { if (isCurrent) onCancel() },
+                        )
+                        StoreCardRightAction.Verifying -> StoreCardStatusPill(
+                            text = stringResource(R.string.store_verifying),
+                            accent = false,
+                        )
+                        StoreCardRightAction.Installing -> StoreCardStatusPill(
+                            text = stringResource(R.string.store_installing),
+                            accent = true,
+                        )
+                        is StoreCardRightAction.Ready -> PrimaryButton(
+                            text = stringResource(R.string.store_install_now),
+                            onClick = { if (isCurrent) onInstallReady(shown.ready) },
+                        )
+                        is StoreCardRightAction.Failed -> SecondaryButton(
+                            text = when {
+                                shown.reason == StoreDownloadFailure.STORE_RESTRICTED -> stringResource(R.string.store_open_in_store)
+                                shown.canSwitchSource -> stringResource(R.string.store_switch_source)
+                                shown.reason == StoreDownloadFailure.SIGNATURE_MISMATCH -> stringResource(R.string.store_dismiss_error)
+                                else -> stringResource(R.string.retry)
+                            },
+                            onClick = {
+                                if (!isCurrent) return@SecondaryButton
+                                when {
+                                    shown.reason == StoreDownloadFailure.STORE_RESTRICTED -> onOpenInMarket(shown.storeId)
+                                    shown.reason == StoreDownloadFailure.SIGNATURE_MISMATCH && !shown.canSwitchSource -> onDismissError()
+                                    shown.canSwitchSource || shown.reason == StoreDownloadFailure.METERED_CONFIRMATION -> onCardClick()
+                                    else -> onRetry()
+                                }
+                            },
+                        )
+                        StoreCardRightAction.Skipped -> SecondaryButton(
+                            text = stringResource(R.string.store_unskip),
+                            onClick = { if (isCurrent) onUnskip() },
+                        )
+                        is StoreCardRightAction.Update -> SecondaryButton(
+                            text = stringResource(if (shown.pendingRecheck) R.string.store_action_recheck_single else R.string.store_action_update),
+                            onClick = { if (isCurrent) onCardClick() },
+                        )
+                        StoreCardRightAction.None -> Unit
+                    }
+                }
+            }
+
+            AnimatedContent(
+                targetState = footerPhase to task,
+                contentKey = { (phase, currentTask) ->
+                    if (phase == StoreCardFooterPhase.FAILED) phase to (currentTask as? StoreTaskState.Failed)?.reason
+                    else phase
+                },
+                modifier = Modifier.fillMaxWidth(),
+                transitionSpec = { downloadActionTransition(duration = phaseDuration, clip = true) },
+                label = "storeCardFooter",
+            ) { (phase, footerTask) ->
+                when (phase) {
+                    StoreCardFooterPhase.RESOLVING -> Column(Modifier.fillMaxWidth()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.store_resolving_download),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = scheme.onSurfaceContainerVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    StoreCardFooterPhase.PROGRESS -> {
+                        val dl = footerTask as? StoreTaskState.Downloading ?: return@AnimatedContent
+                        Column(Modifier.fillMaxWidth()) {
+                            Spacer(Modifier.height(10.dp))
+                            val fraction = dl.fraction
+                            if (fraction != null) {
+                                val smoothProgress by animateFloatAsState(
+                                    targetValue = fraction.coerceIn(0f, 1f),
+                                    animationSpec = tween(if (motion) Motion.PROGRESS else 0, easing = LinearEasing),
+                                    label = "storeCardProgress",
+                                )
+                                LinearProgressIndicator(progress = smoothProgress, modifier = Modifier.fillMaxWidth())
+                            } else {
+                                LinearProgressIndicator(progress = null, modifier = Modifier.fillMaxWidth())
+                            }
+                            if (dl.totalBytes > 0L) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "${Formatter.formatShortFileSize(context, dl.bytesRead)} / ${Formatter.formatShortFileSize(context, dl.totalBytes)}",
+                                    style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
+                                    color = scheme.onSurfaceContainerVariant,
+                                )
+                            }
+                        }
+                    }
+                    StoreCardFooterPhase.WARNING_32BIT -> Column(Modifier.fillMaxWidth()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.store_32bit_warning),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = scheme.error,
+                        )
+                    }
+                    StoreCardFooterPhase.FAILED -> {
+                        val failed = footerTask as? StoreTaskState.Failed ?: return@AnimatedContent
+                        Column(Modifier.fillMaxWidth()) {
+                            Spacer(Modifier.height(8.dp))
+                            val storeName = StoreCatalog.descriptorOf(failed.storeId)?.let { stringResource(it.nameRes) } ?: failed.storeId
+                            val baseMsg = when (failed.reason) {
+                                StoreDownloadFailure.SIGNATURE_MISMATCH -> stringResource(R.string.store_err_signature_mismatch, storeName)
+                                StoreDownloadFailure.STORE_RESTRICTED -> stringResource(R.string.store_err_download_restricted, storeName)
+                                StoreDownloadFailure.VERIFY_HASH -> stringResource(R.string.store_err_verify_hash)
+                                StoreDownloadFailure.VERIFY_ARCHIVE -> stringResource(R.string.store_err_verify_archive)
+                                StoreDownloadFailure.INSTALL_FAILED -> stringResource(R.string.store_err_install_failed)
+                                StoreDownloadFailure.BUNDLE_INSTALLER_REQUIRED -> stringResource(R.string.bundle_installer_required)
+                                StoreDownloadFailure.METERED_CONFIRMATION -> stringResource(R.string.store_confirm_final_size)
+                                StoreDownloadFailure.NETWORK -> stringResource(if (failed.error == io.candy.tick.data.SourceError.StorageFull) R.string.err_storage_full else R.string.store_err_download_failed)
+                            }
+                            val msg = Feedback.withErrorCode(baseMsg, failed.errorCode ?: failed.error?.errorCode)
+                            Text(
+                                text = msg,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = scheme.error,
+                            )
+                        }
+                    }
+                    // 零高满宽占位：收起时仅纵向收缩高度，避免宽度同步缩零导致进度条被横向裁切
+                    StoreCardFooterPhase.NONE -> Spacer(Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+}
