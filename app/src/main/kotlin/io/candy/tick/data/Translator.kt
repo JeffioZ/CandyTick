@@ -99,6 +99,7 @@ class Translator(
     val isConfigured: StateFlow<Boolean> = MutableStateFlow(false),
     cacheDir: File? = null,
     private val onTokensUsed: (Long) -> Unit = {},
+    baseClient: OkHttpClient = OkHttpClient(),
 ) {
 
     sealed interface VerifyResult {
@@ -126,15 +127,17 @@ class Translator(
 
     private val cache = TranslationCache(cacheDir)
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+    /** 已探测不支持 temperature 参数的推理模型键（baseUrl|model），避免每次翻译先吃一次 400 */
+    private val noTemperatureModels = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
-    private val client = OkHttpClient.Builder()
+    private val client = baseClient.newBuilder()
         .connectTimeout(TIMEOUT_S, TimeUnit.SECONDS)
         .readTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)
         .writeTimeout(TIMEOUT_S, TimeUnit.SECONDS)
         .callTimeout(CALL_TIMEOUT_S, TimeUnit.SECONDS)
         .build()
 
-    private val quickClient = OkHttpClient.Builder()
+    private val quickClient = baseClient.newBuilder()
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(8, TimeUnit.SECONDS)
@@ -436,12 +439,12 @@ class Translator(
 
     private data class ActiveCreds(val baseUrl: String, val model: String, val apiKey: String)
 
-    private fun activeCredentials(): ActiveCreds? {
-        val key = apiKeyProvider()?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    private suspend fun activeCredentials(): ActiveCreds? = withContext(Dispatchers.IO) {
+        val key = apiKeyProvider()?.trim()?.takeIf { it.isNotEmpty() } ?: return@withContext null
         val cfg = configProvider()
-        val url = cfg.baseUrl.trim().takeIf { it.isNotEmpty() } ?: return null
-        val model = cfg.model.trim().takeIf { it.isNotEmpty() } ?: return null
-        return ActiveCreds(url, model, key)
+        val url = cfg.baseUrl.trim().takeIf { it.isNotEmpty() } ?: return@withContext null
+        val model = cfg.model.trim().takeIf { it.isNotEmpty() } ?: return@withContext null
+        ActiveCreds(url, model, key)
     }
 
     private sealed interface CallOutcome {
@@ -455,9 +458,36 @@ class Translator(
         userContent: String,
     ): CallOutcome = withContext(Dispatchers.IO) {
         val endpoint = chatCompletionsUrl(creds.baseUrl) ?: return@withContext CallOutcome.Failure("E-URL")
+        val modelKey = "${creds.baseUrl}|${creds.model}"
+        val omitTemp = modelKey in noTemperatureModels
+        val first = sendChatCompletion(endpoint, creds, systemPrompt, userContent, omitTemperature = omitTemp)
+        if (first is ChatCompletionAttempt.RetryWithoutTemperature && !omitTemp) {
+            noTemperatureModels += modelKey
+            return@withContext sendChatCompletion(endpoint, creds, systemPrompt, userContent, omitTemperature = true).toOutcome()
+        }
+        first.toOutcome()
+    }
+
+    private sealed interface ChatCompletionAttempt {
+        data class Done(val outcome: CallOutcome) : ChatCompletionAttempt
+        data object RetryWithoutTemperature : ChatCompletionAttempt
+
+        fun toOutcome(): CallOutcome = when (this) {
+            is Done -> outcome
+            RetryWithoutTemperature -> CallOutcome.Failure("HTTP 400")
+        }
+    }
+
+    private suspend fun sendChatCompletion(
+        endpoint: String,
+        creds: ActiveCreds,
+        systemPrompt: String,
+        userContent: String,
+        omitTemperature: Boolean,
+    ): ChatCompletionAttempt {
         val body = buildJsonObject {
             put("model", creds.model)
-            put("temperature", 0.2)
+            if (!omitTemperature) put("temperature", 0.2)
             put("messages", buildJsonArray {
                 add(buildJsonObject {
                     put("role", "system")
@@ -470,7 +500,7 @@ class Translator(
             })
         }.toString().toRequestBody(jsonMediaType)
 
-        try {
+        return try {
             val request = Request.Builder()
                 .url(endpoint)
                 .header("Authorization", "Bearer ${creds.apiKey}")
@@ -478,8 +508,15 @@ class Translator(
                 .post(body)
                 .build()
             executeAsync(request, client) { response ->
+                if (response.code == 400 && !omitTemperature) {
+                    val rawBody = runCatching { response.body.string() }.getOrDefault("")
+                    if (isUnsupportedParamError(extractErrorHint(rawBody))) {
+                        return@executeAsync ChatCompletionAttempt.RetryWithoutTemperature
+                    }
+                    return@executeAsync ChatCompletionAttempt.Done(CallOutcome.Failure("HTTP 400"))
+                }
                 if (response.code !in 200..299) {
-                    return@executeAsync CallOutcome.Failure("HTTP ${response.code}")
+                    return@executeAsync ChatCompletionAttempt.Done(CallOutcome.Failure("HTTP ${response.code}"))
                 }
                 val text = response.body.string()
                 val root = json.parseToJsonElement(text).jsonObject
@@ -491,21 +528,21 @@ class Translator(
                     ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
                     ?.trim()
                 if (content.isNullOrEmpty()) {
-                    CallOutcome.Failure("E-PARSE")
+                    ChatCompletionAttempt.Done(CallOutcome.Failure("E-PARSE"))
                 } else {
-                    CallOutcome.Success(content)
+                    ChatCompletionAttempt.Done(CallOutcome.Success(content))
                 }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (_: IllegalArgumentException) {
-            CallOutcome.Failure("E-KEY")
+            ChatCompletionAttempt.Done(CallOutcome.Failure("E-KEY"))
         } catch (_: InterruptedIOException) {
-            CallOutcome.Failure("E-TIME")
+            ChatCompletionAttempt.Done(CallOutcome.Failure("E-TIME"))
         } catch (_: IOException) {
-            CallOutcome.Failure("E-NET")
+            ChatCompletionAttempt.Done(CallOutcome.Failure("E-NET"))
         } catch (_: Exception) {
-            CallOutcome.Failure("E-TR")
+            ChatCompletionAttempt.Done(CallOutcome.Failure("E-TR"))
         }
     }
 

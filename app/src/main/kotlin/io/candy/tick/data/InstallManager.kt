@@ -113,11 +113,11 @@ class InstallManager(private val context: Context, private val scope: CoroutineS
                     @Suppress("DEPRECATION")
                     intent.getParcelableExtra(Intent.EXTRA_INTENT)
                 }
-                if (key is DownloadKey.Store && !isAppVisible()) {
+                if (!isAppVisible()) {
                     val abandoned = sessionId >= 0 && runCatching {
                         ctx.packageManager.packageInstaller.abandonSession(sessionId)
                     }.isSuccess
-                    if (!abandoned && confirm != null && sessionId >= 0) {
+                    if (key is DownloadKey.Store && !abandoned && confirm != null && sessionId >= 0) {
                         pendingConfirmations[sessionId] = confirm
                         InstallResult.PendingUserAction
                     } else InstallResult.Cancelled

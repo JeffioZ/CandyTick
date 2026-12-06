@@ -185,6 +185,7 @@ object Notifications {
 
     /** 自身更新下载完成（点击进 App 设置页安装） */
     @SuppressLint("MissingPermission")
+    @Synchronized
     fun notifySelfUpdateReady(context: Context, tag: String) {
         if (!canNotify(context)) return
         ensureChannels(context)
@@ -219,6 +220,13 @@ object Notifications {
         val active = runCatching { manager.activeNotifications.filter { it.notification.channelId == CHANNEL_NEW_RELEASE } }
             .getOrNull().orEmpty()
         if (active.isEmpty()) return
+        if (!state.settings.notificationsEnabled) {
+            for (entry in active) {
+                if (entry.tag == null && entry.id == STORE_SUMMARY_ID) continue
+                runQuietly { manager.cancel(entry.tag, entry.id) }
+            }
+            return
+        }
         val byTag = state.repos.associateBy { it.id.toString() }
         val byLegacyId = state.repos.associateBy { it.id.hashCode() }
         var remaining = 0
@@ -254,6 +262,7 @@ object Notifications {
     }
 
     /** 自更新装完撤「下载完成」通知（SelfUpdater 检测到本机已是新版时调用） */
+    @Synchronized
     fun cancelSelfUpdateReady(context: Context) {
         runQuietly { NotificationManagerCompat.from(context).cancel(SELF_UPDATE_ID) }
     }

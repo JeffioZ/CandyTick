@@ -12,7 +12,7 @@ import io.candy.tick.data.model.StoreState
 
 private val apkChecksum = Regex("(?:[a-fA-F0-9]{32}|[a-fA-F0-9]{64})")
 
-internal fun String.isIndexStore(): Boolean = this == StoreCatalog.ID_FDROID || this == StoreCatalog.ID_IZZYONDROID
+internal fun String.isIndexStore(): Boolean = StoreCatalog.descriptorOf(this)?.speed == StoreQuerySpeed.LOCAL_INDEX
 
 internal fun StoreReleaseInfo.matchesArtifactChecksum(saved: String): Boolean {
     if (!apkChecksum.matches(checksum)) return true

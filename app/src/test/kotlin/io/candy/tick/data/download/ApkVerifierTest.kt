@@ -88,6 +88,17 @@ class ApkVerifierTest {
                 installedCertSha256s = setOf(certB),
             ),
         )
+        assertEquals(
+            VerificationResult.Failed(VerificationFailure.SIGNATURE_MISMATCH),
+            ApkVerifier.evaluateMetadata(
+                archive = base,
+                expectedPackage = "com.example.app",
+                installedVersionCode = 100L,
+                installedCertSha256s = emptySet(),
+                requireSignatureMatch = true,
+                requireInstalled = true,
+            ),
+        )
         val passed = ApkVerifier.evaluateMetadata(
             archive = base,
             expectedPackage = "com.example.app",

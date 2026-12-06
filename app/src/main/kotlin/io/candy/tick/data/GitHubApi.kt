@@ -13,6 +13,7 @@ import java.io.InterruptedIOException
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,14 +34,17 @@ import okhttp3.Response
 /**
  * GitHub REST 请求、条件缓存和安装包流式下载。
  */
-class GitHubApi(private val tokenProvider: () -> String?) {
+class GitHubApi(
+    private val tokenProvider: () -> String?,
+    baseClient: OkHttpClient = OkHttpClient(),
+) {
 
     /** 匿名限额保护场景的判断（如分支日期的全量拉取）：是否配置了未遭 401 拒绝的令牌——
      *  rejected 后实际走匿名 60/h，fullPage 门必须跟着关（DSH 全量 review H1） */
     val hasToken: Boolean get() = !tokenProvider().isNullOrBlank() && !rejected.value
 
     private val json = Json { ignoreUnknownKeys = true }
-    private val client = OkHttpClient.Builder()
+    private val client = baseClient.newBuilder()
         .connectTimeout(TIMEOUT_S, TimeUnit.SECONDS)
         .readTimeout(TIMEOUT_S, TimeUnit.SECONDS)
         .writeTimeout(TIMEOUT_S, TimeUnit.SECONDS)
@@ -491,7 +495,7 @@ class GitHubApi(private val tokenProvider: () -> String?) {
                     }
                 }.build()
                 val downloadContext = coroutineContext
-                readAuthenticated(request, downloadClient) { response ->
+                readAuthenticated(request, downloadClient, blocking = true) { response ->
                     checkHttp(response)
                     val body = response.body
                     val total = body.contentLength().takeIf { it > 0 } ?: asset.size
@@ -538,7 +542,7 @@ class GitHubApi(private val tokenProvider: () -> String?) {
         }
         if (probe != null) return@withContext probe
         // 少数细粒度 PAT 可能禁用了 /user，但仍享有 5000/h core 额度：用免费的 /rate_limit 兜底确认
-        val rate = runCatching { fetchRateLimitForToken(trimmed) }.getOrNull()
+        val rate = io.candy.tick.util.runCatchingCancellable { fetchRateLimitForToken(trimmed) }.getOrNull()
         if (rate != null && rate.limit > 60) {
             TokenValidation.Valid(username = null, rateLimit = rate)
         } else {
@@ -549,7 +553,7 @@ class GitHubApi(private val tokenProvider: () -> String?) {
     /** 免费查询当前 core API 额度（官方不消耗配额）；未填或已失效时查匿名额度 */
     suspend fun fetchRateLimit(): RateLimitInfo? = withContext(Dispatchers.IO) {
         val activeToken = if (!rejected.value) tokenProvider()?.takeIf { it.isNotBlank() } else null
-        runCatching {
+        io.candy.tick.util.runCatchingCancellable {
             fetchRateLimitForToken(activeToken).also { updateRateLimit(it, force = true) }
         }.getOrNull()
     }
@@ -564,7 +568,7 @@ class GitHubApi(private val tokenProvider: () -> String?) {
             .header("Authorization", "Bearer ${activeToken.trim()}")
             .header("Accept", "application/vnd.github+json")
             .build()
-        runCatching {
+        io.candy.tick.util.runCatchingCancellable {
             readResponse(request, client) {
                 if (it.code == 200) {
                     json.decodeFromString<GhUser>(it.body.string()).login.takeIf { login -> login.isNotBlank() }
@@ -675,11 +679,16 @@ class GitHubApi(private val tokenProvider: () -> String?) {
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
+                    if (!continuation.isActive) return
                     val error = if (e is InterruptedIOException) SourceError.Timeout else SourceError.NetworkUnreachable
                     continuation.resumeWith(Result.failure(SourceException(error, e)))
                 }
 
                 override fun onResponse(call: Call, response: Response) {
+                    if (!continuation.isActive) {
+                        response.close()
+                        return
+                    }
                     try {
                         if (request.url.host == "api.github.com" &&
                             request.url.encodedPath != "/rate_limit" &&
@@ -699,24 +708,55 @@ class GitHubApi(private val tokenProvider: () -> String?) {
 
     private class RejectedToken : Exception()
 
+    /** 在调用方 Dispatchers.IO 线程执行同步下载，避免大文件流式读盘长期占用 OkHttp Dispatcher 线程池。 */
+    private suspend fun <T> readResponseBlocking(request: Request, client: OkHttpClient, read: (Response) -> T): T {
+        val call = client.newCall(request)
+        val handle = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion { cause ->
+            if (cause != null) call.cancel()
+        }
+        return try {
+            call.execute().use { response ->
+                if (request.url.host == "api.github.com" &&
+                    request.url.encodedPath != "/rate_limit" &&
+                    response.code != 401
+                ) {
+                    parseRateLimitHeader(response, authenticated = request.header("Authorization") != null)
+                        ?.let { updateRateLimit(it, force = false) }
+                }
+                read(response)
+            }
+        } catch (e: IOException) {
+            kotlin.coroutines.coroutineContext.ensureActive()
+            val error = if (e is InterruptedIOException) SourceError.Timeout else SourceError.NetworkUnreachable
+            throw SourceException(error, e)
+        } finally {
+            handle?.dispose()
+        }
+    }
+
     private suspend fun <T> readAuthenticated(
         request: Request,
         httpClient: OkHttpClient = client,
+        blocking: Boolean = false,
         read: (Response) -> T,
-    ): T = try {
-        readResponse(request, httpClient) {
-            if (it.code == 401 && request.header("Authorization") != null) throw RejectedToken()
-            read(it)
-        }
-    } catch (_: RejectedToken) {
-        if (request.header("Authorization") == "Bearer ${tokenProvider()}") rejected.value = true
-        try {
-            readResponse(request.newBuilder().removeHeader("Authorization").build(), httpClient, read)
-        } catch (e: SourceException) {
-            // 401 后匿名重试仍 404：是私有仓库或 Token 已失效——归并为「Token 无效/无权」，
-            // 不再让私有仓用户看到误导性的「仓库不存在」（还多烧一次配额）
-            if (e.error is SourceError.NotFound) throw SourceException(SourceError.TokenRejected, e)
-            throw e
+    ): T {
+        suspend fun execute(req: Request, block: (Response) -> T): T =
+            if (blocking) readResponseBlocking(req, httpClient, block) else readResponse(req, httpClient, block)
+        return try {
+            execute(request) {
+                if (it.code == 401 && request.header("Authorization") != null) throw RejectedToken()
+                read(it)
+            }
+        } catch (_: RejectedToken) {
+            if (request.header("Authorization") == "Bearer ${tokenProvider()}") rejected.value = true
+            try {
+                execute(request.newBuilder().removeHeader("Authorization").build(), read)
+            } catch (e: SourceException) {
+                // 401 后匿名重试仍 404：是私有仓库或 Token 已失效——归并为「Token 无效/无权」，
+                // 不再让私有仓用户看到误导性的「仓库不存在」（还多烧一次配额）
+                if (e.error is SourceError.NotFound) throw SourceException(SourceError.TokenRejected, e)
+                throw e
+            }
         }
     }
 

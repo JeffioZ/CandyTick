@@ -13,14 +13,15 @@ import io.candy.tick.data.SyncStatus
 import io.candy.tick.data.forEachSyncRepo
 import io.candy.tick.util.forAppLanguage
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
@@ -34,20 +35,20 @@ class SyncJobService : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         val jobId = params.jobId
-        val job = serviceScope.launch {
-            val self = coroutineContext[Job]
+        val stoppedBySystem = AtomicBoolean(false)
+        lateinit var entry: Pair<Job, AtomicBoolean>
+        val job = serviceScope.launch(start = CoroutineStart.LAZY) {
             var shouldRetry = false
-            var cancelled = false
             try {
                 shouldRetry = runSync(jobId)
             } catch (e: CancellationException) {
-                cancelled = true
                 throw e
             } catch (e: Exception) {
                 android.util.Log.w("SyncJobService", "sync job $jobId failed", e)
             } finally {
-                if (self != null) runningJobs.remove(jobId, self)
-                if (!cancelled) {
+                runningJobs.remove(jobId, entry)
+                // 仅当系统经 onStopJob 主动停止时才跳过 jobFinished；内部取消也必须释放 WakeLock
+                if (!stoppedBySystem.get()) {
                     if (shouldRetry) {
                         SyncScheduler.incrementAttempts(applicationContext, jobId)
                     } else {
@@ -57,12 +58,23 @@ class SyncJobService : JobService() {
                 }
             }
         }
-        runningJobs[jobId] = job
+        entry = job to stoppedBySystem
+        runningJobs[jobId] = entry
+        job.start()
         return true
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
-        runningJobs.remove(params.jobId)?.cancel()
+        runningJobs.remove(params.jobId)?.let { (job, stopped) ->
+            stopped.set(true)
+            job.cancel()
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val reason = params.stopReason
+            if (reason == JobParameters.STOP_REASON_USER || reason == JobParameters.STOP_REASON_CANCELLED_BY_APP) {
+                return false
+            }
+        }
         return true
     }
 
@@ -71,13 +83,15 @@ class SyncJobService : JobService() {
         super.onDestroy()
     }
 
-    private suspend fun runSync(jobId: Int): Boolean = syncLock.withLock {
+    private suspend fun runSync(jobId: Int): Boolean {
         val container = (applicationContext as CandyTickApp).container
-        try {
-            sync(container, SyncScheduler.currentAttempts(applicationContext, jobId))
-        } finally {
-            val current = container.syncStatus.value
-            if (current is SyncStatus.Running) container.syncStatus.compareAndSet(current, SyncStatus.Idle)
+        return container.fullSyncMutex.withLock {
+            try {
+                sync(container, SyncScheduler.currentAttempts(applicationContext, jobId))
+            } finally {
+                val current = container.syncStatus.value
+                if (current is SyncStatus.Running) container.syncStatus.compareAndSet(current, SyncStatus.Idle)
+            }
         }
     }
 
@@ -256,10 +270,8 @@ class SyncJobService : JobService() {
     companion object {
         private const val MAX_RETRIES = 2
 
-        // 周期任务与「每次打开」使用不同 jobId，设置切换时两者仍可能交叠。
-        private val syncLock = Mutex()
-        private val runningJobs = ConcurrentHashMap<Int, Job>()
+        private val runningJobs = ConcurrentHashMap<Int, Pair<Job, AtomicBoolean>>()
 
-        internal fun isRunning(jobId: Int): Boolean = runningJobs[jobId]?.isActive == true
+        internal fun isRunning(jobId: Int): Boolean = runningJobs[jobId]?.first?.isActive == true
     }
 }

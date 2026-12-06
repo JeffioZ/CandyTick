@@ -72,7 +72,9 @@ import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.data.InstallManager
 import io.candy.tick.data.SourceError
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -462,12 +464,24 @@ fun DetailScreen(
         } else null
     }
     // ── 一键翻译（BYOK：未配置 API 密钥时隐藏按钮，配置后按需翻译可见内容与 README）──
-    val appState by app.container.appStateStore.state.collectAsStateWithLifecycle()
-    val hasTranslationKey by app.container.translator.isConfigured.collectAsStateWithLifecycle()
-    val targetLang = remember(appState.settings.language) {
-        app.container.translator.resolveTargetLanguage(appState.settings.language)
+    val translationSettingsFlow = remember(app) {
+        app.container.appStateStore.state
+            .map { it.settings.language to it.settings.translationConfig.model.trim() }
+            .distinctUntilChanged()
     }
-    val translationModel = appState.settings.translationConfig.model.trim()
+    val initialTranslationSettings = remember(app) {
+        app.container.appStateStore.state.value.settings.let {
+            it.language to it.translationConfig.model.trim()
+        }
+    }
+    val translationSettings by translationSettingsFlow.collectAsStateWithLifecycle(
+        initialValue = initialTranslationSettings,
+    )
+    val (appLanguage, translationModel) = translationSettings
+    val hasTranslationKey by app.container.translator.isConfigured.collectAsStateWithLifecycle()
+    val targetLang = remember(appLanguage) {
+        app.container.translator.resolveTargetLanguage(appLanguage)
+    }
     var translateEnabled by rememberSaveable(stateKey) { mutableStateOf(false) }
     LaunchedEffect(hasTranslationKey) {
         if (!hasTranslationKey) translateEnabled = false

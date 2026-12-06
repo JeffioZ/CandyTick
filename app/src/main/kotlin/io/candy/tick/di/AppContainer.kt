@@ -36,9 +36,12 @@ import io.candy.tick.data.store.xiaomi.XiaomiStore
 import io.candy.tick.util.forAppLanguage
 import io.candy.tick.worker.SyncScheduler
 import java.io.File
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.sync.Mutex
+import okhttp3.OkHttpClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -52,8 +55,18 @@ class AppContainer(
     internal val isAppResumed: StateFlow<Boolean> = MutableStateFlow(true),
 ) {
 
-    /** 安装结果与更新任务跨页面存活。 */
-    internal val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val appExceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        android.util.Log.e("CandyTickApp", "Uncaught exception in appScope", throwable)
+    }
+
+    /** 安装结果与更新任务跨页面存活（带兜底异常处理器，防止后台收集器未捕获异常杀进程）。 */
+    internal val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + appExceptionHandler)
+
+    /** 进程唯一根 OkHttpClient：所有业务客户端经 newBuilder() 派生，共享连接池与线程池。 */
+    internal val httpClient: OkHttpClient by lazy { OkHttpClient() }
+
+    /** 前后台全量同步共享互斥锁：防止手动下拉刷新与 SyncJobService 并发双倍消耗 GitHub 配额。 */
+    internal val fullSyncMutex = Mutex()
 
     val appStateStore: AppStateStore by lazy { AppStateStore(context) }
 
@@ -61,12 +74,15 @@ class AppContainer(
     val syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
 
     val githubApi: GitHubApi by lazy {
-        GitHubApi(tokenProvider = { appStateStore.state.value.settings.githubToken })
+        GitHubApi(
+            tokenProvider = { appStateStore.state.value.settings.githubToken },
+            baseClient = httpClient,
+        )
     }
 
     val installManager: InstallManager by lazy { InstallManager(context, appScope, isAppVisible) }
 
-    val apkDownloader: ApkDownloader by lazy { ApkDownloader() }
+    val apkDownloader: ApkDownloader by lazy { ApkDownloader(ApkDownloader.defaultClient(httpClient)) }
 
     val selfUpdater: SelfUpdater by lazy {
         SelfUpdater(
@@ -118,6 +134,7 @@ class AppContainer(
                     }
                 }
             },
+            baseClient = httpClient,
         )
     }
 
@@ -149,6 +166,7 @@ class AppContainer(
 
     /** 已适配的应用商店数据源集合（单点注册） */
     private val storeSourcesLazy = lazy {
+        io.candy.tick.data.store.StoreHttp.installBaseClient(httpClient)
         mapOf<String, StoreSource>(
             StoreCatalog.ID_XIAOMI to XiaomiStore(
                 stateDir = File(context.noBackupFilesDir, "xiaomi-store"),
@@ -181,9 +199,7 @@ class AppContainer(
     /** 仅在商店源已初始化时清理其进程内索引解析缓存，避免为清理缓存而提前初始化商店源。 */
     fun clearStoreIndexMemoryCaches() {
         if (!storeSourcesLazy.isInitialized()) return
-        storeSources.values.forEach { source ->
-            if (source is FdroidStore) source.clearMemoryCache()
-        }
+        storeSources.values.forEach { it.clearMemoryCache() }
     }
 
     val installedAppCache: InstalledAppCache by lazy { InstalledAppCache(context) }

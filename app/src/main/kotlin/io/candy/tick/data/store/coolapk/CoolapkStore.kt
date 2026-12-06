@@ -47,7 +47,7 @@ class CoolapkStore : StoreSource {
         val location = StoreHttp.execute(req, noRedirectClient, maxRetries = 1, retryDns = false) { resp ->
             if (resp.code !in 300..399) {
                 if (resp.isSuccessful) {
-                    CoolapkProtocol.parseDownloadErrorCode(resp.body.string())?.let { throw StoreResponseException(it) }
+                    CoolapkProtocol.parseDownloadErrorCode(StoreHttp.readTextBounded(resp))?.let { throw StoreResponseException(it) }
                 }
                 throw SourceException(SourceError.Http(resp.code))
             }
@@ -73,7 +73,7 @@ class CoolapkStore : StoreSource {
         return StoreHttp.execute(req, noRedirectClient, maxRetries = 1, retryDns = false) { resp ->
             if (resp.code == 404) return@execute null
             if (!resp.isSuccessful) throw SourceException(SourceError.Http(resp.code))
-            CoolapkProtocol.parseDetail(resp.body.string(), packageName)
+            CoolapkProtocol.parseDetail(StoreHttp.readTextBounded(resp), packageName)
         }
     }
 }

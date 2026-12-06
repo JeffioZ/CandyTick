@@ -145,7 +145,7 @@ class HonorStore : StoreSource {
         for ((k, v) in headers) builder.header(k, v)
         return StoreHttp.execute(builder.build()) { response ->
             if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-            response.body.string()
+            StoreHttp.readTextBounded(response)
         }
     }
 

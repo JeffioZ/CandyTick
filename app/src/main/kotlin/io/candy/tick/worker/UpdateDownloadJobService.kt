@@ -6,9 +6,11 @@ import io.candy.tick.CandyTickApp
 import io.candy.tick.data.Notifications
 import io.candy.tick.data.SelfUpdater
 import io.candy.tick.util.forAppLanguage
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -26,20 +28,19 @@ class UpdateDownloadJobService : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         val jobId = params.jobId
-        val job = serviceScope.launch {
-            val self = coroutineContext[Job]
+        val stoppedBySystem = AtomicBoolean(false)
+        lateinit var entry: Pair<Job, AtomicBoolean>
+        val job = serviceScope.launch(start = CoroutineStart.LAZY) {
             var shouldRetry = false
-            var cancelled = false
             try {
                 shouldRetry = runDownload(SyncScheduler.currentAttempts(applicationContext, jobId))
             } catch (e: CancellationException) {
-                cancelled = true
                 throw e
             } catch (e: Exception) {
                 android.util.Log.w("UpdateDownloadJob", "update download job failed", e)
             } finally {
-                if (self != null) activeJob.compareAndSet(self, null)
-                if (!cancelled) {
+                activeJob.compareAndSet(entry, null)
+                if (!stoppedBySystem.get()) {
                     if (shouldRetry) {
                         SyncScheduler.incrementAttempts(applicationContext, jobId)
                     } else {
@@ -49,12 +50,23 @@ class UpdateDownloadJobService : JobService() {
                 }
             }
         }
-        activeJob.set(job)
+        entry = job to stoppedBySystem
+        activeJob.set(entry)
+        job.start()
         return true
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
-        activeJob.getAndSet(null)?.cancel()
+        activeJob.getAndSet(null)?.let { (job, stopped) ->
+            stopped.set(true)
+            job.cancel()
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val reason = params.stopReason
+            if (reason == JobParameters.STOP_REASON_USER || reason == JobParameters.STOP_REASON_CANCELLED_BY_APP) {
+                return false
+            }
+        }
         return true
     }
 
@@ -108,8 +120,8 @@ class UpdateDownloadJobService : JobService() {
 
     companion object {
         private const val MAX_RETRIES = 2
-        private val activeJob = AtomicReference<Job?>(null)
+        private val activeJob = AtomicReference<Pair<Job, AtomicBoolean>?>(null)
 
-        internal fun isRunning(): Boolean = activeJob.get()?.isActive == true
+        internal fun isRunning(): Boolean = activeJob.get()?.first?.isActive == true
     }
 }

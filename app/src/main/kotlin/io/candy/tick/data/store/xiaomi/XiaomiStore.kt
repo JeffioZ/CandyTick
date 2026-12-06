@@ -17,6 +17,8 @@ import io.candy.tick.data.store.storeCheckErrorCode
 import java.io.File
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -35,6 +37,7 @@ class XiaomiStore(
     override val speed: StoreQuerySpeed = StoreQuerySpeed.FAST_BATCH
 
     private val instanceId: String by lazy { loadOrCreateInstanceId() }
+    private val dctxMutex = Mutex()
     @Volatile
     private var dctx: String = ""
 
@@ -84,7 +87,7 @@ class XiaomiStore(
             .build()
         return StoreHttp.execute(request, httpClient = httpClient) { response ->
             if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-            XiaomiProtocol.parseUpdateResult(response.body.string(), apps.associateBy { it.packageName })
+            XiaomiProtocol.parseUpdateResult(StoreHttp.readTextBounded(response), apps.associateBy { it.packageName })
         }
     }
 
@@ -128,21 +131,24 @@ class XiaomiStore(
 
     private suspend fun ensureDctx() {
         if (dctx.isNotBlank()) return
-        StoreHttp.runCatchingCancellable {
-            val params = LinkedHashMap(XiaomiProtocol.commonParams(instanceId)).apply {
-                put("xmsfVersion", "70005022")
-            }
-            val url = XiaomiProtocol.signUrl("${XiaomiProtocol.MARKET_BASE}/expId?${XiaomiProtocol.encodeForm(params)}")
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", XiaomiProtocol.userAgent())
-                .get()
-                .build()
-            StoreHttp.execute(request, httpClient = httpClient) { response ->
-                if (!response.isSuccessful) return@execute
-                val text = response.body.string()
-                val match = Regex(""""dctx"\s*:\s*"([^"]+)"""").find(text)
-                match?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { dctx = it }
+        dctxMutex.withLock {
+            if (dctx.isNotBlank()) return@withLock
+            StoreHttp.runCatchingCancellable {
+                val params = LinkedHashMap(XiaomiProtocol.commonParams(instanceId)).apply {
+                    put("xmsfVersion", "70005022")
+                }
+                val url = XiaomiProtocol.signUrl("${XiaomiProtocol.MARKET_BASE}/expId?${XiaomiProtocol.encodeForm(params)}")
+                val request = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", XiaomiProtocol.userAgent())
+                    .get()
+                    .build()
+                StoreHttp.execute(request, httpClient = httpClient) { response ->
+                    if (!response.isSuccessful) return@execute
+                    val text = StoreHttp.readTextBounded(response)
+                    val match = Regex(""""dctx"\s*:\s*"([^"]+)"""").find(text)
+                    match?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { dctx = it }
+                }
             }
         }
     }
@@ -164,7 +170,7 @@ class XiaomiStore(
         )
         return StoreHttp.execute(request, httpClient = httpClient) { response ->
             if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-            XiaomiProtocol.parseDownloadSpecResult(response.body.string(), headers = headers, expectedVersion = expectedVersion)
+            XiaomiProtocol.parseDownloadSpecResult(StoreHttp.readTextBounded(response), headers = headers, expectedVersion = expectedVersion)
         }
     }
 

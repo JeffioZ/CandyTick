@@ -34,6 +34,12 @@ internal object StoreHttp {
     const val DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
     const val DEFAULT_MAX_GUNZIP_BYTES = 16 * 1024 * 1024
 
+    /** 带上限读取响应体文本，防止异常超大响应触发 OOM。 */
+    fun readTextBounded(response: Response, maxBytes: Int = DEFAULT_MAX_RESPONSE_BYTES): String {
+        val charset = response.body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+        return String(readBytesBounded(response, maxBytes), charset)
+    }
+
     /** 带上限读取响应体，防止异常超大响应触发 OOM。 */
     fun readBytesBounded(response: Response, maxBytes: Int = DEFAULT_MAX_RESPONSE_BYTES): ByteArray {
         val declared = response.body.contentLength()
@@ -67,12 +73,21 @@ internal object StoreHttp {
         return out.toByteArray()
     }
 
-    val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
-        .readTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)
-        .writeTimeout(WRITE_TIMEOUT_S, TimeUnit.SECONDS)
-        .callTimeout(CALL_TIMEOUT_S, TimeUnit.SECONDS)
-        .build()
+    @Volatile private var baseClient: OkHttpClient? = null
+
+    /** 由 AppContainer 在首次访问商店源前注入根 OkHttpClient，共享连接池与线程池。 */
+    fun installBaseClient(client: OkHttpClient) {
+        baseClient = client
+    }
+
+    val client: OkHttpClient by lazy {
+        (baseClient?.newBuilder() ?: OkHttpClient.Builder())
+            .connectTimeout(CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
+            .readTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)
+            .writeTimeout(WRITE_TIMEOUT_S, TimeUnit.SECONDS)
+            .callTimeout(CALL_TIMEOUT_S, TimeUnit.SECONDS)
+            .build()
+    }
 
     /** 协程安全的 runCatching：遇到 CancellationException 立即重抛，避免吞掉协程取消信号。 */
     inline fun <T> runCatchingCancellable(block: () -> T): Result<T> = try {

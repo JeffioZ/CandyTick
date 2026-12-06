@@ -70,7 +70,7 @@ class WandoujiaStore : StoreSource {
             .build()
         return StoreHttp.execute(request) { response ->
             if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-            WandoujiaProtocol.parseDetailResponse(response.body.string(), packageName)
+            WandoujiaProtocol.parseDetailResponse(StoreHttp.readTextBounded(response), packageName)
         }
     }
 

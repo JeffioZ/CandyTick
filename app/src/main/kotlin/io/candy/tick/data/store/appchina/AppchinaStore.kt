@@ -55,7 +55,7 @@ class AppchinaStore : StoreSource {
         return StoreHttp.runCatchingCancellable {
             StoreHttp.execute(req, maxRetries = 1, retryDns = false) { resp ->
                 if (!resp.isSuccessful) throw SourceException(SourceError.Http(resp.code))
-                AppchinaProtocol.parseDetailPage(resp.body.string(), fallback)
+                AppchinaProtocol.parseDetailPage(StoreHttp.readTextBounded(resp), fallback)
             }
         }.getOrDefault(fallback)
     }
@@ -71,7 +71,7 @@ class AppchinaStore : StoreSource {
         return StoreHttp.execute(req, maxRetries = 1, retryDns = false) { resp ->
             if (resp.code == 404) return@execute null
             if (!resp.isSuccessful) throw SourceException(SourceError.Http(resp.code))
-            AppchinaProtocol.parseSearchMatch(resp.body.string(), packageName)
+            AppchinaProtocol.parseSearchMatch(StoreHttp.readTextBounded(resp), packageName)
         }
     }
 }

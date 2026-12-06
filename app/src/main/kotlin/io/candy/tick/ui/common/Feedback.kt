@@ -91,7 +91,7 @@ object Feedback {
         val retainOnConfigurationChange: Boolean,
     ) {
         private val createdAt = SystemClock.elapsedRealtime()
-        var accessibleDurationMs: Long = durationMs
+        @Volatile var accessibleDurationMs: Long = durationMs
         fun remainingMs(): Long = accessibleDurationMs - (SystemClock.elapsedRealtime() - createdAt)
     }
 
@@ -113,13 +113,7 @@ object Feedback {
         retainOnConfigurationChange: Boolean = false,
     ) {
         val normalizedCode = errorCode?.trim()?.takeIf { it.isNotEmpty() && !text.contains("($it)") }
-        // 被逐出的可操作消息（目前仅滑删撤销）若仍在有效期内，暂存待槽空出后重新上屏：
-        // 单槽只显示最新，但「可撤销」承诺不因后续消息静默作废（自然到期才作废）
-        val evicted = _current.value
-        if (evicted?.onAction != null && evicted.remainingMs() > 0) {
-            synchronized(heldLock) { held = evicted }
-        }
-        _current.value = Message(
+        val next = Message(
             text = text,
             isError = isError,
             errorCode = normalizedCode,
@@ -132,6 +126,15 @@ object Feedback {
                 else -> 2_400L
             },
         )
+        // 被逐出的可操作消息（目前仅滑删撤销）若仍在有效期内，暂存待槽空出后重新上屏：
+        // 单槽只显示最新，但「可撤销」承诺不因后续消息静默作废（自然到期才作废）
+        synchronized(heldLock) {
+            val evicted = _current.value
+            if (evicted?.onAction != null && evicted.remainingMs() > 0) {
+                held = evicted
+            }
+            _current.value = next
+        }
     }
 
     /** 统一在失败文案末尾拼短错误码（已含同码时不重复追加） */

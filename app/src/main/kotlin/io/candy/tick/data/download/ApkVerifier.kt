@@ -66,6 +66,7 @@ object ApkVerifier {
     private val sha256Hex = Regex("^[a-f0-9]{64}$")
     private val arm64Abis = setOf("arm64-v8a")
     private val abi32Bit = setOf("armeabi-v7a", "armeabi", "x86")
+    private const val MAX_ZIP_ENTRIES = 65_535
 
     fun verifyFileIntegrity(
         file: File,
@@ -95,7 +96,9 @@ object ApkVerifier {
         val hasEmbeddedApk = runCatching {
             ZipFile(file).use { zip ->
                 val entries = zip.entries()
-                while (entries.hasMoreElements()) {
+                var count = 0
+                while (entries.hasMoreElements() && count < MAX_ZIP_ENTRIES) {
+                    count++
                     val entry = entries.nextElement()
                     if (!entry.isDirectory && entry.name.endsWith(".apk", ignoreCase = true)) {
                         return@use true
@@ -129,6 +132,9 @@ object ApkVerifier {
 
         val pkg = archiveInfo.packageName.takeIf { it.isNotBlank() }
             ?: return VerificationResult.Failed(VerificationFailure.INVALID_ARCHIVE)
+        if (expectedPackage != null && pkg != expectedPackage) {
+            return VerificationResult.Failed(VerificationFailure.PACKAGE_MISMATCH)
+        }
         val archiveCerts = extractCertSha256s(archiveInfo.signingInfo)
         val installed = runCatching {
             @Suppress("DEPRECATION")
@@ -156,6 +162,7 @@ object ApkVerifier {
             installedCertSha256s = installedCerts,
             deviceSupportedAbis = Build.SUPPORTED_ABIS.toList(),
             requireSignatureMatch = requireSignatureMatch,
+            requireInstalled = requireInstalled,
         )
     }
 
@@ -166,6 +173,7 @@ object ApkVerifier {
         installedCertSha256s: Set<String> = emptySet(),
         deviceSupportedAbis: List<String> = emptyList(),
         requireSignatureMatch: Boolean = true,
+        requireInstalled: Boolean = false,
     ): VerificationResult {
         if (expectedPackage != null && archive.packageName != expectedPackage) {
             return VerificationResult.Failed(VerificationFailure.PACKAGE_MISMATCH)
@@ -179,7 +187,7 @@ object ApkVerifier {
         val sig = if (installedCertSha256s.size == 1 && archive.certSha256s.size == 1 &&
             installedCertSha256s.single() in archive.signingHistory
         ) SignatureVerdict.MATCH else compareSignatures(installedCertSha256s, archive.certSha256s)
-        if (requireSignatureMatch && sig == SignatureVerdict.DIFFERENT) {
+        if (requireSignatureMatch && (sig == SignatureVerdict.DIFFERENT || (requireInstalled && sig == SignatureVerdict.UNKNOWN))) {
             return VerificationResult.Failed(VerificationFailure.SIGNATURE_MISMATCH)
         }
         return VerificationResult.Passed(
@@ -212,12 +220,15 @@ object ApkVerifier {
         ZipFile(apkFile).use { zip ->
             val abis = mutableSetOf<String>()
             val entries = zip.entries()
-            while (entries.hasMoreElements()) {
+            var count = 0
+            while (entries.hasMoreElements() && count < MAX_ZIP_ENTRIES) {
+                count++
                 val name = entries.nextElement().name
                 if (name.startsWith("lib/") && name.endsWith(".so")) {
-                    val segments = name.split('/')
-                    if (segments.size >= 3 && segments[1].isNotBlank()) {
-                        abis += segments[1]
+                    val secondSlash = name.indexOf('/', startIndex = 4)
+                    if (secondSlash > 4) {
+                        val abi = name.substring(4, secondSlash)
+                        if (abi.isNotBlank()) abis += abi
                     }
                 }
             }

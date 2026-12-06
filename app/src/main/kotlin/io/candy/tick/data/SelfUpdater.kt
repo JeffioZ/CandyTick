@@ -219,6 +219,19 @@ class SelfUpdater(
             if (asset.size > 0 && temp.length() != asset.size) throw java.io.IOException("Incomplete update")
             val dest = File(updateDir, temp.nameWithoutExtension + ".apk")
             if (!temp.renameTo(dest)) throw java.io.IOException("Unable to publish update")
+            // 自更新必须通过完整包名、版本升级与签名一致性校验，拒绝损坏或异签名包覆盖本地更新记录
+            val verification = io.candy.tick.data.download.ApkVerifier.verifyApk(
+                context = context,
+                file = dest,
+                expectedPackage = context.packageName,
+                expectedSize = asset.size,
+                requireSignatureMatch = true,
+                requireInstalled = true,
+            )
+            if (verification is io.candy.tick.data.download.VerificationResult.Failed) {
+                dest.delete()
+                throw java.io.IOException("Invalid update APK: ${verification.reason}")
+            }
             val saved = DownloadedApk(dest.name, available.tag, context.packageName, asset.name)
             val downloaded = State.Downloaded(available.tag, dest)
             withContext(NonCancellable) {
@@ -278,22 +291,35 @@ class SelfUpdater(
     fun observeInstallResults() {
         // Installing this app normally replaces its process. Clear the restored download
         // even when the next launch has automatic update checks disabled.
-        scope.launch(Dispatchers.IO) { operations.withLock { discardInstalledDownload() } }
-        scope.launch {
-            installManager.resultsFor(null).collect { result ->
+        scope.launch(Dispatchers.IO) {
+            store.awaitLoaded()
+            io.candy.tick.util.runCatchingCancellable {
                 operations.withLock {
-                    when (result) {
-                        InstallManager.InstallResult.Success -> {
-                            installFailedTag = null
-                            discardInstalledDownload()
+                    discardInstalledDownload()
+                    if (_state.value is State.Idle) {
+                        savedDownload()?.let { _state.value = it }
+                    }
+                }
+            }
+        }
+        scope.launch {
+            store.awaitLoaded()
+            installManager.resultsFor(null).collect { result ->
+                io.candy.tick.util.runCatchingCancellable {
+                    operations.withLock {
+                        when (result) {
+                            InstallManager.InstallResult.Success -> {
+                                installFailedTag = null
+                                discardInstalledDownload()
+                            }
+                            is InstallManager.InstallResult.Failed -> savedDownload()?.let { saved ->
+                                installFailedTag = saved.tag
+                                _state.value = State.Failed(Reason.INSTALL, saved.tag, saved)
+                                val settings = store.state.value.settings
+                                if (settings.notificationsEnabled) Notifications.notifySelfUpdateReady(context.forAppLanguage(settings.language), saved.tag)
+                            }
+                            else -> Unit
                         }
-                        is InstallManager.InstallResult.Failed -> savedDownload()?.let { saved ->
-                            installFailedTag = saved.tag
-                            _state.value = State.Failed(Reason.INSTALL, saved.tag, saved)
-                            val settings = store.state.value.settings
-                            if (settings.notificationsEnabled) Notifications.notifySelfUpdateReady(context.forAppLanguage(settings.language), saved.tag)
-                        }
-                        else -> Unit
                     }
                 }
             }

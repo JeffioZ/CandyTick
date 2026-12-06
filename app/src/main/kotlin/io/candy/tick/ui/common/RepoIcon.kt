@@ -140,10 +140,29 @@ private val ownerAvatar = AppIconResult(null)
 /**
  * 进程级图标缓存：可见行随滚动反复进出组合，PM 解码不能每次重来。
  * key 含 lastUpdateTime——应用更新/重装后自动失效；8MB 字节限额（56dp×3x ARGB ≈ 113KB/枚）。
+ * 另维护包级热键索引（latestKeyByPackage，仅存 cacheKey 字符串，不持 Bitmap 强引用，不架空 8MB LRU 上限），
+ * 列表滚动复用时同步回查 iconCache，省去每次滑入视口的 PM Binder IPC；
+ * 应用安装/卸载时由 CandyTickApp 主动失效，内存紧张时由 onTrimMemory 统一回收。
  */
 private val iconCache = object : android.util.LruCache<String, AppIconResult>(8 * 1024 * 1024) {
     override fun sizeOf(key: String, value: AppIconResult): Int =
         value.bitmap?.let { it.width * it.height * 4 } ?: 0
+}
+private val latestKeyByPackage = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+internal fun invalidateAppIconCache(packageName: String) {
+    val prefix = "$packageName@"
+    latestKeyByPackage.keys.removeIf { it.startsWith(prefix) }
+}
+
+internal fun trimAppIconCache(level: Int) {
+    if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+        iconCache.evictAll()
+        latestKeyByPackage.clear()
+    } else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+        iconCache.trimToSize(iconCache.maxSize() / 2)
+        latestKeyByPackage.clear()
+    }
 }
 
 /** Null reserves the avatar slot while its identity or bitmap is still being resolved. */
@@ -163,23 +182,31 @@ internal fun rememberAppIconResult(
     if (packageName == null) return null
     val context = LocalContext.current
     val iconSizePx = with(LocalDensity.current) { IconDecodeCeiling.roundToPx().coerceAtLeast(1) }
+    val hotKey = "$packageName@$iconSizePx"
+    val hotCached = latestKeyByPackage[hotKey]?.let { iconCache.get(it) }
+    if (hotCached != null && refreshKey == null) return hotCached
     return key(context, packageName, iconSizePx) {
-        produceState(initial, refreshKey) {
+        produceState(hotCached ?: initial, refreshKey) {
             val previous = value
             value = withContext(Dispatchers.IO) {
                 try {
                     val pm = context.packageManager
                     val info = pm.getPackageInfo(packageName, 0)
+                    val cacheKey = "$packageName@${info.lastUpdateTime}@$iconSizePx"
                     if (previous?.bitmap != null && previous.lastUpdateTime == info.lastUpdateTime) {
+                        if (iconCache.get(cacheKey) == null) iconCache.put(cacheKey, previous)
+                        latestKeyByPackage[hotKey] = cacheKey
                         previous
                     } else {
-                        val cacheKey = "$packageName@${info.lastUpdateTime}@$iconSizePx"
-                        iconCache.get(cacheKey) ?: AppIconResult(
+                        val resolved = iconCache.get(cacheKey) ?: AppIconResult(
                             info.applicationInfo?.loadIcon(pm)?.toImageBitmap(iconSizePx),
                             info.lastUpdateTime,
                         ).also { if (it.bitmap != null) iconCache.put(cacheKey, it) } // 空位图不入缓存：sizeOf=0 的条目永不被淘汰
+                        if (resolved.bitmap != null) latestKeyByPackage[hotKey] = cacheKey
+                        resolved
                     }
                 } catch (_: Exception) {
+                    latestKeyByPackage.remove(hotKey)
                     ownerAvatar
                 }
             }

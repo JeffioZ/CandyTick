@@ -536,7 +536,7 @@ class StoreDownloadHost(
 
     @Synchronized
     fun cancel(packageName: String) {
-        val job = jobs[packageName] ?: return
+        val job = jobs.remove(packageName) ?: return
         jobGens.remove(packageName)
         job.cancel()
         _states.update { it - packageName }

@@ -44,8 +44,18 @@ private val stateJson = Json {
  * 订阅与设置同文件（design.md 持久化定案）。
  */
 @OptIn(ExperimentalSerializationApi::class)
-class AppStateStore internal constructor(filesDir: File, noBackupDir: File) {
-    constructor(context: Context) : this(context.filesDir, context.noBackupFilesDir)
+class AppStateStore internal constructor(
+    filesDir: File,
+    noBackupDir: File,
+    private val requireTokenEncryption: Boolean = false,
+    private val deferStartupPersist: Boolean = false,
+) {
+    constructor(context: Context) : this(
+        filesDir = context.filesDir,
+        noBackupDir = context.noBackupFilesDir,
+        requireTokenEncryption = true,
+        deferStartupPersist = true,
+    )
 
     internal enum class SaveStatus { SAVED, FAILED, RETRYING, RETRY_FAILED }
     internal enum class LoadStatus { READY, FAILED, RETRYING }
@@ -63,6 +73,8 @@ class AppStateStore internal constructor(filesDir: File, noBackupDir: File) {
     private var needsMigration = false
     private var needsTokenEncryption = false
     private var savedProjection: AppState? = null
+    @Volatile private var pendingStartupPersist = false
+    @Volatile private var pendingStartupFinishRecovery = false
     private val _saveStatus = MutableStateFlow(SaveStatus.SAVED)
     internal val saveStatus = _saveStatus.asStateFlow()
     private val _loadStatus = MutableStateFlow(LoadStatus.READY)
@@ -275,9 +287,34 @@ class AppStateStore internal constructor(filesDir: File, noBackupDir: File) {
         savedProjection = if (published) restored.portable() else null
         if (hadSource && (!published || needsMigration || needsTokenEncryption || migrateLocalPrefs || migrateSeenVersions || corruptReset || restoreId != null)) {
             val recovered = fromRestore && restored.appliedRestoreId == restoreId && restored.repos.isNotEmpty()
-            if (!persist(restored, finishRecovery = recovered)) _saveStatus.value = SaveStatus.FAILED
+            if (deferStartupPersist) {
+                pendingStartupPersist = true
+                pendingStartupFinishRecovery = recovered
+            } else if (!persist(restored, finishRecovery = recovered)) {
+                _saveStatus.value = SaveStatus.FAILED
+            }
         }
         return restored
+    }
+
+    /** 将启动期延后的迁移/恢复落盘放到后台 IO 线程执行，避免构造期主线程 fsync。 */
+    internal suspend fun flushStartupPersist() {
+        if (!pendingStartupPersist) return
+        withContext(Dispatchers.IO + NonCancellable) {
+            writer.withLock {
+                if (!pendingStartupPersist) return@withLock
+                val finishRecovery = pendingStartupFinishRecovery
+                val snapshot = _state.value
+                if (persist(snapshot, finishRecovery = finishRecovery)) {
+                    saved = snapshot
+                    pendingStartupPersist = false
+                    pendingStartupFinishRecovery = false
+                    if (_saveStatus.value != SaveStatus.SAVED) _saveStatus.value = SaveStatus.SAVED
+                } else {
+                    _saveStatus.value = SaveStatus.FAILED
+                }
+            }
+        }
     }
 
     private fun markRecovery() = atomicWrite(recoveryMarker) { it.write(System.currentTimeMillis().toString().toByteArray()) }
@@ -320,6 +357,10 @@ class AppStateStore internal constructor(filesDir: File, noBackupDir: File) {
             if (finishRecovery && recoveryMarker.isFile) {
                 Files.delete(recoveryMarker.toPath())
                 corruptReset = false
+            }
+            if (!pendingStartupFinishRecovery || finishRecovery) {
+                pendingStartupPersist = false
+                pendingStartupFinishRecovery = false
             }
             needsMigration = false
             true
@@ -372,7 +413,12 @@ class AppStateStore internal constructor(filesDir: File, noBackupDir: File) {
             deleteTokenKeyAlias()
             encryptTokenOrNull(token)
         }
-        return encrypted ?: token.toByteArray(Charsets.UTF_8)
+        if (encrypted != null) return encrypted
+        if (requireTokenEncryption) {
+            // Android 生产环境绝不静默降级为明文落盘，抛出 IOException 触发持久化失败与延后重试
+            throw IOException("AndroidKeyStore token encryption unavailable")
+        }
+        return token.toByteArray(Charsets.UTF_8)
     }
 
     private fun encryptTokenOrNull(token: String): ByteArray? = try {

@@ -52,7 +52,7 @@ class TencentStore : StoreSource {
             .build()
         return StoreHttp.execute(request, maxRetries = 1, retryDns = false) { response ->
             if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-            TencentProtocol.parseDetail(response.body.string(), packageName)
+            TencentProtocol.parseDetail(StoreHttp.readTextBounded(response), packageName)
         }
     }
 

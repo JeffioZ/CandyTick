@@ -85,9 +85,10 @@ class CandyTickApp : Application() {
                         .onFailure { android.util.Log.w("CandyTickApp", "reconcileRepoDownloads failed", it) }
                 }
         }
-        // 孤儿 APK 回收（后台线程：仓库已删除但 apks/{id}/ 残留）
+        // 孤儿 APK 回收与启动期延后的迁移落盘（后台线程：避免构造期主线程 fsync）
         container.appScope.launch(start = CoroutineStart.UNDISPATCHED) {
             container.appStateStore.awaitLoaded()
+            container.appStateStore.flushStartupPersist()
             val restored = container.appStateStore.state.value
             withContext(Dispatchers.IO) {
                 runQuietly {
@@ -131,7 +132,8 @@ class CandyTickApp : Application() {
                 }
         }
         container.appScope.launch(Dispatchers.IO) {
-            container.installManager.packageInstalled.collect {
+            container.installManager.packageInstalled.collect { pkg ->
+                io.candy.tick.ui.common.invalidateAppIconCache(pkg)
                 val prefs = container.appStateStore.state.value.settings.storePrefs
                 if (prefs.enabledStores.isNotEmpty()) {
                     runQuietly {
@@ -143,6 +145,7 @@ class CandyTickApp : Application() {
         }
         container.appScope.launch(Dispatchers.IO) {
             container.installManager.packageRemoved.collect { pkg ->
+                io.candy.tick.ui.common.invalidateAppIconCache(pkg)
                 if (container.storeUpdateChecker.removePackage(pkg)) {
                     container.existingStoreDownloads()?.onPackageUninstalled(pkg)
                 }
@@ -224,6 +227,11 @@ class CandyTickApp : Application() {
             }
             override fun onActivityDestroyed(activity: Activity) {}
         })
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        io.candy.tick.ui.common.trimAppIconCache(level)
     }
 
 }

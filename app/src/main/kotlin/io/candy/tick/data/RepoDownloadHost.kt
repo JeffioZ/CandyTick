@@ -88,44 +88,46 @@ class RepoDownloadHost(
         // Installation can finish after navigation. One process-wide receiver handles all repos.
         scope.launch(Dispatchers.IO) {
             installManager.packageInstalled.collect { pkg ->
-                val repos = repository.state.value.repos
-                val matching = repos.mapNotNull { repo ->
-                    val record = repo.downloadedApk ?: return@mapNotNull null
-                    val matchesPkg = record.packageName == pkg ||
-                        (record.packageName == null && repo.linkedPackage == pkg &&
-                            ApkPicker.packageExtension(record.displayAssetName)?.let { it != "apk" } == true)
-                    if (matchesPkg) repo to record else null
-                }
-                if (matching.isNotEmpty()) {
-                    val pm = appContext.packageManager
-                    val installed = runCatching { pm.getPackageInfo(pkg, 0) }.getOrNull()
-                    if (installed != null) for ((repo, record) in matching) {
-                        val id = repo.id
-                        val file = File(appContext.filesDir, "apks/$id/${record.fileName}")
-                        val archive = runCatching { pm.getPackageArchiveInfo(file.absolutePath, 0) }.getOrNull()
-                        val isBundleArchive = ApkPicker.packageExtension(record.displayAssetName)
-                            ?.let { it != "apk" } == true
-                        val installedMatches = if (archive != null) {
-                            archive.packageName == pkg && (
-                                archive.longVersionCode <= installed.longVersionCode ||
-                                    (archive.versionName != null && archive.versionName == installed.versionName)
-                                )
-                        } else if (isBundleArchive) {
-                            io.candy.tick.util.VersionCompare.installedIsUpToDate(record.version, installed.versionName)
-                        } else false
-                        if (installedMatches) {
-                            if (repo.linkedPackage == null && !repo.autoLinkDismissed) {
-                                val label = io.candy.tick.util.labelOf(appContext, pkg) ?: io.candy.tick.util.apkLabelOf(appContext, file)
-                                if (repository.setLinkedPackage(id, pkg, newLabel = label, onlyIfUnlinked = true, expectedDownload = record)) {
-                                    _autoLinked.tryEmit(id to (label?.takeIf { it.isNotBlank() } ?: pkg))
+                io.candy.tick.util.runCatchingCancellable {
+                    val repos = repository.state.value.repos
+                    val matching = repos.mapNotNull { repo ->
+                        val record = repo.downloadedApk ?: return@mapNotNull null
+                        val matchesPkg = record.packageName == pkg ||
+                            (record.packageName == null && repo.linkedPackage == pkg &&
+                                ApkPicker.packageExtension(record.displayAssetName)?.let { it != "apk" } == true)
+                        if (matchesPkg) repo to record else null
+                    }
+                    if (matching.isNotEmpty()) {
+                        val pm = appContext.packageManager
+                        val installed = runCatching { pm.getPackageInfo(pkg, 0) }.getOrNull()
+                        if (installed != null) for ((repo, record) in matching) {
+                            val id = repo.id
+                            val file = File(appContext.filesDir, "apks/$id/${record.fileName}")
+                            val archive = runCatching { pm.getPackageArchiveInfo(file.absolutePath, 0) }.getOrNull()
+                            val isBundleArchive = ApkPicker.packageExtension(record.displayAssetName)
+                                ?.let { it != "apk" } == true
+                            val installedMatches = if (archive != null) {
+                                archive.packageName == pkg && (
+                                    archive.longVersionCode <= installed.longVersionCode ||
+                                        (archive.versionName != null && archive.versionName == installed.versionName)
+                                    )
+                            } else if (isBundleArchive) {
+                                io.candy.tick.util.VersionCompare.installedIsUpToDate(record.version, installed.versionName)
+                            } else false
+                            if (installedMatches) {
+                                if (repo.linkedPackage == null && !repo.autoLinkDismissed) {
+                                    val label = io.candy.tick.util.labelOf(appContext, pkg) ?: io.candy.tick.util.apkLabelOf(appContext, file)
+                                    if (repository.setLinkedPackage(id, pkg, newLabel = label, onlyIfUnlinked = true, expectedDownload = record)) {
+                                        _autoLinked.tryEmit(id to (label?.takeIf { it.isNotBlank() } ?: pkg))
+                                    }
                                 }
+                                deleteRecord(id, record)
                             }
-                            deleteRecord(id, record)
                         }
                     }
-                }
-                if (repository.state.value.repos.any { it.linkedPackage == pkg }) {
-                    Notifications.reconcileRepoNotifications(appContext, repository.state.value)
+                    if (repository.state.value.repos.any { it.linkedPackage == pkg }) {
+                        Notifications.reconcileRepoNotifications(appContext, repository.state.value)
+                    }
                 }
             }
         }
@@ -146,96 +148,108 @@ class RepoDownloadHost(
         asset: ApkAsset,
         fromHeader: Boolean = false,
     ) {
-        if (jobs[repoId]?.isActive == true) return
         val subscription = repository.state.value.repos.find { it.id == repoId } ?: return
         val extension = ApkPicker.packageExtension(asset.name) ?: return
         val dir = File(appContext.filesDir, "apks/$repoId")
-        val gen = nextGen.incrementAndGet()
-        jobGens[repoId] = gen
+        val gen: Long
         // Each version/ABI owns its file, even when several releases use the same asset name.
         val fileId = java.util.UUID.randomUUID().toString()
         val dest = File(dir, "$fileId.$extension")
         val part = File(dir, "$fileId.part")
         val active = RepoDownloadState.Active(release.tagName, asset.name, if (asset.size > 0) 0f else null, fromHeader)
-        _states.update { it + (repoId to active) }
-        val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
-            try {
-                githubApi.download(asset, part) { p ->
-                    _states.update { states ->
-                        if (jobGens[repoId] == gen && states[repoId] is RepoDownloadState.Active) {
-                            states + (repoId to active.copy(progress = p))
-                        } else states
+        val job: Job
+        synchronized(jobs) {
+            if (jobs[repoId]?.isActive == true) return
+            gen = nextGen.incrementAndGet()
+            jobGens[repoId] = gen
+            _states.update { it + (repoId to active) }
+            job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                try {
+                    githubApi.download(asset, part) { p ->
+                        _states.update { states ->
+                            if (jobGens[repoId] == gen && states[repoId] is RepoDownloadState.Active) {
+                                states + (repoId to active.copy(progress = p))
+                            } else states
+                        }
                     }
-                }
-                if (jobGens[repoId] != gen) return@launch
-                if (asset.size > 0 && part.length() != asset.size) throw IncompleteDownload()
-                if (!part.renameTo(dest)) throw SaveFailed()
-                val pkg = if (extension == "apk") {
-                    appContext.packageManager.getPackageArchiveInfo(dest.absolutePath, 0)?.packageName
-                } else null
-                if (fromHeader && (pkg == null || pkg != subscription.linkedPackage ||
-                        repository.state.value.repos.find { it.id == repoId }?.linkedPackage != pkg)) {
-                    throw WrongTarget()
-                }
-                val record = DownloadedApk(dest.name, release.tagName, pkg, asset.name)
-                val old = repository.replaceDownloadedApk(subscription, record, requireLinkedPackage = fromHeader) { jobGens[repoId] == gen }
-                old?.let { File(dir, it.fileName).delete() }
-                if (jobGens[repoId] != gen) return@launch
-                val repo = repository.state.value.repos.find { it.id == repoId } ?: return@launch
-                if (repo.downloadedApk?.fileName != dest.name) return@launch
-                if (!pkg.isNullOrBlank() && repo.linkedPackage == null && !repo.autoLinkDismissed && isPackageInstalled(pkg)) {
-                    val label = io.candy.tick.util.labelOf(appContext, pkg) ?: io.candy.tick.util.apkLabelOf(appContext, dest)
                     if (jobGens[repoId] != gen) return@launch
-                    if (repository.setLinkedPackage(repoId, pkg, newLabel = label, onlyIfUnlinked = true, expectedDownload = record)) {
-                        _autoLinked.tryEmit(repoId to (label?.takeIf { it.isNotBlank() } ?: pkg))
+                    if (asset.size > 0 && part.length() != asset.size) throw IncompleteDownload()
+                    if (!part.renameTo(dest)) throw SaveFailed()
+                    val pkg = if (extension == "apk") {
+                        appContext.packageManager.getPackageArchiveInfo(dest.absolutePath, 0)
+                            ?.packageName
+                            ?.takeIf { it.isNotBlank() }
+                            ?: throw IncompleteDownload()
+                    } else {
+                        if (io.candy.tick.data.download.ApkVerifier.verifyPackageBundle(dest, expectedSize = asset.size) != null) {
+                            throw IncompleteDownload()
+                        }
+                        null
                     }
-                }
-                // Decide on the same thread as Activity visibility changes, after the file is saved.
-                val completedInBackground = withContext(Dispatchers.Main.immediate) {
-                    if (!isAppVisible()) return@withContext true
-                    val current = repository.state.value
-                    if (current.settings.autoInstallDownload && jobGens[repoId] == gen &&
-                        current.repos.any { it.id == repoId && it.downloadedApk == record &&
-                            (!fromHeader || it.linkedPackage == pkg) }
-                    ) {
-                        installManager.installApk(dest, repoId, asset.name)
+                    if (fromHeader && (pkg == null || pkg != subscription.linkedPackage ||
+                            repository.state.value.repos.find { it.id == repoId }?.linkedPackage != pkg)) {
+                        throw WrongTarget()
                     }
-                    false
-                }
-                if (completedInBackground && jobGens[repoId] == gen) {
-                    Notifications.notifyRepoDownloadReady(appContext, repository.state, repoId, record)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val error = (e as? SourceException)?.error
-                val local = when (e) {
-                    is IncompleteDownload -> RepoDownloadState.LocalFailure.INCOMPLETE
-                    is SaveFailed -> RepoDownloadState.LocalFailure.SAVE_FAILED
-                    is WrongTarget -> RepoDownloadState.LocalFailure.TARGET_MISMATCH
-                    else -> null
-                }
-                _states.update { states ->
-                    if (jobGens[repoId] != gen) states
-                    else states + (repoId to RepoDownloadState.Failed(
-                        release.tagName, asset.name, error = error, local = local, fromHeader = fromHeader,
-                    ))
-                }
-            } finally {
-                _states.update { states ->
-                    if (jobGens[repoId] == gen && states[repoId] is RepoDownloadState.Active) states - repoId else states
-                }
-                part.delete()
-                // Failed/cancelled before publication: the previously committed APK stays usable.
-                if (repository.state.value.repos.find { it.id == repoId }?.downloadedApk?.fileName != dest.name) {
-                    dest.delete()
+                    val record = DownloadedApk(dest.name, release.tagName, pkg, asset.name)
+                    val old = repository.replaceDownloadedApk(subscription, record, requireLinkedPackage = fromHeader) { jobGens[repoId] == gen }
+                    old?.let { File(dir, it.fileName).delete() }
+                    if (jobGens[repoId] != gen) return@launch
+                    val repo = repository.state.value.repos.find { it.id == repoId } ?: return@launch
+                    if (repo.downloadedApk?.fileName != dest.name) return@launch
+                    if (!pkg.isNullOrBlank() && repo.linkedPackage == null && !repo.autoLinkDismissed && isPackageInstalled(pkg)) {
+                        val label = io.candy.tick.util.labelOf(appContext, pkg) ?: io.candy.tick.util.apkLabelOf(appContext, dest)
+                        if (jobGens[repoId] != gen) return@launch
+                        if (repository.setLinkedPackage(repoId, pkg, newLabel = label, onlyIfUnlinked = true, expectedDownload = record)) {
+                            _autoLinked.tryEmit(repoId to (label?.takeIf { it.isNotBlank() } ?: pkg))
+                        }
+                    }
+                    // Decide on the same thread as Activity visibility changes, after the file is saved.
+                    val completedInBackground = withContext(Dispatchers.Main.immediate) {
+                        if (!isAppVisible()) return@withContext true
+                        val current = repository.state.value
+                        if (current.settings.autoInstallDownload && jobGens[repoId] == gen &&
+                            current.repos.any { it.id == repoId && it.downloadedApk == record &&
+                                (!fromHeader || it.linkedPackage == pkg) }
+                        ) {
+                            installManager.installApk(dest, repoId, asset.name)
+                        }
+                        false
+                    }
+                    if (completedInBackground && jobGens[repoId] == gen) {
+                        Notifications.notifyRepoDownloadReady(appContext, repository.state, repoId, record)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val error = (e as? SourceException)?.error
+                    val local = when (e) {
+                        is IncompleteDownload -> RepoDownloadState.LocalFailure.INCOMPLETE
+                        is SaveFailed -> RepoDownloadState.LocalFailure.SAVE_FAILED
+                        is WrongTarget -> RepoDownloadState.LocalFailure.TARGET_MISMATCH
+                        else -> null
+                    }
+                    _states.update { states ->
+                        if (jobGens[repoId] != gen) states
+                        else states + (repoId to RepoDownloadState.Failed(
+                            release.tagName, asset.name, error = error, local = local, fromHeader = fromHeader,
+                        ))
+                    }
+                } finally {
+                    _states.update { states ->
+                        if (jobGens[repoId] == gen && states[repoId] is RepoDownloadState.Active) states - repoId else states
+                    }
+                    part.delete()
+                    // Failed/cancelled before publication: the previously committed APK stays usable.
+                    if (repository.state.value.repos.find { it.id == repoId }?.downloadedApk?.fileName != dest.name) {
+                        dest.delete()
+                    }
                 }
             }
-        }
-        jobs[repoId] = job
-        job.invokeOnCompletion {
-            jobGens.remove(repoId, gen)
-            jobs.remove(repoId, job)
+            jobs[repoId] = job
+            job.invokeOnCompletion {
+                jobGens.remove(repoId, gen)
+                jobs.remove(repoId, job)
+            }
         }
         job.start()
     }

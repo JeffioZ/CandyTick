@@ -42,7 +42,7 @@ class FdroidStore(
     @Volatile
     private var lastScan: ParsedIndex? = null
 
-    fun clearMemoryCache() {
+    override fun clearMemoryCache() {
         lastScan = null
     }
     private val indexClient = StoreHttp.client.newBuilder()
@@ -129,7 +129,11 @@ class FdroidStore(
                 currentCoroutineContext().ensureActive()
                 // With no ETag after a crash the next request must fetch a full index.
                 if (etagFile.exists()) check(etagFile.delete())
-                Files.move(part.toPath(), indexFile.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                try {
+                    Files.move(part.toPath(), indexFile.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                    Files.move(part.toPath(), indexFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
                 urlFile.writeText(repoBase)
                 if (download.isNotBlank()) etagFile.writeText(download)
                 return remember(download, result)

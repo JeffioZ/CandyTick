@@ -11,11 +11,9 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -73,31 +71,21 @@ class ApkDownloader(
         }
     }
 
-    private suspend fun <T> executeCall(request: Request, read: (Response) -> T): T =
-        suspendCancellableCoroutine { continuation ->
-            val call = client.newCall(request)
-            continuation.invokeOnCancellation { call.cancel() }
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    if (!continuation.isActive) return
-                    val error = if (e is InterruptedIOException) SourceError.Timeout else SourceError.NetworkUnreachable
-                    continuation.resumeWith(Result.failure(SourceException(error, e)))
-                }
-
-                override fun onResponse(call: Call, response: Response) {
-                    if (!continuation.isActive) {
-                        response.close()
-                        return
-                    }
-                    try {
-                        val result = response.use(read)
-                        continuation.resumeWith(Result.success(result))
-                    } catch (e: Exception) {
-                        continuation.resumeWith(Result.failure(e))
-                    }
-                }
-            })
+    private suspend fun <T> executeCall(request: Request, read: (Response) -> T): T {
+        val call = client.newCall(request)
+        val handle = coroutineContext[Job]?.invokeOnCompletion { cause ->
+            if (cause != null) call.cancel()
         }
+        return try {
+            call.execute().use(read)
+        } catch (e: IOException) {
+            coroutineContext.ensureActive()
+            val error = if (e is InterruptedIOException) SourceError.Timeout else SourceError.NetworkUnreachable
+            throw SourceException(error, e)
+        } finally {
+            handle?.dispose()
+        }
+    }
 
     companion object {
         private const val TIMEOUT_S = 15L
@@ -105,7 +93,7 @@ class ApkDownloader(
         const val MAX_DOWNLOAD_BYTES = 2L * 1024 * 1024 * 1024
         private const val BUFFER_BYTES = 64 * 1024
 
-        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
+        fun defaultClient(baseClient: OkHttpClient = OkHttpClient()): OkHttpClient = baseClient.newBuilder()
             .connectTimeout(TIMEOUT_S, TimeUnit.SECONDS)
             .readTimeout(TIMEOUT_S, TimeUnit.SECONDS)
             .writeTimeout(TIMEOUT_S, TimeUnit.SECONDS)
@@ -167,7 +155,10 @@ class ApkDownloader(
             is CancellationException -> throw e
             is SourceException -> throw e
             is InterruptedIOException -> throw SourceException(SourceError.Timeout, e)
-            is IOException -> if (e.message?.contains("ENOSPC") == true) {
+            is IOException -> if (
+                e.message?.contains("ENOSPC", ignoreCase = true) == true ||
+                e.message?.contains("No space left", ignoreCase = true) == true
+            ) {
                 throw SourceException(SourceError.StorageFull, e)
             } else {
                 throw SourceException(SourceError.NetworkUnreachable, e)

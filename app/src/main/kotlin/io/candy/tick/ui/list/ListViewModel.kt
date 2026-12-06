@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.job
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 
@@ -391,11 +392,14 @@ class ListViewModel(
         val expandedAtStart = expanded.value
         val failedPreviews = cards.value.filter { (id, card) -> id in expandedAtStart && card.failed }
         refreshingCards.value = expandedAtStart
+        val appContainer = (context.applicationContext as CandyTickApp).container
         val errors = try {
-            repository.refreshAll { id, releaseCheck ->
-                if (releaseCheck != null) applyReleaseSuccess(id, releaseCheck)
-                failedPreviews[id]?.let { retryFailedPreview(id, it) }
-                refreshingCards.value -= id
+            appContainer.fullSyncMutex.withLock {
+                repository.refreshAll { id, releaseCheck ->
+                    if (releaseCheck != null) applyReleaseSuccess(id, releaseCheck)
+                    failedPreviews[id]?.let { retryFailedPreview(id, it) }
+                    refreshingCards.value -= id
+                }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

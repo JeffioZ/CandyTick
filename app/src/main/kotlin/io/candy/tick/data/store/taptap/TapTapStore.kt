@@ -44,7 +44,7 @@ class TapTapStore : StoreSource {
                 .build()
             val batch = StoreHttp.execute(request) { response ->
                 if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-                TapTapProtocol.parseBatchUpdateResponse(response.body.string(), installedByPkg)
+                TapTapProtocol.parseBatchUpdateResponse(StoreHttp.readTextBounded(response), installedByPkg)
             }
             result.putAll(batch)
         }
@@ -105,7 +105,7 @@ class TapTapStore : StoreSource {
             .build()
         return StoreHttp.execute(request) { response ->
             if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-            TapTapProtocol.parseApkDetailResponse(response.body.string(), expectedVersion)
+            TapTapProtocol.parseApkDetailResponse(StoreHttp.readTextBounded(response), expectedVersion)
         }
     }
 

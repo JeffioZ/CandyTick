@@ -85,6 +85,9 @@ interface StoreSource {
         app: LocalInstalledApp,
         release: StoreReleaseInfo,
     ): StoreDownloadSpec
+
+    /** 清理本源的进程内解析缓存（由持有内存缓存的源覆写，消除调用方对具体子类的类型判断）。 */
+    fun clearMemoryCache() {}
 }
 
 data class StoreQueryResult(

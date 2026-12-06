@@ -38,7 +38,7 @@ class VivoStore : StoreSource {
                 .build()
             val batch = StoreHttp.execute(req) { response ->
                 if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-                VivoProtocol.parseUpdateResponse(response.body.string(), installed)
+                VivoProtocol.parseUpdateResponse(StoreHttp.readTextBounded(response), installed)
             }
             out.putAll(batch)
         }
@@ -61,7 +61,7 @@ class VivoStore : StoreSource {
             try {
                 StoreHttp.execute(request) { response ->
                     if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-                    VivoProtocol.downloadDetail(response.body.string(), app.packageName, release)
+                    VivoProtocol.downloadDetail(StoreHttp.readTextBounded(response), app.packageName, release)
                 }
             } catch (e: SourceException) {
                 val error = e.error

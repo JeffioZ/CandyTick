@@ -78,6 +78,8 @@ import io.candy.tick.ui.theme.ChipBlue
 import io.candy.tick.ui.theme.ChipOrange
 import io.candy.tick.ui.theme.ChipSlate
 import io.candy.tick.ui.theme.ChipTeal
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import io.candy.tick.ui.theme.ChipViolet
 import io.candy.tick.util.openAppSettings
 import kotlinx.coroutines.Dispatchers
@@ -111,10 +113,18 @@ fun StoreSettingsScreen(
     val appContainer = remember(context) { (context.applicationContext as CandyTickApp).container }
     val stateStore = appContainer.appStateStore
     val installedCache = appContainer.installedAppCache
-    val appState by stateStore.state.collectAsStateWithLifecycle()
+    val storeStateSliceFlow = remember(stateStore) {
+        stateStore.state
+            .map { it.settings.storePrefs to it.storeState }
+            .distinctUntilChanged()
+    }
+    val initialSlice = remember(stateStore) {
+        stateStore.state.value.let { it.settings.storePrefs to it.storeState }
+    }
+    val storeSlice by storeStateSliceFlow.collectAsStateWithLifecycle(initialValue = initialSlice)
+    val (prefs, storeState) = storeSlice
     val storeChecking by appContainer.storeUpdateChecker.checking.collectAsStateWithLifecycle()
-    val prefs = appState.settings.storePrefs
-    val health = appState.storeState.health
+    val health = storeState.health
     val scope = rememberCoroutineScope()
     val motionEnabled = rememberMotionEnabled()
 
@@ -236,7 +246,7 @@ fun StoreSettingsScreen(
             item(key = "home_store_entry") {
                 HomeStoreCard(
                     prefs = prefs,
-                    storeState = appState.storeState,
+                    storeState = storeState,
                     checking = storeChecking,
                     onClick = onOpenStoreUpdates,
                     alwaysShowWhenEnabled = true,

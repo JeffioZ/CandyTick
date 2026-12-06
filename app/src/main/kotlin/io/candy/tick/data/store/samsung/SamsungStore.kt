@@ -66,7 +66,7 @@ class SamsungStore(
                 .build()
             val batch = executeEndpoint(endpoint, request) { response ->
                 if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-                SamsungProtocol.parseUpdateResponse(response.body.string(), installedByPkg)
+                SamsungProtocol.parseUpdateResponse(StoreHttp.readTextBounded(response), installedByPkg)
             }
             for ((pkg, entry) in batch) {
                 if (entry.productId.isNotBlank() || entry.linkProduct) {
@@ -141,7 +141,7 @@ class SamsungStore(
                     .build()
                 executeEndpoint(endpoint, orderReq, maxRetries = 0) { response ->
                     if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-                    response.body.string()
+                    StoreHttp.readTextBounded(response)
                 }
             }
         }
@@ -162,7 +162,7 @@ class SamsungStore(
             .build()
         return executeEndpoint(endpoint, request) { response ->
             if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-            SamsungProtocol.parseDownloadResponse(response.body.string(), expectedVersion)
+            SamsungProtocol.parseDownloadResponse(StoreHttp.readTextBounded(response), expectedVersion)
         }
     }
 
@@ -178,7 +178,7 @@ class SamsungStore(
             .build()
         return executeEndpoint(endpoint, request) { response ->
             if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-            SamsungProtocol.parseDownloadResponse(response.body.string(), expectedVersion)
+            SamsungProtocol.parseDownloadResponse(StoreHttp.readTextBounded(response), expectedVersion)
         }
     }
 
@@ -228,7 +228,7 @@ class SamsungStore(
                     retryDelaysMs = retryDelaysMs,
                 ) { response ->
                     if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-                    SamsungProtocol.parseCountrySearchResponse(response.body.string())
+                    SamsungProtocol.parseCountrySearchResponse(StoreHttp.readTextBounded(response))
                 }
             }.getOrNull()
             if (discovered != null) {

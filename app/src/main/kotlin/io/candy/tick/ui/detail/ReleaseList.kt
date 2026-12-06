@@ -155,7 +155,11 @@ fun LazyListScope.releaseList(
             isLatest = isLatest,
             defaultExpandAssets = index == 0 || isLatest || fromNotification,
             modifier = refreshItemMotion(animateRefreshChanges).then(contentModifier),
-            state = state,
+            saved = state.repo?.downloadedApk?.takeIf { it.version == release.tagName },
+            releaseTransfer = state.download?.takeIf { it.releaseKey == release.tagName },
+            selectedAssetName = state.selectedAssets[release.tagName]?.name,
+            anyDownloadActive = state.download is RepoDownloadState.Active,
+            repoSlug = state.displayOwner?.let { o -> state.displayRepo?.let { r -> "$o/$r" } },
             localVersion = localVersion,
             htmlBase = htmlBase,
             fromNotification = fromNotification,
@@ -172,9 +176,10 @@ fun LazyListScope.releaseList(
             onDeleteDownloaded = onDeleteDownloaded,
             onCancelDownload = onCancelDownload,
             allowDownload = allowDownload,
-            translatedTexts = translatedTexts,
+            translatedName = release.name?.trim()?.let { translatedTexts[it] },
+            translatedBody = translatedTexts[release.body],
             translateEnabled = translateEnabled,
-            failedBodies = failedBodies,
+            bodyTranslateFailed = release.body in failedBodies,
         )
     }
     item(key = "releases-footer") {
@@ -203,7 +208,11 @@ private fun ReleaseCard(
     isLatest: Boolean,
     defaultExpandAssets: Boolean,
     modifier: Modifier,
-    state: DetailViewModel.UiState,
+    saved: DownloadedApk?,
+    releaseTransfer: RepoDownloadState?,
+    selectedAssetName: String?,
+    anyDownloadActive: Boolean,
+    repoSlug: String?,
     localVersion: String?,
     htmlBase: String,
     fromNotification: Boolean,
@@ -217,9 +226,10 @@ private fun ReleaseCard(
     onDeleteDownloaded: (DownloadedApk) -> Unit,
     onCancelDownload: () -> Unit,
     allowDownload: Boolean = true,
-    translatedTexts: Map<String, String> = emptyMap(),
+    translatedName: String? = null,
+    translatedBody: String? = null,
     translateEnabled: Boolean = false,
-    failedBodies: Set<String> = emptySet(),
+    bodyTranslateFailed: Boolean = false,
 ) {
     val scheme = MiuixTheme.colorScheme
     val uriHandler = rememberExternalUriHandler()
@@ -227,9 +237,7 @@ private fun ReleaseCard(
     val (autoPick, isAuto) = remember(release) {
         ApkPicker.pick(release.apkAssets, Build.SUPPORTED_ABIS.toList())
     }
-    val saved = state.repo?.downloadedApk?.takeIf { it.version == release.tagName }
-    val releaseTransfer = state.download?.takeIf { it.releaseKey == release.tagName }
-    val preferredName = state.selectedAssets[release.tagName]?.name ?: releaseTransfer?.assetName ?: saved?.displayAssetName
+    val preferredName = selectedAssetName ?: releaseTransfer?.assetName ?: saved?.displayAssetName
     val selected = candidates.find { it.name == preferredName } ?: autoPick
     val hasNotes = release.body.isNotBlank()
     val totalAssetsCount = candidates.size + release.otherAssets.size
@@ -248,13 +256,13 @@ private fun ReleaseCard(
 
     val motion = rememberMotionEnabled()
     val panelDur = if (motion) Motion.PANEL else 0
-    val shownMarkdown = translatedTexts[release.body] ?: release.body
+    val shownMarkdown = translatedBody ?: release.body
 
     Card(modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
         Column(modifier = Modifier.fillMaxWidth()) {
             ReleaseHeader(
                 release = release,
-                translatedName = release.name?.trim()?.let { translatedTexts[it] },
+                translatedName = translatedName,
                 isLatest = isLatest,
                 current = localVersion != null && VersionCompare.matchesTag(release.tagName, localVersion),
                 onOpenOnGitHub = {
@@ -297,8 +305,8 @@ private fun ReleaseCard(
                     ) {
                         val bodyTranslating = translateEnabled &&
                             release.body.isNotBlank() &&
-                            release.body !in translatedTexts &&
-                            release.body !in failedBodies
+                            translatedBody == null &&
+                            !bodyTranslateFailed
                         val bodyAlpha by animateFloatAsState(
                             targetValue = if (bodyTranslating) 0.50f else 1f,
                             animationSpec = tween(if (motion) Motion.PHASE else 0),
@@ -346,7 +354,7 @@ private fun ReleaseCard(
                         ) { bodyText ->
                             ReleaseNotesBody(
                                 markdown = bodyText,
-                                repoSlug = state.displayOwner?.let { o -> state.displayRepo?.let { r -> "$o/$r" } },
+                                repoSlug = repoSlug,
                                 repoUrl = htmlBase,
                                 tag = release.tagName,
                                 maxHeight = 260.dp,
@@ -446,7 +454,7 @@ private fun ReleaseCard(
                                 selected = selected,
                                 saved = saved,
                                 releaseTransfer = releaseTransfer,
-                                anyDownloadActive = state.download is RepoDownloadState.Active,
+                                anyDownloadActive = anyDownloadActive,
                                 onDownload = onDownload,
                                 onRetry = onRetry,
                                 onInstallDownloaded = onInstallDownloaded,
