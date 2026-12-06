@@ -7,15 +7,15 @@
 <p>Subscribe to public repositories without an account, browse commits by branch,<br>read release notes, and get notified when a new version is published.</p>
 
 <p>
-  <a href="https://github.com/JeffioZ/CandyTick/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/JeffioZ/CandyTick?display_name=tag&sort=semver&style=flat&color=0E805E"></a>
-  <a href="https://github.com/JeffioZ/CandyTick/releases"><img alt="Total downloads" src="https://img.shields.io/github/downloads/JeffioZ/CandyTick/total?style=flat&label=downloads&color=16A075"></a>
-  <img alt="Android 10 or later" src="https://img.shields.io/badge/Android-10%2B%20%28API%2029%2B%29-0E805E?style=flat&logo=android&logoColor=white">
+  <a href="https://github.com/JeffioZ/CandyTick/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/JeffioZ/CandyTick?display_name=tag&sort=semver&style=flat&color=2558D4"></a>
+  <a href="https://github.com/JeffioZ/CandyTick/releases"><img alt="Total downloads" src="https://img.shields.io/github/downloads/JeffioZ/CandyTick/total?style=flat&label=downloads&color=1D47B0"></a>
+  <img alt="Android 10 or later" src="https://img.shields.io/badge/Android-10%2B%20%28API%2029%2B%29-2558D4?style=flat&logo=android&logoColor=white">
   <a href="LICENSE"><img alt="GPL-3.0 license" src="https://img.shields.io/github/license/JeffioZ/CandyTick?style=flat&color=3C6284"></a>
   <a href="https://github.com/JeffioZ/CandyTick/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/JeffioZ/CandyTick?style=flat&color=806119"></a>
 </p>
 
 <p>
-  <a href="https://github.com/JeffioZ/CandyTick/releases/latest"><img alt="Download the latest APK" src="https://img.shields.io/badge/Download-Latest%20APK-16A075?style=for-the-badge&logo=github&logoColor=white"></a>
+  <a href="https://github.com/JeffioZ/CandyTick/releases/latest"><img alt="Download the latest APK" src="https://img.shields.io/badge/Download-Latest%20APK-2558D4?style=for-the-badge&logo=github&logoColor=white"></a>
 </p>
 
 <p><a href="README.md">简体中文</a></p>
@@ -63,7 +63,7 @@ Sort five ways — recent activity, available updates, activity level, and more 
     </tr>
     <tr>
       <td>📌&nbsp;<b>Organize</b></td>
-      <td>Pin favorites, search by name, sort five ways, and undo accidental deletions.</td>
+      <td>Pin favorites, multi-keyword search across names, notes, packages, and descriptions, sort five ways, and undo accidental deletions.</td>
     </tr>
     <tr>
       <td>💾&nbsp;<b>Backup</b></td>
@@ -71,7 +71,7 @@ Sort five ways — recent activity, available updates, activity level, and more 
     </tr>
     <tr>
       <td>🎨&nbsp;<b>Appearance</b></td>
-      <td>Light, dark, or system theme, three switchable launcher icons, and English / Chinese support.</td>
+      <td>Light, dark, or system theme, Android 12+ dynamic color, three switchable launcher icons, and English / Chinese support.</td>
     </tr>
   </tbody>
 </table>

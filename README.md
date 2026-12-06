@@ -7,15 +7,15 @@
 <p>无需登录即可订阅公开仓库，按分支浏览提交记录，<br>阅读发布说明，并在新版本发布时收到提醒。</p>
 
 <p>
-  <a href="https://github.com/JeffioZ/CandyTick/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/JeffioZ/CandyTick?display_name=tag&sort=semver&style=flat&color=0E805E"></a>
-  <a href="https://github.com/JeffioZ/CandyTick/releases"><img alt="下载总量" src="https://img.shields.io/github/downloads/JeffioZ/CandyTick/total?style=flat&label=downloads&color=16A075"></a>
-  <img alt="Android 10 及以上" src="https://img.shields.io/badge/Android-10%2B%20%28API%2029%2B%29-0E805E?style=flat&logo=android&logoColor=white">
+  <a href="https://github.com/JeffioZ/CandyTick/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/JeffioZ/CandyTick?display_name=tag&sort=semver&style=flat&color=2558D4"></a>
+  <a href="https://github.com/JeffioZ/CandyTick/releases"><img alt="下载总量" src="https://img.shields.io/github/downloads/JeffioZ/CandyTick/total?style=flat&label=downloads&color=1D47B0"></a>
+  <img alt="Android 10 及以上" src="https://img.shields.io/badge/Android-10%2B%20%28API%2029%2B%29-2558D4?style=flat&logo=android&logoColor=white">
   <a href="LICENSE"><img alt="GPL-3.0 许可证" src="https://img.shields.io/github/license/JeffioZ/CandyTick?style=flat&color=3C6284"></a>
   <a href="https://github.com/JeffioZ/CandyTick/stargazers"><img alt="星标" src="https://img.shields.io/github/stars/JeffioZ/CandyTick?style=flat&color=806119"></a>
 </p>
 
 <p>
-  <a href="https://github.com/JeffioZ/CandyTick/releases/latest"><img alt="下载最新版 APK" src="https://img.shields.io/badge/下载-最新版%20APK-16A075?style=for-the-badge&logo=github&logoColor=white"></a>
+  <a href="https://github.com/JeffioZ/CandyTick/releases/latest"><img alt="下载最新版 APK" src="https://img.shields.io/badge/下载-最新版%20APK-2558D4?style=for-the-badge&logo=github&logoColor=white"></a>
 </p>
 
 <p><a href="README.en.md">English</a></p>
@@ -63,7 +63,7 @@
     </tr>
     <tr>
       <td>📌&nbsp;<b>整理订阅</b></td>
-      <td>置顶常看仓库、按名称搜索、五种排序方式自由切换，滑删后支持撤销。</td>
+      <td>置顶常看仓库、多关键词搜索（仓库名 / 备注 / 包名 / 简介）、五种排序方式自由切换，滑删后支持撤销。</td>
     </tr>
     <tr>
       <td>💾&nbsp;<b>备份迁移</b></td>
@@ -71,7 +71,7 @@
     </tr>
     <tr>
       <td>🎨&nbsp;<b>外观语言</b></td>
-      <td>支持浅色 / 深色 / 跟随系统、三套可切换桌面图标与中英文切换。</td>
+      <td>支持浅色 / 深色 / 跟随系统、Android 12+ 动态取色、三套可切换桌面图标与中英文切换。</td>
     </tr>
   </tbody>
 </table>
