@@ -347,10 +347,10 @@ internal fun StoreAppCard(
                     contentAlignment = Alignment.CenterEnd,
                     transitionSpec = {
                         if (motion) {
-                            (fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
-                                scaleIn(tween(Motion.MICRO, easing = Motion.Decelerate), initialScale = 0.94f))
-                                .togetherWith(fadeOut(tween(Motion.PRESS)))
-                                .using(SizeTransform(clip = false) { _, _ -> tween(Motion.MICRO, easing = Motion.Decelerate) })
+                            (fadeIn(tween(Motion.PANEL, delayMillis = 100, easing = Motion.Decelerate)) +
+                                scaleIn(tween(Motion.PANEL, delayMillis = 100, easing = Motion.Decelerate), initialScale = 0.95f))
+                                .togetherWith(fadeOut(tween(110)))
+                                .using(SizeTransform(clip = false) { _, _ -> tween(240, easing = Motion.Decelerate) })
                         } else {
                             (EnterTransition.None togetherWith ExitTransition.None).using(null)
                         }

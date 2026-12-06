@@ -348,22 +348,23 @@ internal fun HeaderCard(
                                 when (slotPhase) {
                                     "failed" -> InlineErrorRow(
                                         message = downloadFailureText(transfer as? RepoDownloadState.Failed),
-                                        onRetry = onDownloadUpdate,
-                                        retryEnabled = actionCurrent,
+                                        onRetry = { if (actionCurrent) onDownloadUpdate() },
                                     )
                                     "progress" -> DownloadProgress(
                                         progress = (transfer as RepoDownloadState.Active).progress,
-                                        onCancel = onCancelDownload,
-                                        cancelEnabled = actionCurrent,
+                                        onCancel = { if (actionCurrent) onCancelDownload() },
                                     )
                                     "button" -> {
                                         val isInstall = exactPhase == "install"
                                         PrimaryButton(
                                             text = stringResource(if (isInstall) R.string.install_apk else R.string.download_update_action),
                                             leadingIcon = if (isInstall) R.drawable.ic_package else R.drawable.ic_download,
-                                            onClick = if (isInstall) onInstallUpdate else onDownloadUpdate,
+                                            onClick = {
+                                                if (!actionCurrent) return@PrimaryButton
+                                                if (isInstall) onInstallUpdate() else onDownloadUpdate()
+                                            },
                                             modifier = Modifier.fillMaxWidth(),
-                                            enabled = actionCurrent && (isInstall || state.download !is RepoDownloadState.Active),
+                                            enabled = isInstall || state.download !is RepoDownloadState.Active,
                                         )
                                     }
                                 }

@@ -3,6 +3,7 @@ package io.candy.tick.ui.list
 import io.candy.tick.data.isInaccessible
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -59,7 +60,6 @@ import io.candy.tick.ui.common.InaccessibleBadge
 import io.candy.tick.ui.common.RepoIdentityHeader
 import io.candy.tick.ui.common.StatusBadge
 import io.candy.tick.ui.common.VersionStatusLine
-import io.candy.tick.ui.common.downloadActionTransition
 import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
@@ -177,7 +177,30 @@ internal fun RepoCard(
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         androidx.compose.animation.AnimatedContent(
                             targetState = expanded && !retryingFromError && extras?.commits != null && refreshingLabel,
-                            transitionSpec = { downloadActionTransition(duration = if (motionEnabled) Motion.PHASE else 0) },
+                            transitionSpec = {
+                                if (motionEnabled) {
+                                    (
+                                        androidx.compose.animation.fadeIn(
+                                            androidx.compose.animation.core.tween(Motion.NAV, easing = Motion.Decelerate),
+                                        ) + androidx.compose.animation.slideInVertically(
+                                            androidx.compose.animation.core.tween(Motion.NAV, easing = Motion.Decelerate),
+                                        ) { it / 4 }
+                                    ).togetherWith(
+                                        androidx.compose.animation.fadeOut(
+                                            androidx.compose.animation.core.tween(Motion.PANEL),
+                                        ) + androidx.compose.animation.slideOutVertically(
+                                            androidx.compose.animation.core.tween(Motion.PANEL, easing = Motion.Decelerate),
+                                        ) { -it / 4 },
+                                    ).using(
+                                        androidx.compose.animation.SizeTransform(clip = true) { _, _ ->
+                                            androidx.compose.animation.core.tween(Motion.NAV, easing = Motion.Decelerate)
+                                        },
+                                    )
+                                } else {
+                                    androidx.compose.animation.EnterTransition.None togetherWith
+                                        androidx.compose.animation.ExitTransition.None
+                                }
+                            },
                             label = "cardActivity",
                         ) { refreshing ->
                             if (refreshing) {

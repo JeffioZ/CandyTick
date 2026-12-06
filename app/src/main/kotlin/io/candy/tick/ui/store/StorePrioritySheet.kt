@@ -1,5 +1,7 @@
 package io.candy.tick.ui.store
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -72,6 +75,8 @@ internal fun StorePrioritySheet(
     val density = LocalDensity.current
     val scaledRowHeight = PriorityRowHeight * density.fontScale.coerceIn(1f, 1.5f)
     val rowHeightPx = with(density) { scaledRowHeight.toPx() }
+    val edgeSlackPx = with(density) { 6.dp.toPx() }
+    val motion = io.candy.tick.ui.common.rememberMotionEnabled()
     val moveUpLabel = stringResource(R.string.store_priority_move_up)
     val moveDownLabel = stringResource(R.string.store_priority_move_down)
 
@@ -106,9 +111,11 @@ internal fun StorePrioritySheet(
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
             val listShape = RoundedCornerShape(CandyRadius.Control)
+            val dragRowShape = RoundedCornerShape(CandyRadius.Inner)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 380.dp)
                     .clip(listShape)
                     .background(sheetCardColor(), listShape)
                     .border(CandyStroke.Hairline, sheetDividerColor(), listShape)
@@ -118,9 +125,31 @@ internal fun StorePrioritySheet(
                     // 必须以 storeId 为 key：换位时保留同一 pointerInput 实例，防止拖动手势中途被取消卡住
                     key(storeId) {
                         val isDragging = draggingId == storeId
+                        val prevIsDragging = idx > 0 && items.getOrNull(idx - 1) == draggingId
                         val desc = StoreCatalog.descriptorOf(storeId)
                         val label = desc?.let { stringResource(it.nameRes) } ?: storeId
-                        if (idx > 0) {
+                        val animDur = if (motion) io.candy.tick.ui.common.Motion.MICRO else 0
+                        val rowBg by animateColorAsState(
+                            targetValue = if (isDragging) scheme.primaryContainer else scheme.primaryContainer.copy(alpha = 0f),
+                            animationSpec = tween(animDur),
+                            label = "priorityRowBg",
+                        )
+                        val rowBorder by animateColorAsState(
+                            targetValue = if (isDragging) scheme.primary.copy(alpha = 0.30f) else scheme.primary.copy(alpha = 0f),
+                            animationSpec = tween(animDur),
+                            label = "priorityRowBorder",
+                        )
+                        val badgeBg by animateColorAsState(
+                            targetValue = if (isDragging) scheme.primary else scheme.primaryContainer,
+                            animationSpec = tween(animDur),
+                            label = "priorityBadgeBg",
+                        )
+                        val badgeFg by animateColorAsState(
+                            targetValue = if (isDragging) scheme.onPrimary else scheme.onPrimaryContainer,
+                            animationSpec = tween(animDur),
+                            label = "priorityBadgeFg",
+                        )
+                        if (idx > 0 && !isDragging && !prevIsDragging) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -170,18 +199,18 @@ internal fun StorePrioritySheet(
                                 .graphicsLayer {
                                     if (isDragging) {
                                         translationY = dragOffsetY
-                                        scaleX = 1.02f
-                                        scaleY = 1.02f
                                     }
                                 }
-                                .background(if (isDragging) scheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                                .clip(dragRowShape)
+                                .background(rowBg, dragRowShape)
+                                .border(CandyStroke.Hairline, rowBorder, dragRowShape)
                                 .padding(start = 14.dp, end = 4.dp),
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(24.dp)
                                     .clip(RoundedCornerShape(CandyRadius.Badge))
-                                    .background(scheme.primaryContainer),
+                                    .background(badgeBg),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -190,12 +219,12 @@ internal fun StorePrioritySheet(
                                         fontWeight = FontWeight.SemiBold,
                                         fontFeatureSettings = "tnum",
                                     ),
-                                    color = scheme.onPrimaryContainer,
+                                    color = badgeFg,
                                 )
                             }
                             Text(
                                 text = label,
-                                style = MiuixTheme.textStyles.body2.copy(
+                                style = MiuixTheme.textStyles.body1.copy(
                                     fontWeight = if (isDragging) FontWeight.SemiBold else FontWeight.Normal,
                                 ),
                                 color = scheme.onSurfaceContainer,
@@ -216,9 +245,9 @@ internal fun StorePrioritySheet(
                                             onVerticalDrag = { change, dragAmount ->
                                                 change.consume()
                                                 if (draggingId != storeId) return@detectVerticalDragGestures
-                                                dragOffsetY += dragAmount
                                                 var curIdx = items.indexOf(storeId)
                                                 if (curIdx < 0) return@detectVerticalDragGestures
+                                                dragOffsetY += dragAmount
                                                 while (dragOffsetY > rowHeightPx * 0.55f && curIdx < items.lastIndex) {
                                                     items.add(curIdx + 1, items.removeAt(curIdx))
                                                     curIdx++
@@ -231,6 +260,9 @@ internal fun StorePrioritySheet(
                                                     dragOffsetY += rowHeightPx
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 }
+                                                val minY = -curIdx * rowHeightPx - edgeSlackPx
+                                                val maxY = (items.lastIndex - curIdx) * rowHeightPx + edgeSlackPx
+                                                dragOffsetY = dragOffsetY.coerceIn(minY, maxY)
                                             },
                                             onDragEnd = {
                                                 draggingId = null

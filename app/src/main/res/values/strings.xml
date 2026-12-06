@@ -520,10 +520,9 @@
     <string name="store_settings_behavior_section">Check settings</string>
     <string name="store_settings_system_apps">Check system apps</string>
     <string name="store_settings_system_apps_desc">Filter sources by device brand</string>
-    <string name="store_priority_action">Reorder</string>
-    <string name="store_priority_title">Source priority</string>
+    <string name="store_priority_title">Reorder update sources</string>
     <string name="store_priority_summary">Preferred order when versions match</string>
-    <string name="store_priority_desc">Drag the handles to reorder sources. When versions match, higher-ranked sources are preferred (pinned sources still take precedence).</string>
+    <string name="store_priority_desc">Drag the handles to reorder; changes save on release. When versions match, higher-ranked sources are preferred (pinned sources still take precedence).</string>
     <string name="store_metered_title">Mobile data prompt</string>
     <string name="store_metered_confirm_title">Download on mobile data</string>
     <string name="store_metered_always_allow">Never</string>

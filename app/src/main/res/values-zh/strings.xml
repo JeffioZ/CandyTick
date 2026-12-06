@@ -497,10 +497,9 @@
     <string name="store_settings_behavior_section">检查设置</string>
     <string name="store_settings_system_apps">检查系统应用</string>
     <string name="store_settings_system_apps_desc">按设备品牌筛选更新来源</string>
-    <string name="store_priority_action">调整</string>
-    <string name="store_priority_title">更新源优先级</string>
+    <string name="store_priority_title">调整更新源优先级</string>
     <string name="store_priority_summary">同版本时的更新源选用顺序</string>
-    <string name="store_priority_desc">拖动右侧把手调整顺序。多更新源版本相同时，优先采用排在前面的更新源（单应用已固定更新源时不受影响）。</string>
+    <string name="store_priority_desc">拖动右侧把手调整顺序，松手自动生效。多更新源版本相同时，优先采用靠前的更新源（单应用已固定更新源时不受影响）。</string>
     <string name="store_metered_title">流量下载提醒</string>
     <string name="store_metered_confirm_title">使用移动数据下载</string>
     <string name="store_metered_always_allow">不提醒</string>

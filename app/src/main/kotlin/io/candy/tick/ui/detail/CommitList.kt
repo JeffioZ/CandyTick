@@ -30,7 +30,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -225,17 +229,68 @@ private fun CommitSegmentedRow(
                 if (position == CommitRowPosition.SINGLE) {
                     Modifier.border(CandyStroke.Hairline, outlineColor, shape)
                 } else {
-                    Modifier.drawBehind {
+                    Modifier.drawWithCache {
                         val sw = CandyStroke.Hairline.toPx()
                         val half = sw / 2f
-                        // 左右极细外框线，使按日分组的提交行无缝拼合为完整 L1 卡片
-                        drawLine(outlineColor, Offset(half, 0f), Offset(half, size.height), sw)
-                        drawLine(outlineColor, Offset(size.width - half, 0f), Offset(size.width - half, size.height), sw)
-                        if (position == CommitRowPosition.FIRST) {
-                            drawLine(outlineColor, Offset(0f, half), Offset(size.width, half), sw)
+                        val stroke = Stroke(width = sw)
+                        val r = (CommitGroupCorner.toPx() - half)
+                            .coerceAtLeast(0f)
+                            .coerceAtMost(size.height)
+                            .coerceAtMost(size.width / 2f)
+                        val path = when (position) {
+                            CommitRowPosition.FIRST -> Path().apply {
+                                moveTo(half, size.height)
+                                lineTo(half, half + r)
+                                if (r > 0f) {
+                                    arcTo(Rect(half, half, half + 2 * r, half + 2 * r), 180f, 90f, false)
+                                }
+                                lineTo(size.width - half - r, half)
+                                if (r > 0f) {
+                                    arcTo(
+                                        Rect(size.width - half - 2 * r, half, size.width - half, half + 2 * r),
+                                        270f,
+                                        90f,
+                                        false,
+                                    )
+                                }
+                                lineTo(size.width - half, size.height)
+                            }
+                            CommitRowPosition.LAST -> Path().apply {
+                                moveTo(half, 0f)
+                                lineTo(half, size.height - half - r)
+                                if (r > 0f) {
+                                    arcTo(
+                                        Rect(half, size.height - half - 2 * r, half + 2 * r, size.height - half),
+                                        180f,
+                                        -90f,
+                                        false,
+                                    )
+                                }
+                                lineTo(size.width - half - r, size.height - half)
+                                if (r > 0f) {
+                                    arcTo(
+                                        Rect(
+                                            size.width - half - 2 * r,
+                                            size.height - half - 2 * r,
+                                            size.width - half,
+                                            size.height - half,
+                                        ),
+                                        90f,
+                                        -90f,
+                                        false,
+                                    )
+                                }
+                                lineTo(size.width - half, 0f)
+                            }
+                            else -> null
                         }
-                        if (position == CommitRowPosition.LAST) {
-                            drawLine(outlineColor, Offset(0f, size.height - half), Offset(size.width, size.height - half), sw)
+                        onDrawBehind {
+                            if (path != null) {
+                                drawPath(path, outlineColor, style = stroke)
+                            } else {
+                                drawLine(outlineColor, Offset(half, 0f), Offset(half, size.height), sw)
+                                drawLine(outlineColor, Offset(size.width - half, 0f), Offset(size.width - half, size.height), sw)
+                            }
                         }
                     }
                 },

@@ -9,7 +9,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -74,10 +74,15 @@ internal fun <S> AnimatedContentTransitionScope<S>.downloadActionTransition(
             SizeTransform(clip = clip) { _, _ -> snap() },
         )
     }
-    val enter = fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate))
-    val exit = fadeOut(tween(Motion.PRESS))
+    val exitDuration = 110
+    val enterDelay = 100
+    val enterDuration = Motion.PANEL
+    val sizeDuration = maxOf(duration, Motion.NAV)
+    val enter = fadeIn(tween(enterDuration, delayMillis = enterDelay, easing = Motion.Decelerate)) +
+        scaleIn(tween(enterDuration, delayMillis = enterDelay, easing = Motion.Decelerate), initialScale = 0.97f)
+    val exit = fadeOut(tween(exitDuration))
     return (enter togetherWith exit).using(
-        SizeTransform(clip = clip) { _, _ -> tween(duration, easing = Motion.Decelerate) },
+        SizeTransform(clip = clip) { _, _ -> tween(sizeDuration, easing = Motion.Decelerate) },
     )
 }
 

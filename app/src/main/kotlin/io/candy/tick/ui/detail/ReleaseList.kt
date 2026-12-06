@@ -495,7 +495,7 @@ private fun ReleaseDownloadActionArea(
         AnimatedContent(
             targetState = actionPhase to releaseTransfer,
             contentKey = { it.first },
-            transitionSpec = { downloadActionTransition(duration = actionDuration) },
+            transitionSpec = { downloadActionTransition(duration = actionDuration, clip = true) },
             label = "releaseAction",
         ) { (phase, transfer) ->
             val current = phase == actionPhase
@@ -505,14 +505,12 @@ private fun ReleaseDownloadActionArea(
                     DownloadProgress(
                         progress = active.progress,
                         sizeBytes = candidates.find { it.name == active.assetName }?.size ?: 0L,
-                        onCancel = onCancelDownload,
-                        cancelEnabled = current,
+                        onCancel = { if (current) onCancelDownload() },
                     )
                 }
                 "failed" -> InlineErrorRow(
                     message = downloadFailureText(transfer as? RepoDownloadState.Failed),
-                    onRetry = { selected?.let { onRetry(release, it) } },
-                    retryEnabled = current,
+                    onRetry = { if (current) selected?.let { onRetry(release, it) } },
                 )
                 else -> {
                     // 安装 ↔ 下载共用同一枚主按钮壳，删除钮独立水平收展，消除删除瞬间的双按钮错位重影
@@ -535,13 +533,14 @@ private fun ReleaseDownloadActionArea(
                                 else -> null
                             },
                             onClick = {
+                                if (!current) return@PrimaryButton
                                 if (isDownloaded) {
                                     onInstallDownloaded(downloaded)
                                 } else {
                                     selected?.let { onDownload(release, it) }
                                 }
                             },
-                            enabled = current && (isDownloaded || (selected != null && !anyDownloadActive)),
+                            enabled = isDownloaded || (selected != null && !anyDownloadActive),
                             modifier = Modifier.weight(1f),
                         )
                         AnimatedVisibility(

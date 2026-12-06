@@ -374,7 +374,6 @@ fun StoreSettingsScreen(
                                     SettingRow(
                                         title = stringResource(R.string.store_priority_title),
                                         summary = stringResource(R.string.store_priority_summary),
-                                        value = stringResource(R.string.store_priority_action),
                                         icon = ImageVector.vectorResource(R.drawable.ic_sort),
                                         onClick = { showPrioritySheet = true },
                                     )

@@ -1,0 +1,249 @@
+# CandyTick Design System Specification (`DESIGN.md`)
+
+> **版本状态：** 现行设计系统基线（`main` 分支）  
+> **目标平台：** Android 原生（API 29–37，Jetpack Compose + Navigation 3 + `miuix-ui 0.9.5-rc05`）  
+> **设计模式：** `Operate`（列表/追踪/更新/设置）+ `Read`（README/发布说明/提交记录）  
+> **目标风格：** **克制极简的现代原生工具风（Restrained Precision Native Utility）** — 高留白、清晰实底色阶层级、0.5dp 极细描边、轻量化阴影与精密等宽数字排版。
+
+---
+
+## 1. 架构与视觉硬约束
+
+### 1.1 产品定位与扩展边界
+CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应用商店更新聚合工具，具备持续迭代与多源扩展定位。所有 UI 改版必须尊重以下架构边界，**严禁将扩展入口或状态逻辑写死/删减**：
+- **路由与大屏容器（`AppNavHost`）：** 完整保留 8 条 Navigation 3 路由（`RouteHome`、`RouteAdd`、`RouteDetail`、`RoutePreview`、`RouteStoreUpdates`、`RouteStoreSettings`、`RouteSettings`、`RouteOpenSourceLicenses`），维持全局 640dp 内容列居中策略，保证手机、折叠屏与平板自动获得舒适行长。
+- **多源扩展槽位：** 保留 `SourceProvider`（`provider` 字段）与 `StoreCatalog`（11+ 应用商店协议与优先级配置）的 UI 展示与筛选扩展能力。
+- **核心交互能力：** 保留中英文热切换（不重建 Activity）、三档桌面图标切换、首页五种排序/置顶/内联搜索/滑删撤销、详情三 Tab（README/Releases/Commits）及 DOM 流式翻译、全局自更新浮层（`UpdateSheet`）与顶层反馈宿主（`FeedbackHost`）。
+
+### 1.2 WebView 与全应用统一实底体系（铁律）
+1. **硬件加速 WebView 不可替换：** 详情页 README Tab **必须保留硬件加速 `WebView`**（`ReadmeWebView` 跨 Tab 复用与高度缓存机制），以保障长文档、GFM 表格与重度 HTML 混排的渲染质量与内存安全；**严禁**切换软件渲染（防止爆内存/白屏），**严禁**替换为原生 Markdown 库。
+2. **全应用停用实时模糊与液态玻璃采样：** 由于 Chromium 硬件合成层与 `miuix-blur` 的 `LayerBackdrop`（离屏 `GraphicsLayer` 采样）存在底层冲突，且全 App 优先追求绝对一致的视觉秩序，本轮改版在应用层与主题/容器配置中**彻底停用实时渐进模糊与液态玻璃**：
+   - 不再挂载根级或页级 `rememberLayerBackdrop` / `Modifier.layerBackdrop`。
+   - 不再使用 `miuix-glass` 的 `GlassBottomSheet`、`GlassTopAppBar` 或 `Modifier.drawBackdrop` / `progressiveBlur` / `blur`。
+   - 不做 PixelCopy 快照等脆弱补丁。
+   - 所有页面顶栏、内容卡片、底部弹层、对话框与提示胶囊，在 API 29–37 与全路由（含 README WebView 页）均采用**100% 一致的统一实底体系**。
+3. **实底质感三要素：**
+   - **Surface 色阶层级（Tonal Hierarchy）：** 通过 4 级低饱和中性实底区分画布、卡片、抬升区与浮层，而非依靠透明度或模糊。
+   - **极细描边（Hairline Stroke）：** 以 `0.5dp` 低对比度边框界定卡片、输入框与浮层边界，替代粗糙的厚重投影。
+   - **轻阴影（Whispered Elevation）：** 仅用于 L3 浮动覆盖层（提示胶囊、弹出菜单、浮层上沿），浅色用低透明冷灰影、深色靠亮度阶梯与极细顶缘微亮边区分。
+
+---
+
+## 2. 配色与多态（Color & Polymorphism）
+
+### 2.1 视觉性格与静态默认色板（Mineral Cobalt）
+彻底抛弃旧配色，建立冷静、精密、工具感强的 **Mineral Cobalt（矿物钴蓝 + 冷灰中性阶梯）** 默认色板：
+- **品牌主色：** 沉稳高辨识度的钴蓝（非泛滥紫蓝渐变、非高饱和荧光色），在工具界面的大量中性留白中只用于**主要动作、当前选中态、可用更新提示与链接**，确保全屏彩色占比克制在 10% 以内。
+- **中性底色：** 浅色采用带极微冷调的瓷白/浅灰底，避免刺眼纯白满屏；深色采用低眩光炭墨灰阶（`#0F1115` 起步，非纯黑 `#000000` 避免 OLED 拖影与过强对比），卡片与浮层逐级提亮。
+
+### 2.2 四级中性实底表面阶梯（Surface Ladder）
+
+| 层级 | 语义角色 | 浅色模式 (Light) | 深色模式 (Dark) | 对应 `MiuixTheme.colorScheme` 槽位 | 典型承载组件 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **L0** | **Canvas / Background** | `#F4F6F9` | `#0F1115` | `background` | 页面主画布、窗口底色、启动屏底色、全页顶栏实底（配 20dp `topEdgeFeather` 渐隐羽化） |
+| **L1** | **Surface / Card** | `#FFFFFF` | `#171A20` | `surface` / `surfaceContainer` | 仓库卡片、商店应用卡片、设置分组容器、README 文档卡、输入框底、深色浮层内卡片（`sheetCardColor()`） |
+| **L2** | **Elevated / Tonal Surface** | `#EAEFF5` | `#20242D` | `surfaceContainerHigh` / `secondaryContainer` | 次级嵌套区块（如 `AppLinkRow`）、搜索栏底、分段器轨道、未激活标签底 |
+| **L3** | **Floating Overlay** | `#FFFFFF` | `#252A34` | `surfaceContainerHighest`（浮层容器显式指定） | `OverlayBottomSheet`、`OverlayDialog`、`OverlayListPopup`、`FeedbackHost` 提示胶囊 |
+
+> **层级规则：**
+> - 浅色模式下，L0 (`#F4F6F9`) 与 L1 (`#FFFFFF`) 靠明显明度差分离；L3 浮层在白底上叠加 `0.5dp` 极细描边与轻阴影，确保压在 L1 卡片上时轮廓清晰不融边。
+> - 深色模式下，L0 → L1 → L2 → L3 严格按明度递增（`#0F1115` → `#171A20` → `#20242D` → `#252A34`），符合「越高越亮」的深色材质物理规律。
+
+### 2.3 品牌色、辅助色、文字色、描边与语义色
+
+| 类别 | Token 名称 | 浅色模式 (Light) | 深色模式 (Dark) | 对比度要求 / 用途 |
+| :--- | :--- | :--- | :--- | :--- |
+| **主色** | `Primary` | `#2558D4` | `#6B96FF` | 主按钮底色、关键进度条、主图标强调（浅色配白字 ≥ 6.2:1；深色配深墨字 `#0B152E` ≥ 6.8:1） |
+| | `OnPrimary` | `#FFFFFF` | `#0B152E` | 主色按钮/徽章上的前景文字与图标 |
+| | `PrimaryVariant` | `#1D47B0` | `#87AAFF` | 文本链接、文本按钮、选中态文字、焦点高亮（在 L0/L1 上 ≥ 4.5:1） |
+| | `PrimaryContainer` | `#E8EFFD` | `#1C2A4A` | 轻主色胶囊、当前选中的轻量标签、置顶标记底 |
+| | `OnPrimaryContainer` | `#1A3E99` | `#C7DAFF` | `PrimaryContainer` 上的文字与图标 |
+| **文字** | `TextPrimary` | `#111622` | `#EEF1F6` | 标题、正文主内容（在 L1 上 ≥ 13:1） |
+| | `TextSecondary` | `#4E586B` | `#A4AEBF` | 副标题、摘要、说明文本（在 L1 上 ≥ 6.5:1） |
+| | `TextTertiary` | `#748096` | `#7A8496` | 时间戳、次级元数据、占位提示（在 L1 上 ≥ 4.5:1 常规小字 / ≥ 3:1 辅助符） |
+| | `TextDisabled` | `#A6B0C2` | `#4E5666` | 禁用态文字与图标 |
+| **描边** | `HairlineOutline` (`outline`) | `#DCE2EC` | `#2D3340` | 卡片外框、输入框未聚焦描边、胶囊边框（统一 `0.5dp`） |
+| | `DividerLine` (`dividerLine`) | `#E6EBF2` | `#252B36` | 卡片内部分割线、顶栏滚动态底边线（统一 `0.5dp`） |
+| | `WindowDimming` | `#520B0F19` (32%) | `#8A05070B` (54%) | 底部弹层与对话框背景遮罩 |
+| **语义色** | `Success` / `Container` | `#137A55` / `#E5F5EE` | `#4DD19D` / `#142F25` | 已安装最新、下载完成、签名通过、同步成功（深色活跃徽章柔和调优：底 `#172B26`、字 `#63D1A7`、圆点 `#4DD19D`） |
+| | `Warning` / `Container` | `#A15C07` / `#FDF3E3` | `#F0B44C` / `#332713` | 限流提醒、预发布版本（Pre-release）、缓存过期降级、移动网络确认（深色偶有徽章：底 `#2D2518`、字 `#E8B55B`） |
+| | `Error` / `Container` | `#C42B37` / `#FCEBEC` | `#F57680` / `#3B1B20` | 请求失败、签名冲突、删除警示、错误反馈胶囊（深色停更徽章：底 `#331D22`、字 `#F59BA2`） |
+| | `Info` / `Container` | `#1D5FA7` / `#E7F1FC` | `#69B2FF` / `#172B42` | 有新版本/新动态提示、系统信息说明；`BranchChip` 统一为无描边等高软胶囊（非默认分支取 `primaryContainer` + `onPrimaryContainer`） |
+
+### 2.4 多态与动态取色规则（ThemeMode & Dynamic Color）
+1. **主题模式：** 保留 `ThemeMode` 三档切换（`SYSTEM` 跟随系统、`LIGHT` 浅色、`DARK` 深色）。
+2. **动态取色（Material You / Monet，Android 12+ 可选扩展）：**
+   - 直接依托 `miuix-ui 0.9.5-rc05` 原生提供的 `ThemeController` + `ColorSchemeMode`（`System` / `Light` / `Dark` / `MonetSystem` / `MonetLight` / `MonetDark`）与 `DynamicColors_androidKt` 能力，不手写脆弱的反射取色。
+   - **默认开启静态 Mineral Cobalt 色板**，当用户在设置中开启「动态取色（跟随壁纸）」且系统为 Android 12+ 时，切换至 `Monet*` 模式；Android 10–11 自动回退静态色板。
+   - **动态取色约束：** 无论是否启用动态取色，**表面阶梯必须保持实底与低饱和度**，**四大语义色（Success / Warning / Error / Info）保持固定高辨识度不随壁纸漂移**，避免绿色壁纸下分不清成功与普通按钮、红色壁纸下分不清错误与主按钮。
+3. **53 槽全量映射：** 静态主题通过 `lightColorScheme(...)` / `darkColorScheme(...)` 全量覆盖 `miuix-ui` `Colors` 的全部 53 个槽位，严禁残留库默认蓝色。
+4. **WebView CSS 主题联动：** `ReadmeThemeColors` 直接由当前生效的 `MiuixTheme.colorScheme` 派生（正文取 `onSurface`、次字取 `onSurfaceVariantSummary`、链接取 `primaryVariant`、背景取 `surfaceContainer`、代码块底取 `surfaceContainerHigh`、边框取 `dividerLine`），确保浅/深色与动态取色切换时 README 与原生卡片无缝一致。
+
+### 2.5 状态栏、导航栏与窗口底色（Edge-to-Edge）
+- **窗口配置：** `enableEdgeToEdge()` + `WindowCompat.setDecorFitsSystemWindows(window, false)` + `window.isNavigationBarContrastEnforced = false`（消除三键导航栏灰色半透纱罩）。
+- **图标对比度：** `WindowCompat.getInsetsController(window, view)` 严格同步：
+  - 浅色主题：`isAppearanceLightStatusBars = true`，`isAppearanceLightNavigationBars = true`（深色图标）。
+  - 深色主题：`isAppearanceLightStatusBars = false`，`isAppearanceLightNavigationBars = false`（浅色图标）。
+- **防切换闪白：** 每次 `dark` 状态变更时，同步更新 `window.decorView.setBackgroundColor(background.toArgb())`，消除暗色内容下透出浅色窗口底的闪白问题。
+- **反色保护：** 保持 `AndroidManifest.xml` 中 `android.vivo_nightmode_support = false`，防止国产 ROM 强制二次反色破坏对比度。
+
+---
+
+## 3. 排版与字号字重（Typography）
+
+### 3.1 字体栈与 `miuix 0.9.5-rc05` `TextStyles` 映射
+遵循 Android 原生阅读习惯，采用**系统无衬线字体**（英文 Roboto / 中文系统默认 Noto Sans CJK）作为界面主字体，**系统等宽字体（`FontFamily.Monospace`）**专用于技术标识符（版本号、Commit SHA、包名、文件路径、错误码）。
+
+通过 `MiuixTheme(colors = ..., textStyles = CandyTextStyles)` 统一覆写 `miuix-ui 0.9.5-rc05` 的 `TextStyles` 14 槽位，**禁止在业务页面随意硬编码零散字号**：
+
+| 语义角色 | `MiuixTheme.textStyles` 槽位 | 字号 (`sp`) | 行高 (`sp`) | 字重 (`FontWeight`) | 字距 (`sp`) | 使用场景 |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| **大标题** | `title1` | `28sp` | `34sp` | `Bold (700)` | `-0.2sp` | 展开态顶栏大标题（如使用大顶栏） |
+| **页面标题** | `title2` | `22sp` | `28sp` | `SemiBold (600)` | `-0.1sp` | 浮层标题、空态/错误态主标题 |
+| **顶栏标题** | `title3` | `18sp` | `24sp` | `SemiBold (600)` | `0sp` | `SmallTopAppBar` 页面主标题、弹窗主标题 |
+| **卡片/分组标题** | `title4` | `16sp` | `22sp` | `SemiBold (600)` | `0sp` | 仓库名、应用名、Release 标题、表单区块头 |
+| **强正文** | `headline1` | `16sp` | `22sp` | `Medium (500)` | `0sp` | 设置行主标签、列表次级强调标题 |
+| **次强正文** | `headline2` | `15sp` | `21sp` | `Medium (500)` | `0sp` | 分段 Tab 标签、开关行标题、底部操作项 |
+| **区块小标** | `subtitle` | `13sp` | `18sp` | `SemiBold (600)` | `+0.2sp` | 设置分组小标题（`SmallTitle`）、列表日期/分类头 |
+| **默认正文** | `main` / `body1` | `15sp` | `22sp` | `Normal (400)` | `0sp` | 输入框文本、对话框说明、常规正文 |
+| **长文正文** | `paragraph` | `15sp` | `24sp` | `Normal (400)` | `0sp` | Release Notes Markdown 正文、Commit 详情正文（行高比 1.6× 保障阅读呼吸感） |
+| **次级正文** | `body2` | `14sp` | `20sp` | `Normal (400)` | `0sp` | 仓库简介、设置项副说明、卡片摘要 |
+| **按钮文本** | `button` | `15sp` | `20sp` | `SemiBold (600)` | `0sp` | 主/次按钮、确认操作按钮 |
+| **辅助说明** | `footnote1` | `13sp` | `18sp` | `Normal (400)` | `0sp` | 提示胶囊文案、时间戳、元数据、商店来源名 |
+| **微标签/徽章** | `footnote2` | `11.5sp` | `16sp` | `Medium (500)` | `+0.1sp` | 版本号徽章、Pre-release / 更新标签、计数角标 |
+
+> **等宽技术样式（扩展 Token，不侵入 `TextStyles` 14 槽）：**
+> - `MonoTokenStyle`：`12.5sp` / 行高 `17sp` / `FontFamily.Monospace` / `FontWeight.Medium` / `fontFeatureSettings = "tnum"`，用于 `v1.2.3`、短 SHA `a1b2c3d`、子文档路径 `docs/README.md`、错误码 `HTTP 403`。
+> - `MonoCodeBlockStyle`：`13sp` / 行高 `20sp` / `FontFamily.Monospace`，用于 Release Notes 代码块。
+
+### 3.2 数字防跳动规范（Tabular Numerals）
+所有**会动态变化或需要纵向对齐的数字**必须声明 `fontFeatureSettings = "tnum"`：
+- 下载进度百分比（`42%`）与实时吞吐/已下载体积（`12.4 / 28.0 MB`）。
+- 仓库 Star 数、更新计数角标、商店扫描进度（`14 / 38`）。
+- 相对时间与版本比对（`1.4.2 → 1.5.0`）。
+
+### 3.3 系统字体放大（`font_scale` 1.3×–1.5×）防溢出策略
+1. **全量 `sp` 与弹性高度：** 严禁给文字使用 `dp`；严禁对包含文本的卡片、列表行、按钮、Tab 或提示胶囊设置固定 `height(...)`，一律使用 `heightIn(min = ...)` + 上下 `padding`。
+2. **截断与换行分流：**
+   - 单行标识（顶栏标题、仓库名、包名、Tab 文字）：`maxLines = 1` + `overflow = TextOverflow.Ellipsis`。
+   - 短提示与说明（提示胶囊、空态标题、弹窗标题）：启用 `LineBreak.Heading`，保证折行时两行宽度均衡、无孤儿尾词。
+   - 多行描述（仓库简介、Commit 摘要）：`maxLines = 2` + `TextOverflow.Ellipsis`。
+3. **操作区防挤压：** 列表行与卡片中，左侧主内容容器必须使用 `Modifier.weight(1f)`，右侧主按钮/状态徽章保留固有宽度，必要时允许主/次信息拆为双行流式排列（`FlowRow`），绝不截断「更新 / 安装 / 重试」等关键按钮文字。
+4. **验收门禁：** 每个核心页面在真机/模拟器开启 `font_scale = 1.3` 时不得出现文字重叠、裁切或按钮溢出屏幕。
+
+---
+
+## 4. Loading 与状态反馈规范（Loading & States）
+
+### 4.1 100ms 宽限期防闪烁原则
+本地缓存命中或快速网络响应（< 100ms）时，**禁止先闪一下骨架屏或转圈再出内容**。仅当加载持续超过 `100ms` 且当前无可用缓存数据时，才淡入加载占位态。
+
+### 4.2 四类状态分层规范
+
+| 状态类型 | 适用场景 | 视觉形态与组件 | 交互与防抖规则 |
+| :--- | :--- | :--- | :--- |
+| **1. 页面级骨架屏** | 首次无缓存加载首页、详情页（README / Releases / Commits）、发现列表、商店更新扫描 | L1 实底卡片容器 + L2 实底圆角占位条（`8dp` 圆角），采用极克制的亮度呼吸（alpha `0.45 ↔ 0.85`，周期 `1100ms`）；低动效模式保持静态 `0.65` | 骨架与真实内容复用相同卡片宽度与圆角；README 骨架与内容挂载在同一 `LazyColumn` key 下，通过遮罩淡出切换，杜绝外框跳闪 |
+| **2. 局部加载指示器** | 按钮提交（校验 Token、添加仓库）、单行检查更新、APK 下载进度、README 流式翻译 | 按钮内联 `InfiniteProgressIndicator`（`16dp`）替换图标且保持按钮宽度不塌缩；下载采用 `LinearProgressIndicator`（`4dp` 高、全圆角、L2 轨道 + `Primary` 进度）+ 等宽数字百分比 | 下载中保持「取消」可点；流式翻译在文档顶部展开轻量化进度条（`已完成 X / Y 段` + 停止按钮），不阻塞已渲染正文阅读 |
+| **3. 下拉刷新** | 首页仓库同步、详情页刷新、商店更新重新检查 | 使用 `miuix-ui` `PullToRefresh` + `rememberPullToRefreshState`，指示器色取 `PrimaryVariant` | 刷新期间**完整保留当前列表与滚动位置**（不清空、不跳顶）；完成后轻触觉反馈，若无变化静默收起 |
+| **4. 空态 / 错误态 / 缓存降级** | 无订阅、搜索无结果、无 README、网络/API 限流错误、有缓存但后台同步失败 | **整页空/错态（`StatusPage`）：** 居中 48dp 低饱和圆底图标 + `title2` 标题 + `body2` 清晰原因（错误附带等宽短错误码）+ 1 个明确主按钮（如「添加仓库」「重试」）及可选次级文字动作（如「导入已有订阅」）。<br>**缓存降级态（`ErrorBanner`）：** 当本地已有缓存但本次刷新失败，顶部展示非阻塞 L2/Warning 实底提示条（含原因 + 重试），不覆盖下方可读内容 | 严禁出现无文案的纯空白页；错误提示必须给出可执行下一步（重试 / 配置 Token / 检查网络） |
+
+### 4.3 瞬时反馈胶囊（`FeedbackHost`）
+- 位于根 `Scaffold` 之上，底部居中，**纯实底 L3 表面 + `0.5dp` 极细描边 + 轻阴影**（浅色 `Black 6%` 阴影，深色 `Black 24%` 阴影 + 顶缘微亮边），彻底移除旧版 `drawBackdrop` 模糊。
+- 错误态采用 `ErrorContainer` 轻底或 L3 实底 + `Error` `0.5dp` 描边与图标，文字保证高对比度。
+- 位置通过 `WindowInsets.navigationBars.add(64.dp).union(WindowInsets.ime.add(16.dp))` 避让导航栏与软键盘。
+- 含操作按钮（如滑删「撤销」）时自动延长停留时间（4.5s）并接入 `AccessibilityManager.calculateRecommendedTimeoutMillis`，且进出场**只做原位淡入淡出 + 0.96→1.0 微缩放，不做位移**，避免用户点击「撤销」落空。
+
+---
+
+## 5. 过渡与动效规范（Motion & Transitions）
+
+### 5.1 动效原则
+- **克制、指向明确、零炫技：** 动效只用来解释空间关系（页面层级、面板展开、状态相变），不拖慢高频操作。
+- **物理真实、无多余回弹：** 界面元素以快速起步、平稳落位（Decelerate）为主，拒绝 Q 弹晃动。
+
+### 5.2 统一时长与缓动阶梯（`Motion` Token）
+
+| 档位 | 时长 | 缓动曲线 | 典型应用场景 |
+| :--- | :---: | :--- | :--- |
+| **`PRESS`** | `80ms` | 线性 / 即时 | 卡片、列表行、图标按钮按压染色（按下即显，松手保持 80ms 后淡出） |
+| **`MICRO`** | `150ms` | `DecelerateEasing()` | 小元素显隐、徽章变化、README 遮罩淡出、列表项增删 |
+| **`PHASE`** | `180ms` | `DecelerateEasing()` | 同容器状态相变（下载按钮「更新 → 进度 → 安装」的 `AnimatedContent` + `SizeTransform` 同步） |
+| **`PANEL`** | `220ms` | `DecelerateEasing()` | 搜索栏展开收起、提示胶囊进出、折叠面板（Release Notes / Commit 正文）、顶栏滚动态边界线淡入 |
+| **`NAV`** | `260ms` | `LinearOutSlowInEasing` | Navigation 3 页面前进/返回转场 |
+| **`PROGRESS`** | `300ms` | `LinearEasing` | 下载进度条平滑插值（进度单调，线性才不误导用户） |
+
+### 5.3 核心交互动效细则
+1. **页面切换与预测性返回（Navigation 3）：**
+   - 前进：新页 100% 不透明自右侧滑入（`+100% → 0`），旧页向左 25% 视差退让（`0 → -25%`），全程无交叉透明，彻底杜绝两页顶栏叠字。
+   - 返回：严格镜像（顶页滑出右侧，下层页从 `-25% → 0` 归位）。
+   - **预测性返回（`predictivePopTransitionSpec`）：** 强制使用 `LinearEasing` 逐帧跟手，确保位移与手指严格 1:1 对应。
+2. **弹窗与底部抽屉：**
+   - 使用 `miuix-ui` `OverlayBottomSheet` / `OverlayDialog` 原生 `SheetMotion` / `DialogMotion`，实底滑入/微缩放 + 遮罩平滑淡入，不触发任何离屏模糊计算。
+3. **Tab 与状态切换：**
+   - 详情页与商店更新页的 `HorizontalPager` 与分段 Tab 双向联动；点击 Tab 跨多页跳转时走平滑短距切换，切换瞬间不销毁已加载的 `ReadmeWebView`。
+4. **列表交互：**
+   - 列表排序/同步重排采用无回弹弹簧（`dampingRatio = 1f`, `stiffness = 260f`）。
+   - 左滑删除带明确阈值触觉反馈与平滑收拢，触发底部可撤销提示胶囊。
+5. **低动效偏好（Reduce Motion）：**
+   - 统一通过 `rememberMotionEnabled()` 监听 `Settings.Global.ANIMATOR_DURATION_SCALE != 0f`。
+   - 关闭动画时：所有 `AnimatedVisibility` / `AnimatedContent` 退化为 `EnterTransition.None` / `ExitTransition.None` + `snap()`，骨架屏停止呼吸动画，开屏退场直接 `provider.remove()`。
+
+---
+
+## 6. 品牌标识与 Android 工程细节
+
+### 6.1 品牌标识与自适应图标（Adaptive Icon）
+- **品牌几何符号：** 围绕「Candy（糖果/模块颗粒）」与「Tick（精准脉动/版本对勾）」重塑极简几何标识——由**克制圆角几何外环与居中精准刻度/对勾核**构成，摒弃高光拟物与复杂多层径向模糊渐变，在 24dp 通知小图标到 108dp 桌面图标全尺寸下均保持锐利清晰。
+- **Android Adaptive Icon 规格：**
+  - 画布固定 `108×108dp`（`viewportWidth="108"`, `viewportHeight="108"`）。
+  - 系统裁剪视口 `72×72dp`；**核心图形严格控制在居中 `66dp` 直径安全圆内**（半径 `≤ 33dp`，距画布边 `≥ 21dp`），确保在圆形、方圆（Squircle）、圆角矩形、水滴等所有 OEM 桌面遮罩下均无裁切。
+  - **三层完整配置：** `<background>`（柔和垂直微渐变 + 居中 `(54, 54)` 径向光晕）、`<foreground>`（矢量图形，深色核 `#FFB5CEFF`）、`<monochrome>`（纯白剪影用于 Android 13+ 桌面主题图标），并配套 `mipmap-mdpi` 至 `mipmap-xxxhdpi` 5 套超采样兼容位图。
+- **三档可切换桌面图标兼容：** 保留 `AndroidManifest.xml` 中 `LauncherSystem`（跟随系统深浅）、`LauncherLight`（浅色瓷白底 + 钴蓝符号）、`LauncherDark`（深色炭墨底 + 浅钴符号）三个 `activity-alias` 入口。
+
+### 6.2 启动屏衔接（SplashScreen）
+- 依托 `androidx.core:core-splashscreen:1.2.0`（`Theme.CandyTick.Splash`）。
+- `windowSplashScreenBackground` 严格等于对应模式的 **L0 `Background`**（浅色 `#F4F6F9`、深色 `#0F1115`），与首帧 Compose 首页底色像素级一致，彻底消除冷启动闪白或底色跳变。
+- `windowSplashScreenAnimatedIcon` 使用符合 66dp 安全区的品牌前景矢量。
+- 退场动画：简洁的 `240ms` 整屏淡出 + 图标微缩放（`1.0 → 1.08`，克制不夸张），低动效模式下立即 `provider.remove()`。
+
+### 6.3 Edge-to-Edge 安全边距与软键盘避让（Insets）
+- **单点消费原则：** 避免双层叠加 `statusBarsPadding()` 或 `navigationBarsPadding()` 导致大黑边/大白边。
+  - **顶部：** 由每页 `SmallTopAppBar` / `TopAppBar` 统一消费 `WindowInsets.statusBars` 与顶部 `displayCutout`；列表内容通过 `Scaffold` 的 `contentPadding` 起始，不出现顶栏下方裸露硬切边。
+  - **底部（列表/滚动页）：** 内容列表 `LazyColumn` 的 `contentPadding` 底部叠加 `WindowInsets.navigationBars` + `16dp` 呼吸留白，使最后一张卡片可完整滚到系统手势条上方。
+  - **底部弹层（`CandySheet`）：** 内部容器显式叠加 `WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)` 与 `imePadding()`（含输入框的弹层如 Token / 翻译设置 / 重命名），确保确认按钮不被手势条或软键盘遮挡。
+  - **软键盘避让：** `MainActivity` 维持 `android:windowSoftInputMode="adjustResize"`；搜索页/添加页/表单页在输入区或滚动容器上应用 `Modifier.imePadding()`。
+  - **横屏/大屏：** 两侧消费 `displayCutout` 水平安全边距，同时 `AppNavHost` 保持 `widthIn(max = 640.dp)` 居中列。
+
+### 6.4 触控热区、间距网格与圆角体系
+- **间距基准：** 严格使用 `4dp` 基准网格（页面左右边距 `16dp`、卡片间距 `10dp–12dp`、仓库/商店/添加预览卡片内边距统一 `horizontal = 16dp, top/vertical = 12dp`、区块间距 `20dp–24dp`）；首页与详情页统一采用 `48dp`（圆角 `12dp`）仓库头像，`RepoIdentityHeader` 右侧列统一 `spacedBy(4.dp)`；四套视觉选择器弹层采用 `14dp` 内圆角 + `5dp` 边距 = `19dp` 外圆角同心几何。
+- **圆角体系（实底几何秩序）：**
+  - 大容器/底部弹层顶角：`20dp`
+  - 常规卡片（`Card`）/ 对话框：`16dp`
+  - 输入框 / 按钮 / 分段器容器：`12dp`
+  - 内部次级区块 / 列表项选中底：`10dp`
+  - 提示胶囊 / 状态标签徽章：`999dp`（全圆角胶囊）或 `6dp`（紧凑技术标签）
+- **最小触控热区：** 所有图标按钮、卡片内次级操作、折叠开关、徽章可点击项均满足 **`≥ 48×48dp`**（视觉图标可为 `20dp–24dp`，通过外围透明热区补足），相邻可点击目标间距 **`≥ 8dp`**。
+
+### 6.5 `miuix 0.9.5-rc05` 真实组件库能力与工程约束
+基于对本地 `top.yukonga.miuix.kmp:miuix-ui:0.9.5-rc05` 的实际核对，后续开发严格遵守以下组件与 API 约定，**严禁假设不存在的 API 或旧版签名**：
+
+| 维度 | 允许且优先使用的 `miuix-ui 0.9.5-rc05` 真实 API | 禁用 / 规避项与工程注意事项 |
+| :--- | :--- | :--- |
+| **主题入口** | `MiuixTheme(colors, textStyles, content)` 或 `MiuixTheme(controller: ThemeController, textStyles, content)`；`ColorSchemeMode`（含 `MonetSystem/Light/Dark`） | 静态 `MiuixTheme(colors = ...)` **不会自动同步 `LocalContentColor`**，必须在 `CandyTickTheme` 中手动 `CompositionLocalProvider(LocalContentColor provides colors.onBackground)` 及统一 `LocalIndication` |
+| **页面脚手架与顶栏** | `Scaffold`、`SmallTopAppBar`、`TopAppBar`、`MiuixScrollBehavior`、`rememberTopAppBarState` | **禁用 `GlassTopAppBar` 与 `topBarProgressiveBlur`**；全应用 7 页顶栏统一为 **L0 实底不变色 + 20dp `topEdgeFeather` 顶缘渐隐羽化**（不再变色或加 `0.5dp` 底边线） |
+| **卡片与表面** | `Card(colors = CardDefaults.defaultColors(...), cornerRadius = 16.dp)`、`Surface`、`HorizontalDivider`、`VerticalDivider` | 默认 `Card` 无边框，统一在应用层 `CandyCard` 封装中叠加 `0.5dp` `outline` 极细描边（深浅主题自适应）以强化实底清晰度 |
+| **浮层与弹窗** | `OverlayBottomSheet` / `WindowBottomSheet`、`OverlayDialog` / `WindowDialog`、`OverlayListPopup` / `WindowListPopup` | **彻底禁用 `GlassBottomSheet` 与 `LayerBackdrop`**；应用层 `CandySheet` 统一基于 `OverlayBottomSheet` 的纯实底 L3 容器（`containerColor = L3` + 顶部 `0.5dp` 描边 + 轻阴影），深色浮层内卡片使用 L1 `#171A20`（`sheetCardColor()`）拉开层次 |
+| **输入与表单** | `TextField`（支持 `String` / `TextFieldValue` / `TextFieldState`）、`SearchBar`、`Switch`、`Checkbox`、`RadioButton`、`Slider` | `miuix` 原生 `TextField` 未聚焦时描边为 `0dp`，保留应用层 `CandyTextField` 封装并读取 `MiuixTheme.colorScheme.outline` 绘制 `0.5dp` 未聚焦描边与 `1.5dp` `Primary` 聚焦描边 |
+| **导航与页签** | `TabRow`、`TabRowWithContour`、`NavigationBar`、`NavigationRail`、`BreadcrumbBar` | 分段 Tab 采用实底轨道（L2）+ 实底滑块（L1/L3 + 轻描边）；`HomeShellScreen` 承载底部导航栏（首页 / 本机应用更新 / 设置） |
+| **按钮与反馈** | `Button`、`TextButton`、`IconButton`、`PullToRefresh`、`LinearProgressIndicator`、`CircularProgressIndicator`、`InfiniteProgressIndicator`、`SnackbarHost` / `Snackbar`、`Badge`、`ScrollBar` | `FeedbackHost` 保留现有独立实现，已收敛为纯实底 L3 + `0.5dp` 描边 + 轻阴影；高亮主色按钮（`PrimaryButton` / `DangerButton` / `StoreSummaryActionPill`）在深色下覆写为 `CandyIndication(Color.Black, 0.14f)` 压暗 |
+| **依赖清理状态** | 仅保留 `miuix-ui` | 已移除 `libs.miuix.glass` 依赖及 `AndroidManifest.xml` 中为 `miuix-blur` 保留的 `tools:overrideLibrary` |
+
+---
+
+## 7. 页面级设计落点基线
+
+1. **主壳层与首页（`HomeShellScreen` / `ListScreen`）：** 底部导航栏（首页 / 本机应用更新 / 设置；当商店总开关关闭或无启用源时自动隐藏商店 Tab）+ L0 顶栏（配 20dp 羽化）+ 顶部紧凑商店更新聚合卡 + 订阅仓库卡片列表（L1 实底 + `0.5dp` 描边，支持多关键词 AND 搜索）。
+2. **添加与发现（`AddScreen`）：** 顶部高对比实底搜索输入条（含图标样式粘贴按钮）+ 清晰分隔的直达预览与热门发现卡片。
+3. **仓库详情与预览（`DetailScreen`）：** 顶栏 + 仓库信息头（48dp 头像与首页零跳动、`AppLinkRow` L2 轻胶囊）+ 实底分段 Tab（README / Releases / Commits）；README 卡与 `ReadmeWebView` 严格共享 L1 底色零接缝。
+4. **多商店更新与设置（`StoreUpdatesScreen` / `StoreSettingsScreen`）：** 顶部总开关（六大 OEM 新装默认开启并启用本机厂商商店，其他品牌默认关闭）+ 扫描进度条/筛选 Tab + 应用更新卡（48dp 汇总行动胶囊热区与深色压暗反馈）。
+5. **应用设置（`SettingsScreen`）：** 标准 `SmallTitle` 分组 + L1 实底分组卡片 + `0.5dp` 内部分割线，外观分组含主题模式、语言、桌面图标与动态取色（Android 12+，置于组尾）；同步频率默认 `EVERY_12_HOURS`。
