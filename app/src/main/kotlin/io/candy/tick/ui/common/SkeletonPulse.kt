@@ -9,21 +9,23 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.graphics.Color
-import io.candy.tick.ui.theme.LocalDarkTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 全应用统一的骨架屏呼吸参数（复用自详情页 DetailListLoading）：
- * 使用低对比度 `onSurface`（浅色 0.08 / 深色 0.11）并在 draw 阶段读取动画状态，避免高反差闪烁与重组开销。
+ * 全应用统一的骨架屏呼吸参数（对齐 DESIGN.md §4.2）：
+ * L2 实底占位条（`surfaceContainerHigh`），克制亮度呼吸 alpha `0.45 ↔ 0.85`（周期 `1100ms`）；
+ * 低动效模式保持静态 `0.65`，并在 draw 阶段读取动画状态，零重组开销。
  */
+internal const val SKELETON_STATIC_ALPHA = 0.65f
+
 @Composable
 internal fun rememberSkeletonPulseState(motionEnabled: Boolean = rememberMotionEnabled()): State<Float>? =
     if (motionEnabled) {
         rememberInfiniteTransition(label = "skeletonPulse").animateFloat(
             initialValue = 0.45f,
-            targetValue = 1f,
+            targetValue = 0.85f,
             animationSpec = infiniteRepeatable(
-                animation = tween(1200, easing = EaseInOutSine),
+                animation = tween(1100, easing = EaseInOutSine),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "skeletonAlpha",
@@ -31,7 +33,4 @@ internal fun rememberSkeletonPulseState(motionEnabled: Boolean = rememberMotionE
     } else null
 
 @Composable
-internal fun skeletonBaseColor(): Color {
-    val maxAlpha = if (LocalDarkTheme.current) 0.11f else 0.08f
-    return MiuixTheme.colorScheme.onSurface.copy(alpha = maxAlpha)
-}
+internal fun skeletonBaseColor(): Color = MiuixTheme.colorScheme.surfaceContainerHigh

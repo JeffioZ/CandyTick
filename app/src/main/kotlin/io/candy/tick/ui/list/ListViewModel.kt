@@ -318,17 +318,34 @@ class ListViewModel(
     private fun sortedItems(
         rows: OrderRows, query: String, errors: Map<Long, SourceError>,
     ): List<RepoListItem> {
-        val q = query.trim()
-        val matching = if (q.isEmpty()) rows.live.values else rows.live.values.filter { (repo) ->
-            "${repo.owner}/${repo.repo}".contains(q, ignoreCase = true) ||
-                repo.noteName?.contains(q, ignoreCase = true) == true
+        val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        fun RepoListItem.matchesPrimary(token: String): Boolean =
+            "${repo.owner}/${repo.repo}".contains(token, ignoreCase = true) ||
+                repo.noteName?.contains(token, ignoreCase = true) == true ||
+                repo.linkedPackage?.contains(token, ignoreCase = true) == true
+        fun RepoListItem.matchesDescription(token: String): Boolean =
+            snapshot?.description?.contains(token, ignoreCase = true) == true
+
+        val matching = if (tokens.isEmpty()) {
+            rows.live.values
+        } else {
+            rows.live.values.filter { item ->
+                tokens.all { token -> item.matchesPrimary(token) || item.matchesDescription(token) }
+            }
         }
         val base = rows.order.comparator()
         val byRank = if (rows.live === rows.forSorting) base else Comparator { a, b ->
             base.compare(rows.forSorting[a.repo.id] ?: a, rows.forSorting[b.repo.id] ?: b)
         }
-        // Pins follow the current store even during refresh. Search intentionally ignores pins.
-        val order = if (q.isEmpty()) compareByDescending<RepoListItem> { it.repo.pinnedAt }.then(byRank) else byRank
+        // Pins follow the current store even during refresh. Search intentionally ignores pins
+        // and prioritizes name/note/package matches ahead of description-only matches.
+        val order = if (tokens.isEmpty()) {
+            compareByDescending<RepoListItem> { it.repo.pinnedAt }.then(byRank)
+        } else {
+            compareByDescending<RepoListItem> { item ->
+                tokens.all { token -> item.matchesPrimary(token) }
+            }.then(byRank)
+        }
         return matching.sortedWith(order).map { item ->
             errors[item.repo.id]?.let { item.copy(error = it) } ?: item
         }
@@ -338,7 +355,7 @@ class ListViewModel(
     fun refresh(checkAppUpdates: Boolean = true) {
         if (!refreshing.compareAndSet(false, true)) return
         val appContainer = (context.applicationContext as CandyTickApp).container
-        if (checkAppUpdates && appContainer.appStateStore.state.value.settings.storePrefs.enabledStores.isNotEmpty()) {
+        if (checkAppUpdates && appContainer.appStateStore.state.value.settings.storePrefs.isActive) {
             // Explicit pulls bypass the store cooldown and run independently of repository sync.
             viewModelScope.launch(Dispatchers.IO) {
                 try {
@@ -463,7 +480,7 @@ class ListViewModel(
     }
 
     val hasNotificationSources = repository.state.map {
-        it.settings.notificationsEnabled && (it.repos.isNotEmpty() || it.settings.storePrefs.enabledStores.isNotEmpty())
+        it.settings.notificationsEnabled && (it.repos.isNotEmpty() || it.settings.storePrefs.isActive)
     }.distinctUntilChanged()
 
     internal val storedSortOrder: SortOrder get() = SortOrder.fromStorage(repository.state.value.settings.sortMode)

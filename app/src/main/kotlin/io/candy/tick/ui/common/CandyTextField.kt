@@ -105,7 +105,7 @@ fun CandyTextField(
     val borderColor = MiuixTheme.colorScheme.outline
     val motionEnabled = rememberMotionEnabled()
     val borderWidth by animateDpAsState(
-        targetValue = if (focused) 0.dp else 1.dp,
+        targetValue = if (focused) 0.dp else io.candy.tick.ui.theme.CandyStroke.Hairline,
         animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
         label = "fieldBorder",
     )

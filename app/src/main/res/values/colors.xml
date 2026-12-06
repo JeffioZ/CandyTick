@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 窗口底色（避免冷启动白闪，与 Compose 主题 background 同值） -->
-    <color name="candy_background_light">#F4F6F5</color>
-    <color name="candy_background_dark">#0D100E</color>
+    <!-- 窗口底色（避免冷启动白闪，与 Compose 主题 L0 background 同值） -->
+    <color name="candy_background_light">#F4F6F9</color>
+    <color name="candy_background_dark">#0F1115</color>
 
-    <!-- 开屏底色：浅色 = 微灰薄荷（与页面底一致）；深色 = 深夜绿砖深端 -->
-    <color name="candy_splash_bg">#F4F6F5</color>
-    <color name="candy_splash_bg_dark">#102B1F</color>
+    <!-- 开屏底色：严格等于 L0 Background，首帧像素级无缝衔接 -->
+    <color name="candy_splash_bg">#F4F6F9</color>
+    <color name="candy_splash_bg_dark">#0F1115</color>
 </resources>

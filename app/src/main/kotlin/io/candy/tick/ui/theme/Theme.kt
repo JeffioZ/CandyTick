@@ -1,24 +1,30 @@
 package io.candy.tick.ui.theme
 
 import android.app.Activity
+import android.os.Build
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import androidx.compose.ui.graphics.toArgb
 import io.candy.tick.data.model.ThemeMode
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
 
 /** 当前生效的主题是否深色（状态色深浅变体等消费方使用） */
 val LocalDarkTheme = staticCompositionLocalOf { false }
 
-// Candy Mint 双色板：Miuix 53 槽全量映射，不残留库默认蓝
+// Mineral Cobalt 双色板：Miuix 53 槽全量映射，不残留库默认蓝
 val CandyLightColors = lightColorScheme(
     primary = LightPrimary,
     onPrimary = LightOnPrimary,
@@ -48,7 +54,7 @@ val CandyLightColors = lightColorScheme(
     secondaryContainerVariant = LightSecondaryVariant,
     onSecondaryContainerVariant = LightTextTertiary,
     tertiaryContainer = LightTertiaryContainer,
-    onTertiaryContainer = LightPrimaryVariant,
+    onTertiaryContainer = LightOnPrimaryContainer,
     tertiaryContainerVariant = LightTertiaryContainer,
     background = LightBackground,
     onBackground = LightTextPrimary,
@@ -64,13 +70,10 @@ val CandyLightColors = lightColorScheme(
     onSurfaceContainer = LightTextPrimary,
     onSurfaceContainerVariant = LightTextTertiary,
     surfaceContainerHigh = LightSurfaceHigh,
-    onSurfaceContainerHigh = LightTextTertiary,
-    surfaceContainerHighest = LightSurfaceHighest,
+    onSurfaceContainerHigh = LightTextSecondary,
+    surfaceContainerHighest = LightSurfaceOverlay,
     onSurfaceContainerHighest = LightTextPrimary,
-    // 输入框未聚焦描边：CandyTextField 读 outline 槽（miuix 自带的 TextField 不读它，未聚焦时描边为 0dp）。
-    // 浅色 1.43:1，低于 WCAG 1.4.11 的 3:1：规则是两套主题感知对比度相同，而 WCAG 比值不分深浅极性，
-    // 浅色按 3:1 会比深色显眼得多（实机反馈偏重）。有意取舍，取值说明见 Color.kt
-    outline = LightFieldBorder,
+    outline = LightOutline,
     dividerLine = LightDivider,
     windowDimming = LightWindowDimming,
     sliderKeyPoint = LightSliderKeyPoint,
@@ -107,7 +110,7 @@ val CandyDarkColors = darkColorScheme(
     secondaryContainerVariant = DarkSecondaryVariant,
     onSecondaryContainerVariant = DarkTextTertiary,
     tertiaryContainer = DarkTertiaryContainer,
-    onTertiaryContainer = DarkPrimaryVariant,
+    onTertiaryContainer = DarkOnPrimaryContainer,
     tertiaryContainerVariant = DarkTertiaryContainer,
     background = DarkBackground,
     onBackground = DarkTextPrimary,
@@ -123,10 +126,10 @@ val CandyDarkColors = darkColorScheme(
     onSurfaceContainer = DarkTextPrimary,
     onSurfaceContainerVariant = DarkTextTertiary,
     surfaceContainerHigh = DarkSurfaceHigh,
-    onSurfaceContainerHigh = DarkTextTertiary,
-    surfaceContainerHighest = DarkSurfaceHighest,
+    onSurfaceContainerHigh = DarkTextSecondary,
+    surfaceContainerHighest = DarkSurfaceOverlay,
     onSurfaceContainerHighest = DarkTextPrimary,
-    outline = DarkFieldBorder,
+    outline = DarkOutline,
     dividerLine = DarkDivider,
     windowDimming = DarkWindowDimming,
     sliderKeyPoint = DarkSliderKeyPoint,
@@ -134,52 +137,81 @@ val CandyDarkColors = darkColorScheme(
     sliderBackground = DarkSliderBackground,
 )
 
-/** CandyTick 根主题：三档深浅 + Miuix + edge-to-edge 系统栏对比度 */
+/**
+ * CandyTick 根主题：
+ * - 支持 ThemeMode 三档（SYSTEM / LIGHT / DARK）及 Android 12+ 动态取色扩展（dynamicColor）；
+ * - 统一覆写 MiuixTheme 14 槽 TextStyles 与 53 槽 Colors；
+ * - 固定语义色通过 LocalCandySemanticColors 独立下发，确保动态取色下语义不漂移。
+ */
 @Composable
 fun CandyTickTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val systemDark = isSystemInDarkTheme()
     val dark = when (themeMode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.SYSTEM -> systemDark
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val colors = if (dark) CandyDarkColors else CandyLightColors
-    MiuixTheme(colors = colors) {
-        // 按压反馈全 App 单一来源：CandyIndication（浅色 16% / 深色 9%、按下即显、松手保持 80ms）。
-        // miuix Button / BasicComponent 等走默认 indication 的组件在这里拿到与卡片、图标钮
-        // 同一手感，覆盖掉 MiuixTheme 自己提供的 MiuixIndication（10% + spring）
-        val indication = androidx.compose.runtime.remember(colors.onBackground, dark) {
+    val useMonet = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val semanticColors = if (dark) DarkCandySemanticColors else LightCandySemanticColors
+
+    @Composable
+    fun ThemeBindings(body: @Composable () -> Unit) {
+        val activeColors = MiuixTheme.colorScheme
+        // 按压反馈全 App 单一来源：CandyIndication（浅色 16% / 深色 9%、按下即显、松手保持 80ms）
+        val indication = remember(activeColors.onBackground, dark) {
             io.candy.tick.ui.common.CandyIndication(
-                color = colors.onBackground,
+                color = activeColors.onBackground,
                 maxAlpha = io.candy.tick.ui.common.pressTint(dark),
             )
         }
-        // 静态 MiuixTheme 不提供 LocalContentColor，这里按底色补上
+        // 静态 MiuixTheme 不会自动同步 LocalContentColor，这里统一补齐
         CompositionLocalProvider(
-            LocalContentColor provides colors.onBackground,
+            LocalContentColor provides activeColors.onBackground,
             LocalDarkTheme provides dark,
-            androidx.compose.foundation.LocalIndication provides indication,
+            LocalCandySemanticColors provides semanticColors,
+            LocalIndication provides indication,
         ) {
-            SystemBars(dark = dark)
-            io.candy.tick.ui.common.ProvideMotionPreference(content)
+            SystemBars(dark = dark, windowBackground = activeColors.background)
+            io.candy.tick.ui.common.ProvideMotionPreference(body)
         }
+    }
+
+    // 单一 MiuixTheme(controller = ...) 组合分支：切换 dynamicColor / themeMode 时
+    // 原地更新色板而不销毁内容子树，避免重置 AppNavHost 导航栈与页面状态。
+    val mode = when {
+        useMonet && themeMode == ThemeMode.SYSTEM -> ColorSchemeMode.MonetSystem
+        useMonet && themeMode == ThemeMode.LIGHT -> ColorSchemeMode.MonetLight
+        useMonet -> ColorSchemeMode.MonetDark
+        themeMode == ThemeMode.SYSTEM -> ColorSchemeMode.System
+        themeMode == ThemeMode.LIGHT -> ColorSchemeMode.Light
+        else -> ColorSchemeMode.Dark
+    }
+    val controller = remember(mode) {
+        ThemeController(
+            colorSchemeMode = mode,
+            lightColors = CandyLightColors,
+            darkColors = CandyDarkColors,
+        )
+    }
+    MiuixTheme(controller = controller, textStyles = CandyTextStyles) {
+        ThemeBindings(content)
     }
 }
 
 /** edge-to-edge：窗口不内缩 + 按主题档同步窗口底色/系统栏图标明暗 */
 @Composable
-private fun SystemBars(dark: Boolean) {
+private fun SystemBars(dark: Boolean, windowBackground: Color) {
     val view = LocalView.current
-    DisposableEffect(view, dark) {
+    DisposableEffect(view, dark, windowBackground) {
         val window = (view.context as? Activity)?.window
         if (window != null) {
             WindowCompat.setDecorFitsSystemWindows(window, false)
             // 同步窗口底色：主题切换时消除 Compose 深色内容叠在浅色窗口底上的闪白
-            window.decorView.setBackgroundColor(
-                if (dark) DarkBackground.toArgb() else LightBackground.toArgb(),
-            )
+            window.decorView.setBackgroundColor(windowBackground.toArgb())
             // 29+：关掉系统给三键导航栏强加的灰色对比纱罩
             window.isNavigationBarContrastEnforced = false
             val controller = WindowCompat.getInsetsController(window, view)

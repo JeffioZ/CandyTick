@@ -1,6 +1,7 @@
 package io.candy.tick.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,7 +38,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.candy.tick.R
 import io.candy.tick.ui.common.CandySheet
 import io.candy.tick.ui.common.PrimaryButton
@@ -48,17 +48,17 @@ import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
-import io.candy.tick.ui.common.isScrolledPastTop
-import io.candy.tick.ui.common.topBarProgressiveBlur
+import io.candy.tick.ui.common.topEdgeFeather
+import io.candy.tick.ui.common.topFeatherProgress
+import io.candy.tick.ui.theme.CandyCard
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandySpacing
+import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.MonoTokenStyle
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -69,11 +69,6 @@ fun OpenSourceLicensesScreen(
     val scope = rememberCoroutineScope()
     val motionEnabled = rememberMotionEnabled()
     val links = rememberExternalUriHandler()
-    val scheme = MiuixTheme.colorScheme
-    val pageBackdrop = if (isRuntimeShaderSupported()) {
-        rememberLayerBackdrop(backgroundColor = scheme.background)
-    } else null
-    val scrolled by remember { derivedStateOf { listState.isScrolledPastTop } }
 
     var selectedEntryId by rememberSaveable { mutableStateOf<String?>(null) }
     var sheetVisible by rememberSaveable { mutableStateOf(false) }
@@ -89,7 +84,7 @@ fun OpenSourceLicensesScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .topBarProgressiveBlur(pageBackdrop, active = scrolled),
+                    .background(MiuixTheme.colorScheme.background),
             ) {
                 SecondaryScrollToTopBar(
                     title = stringResource(R.string.settings_license),
@@ -103,16 +98,19 @@ fun OpenSourceLicensesScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier),
+                .topEdgeFeather(
+                    progress = { topFeatherProgress(listState) },
+                    topOffset = padding.calculateTopPadding(),
+                ),
             contentPadding = PaddingValues(
-                start = 12.dp,
-                end = 12.dp,
+                start = CandySpacing.ScreenHorizontal,
+                end = CandySpacing.ScreenHorizontal,
                 top = padding.calculateTopPadding(),
                 bottom = padding.calculateBottomPadding(),
             ),
         ) {
             item(key = "self") {
-                Card(
+                CandyCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 12.dp),
@@ -167,7 +165,7 @@ private fun LicenseRowDivider() {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .height(1.dp)
+            .height(CandyStroke.Hairline)
             .background(MiuixTheme.colorScheme.dividerLine),
     )
 }
@@ -201,19 +199,19 @@ private fun LicenseEntryRow(
 @Composable
 private fun LicensePill(spdx: String, accent: Boolean = false) {
     val scheme = MiuixTheme.colorScheme
-    val bg = if (accent) scheme.primaryVariant.copy(alpha = 0.12f) else scheme.secondaryContainer
-    val fg = if (accent) scheme.primaryVariant else scheme.onSecondaryContainer
+    val bg = if (accent) scheme.primaryContainer else scheme.surfaceContainerHigh
+    val fg = if (accent) scheme.onPrimaryContainer else scheme.onBackgroundVariant
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(7.dp))
+            .clip(RoundedCornerShape(CandyRadius.Badge))
             .background(bg)
             .padding(horizontal = 7.dp, vertical = 3.dp),
     ) {
         Text(
             text = spdx,
             style = MonoTokenStyle.copy(
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
+                fontSize = MiuixTheme.textStyles.footnote2.fontSize,
+                lineHeight = MiuixTheme.textStyles.footnote2.lineHeight,
                 fontWeight = if (accent) FontWeight.SemiBold else FontWeight.Normal,
             ),
             color = fg,
@@ -231,27 +229,31 @@ private fun LicenseDetailSheet(
     onDismiss: () -> Unit,
 ) {
     val scroll = rememberScrollState()
+    // 退场动画期间保留最后一次展示的条目，防止关闭瞬间标题与正文闪空
+    var cachedEntry by remember { mutableStateOf(entry) }
+    if (show && entry != null) cachedEntry = entry
+    val active = if (show && entry != null) entry else cachedEntry
 
-    LaunchedEffect(show, entry?.id) {
+    LaunchedEffect(show, active?.id) {
         if (show) scroll.scrollTo(0)
     }
 
     CandySheet(
-        show = show,
+        show = show && active != null,
         onDismissRequest = onDismiss,
         startAction = {
-            if (entry != null) {
+            if (active != null) {
                 SheetScrollToTopTitle(
-                    text = entry.name,
+                    text = active.name,
                     canScroll = scroll.canScrollBackward,
                     scrollToTop = scroll::scrollToTop,
                 )
             }
         },
     ) {
-        if (entry == null) return@CandySheet
-        val creditNote = entry.creditNoteRes?.let { stringResource(it) }
-        val bodyText = creditNote ?: remember(entry.id) { OpenSourceCatalog.licenseBody(entry) }
+        if (active == null) return@CandySheet
+        val creditNote = active.creditNoteRes?.let { stringResource(it) }
+        val bodyText = creditNote ?: remember(active.id) { OpenSourceCatalog.licenseBody(active) }
 
         BoxWithConstraints(
             modifier = Modifier
@@ -267,11 +269,13 @@ private fun LicenseDetailSheet(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 // 单张 16dp 主卡：上段固定摘要头 + 细分隔线 + 下段自适应可滚动正文，避免双卡叠层与短文留白
+                val detailCardShape = RoundedCornerShape(CandyRadius.Card)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(sheetCardColor()),
+                        .clip(detailCardShape)
+                        .background(sheetCardColor(), detailCardShape)
+                        .border(CandyStroke.Hairline, sheetDividerColor(), detailCardShape),
                 ) {
                     Column(
                         modifier = Modifier
@@ -279,28 +283,26 @@ private fun LicenseDetailSheet(
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        if (entry.badgeText.isNotEmpty()) {
+                        if (active.badgeText.isNotEmpty()) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .background(MiuixTheme.colorScheme.primaryVariant.copy(alpha = 0.12f))
+                                    .clip(RoundedCornerShape(CandyRadius.Badge))
+                                    .background(MiuixTheme.colorScheme.primaryContainer)
                                     .padding(horizontal = 8.dp, vertical = 3.dp),
                             ) {
                                 Text(
-                                    text = entry.badgeText,
+                                    text = active.badgeText,
                                     style = MonoTokenStyle.copy(
-                                        fontSize = 12.sp,
-                                        lineHeight = 16.sp,
                                         fontWeight = FontWeight.SemiBold,
                                     ),
-                                    color = MiuixTheme.colorScheme.primaryVariant,
+                                    color = MiuixTheme.colorScheme.onPrimaryContainer,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
                         Text(
-                            text = stringResource(entry.summaryRes),
+                            text = stringResource(active.summaryRes),
                             style = MiuixTheme.textStyles.footnote1,
                             color = MiuixTheme.colorScheme.onBackgroundVariant,
                         )
@@ -310,7 +312,7 @@ private fun LicenseDetailSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp)
-                            .height(1.dp)
+                            .height(CandyStroke.Hairline)
                             .background(sheetDividerColor()),
                     )
 
@@ -324,7 +326,7 @@ private fun LicenseDetailSheet(
                         SelectionContainer {
                             Text(
                                 text = bodyText,
-                                style = MiuixTheme.textStyles.footnote1.copy(lineHeight = 19.sp),
+                                style = MiuixTheme.textStyles.footnote1,
                                 color = MiuixTheme.colorScheme.onSurface,
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -334,11 +336,11 @@ private fun LicenseDetailSheet(
 
                 PrimaryButton(
                     text = stringResource(
-                        if (entry.isSelf) R.string.licenses_view_full_on_github
+                        if (active.isSelf) R.string.licenses_view_full_on_github
                         else R.string.licenses_open_project_home,
                     ),
                     leadingIcon = R.drawable.ic_external_link,
-                    onClick = { onOpenUrl(entry.url) },
+                    onClick = { onOpenUrl(active.url) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

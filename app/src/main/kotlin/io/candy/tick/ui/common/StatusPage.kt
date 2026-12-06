@@ -36,6 +36,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.data.SourceError
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandyStroke
+import io.candy.tick.ui.theme.LocalCandySemanticColors
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -51,10 +54,13 @@ internal fun InlineErrorRow(
     actionLabel: String? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val semantic = LocalCandySemanticColors.current
+    val errorBg = semantic.errorContainer
+    val errorFg = semantic.onErrorContainer
     Row(
         // 圆角与内衬同卡内按压块（10dp 圆角、8dp 内衬）：图标落在所在卡片的文字线上
         modifier = Modifier.fillMaxWidth()
-            .background(scheme.errorContainer, RoundedCornerShape(10.dp))
+            .background(errorBg, RoundedCornerShape(CandyRadius.Inner))
             .padding(start = 10.dp, end = if (onRetry == null) 10.dp else 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -62,7 +68,7 @@ internal fun InlineErrorRow(
         Icon(
             imageVector = ImageVector.vectorResource(R.drawable.ic_info),
             contentDescription = null,
-            tint = scheme.onErrorContainer,
+            tint = semantic.error,
             modifier = Modifier.size(16.dp),
         )
         Text(
@@ -72,19 +78,19 @@ internal fun InlineErrorRow(
                 // 每分钟一变会让 TalkBack 整卡重播（RepoCard 关掉）
                 .semantics { if (announce) liveRegion = LiveRegionMode.Polite },
             style = MiuixTheme.textStyles.footnote1,
-            color = scheme.onErrorContainer,
+            color = errorFg,
         )
         if (onRetry != null && (showRetryLabel || actionLabel != null)) {
-            CompactTextAction(onClick = onRetry, enabled = retryEnabled, surface = scheme.errorContainer) {
+            CompactTextAction(onClick = onRetry, enabled = retryEnabled, surface = errorBg) {
                 Text(
                     text = actionLabel ?: stringResource(R.string.retry),
                     style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
-                    color = scheme.onErrorContainer.copy(alpha = if (retryEnabled) 1f else 0.38f),
+                    color = errorFg.copy(alpha = if (retryEnabled) 1f else 0.38f),
                 )
             }
         } else if (onRetry != null) {
             ErrorBannerButton(
-                R.drawable.ic_refresh, R.string.retry, lerp(scheme.errorContainer, scheme.onErrorContainer, 0.09f),
+                R.drawable.ic_refresh, R.string.retry, lerp(errorBg, errorFg, 0.09f), errorFg,
                 onRetry, enabled = retryEnabled,
             )
         }
@@ -114,6 +120,7 @@ fun StatusPage(
     actionEnabled: Boolean = true,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val semantic = LocalCandySemanticColors.current
     val statusIcon = icon ?: if (isError) ImageVector.vectorResource(R.drawable.ic_info) else null
     val circle = if (compact) 40.dp else 48.dp
     val iconSize = if (compact) 18.dp else 22.dp
@@ -127,13 +134,18 @@ fun StatusPage(
                 modifier = Modifier
                     .size(circle)
                     .clip(CircleShape)
-                    .background(if (isError) scheme.errorContainer else scheme.secondaryVariant),
+                    .background(if (isError) semantic.errorContainer else scheme.surfaceContainerHigh)
+                    .border(
+                        width = CandyStroke.Hairline,
+                        color = if (isError) semantic.error.copy(alpha = 0.24f) else scheme.outline,
+                        shape = CircleShape,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = statusIcon,
                     contentDescription = null,
-                    tint = if (isError) scheme.onErrorContainer else scheme.onBackgroundVariant,
+                    tint = if (isError) semantic.error else scheme.onBackgroundVariant,
                     modifier = Modifier.size(iconSize),
                 )
             }
@@ -148,8 +160,8 @@ fun StatusPage(
         ) {
             Text(
                 text = title,
-                style = (if (compact) MiuixTheme.textStyles.body1 else MiuixTheme.textStyles.title4)
-                    .copy(fontWeight = FontWeight.Medium, lineBreak = LineBreak.Heading),
+                style = (if (compact) MiuixTheme.textStyles.body1 else MiuixTheme.textStyles.title2)
+                    .copy(lineBreak = LineBreak.Heading),
                 color = scheme.onBackground,
                 textAlign = TextAlign.Center,
             )
@@ -163,48 +175,27 @@ fun StatusPage(
             }
         }
         if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(if (compact) 8.dp else 12.dp))
+            Spacer(Modifier.height(if (compact) 10.dp else 16.dp))
             SecondaryButton(text = actionLabel, onClick = onAction, enabled = actionEnabled)
         }
     }
 }
 
-/** 在列表末尾显示当前列表的数量与单位。 */
+/** 在列表末尾显示当前列表的数量与单位（全站统一静默纯排印页脚，无装饰短线）。 */
 @Composable
 fun FooterText(@PluralsRes countLabel: Int, count: Int, modifier: Modifier = Modifier) {
-    // 列表终点标记：文字两侧短线与文字同色——印刷式「线·文·线」终点语言；
-    // 常驻弱化：次级文字色 75% 透明（线同色），要「在」但不与内容争注意力
-    val scheme = MiuixTheme.colorScheme
-    val footerColor = scheme.onBackgroundVariant.copy(alpha = 0.75f)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+    val footerColor = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.75f)
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxWidth()
             .padding(top = 24.dp),
     ) {
-        Box(
-            Modifier
-                .width(24.dp)
-                .height(1.5.dp)
-                .clip(RoundedCornerShape(1.dp))
-                .background(footerColor),
-        )
-        Spacer(Modifier.width(10.dp))
         Text(
             text = pluralStringResource(countLabel, count, count),
-            modifier = Modifier.weight(1f, fill = false),
-            style = MiuixTheme.textStyles.footnote2,
+            style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
             color = footerColor,
             textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.width(10.dp))
-        Box(
-            Modifier
-                .width(24.dp)
-                .height(1.5.dp)
-                .clip(RoundedCornerShape(1.dp))
-                .background(footerColor),
         )
     }
 }
@@ -221,7 +212,9 @@ fun ErrorBanner(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val semantic = LocalCandySemanticColors.current
     val limited = error as? SourceError.RateLimited
+    val isWarningTone = limited != null || hasSavedDetails
     val title = if (limited != null) stringResource(R.string.banner_rate_limit_title) else sourceErrorText(error)
     val hint = when {
         limited?.retryAt != null -> stringResource(R.string.banner_retry_after, relTimeUntilString(limited.retryAt))
@@ -229,13 +222,16 @@ fun ErrorBanner(
         hasSavedDetails -> stringResource(R.string.banner_old_data_kept)
         else -> null
     }
-    val panel = lerp(scheme.surfaceContainer, scheme.errorContainer, 0.5f)
-    val buttonColor = lerp(panel, scheme.onErrorContainer, 0.09f)
-    val bannerShape = RoundedCornerShape(16.dp)
+    val containerBase = if (isWarningTone) semantic.warningContainer else semantic.errorContainer
+    val accentColor = if (isWarningTone) semantic.warning else semantic.error
+    val titleColor = if (isWarningTone) semantic.warning else semantic.onErrorContainer
+    val panel = lerp(scheme.surfaceContainer, containerBase, 0.72f)
+    val buttonColor = lerp(panel, accentColor, 0.12f)
+    val bannerShape = RoundedCornerShape(CandyRadius.Card)
     BoxWithConstraints(
         modifier.fillMaxWidth().padding(vertical = 6.dp)
             .background(panel, bannerShape)
-            .border(0.5.dp, scheme.onErrorContainer.copy(alpha = 0.14f), bannerShape)
+            .border(CandyStroke.Hairline, accentColor.copy(alpha = 0.24f), bannerShape)
             .padding(start = 16.dp, end = 16.dp - BannerButtonInset, top = 8.dp, bottom = 8.dp),
     ) {
         // 左徽章（32+12=44dp）+ 两枚按钮（96dp）+ 间隔（8dp）= 148dp；大字体或窄窗时操作钮换行靠右。
@@ -247,49 +243,49 @@ fun ErrorBanner(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    ErrorBannerBadge(buttonColor)
-                    ErrorBannerMessage(title, hint, Modifier.weight(1f))
+                    ErrorBannerBadge(buttonColor, accentColor)
+                    ErrorBannerMessage(title, hint, titleColor, Modifier.weight(1f))
                 }
-                ErrorBannerActions(onRetry, onDismiss, buttonColor, Modifier.align(Alignment.End))
+                ErrorBannerActions(onRetry, onDismiss, buttonColor, accentColor, Modifier.align(Alignment.End))
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ErrorBannerBadge(buttonColor)
+                ErrorBannerBadge(buttonColor, accentColor)
                 Spacer(Modifier.width(12.dp))
-                ErrorBannerMessage(title, hint, Modifier.weight(1f).padding(end = 8.dp))
-                ErrorBannerActions(onRetry, onDismiss, buttonColor)
+                ErrorBannerMessage(title, hint, titleColor, Modifier.weight(1f).padding(end = 8.dp))
+                ErrorBannerActions(onRetry, onDismiss, buttonColor, accentColor)
             }
         }
     }
 }
 
 @Composable
-private fun ErrorBannerBadge(color: Color) {
+private fun ErrorBannerBadge(color: Color, iconTint: Color) {
     Box(
         modifier = Modifier
             .size(32.dp)
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(CandyRadius.Inner))
             .background(color),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = ImageVector.vectorResource(R.drawable.ic_info),
             contentDescription = null,
-            tint = MiuixTheme.colorScheme.onErrorContainer,
+            tint = iconTint,
             modifier = Modifier.size(18.dp),
         )
     }
 }
 
 @Composable
-private fun ErrorBannerMessage(title: String, hint: String?, modifier: Modifier) {
+private fun ErrorBannerMessage(title: String, hint: String?, titleColor: Color, modifier: Modifier) {
     val scheme = MiuixTheme.colorScheme
     Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
             text = title,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium, lineBreak = LineBreak.Heading),
-            color = scheme.onErrorContainer,
+            color = titleColor,
         )
         if (hint != null) {
             Text(text = hint, style = MiuixTheme.textStyles.footnote1, color = scheme.onBackgroundVariant)
@@ -298,15 +294,28 @@ private fun ErrorBannerMessage(title: String, hint: String?, modifier: Modifier)
 }
 
 @Composable
-private fun ErrorBannerActions(onRetry: () -> Unit, onDismiss: () -> Unit, color: Color, modifier: Modifier = Modifier) {
+private fun ErrorBannerActions(
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+    color: Color,
+    iconTint: Color,
+    modifier: Modifier = Modifier,
+) {
     Row(modifier) {
-        ErrorBannerButton(R.drawable.ic_refresh, R.string.retry, color, onRetry)
-        ErrorBannerButton(R.drawable.ic_close, R.string.banner_dismiss, color, onDismiss)
+        ErrorBannerButton(R.drawable.ic_refresh, R.string.retry, color, iconTint, onRetry)
+        ErrorBannerButton(R.drawable.ic_close, R.string.banner_dismiss, color, iconTint, onDismiss)
     }
 }
 
 @Composable
-private fun ErrorBannerButton(icon: Int, label: Int, color: Color, onClick: () -> Unit, enabled: Boolean = true) {
+private fun ErrorBannerButton(
+    icon: Int,
+    label: Int,
+    color: Color,
+    iconTint: Color,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
     PressIconButton(
         onClick = onClick,
         enabled = enabled,
@@ -317,7 +326,7 @@ private fun ErrorBannerButton(icon: Int, label: Int, color: Color, onClick: () -
         Icon(
             imageVector = ImageVector.vectorResource(icon),
             contentDescription = null,
-            tint = MiuixTheme.colorScheme.onErrorContainer,
+            tint = iconTint,
             modifier = Modifier.size(20.dp),
         )
     }

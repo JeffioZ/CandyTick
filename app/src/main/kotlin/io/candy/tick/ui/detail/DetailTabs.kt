@@ -54,8 +54,9 @@ private val TabHorizontalPadding = 6.dp
 private val TabVerticalPadding = 4.dp
 private val TabIconWidth = 14.dp
 private val TabIconGap = 5.dp
-private val TabTrackShape = RoundedCornerShape(16.dp)
-private val TabThumbRadius = 16.dp - TabInset
+private val TabTrackRadius = io.candy.tick.ui.theme.CandyRadius.Control
+private val TabTrackShape = RoundedCornerShape(TabTrackRadius)
+private val TabThumbRadius = TabTrackRadius - TabInset
 private val TabThumbShape = RoundedCornerShape(TabThumbRadius)
 
 @Composable
@@ -66,11 +67,15 @@ internal fun DetailTabs(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
-    val trackColor = if (dark) scheme.surface else scheme.secondary
-    val thumbColor = if (dark) scheme.secondary else scheme.surface
+    val trackColor = scheme.surfaceContainerHigh
+    val thumbColor = scheme.surface
+    val borderColor = scheme.outline
     BoxWithConstraints(
-        modifier.fillMaxWidth().background(trackColor, TabTrackShape).padding(horizontal = TabInset),
+        modifier
+            .fillMaxWidth()
+            .background(trackColor, TabTrackShape)
+            .border(io.candy.tick.ui.theme.CandyStroke.Hairline, borderColor, TabTrackShape)
+            .padding(horizontal = TabInset),
     ) {
         val density = LocalDensity.current
         val measurer = rememberTextMeasurer()
@@ -107,11 +112,23 @@ internal fun DetailTabs(
                     val start = width * position.value
                     val left = if (layoutDirection == LayoutDirection.Ltr) start else size.width - start - width
                     val inset = TabInset.toPx()
+                    val thumbTopLeft = Offset(left, inset)
+                    val thumbSize = Size(width, size.height - 2 * inset)
+                    val corner = CornerRadius(TabThumbRadius.toPx())
                     drawRoundRect(
                         color = thumbColor,
-                        topLeft = Offset(left, inset),
-                        size = Size(width, size.height - 2 * inset),
-                        cornerRadius = CornerRadius(TabThumbRadius.toPx()),
+                        topLeft = thumbTopLeft,
+                        size = thumbSize,
+                        cornerRadius = corner,
+                    )
+                    drawRoundRect(
+                        color = borderColor,
+                        topLeft = thumbTopLeft,
+                        size = thumbSize,
+                        cornerRadius = corner,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = io.candy.tick.ui.theme.CandyStroke.Hairline.toPx(),
+                        ),
                     )
                 }
                 .selectableGroup(),

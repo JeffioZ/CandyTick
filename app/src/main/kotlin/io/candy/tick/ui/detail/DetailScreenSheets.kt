@@ -1,7 +1,5 @@
 package io.candy.tick.ui.detail
 
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
-
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.animation.core.snap
@@ -17,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -33,13 +30,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
-import io.candy.tick.ui.theme.LocalDarkTheme
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandyStroke
+import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.common.Motion
 
 @Composable
@@ -63,6 +63,7 @@ internal fun ReadmeDownloadSheet(
             androidx.compose.foundation.layout.Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
                     .padding(top = 4.dp, bottom = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -78,25 +79,29 @@ internal fun ReadmeDownloadSheet(
                 )
                 val actionsEnabled = download != null
                 if (allowInAppDownload) {
-                    top.yukonga.miuix.kmp.basic.TextButton(
+                    io.candy.tick.ui.common.PrimaryButton(
                         text = stringResource(R.string.readme_download_via_app),
+                        leadingIcon = R.drawable.ic_download,
                         onClick = { onDownloadInApp(active) },
                         enabled = actionsEnabled,
-                        colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    io.candy.tick.ui.common.SecondaryButton(
+                        text = stringResource(R.string.readme_download_via_browser),
+                        leadingIcon = R.drawable.ic_external_link,
+                        onClick = { onOpenInBrowser(active) },
+                        enabled = actionsEnabled,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    io.candy.tick.ui.common.PrimaryButton(
+                        text = stringResource(R.string.readme_download_via_browser),
+                        leadingIcon = R.drawable.ic_external_link,
+                        onClick = { onOpenInBrowser(active) },
+                        enabled = actionsEnabled,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                top.yukonga.miuix.kmp.basic.TextButton(
-                    text = stringResource(R.string.readme_download_via_browser),
-                    onClick = { onOpenInBrowser(active) },
-                    enabled = actionsEnabled,
-                    colors = if (allowInAppDownload) {
-                        top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColors()
-                    } else {
-                        top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         }
     }
@@ -110,20 +115,13 @@ internal fun TranslateTopBarButton(
     onClick: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val glassEnabled = top.yukonga.miuix.kmp.material.isRuntimeShaderSupported()
     val translateTint by androidx.compose.animation.animateColorAsState(
         targetValue = if (translateEnabled) scheme.primaryVariant else scheme.onBackground,
         animationSpec = if (motion) tween(Motion.PHASE) else snap(),
         label = "translateTint",
     )
-    val inactiveBg = if (glassEnabled) androidx.compose.ui.graphics.Color.Transparent else scheme.surfaceContainer
-    val activeBg = if (glassEnabled) {
-        scheme.primaryVariant.copy(alpha = 0.14f)
-    } else {
-        scheme.primaryVariant.copy(alpha = 0.14f).compositeOver(scheme.surfaceContainer)
-    }
     val translateBg by androidx.compose.animation.animateColorAsState(
-        targetValue = if (translateEnabled) activeBg else inactiveBg,
+        targetValue = if (translateEnabled) scheme.primaryContainer else scheme.surfaceContainer,
         animationSpec = if (motion) tween(Motion.PHASE) else snap(),
         label = "translateBg",
     )
@@ -148,7 +146,7 @@ internal fun TranslateTopBarButton(
             if (translateEnabled) R.string.detail_show_original else R.string.detail_translate,
         ),
         containerColor = translateBg,
-        glass = true,
+        outlined = true,
         modifier = if (anyTranslating) {
             Modifier.graphicsLayer { alpha = pulseState?.value ?: 0.55f }
         } else Modifier,
@@ -181,12 +179,12 @@ internal fun DetailMoreActionsSheet(
         title = stringResource(R.string.detail_more_actions),
         onDismissRequest = onDismiss,
     ) {
-        val dark = LocalDarkTheme.current
-        val cardShape = RoundedCornerShape(16.dp)
-        // 统一浮层软底分组卡（玻璃态微半透 / 低版本柔和实色）+ 薄荷淡底徽章；危险项沿用同款中性卡 + 淡红徽章 + 红字
+        val semantic = LocalCandySemanticColors.current
+        val cardShape = RoundedCornerShape(CandyRadius.Control)
         val groupBg = io.candy.tick.ui.common.sheetCardColor()
-        val actionBadgeBg = scheme.primaryVariant.copy(alpha = 0.12f)
-        val dangerBadgeBg = scheme.error.copy(alpha = if (dark) 0.14f else 0.11f)
+        val dividerColor = io.candy.tick.ui.common.sheetDividerColor()
+        val actionBadgeBg = scheme.primaryContainer
+        val dangerBadgeBg = semantic.errorContainer
         androidx.compose.foundation.layout.Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -213,25 +211,26 @@ internal fun DetailMoreActionsSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(cardShape)
-                        .background(groupBg),
+                        .background(groupBg, cardShape)
+                        .border(CandyStroke.Hairline, dividerColor, cardShape),
                 ) {
                     DetailSheetActionRow(
                         icon = R.drawable.ic_external_link,
                         title = stringResource(R.string.open_in_browser),
                         titleColor = scheme.onSurface,
-                        iconTint = scheme.primaryVariant,
+                        iconTint = scheme.onPrimaryContainer,
                         badgeBg = actionBadgeBg,
                         onClick = {
                             onDismiss()
                             links.openUri(webUrl)
                         },
                     )
-                    DetailSheetDivider(io.candy.tick.ui.common.sheetDividerColor())
+                    DetailSheetDivider(dividerColor)
                     DetailSheetActionRow(
                         icon = R.drawable.ic_link,
                         title = copyLabel,
                         titleColor = scheme.onSurface,
-                        iconTint = scheme.primaryVariant,
+                        iconTint = scheme.onPrimaryContainer,
                         badgeBg = actionBadgeBg,
                         onClick = {
                             onDismiss()
@@ -252,13 +251,14 @@ internal fun DetailMoreActionsSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(cardShape)
-                        .background(groupBg),
+                        .background(groupBg, cardShape)
+                        .border(CandyStroke.Hairline, dividerColor, cardShape),
                 ) {
                     DetailSheetActionRow(
                         icon = R.drawable.ic_delete,
                         title = stringResource(R.string.detail_remove_repo),
-                        titleColor = scheme.onErrorContainer,
-                        iconTint = scheme.onErrorContainer,
+                        titleColor = semantic.error,
+                        iconTint = semantic.error,
                         badgeBg = dangerBadgeBg,
                         onClick = onRemove,
                     )
@@ -274,7 +274,7 @@ private fun DetailSheetDivider(color: androidx.compose.ui.graphics.Color) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 60.dp, end = 16.dp)
-            .height(0.5.dp)
+            .height(CandyStroke.Hairline)
             .background(color),
     )
 }
@@ -288,7 +288,7 @@ private fun DetailSheetActionRow(
     badgeBg: androidx.compose.ui.graphics.Color,
     onClick: () -> Unit,
 ) {
-    val badgeShape = RoundedCornerShape(10.dp)
+    val badgeShape = RoundedCornerShape(CandyRadius.Inner)
     top.yukonga.miuix.kmp.basic.BasicComponent(
         modifier = Modifier.fillMaxWidth(),
         title = title,

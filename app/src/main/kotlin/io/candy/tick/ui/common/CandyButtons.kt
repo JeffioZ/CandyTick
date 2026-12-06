@@ -46,8 +46,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
-import io.candy.tick.ui.theme.DarkFieldActionTint
-import io.candy.tick.ui.theme.LightFieldActionTint
 import io.candy.tick.ui.theme.LocalDarkTheme
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -56,7 +54,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 浅色主按钮用深薄荷底配白字；深色主题沿用亮薄荷底配深字。 */
+/** 主操作按钮：使用主题 primary / onPrimary 槽位（浅色白字、深色深墨字）。 */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -72,13 +70,13 @@ fun PrimaryButton(
     val interactive = enabled && busyText == null && shownBusyText == null
     val busy = busyText != null || shownBusyText != null
     val dark = LocalDarkTheme.current
-    val activeBg = if (dark) scheme.primary else scheme.primaryVariant
+    val activeBg = scheme.primary
     val targetBg = when {
-        dark && busy -> activeBg.copy(alpha = 0.80f)
+        dark && busy -> activeBg.copy(alpha = 0.82f)
         interactive || busy -> activeBg
         else -> scheme.disabledPrimaryButton
     }
-    val activeText = if (dark) scheme.onPrimary else scheme.onPrimaryVariant
+    val activeText = scheme.onPrimary
     val targetTextColor = if (interactive || busy) activeText else scheme.disabledOnPrimaryButton
     val bg by animateColorAsState(
         targetValue = targetBg,
@@ -90,7 +88,7 @@ fun PrimaryButton(
         animationSpec = tween(if (motion) Motion.PHASE else 0),
         label = "primaryBtnFg",
     )
-    // 深色主按钮本身是亮薄荷底（深色字），按压应走黑色压暗而非全局白色提亮
+    // 深色主按钮本身是高明度主色底（深色字），按压应走黑色压暗而非全局白色提亮
     val buttonIndication = if (dark) {
         remember { CandyIndication(color = Color.Black, maxAlpha = 0.14f) }
     } else {
@@ -178,17 +176,8 @@ fun SecondaryButton(
     val motion = rememberMotionEnabled()
     val interactive = enabled && busyText == null && shownBusyText == null
     val busy = busyText != null || shownBusyText != null
-    val glassSurface = LocalAppBackdrop.current != null
-    val activeBg = if (glassSurface) {
-        if (dark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.075f)
-    } else {
-        scheme.secondary
-    }
-    val disabledBg = if (glassSurface) {
-        if (dark) Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.035f)
-    } else {
-        scheme.disabledSecondary
-    }
+    val activeBg = scheme.secondary
+    val disabledBg = scheme.disabledSecondary
     val bg by animateColorAsState(
         targetValue = if (interactive || busy) activeBg else disabledBg,
         animationSpec = tween(if (motion) Motion.PHASE else 0),
@@ -271,7 +260,7 @@ fun DangerButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MiuixTheme.colorScheme
+    val semantic = io.candy.tick.ui.theme.LocalCandySemanticColors.current
     val buttonIndication = if (LocalDarkTheme.current) {
         remember { CandyIndication(color = Color.Black, maxAlpha = 0.14f) }
     } else {
@@ -281,9 +270,14 @@ fun DangerButton(
         Button(
             onClick = onClick,
             modifier = modifier,
-            colors = ButtonDefaults.buttonColors(color = scheme.error, contentColor = scheme.onError),
+            colors = ButtonDefaults.buttonColors(color = semantic.error, contentColor = semantic.onError),
         ) {
-            Text(text = text, style = MiuixTheme.textStyles.button)
+            Text(
+                text = text,
+                style = MiuixTheme.textStyles.button,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -306,32 +300,23 @@ fun PressIconButton(
     tintInset: Dp = Dp.Unspecified,
     containerColor: Color = MiuixTheme.colorScheme.surfaceContainer,
     border: BorderStroke? = null,
-    glass: Boolean = false,
+    outlined: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     enabled: Boolean = true,
     busy: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val dark = LocalDarkTheme.current
-    val resolvedInset = if (tintInset != Dp.Unspecified) tintInset else if (glass) 3.dp else 4.dp
-    val glassEnabled = glass && top.yukonga.miuix.kmp.material.isRuntimeShaderSupported()
-    val resolvedSurface = when {
-        !glass -> containerColor
-        glassEnabled -> {
-            val glassBase = if (dark) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.72f)
-            if (containerColor == Color.Unspecified) glassBase else containerColor.compositeOver(glassBase)
-        }
-        containerColor != Color.Unspecified -> containerColor
-        else -> MiuixTheme.colorScheme.surfaceContainer
-    }
+    val scheme = MiuixTheme.colorScheme
+    val resolvedInset = if (tintInset != Dp.Unspecified) tintInset else 4.dp
+    val resolvedSurface = if (containerColor != Color.Unspecified) containerColor else scheme.surfaceContainer
     val resolvedBorder = when {
         border != null -> border
-        !glass -> null
-        else -> BorderStroke(
-            width = 0.5.dp,
-            color = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.07f),
+        outlined -> BorderStroke(
+            width = io.candy.tick.ui.theme.CandyStroke.Hairline,
+            color = scheme.outline,
         )
+        else -> null
     }
     val (pressSrc, pressColor) = rememberRowPressTint(surface = resolvedSurface)
     val canClick = enabled && !busy
@@ -396,7 +381,7 @@ internal fun TextFieldActionButton(
     @DrawableRes icon: Int = R.drawable.ic_close,
     @StringRes actionLabel: Int = R.string.clear_input,
 ) {
-    val dark = LocalDarkTheme.current
+    val scheme = MiuixTheme.colorScheme
     PressIconButton(
         onClick = onClick,
         contentDescription = stringResource(actionLabel),
@@ -417,7 +402,7 @@ internal fun TextFieldActionButton(
             Icon(
                 imageVector = ImageVector.vectorResource(res),
                 contentDescription = null,
-                tint = if (dark) DarkFieldActionTint else LightFieldActionTint,
+                tint = scheme.onBackgroundVariant,
             )
         }
     }

@@ -47,8 +47,16 @@ import io.candy.tick.ui.common.rememberAppIconResult
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.repoAvatarIcon
 import io.candy.tick.ui.common.sourceErrorText
+import io.candy.tick.ui.theme.CandyCard
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandySpacing
+import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.util.VersionCompare
-import top.yukonga.miuix.kmp.basic.Card
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -91,7 +99,7 @@ internal fun DetailConfirmationSheet(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(top = 8.dp, bottom = 18.dp),
+                .padding(top = 4.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
@@ -205,9 +213,8 @@ internal fun HeaderCard(
             }
         }
     }
-    Card(modifier = Modifier.fillMaxWidth()) {
-        // 双层间距体系：跨组 8dp（Spacer）、组内 6dp——头卡多组累加，组距收紧一档防松散
-        Column(modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp)) {
+    CandyCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(start = CandySpacing.CardPadding, top = 12.dp, end = CandySpacing.CardPadding, bottom = 12.dp)) {
             RepoIdentityHeader(
                 owner = owner,
                 repo = repoName,
@@ -236,8 +243,29 @@ internal fun HeaderCard(
                 )
             }
 
-            // ── 信息组（描述；无描述时跨组 8dp 不叠加）——统计行与推送时间已分别
-            // 迁往名称旁（star）与首页折叠卡，此处只承载描述 ──
+            // 非 GitHub 多源扩展展示槽位（GitHub 默认源已在上方 RepoIdentityHeader 展示，不再重复）
+            val isNonDefaultProvider = !state.displayProvider.equals("github", ignoreCase = true)
+            if (isNonDefaultProvider) {
+                val providerLabel = remember(state.displayProvider) { formatProviderLabel(state.displayProvider) }
+                Row(
+                    modifier = Modifier.padding(top = CandySpacing.Xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(CandySpacing.Xs),
+                ) {
+                    val chipShape = RoundedCornerShape(CandyRadius.Badge)
+                    Text(
+                        text = providerLabel,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = scheme.onBackgroundVariant,
+                        modifier = Modifier
+                            .background(scheme.surfaceContainerHigh, chipShape)
+                            .border(CandyStroke.Hairline, scheme.outline, chipShape)
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
+                    )
+                }
+            }
+
+            // ── 信息组（描述收敛为最多 2 行，提升首屏正文露出）──
             HeaderInfoSection(snapshot?.description?.takeIf { it.isNotBlank() }, { it }) { description ->
                 val shownDescription = translatedDescription ?: description
                 val motion = rememberMotionEnabled()
@@ -253,15 +281,13 @@ internal fun HeaderCard(
                         text = text,
                         style = MiuixTheme.textStyles.body2,
                         color = scheme.onBackgroundVariant,
-                        maxLines = 3,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-            // 统计行已删（Fork/Issue 是档案页惯性搬运，健康度由活跃徽章承担；
-            // star 挪名称旁，push 时间由首页折叠卡表达）
 
-            // ── 版本分区（有 tag 时显示分隔线 + 版本行 + 操作按钮）──
+            // ── 融合行动区（L2 实底胶囊承载版本状态 + 更新主动作 + 本地应用关联，消除双分割线堆叠）──
             val isLinked = isTracked && headerApp.link?.let { !it.suggested } == true
             val apkTag = snapshot?.currentReleaseTag
             val tag = snapshot?.trackedReleaseTag(isLinked)
@@ -274,69 +300,24 @@ internal fun HeaderCard(
                     HeaderVersion(remote, displayedVersion, order)
                 }
             }
-            HeaderInfoSection(version, HeaderVersion::tag) { shown ->
-                SectionDivider()
-                Spacer(Modifier.height(6.dp))
-                LinkedVersionSummary(shown.tag, shown.local, shown.comparison)
-            }
             val hasUpdate = isTracked && isLinked && apkTag != null && version?.comparison?.let { it > 0 } == true
             val downloadedMatches = isTracked && apkTag != null && repo.downloadedApk?.version == apkTag
             val updatePhase = when {
-                // 进度必须绑定正在浏览的 tag：下载中改选资产/换版本后，旧传输不得显示到新版本行下
                 apkTag != null && state.download is RepoDownloadState.Active &&
                     state.download.fromHeader && state.download.releaseKey == apkTag -> "progress"
-                // 失败相：此前头部无 failed 分支——失败回落"下载"按钮复原 + 错误条只在
-                // 版本 tab 的卡里（停留提交 tab 时不可见）→ 感知"点了没反应"
                 hasUpdate && state.download is RepoDownloadState.Failed &&
                     state.download.fromHeader && state.download.releaseKey == apkTag -> "failed"
                 hasUpdate && downloadedMatches -> "install"
                 hasUpdate -> "download"
-                else -> null // idle 不渲染（零占位）
+                else -> null
             }
-            val actionDuration = if (rememberMotionEnabled()) Motion.PHASE else 0
-            AnimatedContent(
-                targetState = updatePhase to state.download,
-                modifier = Modifier.fillMaxWidth(),
-                contentKey = { it.first },
-                transitionSpec = { downloadActionTransition(duration = actionDuration, clip = true) },
-                label = "updatePhase",
-            ) { (phase, transfer) ->
-                if (phase == null) return@AnimatedContent
-                val actionCurrent = phase == updatePhase && displayedVersion == localVersion
-                Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    when (phase) {
-                        "failed" -> InlineErrorRow(
-                            message = downloadFailureText(transfer as? RepoDownloadState.Failed),
-                            onRetry = onDownloadUpdate,
-                            retryEnabled = actionCurrent,
-                        )
-                        "progress" -> DownloadProgress(
-                            progress = (transfer as RepoDownloadState.Active).progress,
-                            onCancel = onCancelDownload,
-                            cancelEnabled = actionCurrent,
-                        )
-                        "install" -> PrimaryButton(
-                            text = stringResource(R.string.install_apk),
-                            leadingIcon = R.drawable.ic_package,
-                            onClick = onInstallUpdate,
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = actionCurrent,
-                        )
-                        "download" -> PrimaryButton(
-                            text = stringResource(R.string.download_update_action),
-                            leadingIcon = R.drawable.ic_download,
-                            onClick = onDownloadUpdate,
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = actionCurrent && state.download !is RepoDownloadState.Active,
-                        )
-                    }
-                }
+            val updateSlotPhase = when (updatePhase) {
+                "install", "download" -> "button"
+                else -> updatePhase
             }
-
-            // ── 卡底分区：已订阅态为本地应用关联行，预览态为「添加订阅」主按钮（原地升级平滑过渡）──
-            Spacer(Modifier.height(8.dp))
-            SectionDivider()
             val footerDuration = if (rememberMotionEnabled()) Motion.PHASE else 0
+            val actionDuration = if (rememberMotionEnabled()) Motion.PHASE else 0
+            SectionDivider(Modifier.padding(top = 10.dp, bottom = 8.dp))
             AnimatedContent(
                 targetState = isTracked,
                 transitionSpec = {
@@ -346,17 +327,66 @@ internal fun HeaderCard(
                 label = "headerFooterMode",
             ) { trackedMode ->
                 if (trackedMode) {
-                    LinkedAppRow(headerApp.link, headerApp.linkIcon, onChangeLinked, onLinkSuggestion, onUnlink)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (version != null) {
+                            LinkedVersionSummary(version.tag, version.local, version.comparison)
+                        }
+                        AnimatedContent(
+                            targetState = Triple(updateSlotPhase, updatePhase, state.download),
+                            modifier = Modifier.fillMaxWidth(),
+                            contentKey = { it.first },
+                            transitionSpec = { downloadActionTransition(duration = actionDuration, clip = true) },
+                            label = "updatePhase",
+                        ) { (slotPhase, exactPhase, transfer) ->
+                            if (slotPhase == null) return@AnimatedContent
+                            val actionCurrent = exactPhase == updatePhase && displayedVersion == localVersion
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = if (version != null) 8.dp else 0.dp),
+                            ) {
+                                when (slotPhase) {
+                                    "failed" -> InlineErrorRow(
+                                        message = downloadFailureText(transfer as? RepoDownloadState.Failed),
+                                        onRetry = onDownloadUpdate,
+                                        retryEnabled = actionCurrent,
+                                    )
+                                    "progress" -> DownloadProgress(
+                                        progress = (transfer as RepoDownloadState.Active).progress,
+                                        onCancel = onCancelDownload,
+                                        cancelEnabled = actionCurrent,
+                                    )
+                                    "button" -> {
+                                        val isInstall = exactPhase == "install"
+                                        PrimaryButton(
+                                            text = stringResource(if (isInstall) R.string.install_apk else R.string.download_update_action),
+                                            leadingIcon = if (isInstall) R.drawable.ic_package else R.drawable.ic_download,
+                                            onClick = if (isInstall) onInstallUpdate else onDownloadUpdate,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            enabled = actionCurrent && (isInstall || state.download !is RepoDownloadState.Active),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (version != null || updateSlotPhase != null) {
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        LinkedAppRow(headerApp.link, headerApp.linkIcon, onChangeLinked, onLinkSuggestion, onUnlink)
+                    }
                 } else {
-                    PrimaryButton(
-                        text = stringResource(R.string.add_confirm),
-                        leadingIcon = R.drawable.ic_add,
-                        onClick = onAddSubscription,
-                        busyText = if (state.addingSubscription) stringResource(R.string.add_saving) else null,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (version != null) {
+                            LinkedVersionSummary(version.tag, version.local, version.comparison)
+                        }
+                        PrimaryButton(
+                            text = stringResource(R.string.add_confirm),
+                            leadingIcon = R.drawable.ic_add,
+                            onClick = onAddSubscription,
+                            busyText = if (state.addingSubscription) stringResource(R.string.add_saving) else null,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }
@@ -388,7 +418,6 @@ private fun LinkedAppRow(
             suggested -> onLinkSuggestion
             else -> onChangeLinked
         },
-        modifier = Modifier.padding(vertical = 8.dp),
         suggested = suggested,
         onChangeApp = if (link == null) null else onChangeLinked,
         onUnlink = if (linked) onUnlink else null,
@@ -411,4 +440,13 @@ private fun LinkedAppRow(
             )
         }
     }
+}
+
+private fun formatProviderLabel(provider: String): String = when (provider.lowercase()) {
+    "github" -> "GitHub"
+    "gitlab" -> "GitLab"
+    "codeberg" -> "Codeberg"
+    "gitea" -> "Gitea"
+    "forgejo" -> "Forgejo"
+    else -> provider.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
 }

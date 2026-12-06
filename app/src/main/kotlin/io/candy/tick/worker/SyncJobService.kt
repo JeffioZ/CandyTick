@@ -226,8 +226,9 @@ class SyncJobService : JobService() {
         // 3.5) 应用商店更新检查（30 分钟节流，异常完全隔离，不影响仓库同步结果）
         runCatching {
             val prefs = container.appStateStore.state.value.settings.storePrefs
+            if (!prefs.enabled) return@runCatching
             if (prefs.trackedPackages.isNotEmpty()) container.storeUpdateChecker.reconcileTrackedPackages()
-            if (prefs.enabledStores.isEmpty()) return@runCatching
+            if (!prefs.isActive) return@runCatching
             val storeSummary = container.storeUpdateChecker.checkAll()
             if (storeSummary.newlyDiscovered.isNotEmpty() && !container.isAppVisible()) {
                 Notifications.reconcileStoreSummary(

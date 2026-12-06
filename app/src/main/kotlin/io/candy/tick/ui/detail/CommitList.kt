@@ -50,6 +50,9 @@ import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.rememberRowPressTint
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandyStroke
+import io.candy.tick.ui.theme.MonoCodeBlockStyle
 import io.candy.tick.ui.theme.MonoTokenStyle
 import java.time.LocalDate
 import java.time.ZoneId
@@ -58,7 +61,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val CommitGroupCorner = 16.dp
+private val CommitGroupCorner = CandyRadius.Card
 
 /** 提交历史分页（按本地日期全宽聚合卡片；每条提交保持独立 item key 守住已读与翻译契约） */
 internal fun LazyListScope.commitList(
@@ -147,7 +150,7 @@ private fun CommitDateHeaderRow(
         )
         Text(
             text = label,
-            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
+            style = MiuixTheme.textStyles.subtitle,
             color = scheme.onBackgroundVariant,
         )
     }
@@ -212,11 +215,31 @@ private fun CommitSegmentedRow(
     val motion = rememberMotionEnabled()
     val panelDur = if (motion) Motion.PANEL else 0
 
+    val outlineColor = scheme.outline
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(pressColor, shape)
+            .then(
+                if (position == CommitRowPosition.SINGLE) {
+                    Modifier.border(CandyStroke.Hairline, outlineColor, shape)
+                } else {
+                    Modifier.drawBehind {
+                        val sw = CandyStroke.Hairline.toPx()
+                        val half = sw / 2f
+                        // 左右极细外框线，使按日分组的提交行无缝拼合为完整 L1 卡片
+                        drawLine(outlineColor, Offset(half, 0f), Offset(half, size.height), sw)
+                        drawLine(outlineColor, Offset(size.width - half, 0f), Offset(size.width - half, size.height), sw)
+                        if (position == CommitRowPosition.FIRST) {
+                            drawLine(outlineColor, Offset(0f, half), Offset(size.width, half), sw)
+                        }
+                        if (position == CommitRowPosition.LAST) {
+                            drawLine(outlineColor, Offset(0f, size.height - half), Offset(size.width, size.height - half), sw)
+                        }
+                    }
+                },
+            )
             .combinedClickable(
                 interactionSource = pressSrc,
                 indication = null,
@@ -274,13 +297,13 @@ private fun CommitSegmentedRow(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (body != null) {
-                        val ellipsisShape = RoundedCornerShape(8.dp)
-                        val ellipsisBg = if (bodyExpanded) scheme.primaryContainer else scheme.background
+                        val ellipsisShape = RoundedCornerShape(CandyRadius.Badge)
+                        val ellipsisBg = if (bodyExpanded) scheme.primaryContainer else scheme.surfaceContainerHigh
                         val ellipsisFg = if (bodyExpanded) scheme.onPrimaryContainer else scheme.onBackgroundVariant
                         val ellipsisBorder = if (bodyExpanded) {
                             Modifier
                         } else {
-                            Modifier.border(1.dp, scheme.dividerLine, ellipsisShape)
+                            Modifier.border(CandyStroke.Hairline, scheme.outline, ellipsisShape)
                         }
                         Box(
                             modifier = Modifier
@@ -304,12 +327,12 @@ private fun CommitSegmentedRow(
                             )
                         }
                     }
-                    val shaShape = RoundedCornerShape(8.dp)
+                    val shaShape = RoundedCornerShape(CandyRadius.Badge)
                     Row(
                         modifier = Modifier
                             .clip(shaShape)
-                            .background(scheme.background, shaShape)
-                            .border(1.dp, scheme.dividerLine, shaShape)
+                            .background(scheme.surfaceContainerHigh, shaShape)
+                            .border(CandyStroke.Hairline, scheme.outline, shaShape)
                             .clickable(
                                 role = Role.Button,
                                 onClickLabel = stringResource(R.string.action_copy_item, shaLabel),
@@ -339,8 +362,12 @@ private fun CommitSegmentedRow(
                 val dividerColor = scheme.dividerLine
                 AnimatedVisibility(
                     visible = bodyExpanded,
-                    enter = expandVertically(tween(panelDur, easing = Motion.Decelerate)) + fadeIn(tween(panelDur)),
-                    exit = shrinkVertically(tween(panelDur, easing = Motion.Decelerate)) + fadeOut(tween(panelDur)),
+                    enter = if (motion) {
+                        expandVertically(tween(panelDur, easing = Motion.Decelerate)) + fadeIn(tween(panelDur))
+                    } else androidx.compose.animation.EnterTransition.None,
+                    exit = if (motion) {
+                        shrinkVertically(tween(panelDur, easing = Motion.Decelerate)) + fadeOut(tween(panelDur))
+                    } else androidx.compose.animation.ExitTransition.None,
                 ) {
                     val shownBody = translatedTexts[body] ?: body
                     Box(
@@ -360,7 +387,7 @@ private fun CommitSegmentedRow(
                     ) {
                         Text(
                             text = shownBody,
-                            style = MonoTokenStyle.copy(lineHeight = MiuixTheme.textStyles.footnote1.lineHeight),
+                            style = MonoCodeBlockStyle,
                             color = scheme.onBackgroundVariant,
                         )
                     }

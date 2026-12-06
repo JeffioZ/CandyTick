@@ -1,12 +1,8 @@
 package io.candy.tick.ui.list
 
 import io.candy.tick.ui.common.drawSearchHeaderVeil
-import io.candy.tick.ui.common.isScrolledPastTop
-import io.candy.tick.ui.common.topBarProgressiveBlur
 import io.candy.tick.ui.common.topFeatherProgress
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import io.candy.tick.ui.theme.CandySpacing
 
 import android.view.ViewTreeObserver
 import androidx.compose.animation.AnimatedContent
@@ -28,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import kotlinx.coroutines.launch
 import androidx.compose.ui.focus.focusRequester
@@ -131,6 +128,8 @@ fun ListScreen(
     onOpenSettings: () -> Unit,
     onOpenImport: () -> Unit,
     onOpenStoreUpdates: () -> Unit = {},
+    embeddedInBottomNav: Boolean = false,
+    extraBottomPadding: Dp = 0.dp,
 ) {
     val app = LocalContext.current.applicationContext as CandyTickApp
     val storeSlice by remember(app) {
@@ -144,8 +143,8 @@ fun ListScreen(
     val storeChecking = app.container.storeUpdateChecker.checking
     val checkingApps by storeChecking.collectAsStateWithLifecycle()
     var storeCardVisible by remember { mutableStateOf(false) }
-    LaunchedEffect(storePrefs.enabledStores) {
-        if (storePrefs.enabledStores.isEmpty()) storeCardVisible = false
+    LaunchedEffect(storePrefs.isActive) {
+        if (!storePrefs.isActive) storeCardVisible = false
     }
     val resources = LocalResources.current
     val vm: ListViewModel = viewModel {
@@ -230,7 +229,7 @@ fun ListScreen(
     // 刷新结束才切到最新，经后台线程回到界面要几帧）。先等下拉刷新收尾、行位移动画走完，
     // 下拉头实际回到原位后才弹。
     val pullState = rememberPullToRefreshState()
-    val canPullWithoutRepos = storePrefs.enabledStores.isNotEmpty() && state.query.isBlank()
+    val canPullWithoutRepos = storePrefs.isActive && state.query.isBlank()
     val currentPull by rememberUpdatedState(pullState.takeIf { state.items.isNotEmpty() || canPullWithoutRepos })
     val currentRows by rememberUpdatedState(rows)
     LaunchedEffect(syncResult) {
@@ -328,38 +327,21 @@ fun ListScreen(
         }
     }
 
-    val pageBackdrop = if (top.yukonga.miuix.kmp.material.isRuntimeShaderSupported()) {
-        top.yukonga.miuix.kmp.blur.rememberLayerBackdrop(backgroundColor = scheme.background)
-    } else null
-    val homeScrolled by remember {
-        androidx.compose.runtime.derivedStateOf {
-            if (state.items.isEmpty()) emptyScroll.value > 0 else listState.isScrolledPastTop
-        }
-    }
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             // 键盘弹出（搜索态）时整页收缩到 IME 上方：空态/结果在可见区居中不被遮挡
             modifier = Modifier.imePadding(),
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             topBar = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        // API 33+ 模糊仅画在顶栏内（搜索展开时背后是纯背景，不关可避免收起搜索后先透明再变模糊）；
-                        // API 29-32 降级态带下沿羽化尾，跟 !showSearch 同步退/进，既不盖搜索框又在收起结束时无缝就位
-                        .topBarProgressiveBlur(
-                            pageBackdrop,
-                            active = homeScrolled && (pageBackdrop != null || !showSearch),
-                        ),
-                ) {
-                    SmallTopAppBar(
+                SmallTopAppBar(
                     title = "",
-                    color = Color.Transparent,
+                    color = scheme.background,
                     scrollBehavior = scrollBehavior,
                     actions = {
                         val canCollapse = state.expanded.size >= 2 &&
                             state.items.count { it.repo.id in state.expanded } >= 2
-                        TopBarActionRow(minimum = 48.dp * (if (canCollapse) 6 else 5)) {
+                        val minSlots = (if (embeddedInBottomNav) 4 else 5) + (if (canCollapse) 1 else 0)
+                        TopBarActionRow(minimum = 48.dp * minSlots) {
                             Row(
                                 modifier = Modifier.weight(1f),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -436,8 +418,8 @@ fun ListScreen(
                                         }
                                     },
                                     contentDescription = stringResource(R.string.collapse_all),
-                                    containerColor = scheme.primaryVariant.copy(alpha = 0.14f),
-                                    glass = true,
+                                    containerColor = scheme.primaryContainer,
+                                    outlined = true,
                                     modifier = if (canCollapse) Modifier else Modifier
                                         .clearAndSetSemantics { }
                                         .focusProperties { canFocus = false },
@@ -479,29 +461,29 @@ fun ListScreen(
                                             if (showSearch) R.string.close_search else R.string.action_search,
                                         ),
                                         containerColor = Color.Unspecified,
-                                        glass = true,
+                                        outlined = true,
                                     ) {
                                         // 激活态换返回箭头（= 退出搜索模式，与系统返回同语义）：
-                                        // 即刻响应且轻缩放错峰切换（旧标 90ms 退场、新标错峰 40ms 淡入回弹），
+                                        // 即刻响应且轻缩放错峰切换（旧标 PRESS 退场、新标错峰 PRESS/2 淡入落位），
                                         // 与下方搜索框展开同拍且避免两枚图标原地重影
                                         AnimatedContent(
                                             targetState = showSearch,
                                             transitionSpec = {
                                                 if (motionEnabled) {
                                                     (
-                                                        fadeIn(tween(Motion.MICRO, delayMillis = 40)) +
+                                                        fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2)) +
                                                             androidx.compose.animation.scaleIn(
                                                                 animationSpec = tween(Motion.PHASE, easing = Motion.Decelerate),
                                                                 initialScale = 0.78f,
                                                             ) togetherWith
-                                                            fadeOut(tween(90)) +
+                                                            fadeOut(tween(Motion.PRESS)) +
                                                             androidx.compose.animation.scaleOut(
-                                                                animationSpec = tween(110),
+                                                                animationSpec = tween(Motion.PRESS),
                                                                 targetScale = 0.78f,
                                                             )
                                                         ).using(SizeTransform(clip = false))
                                                 } else {
-                                                    fadeIn(snap()) togetherWith fadeOut(snap())
+                                                    EnterTransition.None togetherWith ExitTransition.None
                                                 }
                                             },
                                             label = "searchToggle",
@@ -520,7 +502,7 @@ fun ListScreen(
                                         onClick = { sortSheet = SortSheetSession(vm.storedSortOrder) },
                                         contentDescription = stringResource(R.string.sort_title),
                                         containerColor = Color.Unspecified,
-                                        glass = true,
+                                        outlined = true,
                                     ) {
                                         val sortFlip by animateFloatAsState(
                                             targetValue = if (state.sortOrder.ascending) 180f else 0f,
@@ -545,7 +527,7 @@ fun ListScreen(
                                 onClick = { leaveHome(onOpenSettings) },
                                 contentDescription = stringResource(R.string.settings_title),
                                 containerColor = Color.Unspecified,
-                                glass = true,
+                                outlined = true,
                             ) {
                                 Icon(
                                     imageVector = ImageVector.vectorResource(R.drawable.ic_settings),
@@ -553,39 +535,34 @@ fun ListScreen(
                                     tint = scheme.onBackground,
                                 )
                             }
-                            // 主操作：添加仓库（顶栏最右，替代 FAB）
-                            io.candy.tick.ui.common.PressIconButton(
-                                onClick = { leaveHome(onAdd) },
-                                contentDescription = stringResource(R.string.add_repo),
-                                containerColor = Color.Unspecified,
-                                glass = true,
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_add),
-                                    contentDescription = null,
-                                    tint = scheme.primaryVariant,
-                                )
+                            // 仅在独立模式显示顶栏「添加」；接入底部三栏导航后由底部「发现」Tab 承接，释放顶栏空间
+                            if (!embeddedInBottomNav) {
+                                io.candy.tick.ui.common.PressIconButton(
+                                    onClick = { leaveHome(onAdd) },
+                                    contentDescription = stringResource(R.string.add_repo),
+                                    containerColor = Color.Unspecified,
+                                    outlined = true,
+                                ) {
+                                    Icon(
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_add),
+                                        contentDescription = null,
+                                        tint = scheme.primaryVariant,
+                                    )
+                                }
                             }
                         }
                     },
                 )
-                }
             },
         ) { padding ->
             val topPad = padding.calculateTopPadding()
             var searchBarHeightPx by remember { mutableIntStateOf(0) }
             val searchBarHeight = with(LocalDensity.current) { searchBarHeightPx.toDp() }
             val contentTopPad = topPad + searchBarHeight
-            val searchVeilAlpha by animateFloatAsState(
-                targetValue = if (showSearch) 1f else 0f,
-                animationSpec = if (motionEnabled) tween(Motion.PANEL) else snap(),
-                label = "homeSearchVeil",
-            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = padding.calculateBottomPadding())
-                    .then(if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier),
+                    .padding(bottom = padding.calculateBottomPadding()),
             ) {
                 // 内容切换（空态 ⇄ 列表）：始终延伸至屏顶（y=0），通过 contentTopPad 平滑为搜索框让位，
                 // 避免收起搜索时列表视口瞬跳一个顶栏高度导致羽化 ↔ 模糊两段式割裂。
@@ -611,20 +588,23 @@ fun ListScreen(
                                 var cardHeightPx by remember { mutableIntStateOf(0) }
                                 val cardReserve = with(LocalDensity.current) { cardHeightPx.toDp() }
                                 Column(modifier = viewport) {
-                                    Box(Modifier.onSizeChanged { cardHeightPx = it.height }) {
-                                        io.candy.tick.ui.store.HomeStoreCard(
-                                            prefs = storePrefs,
-                                            storeState = storeState,
-                                            checking = checkingApps,
-                                            onClick = { leaveHome(onOpenStoreUpdates) },
-                                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = topGap),
-                                            onVisibleChanged = { storeCardVisible = it },
-                                        )
+                                    if (!embeddedInBottomNav) {
+                                        Box(Modifier.onSizeChanged { cardHeightPx = it.height }) {
+                                            io.candy.tick.ui.store.HomeStoreCard(
+                                                prefs = storePrefs,
+                                                storeState = storeState,
+                                                checking = checkingApps,
+                                                onClick = { leaveHome(onOpenStoreUpdates) },
+                                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = topGap),
+                                                onVisibleChanged = { storeCardVisible = it },
+                                            )
+                                        }
                                     }
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(min = (viewportHeight - cardReserve).coerceAtLeast(0.dp)),
+                                            .heightIn(min = (viewportHeight - cardReserve).coerceAtLeast(0.dp))
+                                            .padding(bottom = extraBottomPadding),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         EmptyState(
@@ -660,25 +640,25 @@ fun ListScreen(
                         topAppBarScrollBehavior = scrollBehavior,
                         topOffset = contentTopPad,
                     ) {
-                        val listTopPad = contentTopPad + 5.dp
+                        val listTopPad = contentTopPad
                         LazyColumn(
                             state = listState,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .candyScrollBar(
                                     state = listState,
-                                    trackPadding = PaddingValues(top = listTopPad, bottom = 32.dp),
+                                    trackPadding = PaddingValues(top = listTopPad, bottom = 32.dp + extraBottomPadding),
                                 )
                                 .layoutBounds(readViewport.bounds),
                             contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                // 5 + spacedBy(8) = 13：第 0 项为常驻横幅槽（隐藏时 0dp），
-                                // 无横幅时与首张卡片总顶隙保持 13dp，横幅出入场零瞬跳且随列表滚入顶栏渐进模糊
+                                start = CandySpacing.ScreenHorizontal,
+                                end = CandySpacing.ScreenHorizontal,
+                                // 4 + spacedBy(10) = 14：第 0 项为常驻横幅槽（隐藏时 0dp），
+                                // 无横幅时与首张卡片总顶隙保持 14dp，横幅出入场零瞬跳
                                 top = listTopPad,
-                                bottom = 32.dp,
+                                bottom = 32.dp + extraBottomPadding,
                             ),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
                         ) {
                         item(key = "home_banner", contentType = "banner") {
                             var lastBanner by remember { mutableStateOf(state.banner) }
@@ -706,20 +686,21 @@ fun ListScreen(
                                             hasSavedDetails = state.items.any { it.error != null && it.snapshot != null },
                                             onRetry = { refresh(checkAppUpdates = false) },
                                             onDismiss = vm::clearBanner,
-                                            // 5(contentPadding) + 3 = 8dp，与下方 spacedBy(8dp) 严格等距
-                                            modifier = Modifier.padding(top = 3.dp),
+                                            modifier = Modifier.padding(top = 6.dp),
                                         )
                                     }
                                 }
-                                io.candy.tick.ui.store.HomeStoreCard(
-                                    prefs = storePrefs,
-                                    storeState = storeState,
-                                    checking = checkingApps,
-                                    onClick = { leaveHome(onOpenStoreUpdates) },
-                                    // 单独显示时 5+3=8dp；位于错误横幅下方时 8dp，上下与卡片间距完全一致
-                                    modifier = Modifier.padding(top = if (state.banner != null) 8.dp else 3.dp),
-                                    onVisibleChanged = { storeCardVisible = it },
-                                )
+                                if (!embeddedInBottomNav) {
+                                    io.candy.tick.ui.store.HomeStoreCard(
+                                        prefs = storePrefs,
+                                        storeState = storeState,
+                                        checking = checkingApps,
+                                        onClick = { leaveHome(onOpenStoreUpdates) },
+                                        // 单独显示时 5+3=8dp；位于错误横幅下方时 8dp，上下与卡片间距完全一致
+                                        modifier = Modifier.padding(top = if (state.banner != null) 8.dp else 3.dp),
+                                        onVisibleChanged = { storeCardVisible = it },
+                                    )
+                                }
                             }
                         }
                         items(rows.items, key = { it.repo.id }) { item ->
@@ -766,13 +747,14 @@ fun ListScreen(
                         }
                     }
                 }
-                // 搜索框叠放于 layerBackdrop 内：展开/收起期间通过 searchVeilAlpha 与顶栏模糊
-                // 同步交叉淡化，并在下沿自然衔接 20dp 羽化，彻底消除羽化 ↔ 模糊的两段式突兀切换
+                // 顶栏/搜索框统一 L0 不变色 + 下沿 20dp 柔和羽化，下拉刷新期间自动关闭羽化避免遮挡指示器
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .drawBehind {
-                            val scrollProgress = if (state.items.isEmpty()) {
+                            val scrollProgress = if (pullState.refreshState != RefreshState.Idle) {
+                                0f
+                            } else if (state.items.isEmpty()) {
                                 topFeatherProgress(emptyScroll)
                             } else if (!listState.canScrollBackward) {
                                 0f
@@ -789,7 +771,7 @@ fun ListScreen(
                             }
                             drawSearchHeaderVeil(
                                 bg = scheme.background,
-                                veilAlpha = searchVeilAlpha,
+                                veilAlpha = 1f,
                                 solidHeightPx = size.height,
                                 scrollProgress = scrollProgress,
                             )

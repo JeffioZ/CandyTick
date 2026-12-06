@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +46,7 @@ import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PressableCard
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.rememberMinDwellBusy
+import io.candy.tick.ui.theme.CandyRadius
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -83,7 +85,7 @@ internal fun HomeStoreCard(
     val showWithResults = alwaysShowWhenEnabled || count > 0 || pendingCount > 0 || incomplete || !prefs.hideHomeCardWhenUpToDate
     // Scans and remote results publish separately. Do not insert or remove the home card mid-check.
     var showAtRest by remember { mutableStateOf(showWithResults) }
-    val storesEnabled = prefs.enabledStores.isNotEmpty()
+    val storesEnabled = prefs.isActive
     val showingCheck = rememberMinDwellBusy(storesEnabled && showAtRest && checking, minDwellMs = 900L)
     if (!checking && !showingCheck) SideEffect { showAtRest = showWithResults }
     // A quick up-to-date result may hide the card. Let its visible check finish first.
@@ -135,12 +137,14 @@ internal fun HomeStoreCard(
         val scheme = MiuixTheme.colorScheme
         PressableCard(onClick = onClick, modifier = modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
-                    modifier = Modifier.size(36.dp).background(scheme.primaryContainer, RoundedCornerShape(10.dp)),
+                    modifier = Modifier
+                        .size(36.dp)
+                        .background(scheme.primaryContainer, RoundedCornerShape(CandyRadius.Inner)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -153,7 +157,7 @@ internal fun HomeStoreCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.store_updates_title),
-                        style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                        style = MiuixTheme.textStyles.title4,
                         color = scheme.onSurfaceContainer,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -165,10 +169,29 @@ internal fun HomeStoreCard(
                         if (shownCheck) LoadingDots(contentDescription = null)
                         Text(
                             text = shownStatus,
-                            style = MiuixTheme.textStyles.footnote1,
+                            style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
                             color = if (shownEmphasis) scheme.primaryVariant else scheme.onSurfaceContainerVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (!shownCheck && count > 0) {
+                    Box(
+                        modifier = Modifier
+                            .background(scheme.primaryContainer, CircleShape)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = count.toString(),
+                            style = MiuixTheme.textStyles.footnote2.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = scheme.onPrimaryContainer,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.util.CountFormat
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
+import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -39,6 +40,7 @@ internal fun DownloadProgress(
     sizeBytes: Long = 0,
     onCancel: (() -> Unit)? = null,
     cancelEnabled: Boolean = true,
+    trackColor: androidx.compose.ui.graphics.Color? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
     Row(
@@ -83,6 +85,11 @@ internal fun DownloadProgress(
             ) {
                 LinearProgressIndicator(
                     progress = { bar },
+                    colors = if (trackColor != null) {
+                        ProgressIndicatorDefaults.progressIndicatorColors(backgroundColor = trackColor)
+                    } else {
+                        ProgressIndicatorDefaults.progressIndicatorColors()
+                    },
                     modifier = Modifier.weight(1f).widthIn(min = 48.dp),
                 )
                 Spacer(Modifier.width(12.dp))

@@ -4,13 +4,19 @@ import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +76,9 @@ import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.rememberRowPressTint
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandyStroke
+import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.theme.MonoTokenStyle
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -90,7 +99,7 @@ internal fun StoreAppIconSlot(
         modifier = modifier
             .size(size)
             .clip(RoundedCornerShape(corner))
-            .background(scheme.surfaceVariant.copy(alpha = 0.55f)),
+            .background(scheme.surfaceContainerHigh),
         contentAlignment = Alignment.Center,
     ) {
         if (icon != null) {
@@ -156,7 +165,7 @@ internal fun StoreSheetLinkRow(
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 10.dp)
-                        .width(1.dp)
+                        .width(CandyStroke.Hairline)
                         .height(12.dp)
                         .background(sheetDividerColor()),
                 )
@@ -177,23 +186,47 @@ private fun PinSourceIconButton(
     onClick: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val bg = if (pinned) scheme.primary.copy(alpha = 0.14f) else Color.Transparent
-    val tint = if (pinned) scheme.primaryVariant else scheme.onSurfaceContainerVariant
+    val motion = io.candy.tick.ui.common.rememberMotionEnabled()
+    val dur = if (motion) Motion.MICRO else 0
+    val bg by animateColorAsState(
+        targetValue = if (pinned) scheme.primaryContainer else scheme.primaryContainer.copy(alpha = 0f),
+        animationSpec = tween(dur),
+        label = "pinSourceBg",
+    )
+    val tint by animateColorAsState(
+        targetValue = if (pinned) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
+        animationSpec = tween(dur),
+        label = "pinSourceTint",
+    )
+    val pressSrc = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(CandyRadius.Inner)
     Box(
         modifier = Modifier
-            .size(38.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .clickable(role = Role.Button, onClick = onClick)
+            .size(48.dp)
+            .clickable(
+                interactionSource = pressSrc,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = ImageVector.vectorResource(R.drawable.ic_pin),
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(16.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(shape)
+                .background(bg)
+                .indication(pressSrc, LocalIndication.current),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.ic_pin),
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(16.dp),
+            )
+        }
     }
 }
 
@@ -222,11 +255,13 @@ private fun StoreInstalledAppActions(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         StoreSheetAppHeader(icon, item.local.displayName, item.local.packageName)
+        val cardShape = RoundedCornerShape(CandyRadius.Control)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(sheetCardColor())
+                .clip(cardShape)
+                .background(sheetCardColor(), cardShape)
+                .border(CandyStroke.Hairline, sheetDividerColor(), cardShape)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -333,8 +368,9 @@ internal fun DeleteDownloadedApkButton(
     label: String? = null,
 ) {
     val context = LocalContext.current
-    val scheme = MiuixTheme.colorScheme
+    val semantic = LocalCandySemanticColors.current
     val (press, pressColor) = rememberRowPressTint(surface = sheetCardColor())
+    val shape = RoundedCornerShape(CandyRadius.Control)
     val text = label ?: if (bytes > 0L) {
         stringResource(R.string.store_delete_apk_size, Formatter.formatShortFileSize(context, bytes))
     } else {
@@ -343,8 +379,10 @@ internal fun DeleteDownloadedApkButton(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(pressColor)
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(pressColor, shape)
+            .border(CandyStroke.Hairline, sheetDividerColor(), shape)
             .clickable(
                 interactionSource = press,
                 indication = null,
@@ -358,13 +396,13 @@ internal fun DeleteDownloadedApkButton(
         Icon(
             imageVector = ImageVector.vectorResource(R.drawable.ic_delete),
             contentDescription = null,
-            tint = scheme.error,
+            tint = semantic.error,
             modifier = Modifier.size(16.dp),
         )
         Text(
             text = text,
             style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
-            color = scheme.error,
+            color = semantic.error,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -445,6 +483,8 @@ internal fun StoreUpdateSheet(
         val resources = LocalResources.current
         val haptic = LocalHapticFeedback.current
         val scheme = MiuixTheme.colorScheme
+        val semantic = LocalCandySemanticColors.current
+        val sheetInnerShape = RoundedCornerShape(CandyRadius.Control)
         val sizeText = if (selected.sizeBytes > 0L) Formatter.formatShortFileSize(context, selected.sizeBytes) else ""
         fun signatureOf(candidate: StoreReleaseInfo) = io.candy.tick.data.store.StoreUpdateChecker.validSignatureVerdict(
             signatures["${current.local.packageName}|${candidate.storeId}"],
@@ -464,11 +504,17 @@ internal fun StoreUpdateSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             // 1. 头部：应用图标 + 名称 + 包名
             StoreSheetAppHeader(
                 icon = displayIcon,
@@ -484,8 +530,9 @@ internal fun StoreUpdateSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(sheetCardColor()),
+                    .clip(sheetInnerShape)
+                    .background(sheetCardColor(), sheetInnerShape)
+                    .border(CandyStroke.Hairline, sheetDividerColor(), sheetInnerShape),
             ) {
                 Row(
                     modifier = Modifier
@@ -558,15 +605,13 @@ internal fun StoreUpdateSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp)
-                            .height(1.dp)
+                            .height(CandyStroke.Hairline)
                             .background(sheetDividerColor()),
                     )
                     val trimmedChangelog = selected.changelog.trim()
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 120.dp)
-                            .verticalScroll(rememberScrollState())
                             .longPressCopy(stringResource(R.string.copy_label_changelog), trimmedChangelog)
                             .padding(horizontal = 14.dp, vertical = 11.dp),
                     ) {
@@ -574,6 +619,8 @@ internal fun StoreUpdateSheet(
                             text = trimmedChangelog,
                             style = MiuixTheme.textStyles.footnote1,
                             color = scheme.onSurfaceContainerVariant,
+                            maxLines = 8,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -591,8 +638,9 @@ internal fun StoreUpdateSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(sheetCardColor()),
+                            .clip(sheetInnerShape)
+                            .background(sheetCardColor(), sheetInnerShape)
+                            .border(CandyStroke.Hairline, sheetDividerColor(), sheetInnerShape),
                     ) {
                         candidates.forEachIndexed { idx, cand ->
                             if (idx > 0) {
@@ -600,7 +648,7 @@ internal fun StoreUpdateSheet(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 14.dp)
-                                        .height(1.dp)
+                                        .height(CandyStroke.Hairline)
                                         .background(sheetDividerColor()),
                                 )
                             }
@@ -615,12 +663,21 @@ internal fun StoreUpdateSheet(
                                 else -> stringResource(R.string.store_sig_verify_after_download)
                             }
                             val candSize = if (cand.sizeBytes > 0L) Formatter.formatShortFileSize(context, cand.sizeBytes) + " · " else ""
+                            val radioMotion = io.candy.tick.ui.common.rememberMotionEnabled()
+                            val radioTitleColor by animateColorAsState(
+                                targetValue = if (isSelected) scheme.primaryVariant else scheme.onSurfaceContainer,
+                                animationSpec = tween(if (radioMotion) Motion.MICRO else 0),
+                                label = "storeSourceRadioTitle",
+                            )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable(role = Role.RadioButton) {
+                                    .selectable(
+                                        selected = isSelected,
+                                        role = Role.RadioButton,
+                                    ) {
                                         selectedStoreId = cand.storeId
                                     }
                                     .padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
@@ -630,8 +687,9 @@ internal fun StoreUpdateSheet(
                                         text = "$storeName · ${cand.versionName}",
                                         style = MiuixTheme.textStyles.body2.copy(
                                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            fontFeatureSettings = "tnum",
                                         ),
-                                        color = if (isSelected) scheme.primaryVariant else scheme.onSurfaceContainer,
+                                        color = radioTitleColor,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -639,8 +697,8 @@ internal fun StoreUpdateSheet(
                                         else stringResource(R.string.store_pending_review) + " · " + compatText
                                     Text(
                                         text = sourceStatus,
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = if (sigRecord == SignatureVerdict.DIFFERENT) scheme.error else scheme.onSurfaceContainerVariant,
+                                        style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
+                                        color = if (sigRecord == SignatureVerdict.DIFFERENT) semantic.error else scheme.onSurfaceContainerVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -663,6 +721,7 @@ internal fun StoreUpdateSheet(
                     }
                 }
             }
+            }
 
             val changedDownloadSize = (current.task as? StoreTaskState.Failed)?.let {
                 it.reason == StoreDownloadFailure.METERED_CONFIRMATION && it.storeId == selected.storeId && it.versionCode == selected.versionCode
@@ -670,7 +729,7 @@ internal fun StoreUpdateSheet(
             val sizeForConsent = selected.exactSizeBytes?.takeIf { it > 0 && !changedDownloadSize }
             val needsMeteredConsent = ready == null && shouldPromptMetered(sizeForConsent ?: 0L)
             if (ready?.is32BitWarning == true) {
-                Text(text = stringResource(R.string.store_32bit_warning), style = MiuixTheme.textStyles.footnote1, color = scheme.error)
+                Text(text = stringResource(R.string.store_32bit_warning), style = MiuixTheme.textStyles.footnote1, color = semantic.warning)
             }
             if (askMeteredConfirm && !needsReview) {
                 val confirmText = if (sizeForConsent != null && sizeText.isNotBlank()) {
@@ -681,12 +740,12 @@ internal fun StoreUpdateSheet(
                 Text(
                     text = confirmText,
                     style = MiuixTheme.textStyles.footnote1,
-                    color = scheme.error,
+                    color = semantic.warning,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
 
-            // 4. 唯一主按钮 + 仅必要时的兜底条 + 底部 1 行轻量次级链接
+            // 4. 固定贴底的唯一主按钮 + 仅必要时的兜底条 + 底部 1 行轻量次级链接
             val isIncompatible = selectedSig == SignatureVerdict.DIFFERENT
             val isStoreRestricted = (current.task as? StoreTaskState.Failed)?.let {
                 it.reason == StoreDownloadFailure.STORE_RESTRICTED &&

@@ -238,7 +238,7 @@ internal fun SecondaryScrollToTopBar(
                     onClick = onBack,
                     contentDescription = stringResource(R.string.back),
                     containerColor = Color.Unspecified,
-                    glass = true,
+                    outlined = true,
                 ) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_back),

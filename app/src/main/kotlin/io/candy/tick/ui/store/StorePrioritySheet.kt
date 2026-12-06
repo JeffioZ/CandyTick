@@ -2,6 +2,7 @@ package io.candy.tick.ui.store
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +36,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,6 +48,8 @@ import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.ui.common.CandySheet
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandyStroke
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -63,7 +69,11 @@ internal fun StorePrioritySheet(
 ) {
     val scheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
-    val rowHeightPx = with(LocalDensity.current) { PriorityRowHeight.toPx() }
+    val density = LocalDensity.current
+    val scaledRowHeight = PriorityRowHeight * density.fontScale.coerceIn(1f, 1.5f)
+    val rowHeightPx = with(density) { scaledRowHeight.toPx() }
+    val moveUpLabel = stringResource(R.string.store_priority_move_up)
+    val moveDownLabel = stringResource(R.string.store_priority_move_down)
 
     val items = remember { mutableStateListOf<String>() }
     var draggingId by remember { mutableStateOf<String?>(null) }
@@ -95,11 +105,13 @@ internal fun StorePrioritySheet(
                 color = scheme.onSurfaceContainerVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
+            val listShape = RoundedCornerShape(CandyRadius.Control)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(sheetCardColor())
+                    .clip(listShape)
+                    .background(sheetCardColor(), listShape)
+                    .border(CandyStroke.Hairline, sheetDividerColor(), listShape)
                     .verticalScroll(rememberScrollState(), enabled = draggingId == null),
             ) {
                 items.forEachIndexed { idx, storeId ->
@@ -113,7 +125,7 @@ internal fun StorePrioritySheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 14.dp)
-                                    .height(1.dp)
+                                    .height(CandyStroke.Hairline)
                                     .background(sheetDividerColor()),
                             )
                         }
@@ -122,7 +134,38 @@ internal fun StorePrioritySheet(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(PriorityRowHeight)
+                                .height(scaledRowHeight)
+                                .semantics {
+                                    val actions = buildList {
+                                        if (idx > 0) {
+                                            add(
+                                                CustomAccessibilityAction(moveUpLabel) {
+                                                    val cur = items.indexOf(storeId)
+                                                    if (cur > 0) {
+                                                        items.add(cur - 1, items.removeAt(cur))
+                                                        latestCommitOrder(items.toList())
+                                                        true
+                                                    } else false
+                                                },
+                                            )
+                                        }
+                                        if (idx < items.lastIndex) {
+                                            add(
+                                                CustomAccessibilityAction(moveDownLabel) {
+                                                    val cur = items.indexOf(storeId)
+                                                    if (cur in 0 until items.lastIndex) {
+                                                        items.add(cur + 1, items.removeAt(cur))
+                                                        latestCommitOrder(items.toList())
+                                                        true
+                                                    } else false
+                                                },
+                                            )
+                                        }
+                                    }
+                                    if (actions.isNotEmpty()) {
+                                        customActions = actions
+                                    }
+                                }
                                 .zIndex(if (isDragging) 1f else 0f)
                                 .graphicsLayer {
                                     if (isDragging) {
@@ -131,14 +174,14 @@ internal fun StorePrioritySheet(
                                         scaleY = 1.02f
                                     }
                                 }
-                                .background(if (isDragging) scheme.primary.copy(alpha = 0.14f) else androidx.compose.ui.graphics.Color.Transparent)
+                                .background(if (isDragging) scheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
                                 .padding(start = 14.dp, end = 4.dp),
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(24.dp)
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .background(scheme.primary.copy(alpha = 0.14f)),
+                                    .clip(RoundedCornerShape(CandyRadius.Badge))
+                                    .background(scheme.primaryContainer),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -147,7 +190,7 @@ internal fun StorePrioritySheet(
                                         fontWeight = FontWeight.SemiBold,
                                         fontFeatureSettings = "tnum",
                                     ),
-                                    color = scheme.primaryVariant,
+                                    color = scheme.onPrimaryContainer,
                                 )
                             }
                             Text(

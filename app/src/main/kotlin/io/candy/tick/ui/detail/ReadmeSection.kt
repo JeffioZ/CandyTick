@@ -71,9 +71,14 @@ import io.candy.tick.data.GitHubApi
 import io.candy.tick.data.ReadmeDocument
 import io.candy.tick.data.SourceError
 import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.common.SKELETON_STATIC_ALPHA
 import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.sourceErrorText
+import io.candy.tick.ui.theme.CandyCard
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandyStroke
+import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.util.ReadmeHtmlBuilder
 import io.candy.tick.util.ReadmeLinkAction
 import io.candy.tick.util.ReadmeLinkResolver
@@ -89,8 +94,8 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -425,16 +430,17 @@ internal fun LazyListScope.readmeSection(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (inSubDoc) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(R.string.readme_back_to_main),
-                            color = MiuixTheme.colorScheme.primaryVariant,
-                            style = MiuixTheme.textStyles.body2,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onResetToMain)
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
+                        Spacer(Modifier.height(4.dp))
+                        io.candy.tick.ui.common.CompactTextAction(
+                            onClick = onResetToMain,
+                            alignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.readme_back_to_main),
+                                color = MiuixTheme.colorScheme.primaryVariant,
+                                style = MiuixTheme.textStyles.body2,
+                            )
+                        }
                     }
                 }
             }
@@ -484,37 +490,56 @@ private fun ReadmeSubDocHeader(
     onOpenOnGitHub: (String) -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(scheme.surfaceContainerHigh),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .heightIn(min = 48.dp)
+                .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // 左侧主色淡底胶囊按钮：明确可点击的返回主动作
-            Row(
+            // 左侧主色实底胶囊按钮：外层补足 ≥48dp 触控热区，内层胶囊自绘按压染色防直角灰条泄漏
+            val (backPressSrc, backPressBg) = io.candy.tick.ui.common.rememberRowPressTint(
+                surface = scheme.primaryContainer,
+            )
+            Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(scheme.primaryVariant.copy(alpha = 0.12f))
-                    .clickable(onClick = onBack)
-                    .padding(start = 8.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    .heightIn(min = 48.dp)
+                    .clickable(
+                        interactionSource = backPressSrc,
+                        indication = null,
+                        role = androidx.compose.ui.semantics.Role.Button,
+                        onClick = onBack,
+                    ),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_back),
-                    contentDescription = stringResource(R.string.readme_back_step),
-                    tint = scheme.primaryVariant,
-                    modifier = Modifier.size(13.dp),
-                )
-                Text(
-                    text = stringResource(if (hasDeepStack) R.string.readme_back_step else R.string.readme_back_to_main),
-                    color = scheme.primaryVariant,
-                    style = MiuixTheme.textStyles.footnote1,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(CandyRadius.Pill))
+                        .background(backPressBg)
+                        .padding(start = 8.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_back),
+                        contentDescription = stringResource(R.string.readme_back_step),
+                        tint = scheme.primaryVariant,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = stringResource(if (hasDeepStack) R.string.readme_back_step else R.string.readme_back_to_main),
+                        color = scheme.primaryVariant,
+                        style = MiuixTheme.textStyles.footnote1,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
             }
             // 中间等宽文件名：纯标题展示，与左侧胶囊和右侧图标形成清晰层级区分
             Text(
@@ -525,11 +550,11 @@ private fun ReadmeSubDocHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            // 右侧次级外链图标按钮：不与左侧文字胶囊争抢注意力
+            // 右侧次级外链图标按钮（48dp 触控热区）
             if (githubUrl != null) {
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .clickable { onOpenOnGitHub(githubUrl) },
                     contentAlignment = Alignment.Center,
@@ -546,8 +571,7 @@ private fun ReadmeSubDocHeader(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp)
-                .height(0.5.dp)
+                .height(CandyStroke.Hairline)
                 .background(scheme.dividerLine),
         )
     }
@@ -582,25 +606,26 @@ private fun ReadmeDocumentCard(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val semantic = LocalCandySemanticColors.current
     val motion = rememberMotionEnabled()
     val density = LocalDensity.current
     val isDark = io.candy.tick.ui.theme.LocalDarkTheme.current
     val cardColor = scheme.surfaceContainer
-    val themeColors = remember(scheme, isDark) {
+    val themeColors = remember(scheme, semantic, isDark) {
         ReadmeThemeColors(
             isDark = isDark,
             textHex = scheme.onSurface.toCssHex(),
             mutedTextHex = scheme.onSurfaceVariantSummary.toCssHex(),
             linkHex = scheme.primaryVariant.toCssHex(),
             surfaceHex = cardColor.toCssHex(),
-            subtleSurfaceHex = scheme.secondaryVariant.toCssHex(),
+            subtleSurfaceHex = scheme.surfaceContainerHigh.toCssHex(),
             borderHex = scheme.dividerLine.toCssRgba(),
             accentHex = scheme.primary.toCssHex(),
-            noteHex = scheme.primaryVariant.toCssHex(),
-            tipHex = if (isDark) "#3FB950" else "#1A7F37",
-            importantHex = if (isDark) "#A371F7" else "#8250DF",
-            warningHex = if (isDark) "#D29922" else "#9A6700",
-            cautionHex = if (isDark) "#F85149" else "#CF222E",
+            noteHex = semantic.info.toCssHex(),
+            tipHex = semantic.success.toCssHex(),
+            importantHex = scheme.primaryVariant.toCssHex(),
+            warningHex = semantic.warning.toCssHex(),
+            cautionHex = semantic.error.toCssHex(),
         )
     }
 
@@ -755,12 +780,10 @@ private fun ReadmeDocumentCard(
         }
     }
 
-    Card(
+    CandyCard(
         modifier = modifier.fillMaxWidth(),
-        colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(
-            color = cardColor,
-            contentColor = scheme.onSurfaceContainer,
-        ),
+        containerColor = cardColor,
+        contentColor = scheme.onSurfaceContainer,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             AnimatedVisibility(
@@ -786,27 +809,53 @@ private fun ReadmeDocumentCard(
                 var lastProg by remember { mutableStateOf(translateProgress) }
                 if (translateProgress != null) lastProg = translateProgress
                 lastProg?.let { (done, total) ->
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, end = 12.dp, top = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .background(scheme.surfaceContainerHigh),
                     ) {
-                        Text(
-                            text = stringResource(R.string.readme_translating_progress, done, total),
-                            color = scheme.onSurfaceVariantSummary,
-                            style = MiuixTheme.textStyles.footnote1,
-                        )
-                        Text(
-                            text = stringResource(R.string.readme_translating_stop),
-                            color = scheme.primaryVariant,
-                            style = MiuixTheme.textStyles.footnote1,
-                            fontWeight = FontWeight.Medium,
+                        Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onStopTranslate)
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .padding(start = 16.dp, end = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.readme_translating_progress, done, total),
+                                color = scheme.onBackgroundVariant,
+                                style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
+                                modifier = Modifier.weight(1f),
+                            )
+                            io.candy.tick.ui.common.CompactTextAction(
+                                onClick = onStopTranslate,
+                                surface = scheme.surfaceContainerHigh,
+                                alignment = Alignment.CenterEnd,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.readme_translating_stop),
+                                    color = scheme.primaryVariant,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        }
+                        LinearProgressIndicator(
+                            progress = { if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f },
+                            colors = top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults.progressIndicatorColors(
+                                backgroundColor = scheme.outline,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .padding(bottom = 8.dp),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(CandyStroke.Hairline)
+                                .background(scheme.dividerLine),
                         )
                     }
                 }
@@ -816,29 +865,44 @@ private fun ReadmeDocumentCard(
                 enter = if (motion) expandVertically() + fadeIn() else androidx.compose.animation.EnterTransition.None,
                 exit = if (motion) shrinkVertically() + fadeOut() else androidx.compose.animation.ExitTransition.None,
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 12.dp, top = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .background(semantic.warningContainer),
                 ) {
-                    Text(
-                        text = stringResource(R.string.readme_stale_hint),
-                        color = scheme.onSurfaceVariantSummary,
-                        style = MiuixTheme.textStyles.footnote1,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.retry),
-                        color = scheme.primaryVariant,
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontWeight = FontWeight.Medium,
+                    Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onRetry)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .padding(start = 16.dp, end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.readme_stale_hint),
+                            color = semantic.warning,
+                            style = MiuixTheme.textStyles.footnote1,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        io.candy.tick.ui.common.CompactTextAction(
+                            onClick = onRetry,
+                            surface = semantic.warningContainer,
+                            alignment = Alignment.CenterEnd,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.retry),
+                                color = semantic.warning,
+                                style = MiuixTheme.textStyles.footnote1,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(CandyStroke.Hairline)
+                            .background(scheme.dividerLine),
                     )
                 }
             }
@@ -895,8 +959,8 @@ private fun ReadmeInlineSkeleton(modifier: Modifier = Modifier) {
     val base = io.candy.tick.ui.common.skeletonBaseColor()
     val pulse = io.candy.tick.ui.common.rememberSkeletonPulseState()
     androidx.compose.foundation.Canvas(modifier) {
-        val color = base.copy(alpha = base.alpha * (pulse?.value ?: 0.85f))
-        val radius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
+        val color = base.copy(alpha = pulse?.value ?: SKELETON_STATIC_ALPHA)
+        val radius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx())
         val heading = 18.dp.toPx()
         val body = 11.dp.toPx()
         val gap = 11.dp.toPx()

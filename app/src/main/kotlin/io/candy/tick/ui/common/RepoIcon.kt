@@ -80,10 +80,10 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 已关联本机应用 → 真 APP 图标；未关联 → 智能双字母块（owner/repo 哈希 8 色环，135° 清新渐变）。
  */
 
-/** 图标解码上限 = 全应用最大展示槽（LinkedRepoAvatar 的 56dp）：所有槽共用一份缓存，
+/** 图标解码上限 = 全应用最大展示槽（48dp，首页与详情页统一）：所有槽共用一份缓存，
  *  解码不随槽位分裂（同应用出现两处只存一份位图）；新增更大槽位须同步改这里，
  *  否则位图被拉伸发虚 */
-private val IconDecodeCeiling = 56.dp
+private val IconDecodeCeiling = 48.dp
 
 @Composable
 fun RepoIconBlock(repo: TrackedRepo, installedVersion: String?) {
@@ -125,10 +125,10 @@ internal fun LinkedRepoAvatar(
 ) {
     if (rememberMotionEnabled()) {
         Crossfade(targetState = icon, animationSpec = tween(Motion.PHASE), label = "linkedAvatar") {
-            RepoAvatar(owner = owner, repo = repo, icon = it, size = IconDecodeCeiling, corner = 14.dp, label = label)
+            RepoAvatar(owner = owner, repo = repo, icon = it, size = IconDecodeCeiling, corner = 12.dp, label = label)
         }
     } else {
-        RepoAvatar(owner = owner, repo = repo, icon = icon, size = IconDecodeCeiling, corner = 14.dp, label = label)
+        RepoAvatar(owner = owner, repo = repo, icon = icon, size = IconDecodeCeiling, corner = 12.dp, label = label)
     }
 }
 
@@ -238,7 +238,7 @@ private fun StarCount(count: String, modifier: Modifier = Modifier) {
         Spacer(Modifier.width(3.dp))
         Text(
             text = count,
-            style = MiuixTheme.textStyles.footnote1,
+            style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
             color = tint,
         )
     }
@@ -308,7 +308,10 @@ internal fun RepoIdentityHeader(
     Row(verticalAlignment = Alignment.CenterVertically) {
         avatar()
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     @Composable
@@ -421,9 +424,9 @@ private fun AuthorWithBranchRow(
         val gapPx = with(density) { 8.dp.roundToPx() }
         val branchChromePx = with(density) {
             val base = if (onBranchClick != null) {
-                7.dp + 12.dp + 4.dp + 2.dp + 11.dp + 6.dp
+                8.dp + 12.dp + 4.dp + 2.dp + 11.dp + 6.dp
             } else {
-                7.dp + 12.dp + 4.dp + 7.dp
+                8.dp + 12.dp + 4.dp + 8.dp
             }
             base.roundToPx() + 4
         }
@@ -479,12 +482,12 @@ private fun BranchChip(
     val motion = rememberMotionEnabled()
     val duration = if (motion) Motion.PHASE else 0
     val bg by animateColorAsState(
-        targetValue = if (isNonDefault) scheme.primaryContainer else scheme.secondaryVariant,
+        targetValue = if (isNonDefault) scheme.primaryContainer else scheme.surfaceContainerHigh,
         animationSpec = tween(duration),
         label = "branchChipBg",
     )
     val fg by animateColorAsState(
-        targetValue = if (isNonDefault) scheme.primaryVariant else scheme.onBackgroundVariant,
+        targetValue = if (isNonDefault) scheme.onPrimaryContainer else scheme.onBackgroundVariant,
         animationSpec = tween(duration),
         label = "branchChipFg",
     )
@@ -497,17 +500,15 @@ private fun BranchChip(
         modifier
             .clickable(interactionSource = pressSrc, indication = null, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = a11y }
-            .padding(vertical = 4.dp)
             .clip(CircleShape)
             .background(pressBg, CircleShape)
-            .padding(start = 7.dp, top = 2.dp, end = 6.dp, bottom = 2.dp)
+            .padding(start = 8.dp, top = 3.dp, end = 6.dp, bottom = 3.dp)
     } else {
         modifier
             .semantics(mergeDescendants = true) { contentDescription = a11y }
-            .padding(top = 2.dp)
             .clip(CircleShape)
             .background(bg, CircleShape)
-            .padding(horizontal = 7.dp, vertical = 2.dp)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
     }
     Box(modifier = chipModifier, contentAlignment = Alignment.Center) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -569,7 +570,7 @@ private fun AvatarBlock(colorSeed: String, label: String, size: Dp, corner: Dp) 
                         end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
                     ),
                 )
-                .border(0.5.dp, Color.White.copy(alpha = 0.16f), shape)
+                .border(io.candy.tick.ui.theme.CandyStroke.Hairline, Color.White.copy(alpha = 0.16f), shape)
                 .clearAndSetSemantics {},
             contentAlignment = Alignment.Center,
         ) {

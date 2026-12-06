@@ -16,6 +16,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
@@ -63,6 +65,8 @@ import io.candy.tick.ui.common.SecondaryButton
 import io.candy.tick.ui.common.collectPressTint
 import io.candy.tick.ui.common.downloadActionTransition
 import io.candy.tick.ui.common.rememberMotionEnabled
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.theme.MonoTokenStyle
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
@@ -106,25 +110,19 @@ internal fun InstalledFilterBar(
             val press = remember(filter) { Animatable(0f) }
             LaunchedEffect(source) { collectPressTint(source, press) {} }
             val bg by animateColorAsState(
-                targetValue = if (isSelected) scheme.primary.copy(alpha = 0.14f) else scheme.secondaryVariant,
+                targetValue = if (isSelected) scheme.primaryContainer else scheme.surfaceContainerHigh,
                 animationSpec = if (motion) tween(Motion.MICRO) else snap(),
                 label = "filterChipBg",
             )
             val fg by animateColorAsState(
-                targetValue = if (isSelected) scheme.primaryVariant else scheme.onBackgroundVariant,
+                targetValue = if (isSelected) scheme.onPrimaryContainer else scheme.onBackgroundVariant,
                 animationSpec = if (motion) tween(Motion.MICRO) else snap(),
                 label = "filterChipFg",
             )
-            val shape = RoundedCornerShape(12.dp)
-            Row(
+            val shape = RoundedCornerShape(CandyRadius.Control)
+            Box(
                 modifier = Modifier
-                    .graphicsLayer {
-                        val s = if (motion) 1f - 0.035f * press.value else 1f
-                        scaleX = s
-                        scaleY = s
-                    }
-                    .clip(shape)
-                    .background(bg)
+                    .heightIn(min = 48.dp)
                     .selectable(
                         selected = isSelected,
                         interactionSource = source,
@@ -136,29 +134,43 @@ internal fun InstalledFilterBar(
                                 onSelect(filter)
                             }
                         },
-                    )
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ),
+                contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = label,
-                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
-                    color = fg,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-                if (count > 0) {
+                Row(
+                    modifier = Modifier
+                        .graphicsLayer {
+                            val amount = press.value
+                            val s = if (motion) 1f - 0.035f * amount else 1f
+                            scaleX = s
+                            scaleY = s
+                            alpha = if (motion) 1f else 1f - 0.12f * amount
+                        }
+                        .clip(shape)
+                        .background(bg)
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
                     Text(
-                        text = count.toString(),
-                        style = MiuixTheme.textStyles.footnote2.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = fg.copy(alpha = if (isSelected) 0.90f else 0.72f),
+                        text = label,
+                        style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                        color = fg,
                         maxLines = 1,
                         softWrap = false,
                     )
+                    if (count > 0) {
+                        Text(
+                            text = count.toString(),
+                            style = MiuixTheme.textStyles.footnote2.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = fg.copy(alpha = if (isSelected) 0.90f else 0.72f),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
             }
         }
@@ -201,15 +213,15 @@ private fun StoreCardStatusPill(
     Box(
         modifier = Modifier
             .heightIn(min = 36.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (accent) scheme.primary.copy(alpha = 0.12f) else scheme.secondaryVariant)
+            .clip(RoundedCornerShape(CandyRadius.Control))
+            .background(if (accent) scheme.primaryContainer else scheme.surfaceContainerHigh)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
-            color = if (accent) scheme.primaryVariant else scheme.onSurfaceContainerVariant,
+            color = if (accent) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
             maxLines = 1,
             softWrap = false,
         )
@@ -221,6 +233,7 @@ internal fun StoreAppCard(
     row: StoreUpdateRowItem,
     onCardClick: () -> Unit,
     onCardLongClick: () -> Unit,
+    onQuickUpdate: () -> Unit,
     onRetry: () -> Unit,
     onInstallReady: (StoreTaskState.ReadyToInstall) -> Unit,
     onCancel: () -> Unit,
@@ -231,6 +244,7 @@ internal fun StoreAppCard(
 ) {
     val context = LocalContext.current
     val scheme = MiuixTheme.colorScheme
+    val semantic = LocalCandySemanticColors.current
     val motion = rememberMotionEnabled()
     val pkg = row.local.packageName
     val icon = rememberAppIcon(pkg)
@@ -264,14 +278,17 @@ internal fun StoreAppCard(
         onLongClickLabel = stringResource(R.string.action_copy_item, stringResource(R.string.copy_label_package_name)),
         modifier = modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 StoreAppIconSlot(icon = icon, size = 44.dp, corner = 12.dp)
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     Text(
                         text = row.local.displayName,
                         style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.SemiBold),
@@ -300,9 +317,10 @@ internal fun StoreAppCard(
                         val sizePart = if (bytes > 0L) " · ${Formatter.formatShortFileSize(context, bytes)}" else ""
                         Text(
                             text = sourceLabel + if (needsReview) " · " + stringResource(R.string.store_pending_review) else sizePart,
-                            style = MiuixTheme.textStyles.footnote1,
+                            style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
                             color = scheme.onSurfaceContainerVariant,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     } else {
                         val status = when {
@@ -319,6 +337,7 @@ internal fun StoreAppCard(
                             style = MonoTokenStyle,
                             color = scheme.onSurfaceContainerVariant,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -330,7 +349,7 @@ internal fun StoreAppCard(
                         if (motion) {
                             (fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
                                 scaleIn(tween(Motion.MICRO, easing = Motion.Decelerate), initialScale = 0.94f))
-                                .togetherWith(fadeOut(tween(90)))
+                                .togetherWith(fadeOut(tween(Motion.PRESS)))
                                 .using(SizeTransform(clip = false) { _, _ -> tween(Motion.MICRO, easing = Motion.Decelerate) })
                         } else {
                             (EnterTransition.None togetherWith ExitTransition.None).using(null)
@@ -377,10 +396,40 @@ internal fun StoreAppCard(
                             text = stringResource(R.string.store_unskip),
                             onClick = { if (isCurrent) onUnskip() },
                         )
-                        is StoreCardRightAction.Update -> SecondaryButton(
-                            text = stringResource(if (shown.pendingRecheck) R.string.store_action_recheck_single else R.string.store_action_update),
-                            onClick = { if (isCurrent) onCardClick() },
-                        )
+                        is StoreCardRightAction.Update -> if (shown.pendingRecheck) {
+                            SecondaryButton(
+                                text = stringResource(R.string.store_action_recheck_single),
+                                onClick = { if (isCurrent) onCardClick() },
+                            )
+                        } else {
+                            val shape = RoundedCornerShape(CandyRadius.Control)
+                            Box(
+                                modifier = Modifier
+                                    .heightIn(min = 38.dp)
+                                    .clip(shape)
+                                    .background(scheme.primaryContainer, shape)
+                                    .border(
+                                        io.candy.tick.ui.theme.CandyStroke.Hairline,
+                                        scheme.primary.copy(alpha = 0.28f),
+                                        shape,
+                                    )
+                                    .clickable(
+                                        enabled = isCurrent,
+                                        role = androidx.compose.ui.semantics.Role.Button,
+                                        onClick = { if (isCurrent) onQuickUpdate() },
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.store_action_update),
+                                    style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
+                                    color = scheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
                         StoreCardRightAction.None -> Unit
                     }
                 }
@@ -437,7 +486,7 @@ internal fun StoreAppCard(
                         Text(
                             text = stringResource(R.string.store_32bit_warning),
                             style = MiuixTheme.textStyles.footnote1,
-                            color = scheme.error,
+                            color = semantic.warning,
                         )
                     }
                     StoreCardFooterPhase.FAILED -> {
@@ -459,7 +508,7 @@ internal fun StoreAppCard(
                             Text(
                                 text = msg,
                                 style = MiuixTheme.textStyles.footnote1,
-                                color = scheme.error,
+                                color = semantic.error,
                             )
                         }
                     }

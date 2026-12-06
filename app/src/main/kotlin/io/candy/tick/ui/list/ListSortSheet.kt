@@ -34,9 +34,8 @@ import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.ui.common.CandySheet
 import io.candy.tick.ui.common.Motion
-import io.candy.tick.ui.common.SheetScrollToTopTitle
 import io.candy.tick.ui.common.rememberMotionEnabled
-import io.candy.tick.ui.common.scrollToTop
+import io.candy.tick.ui.theme.CandyRadius
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -64,23 +63,17 @@ internal fun SortSheet(
     val motionEnabled = rememberMotionEnabled()
     CandySheet(
         show = show,
+        title = stringResource(R.string.sort_title),
         onDismissRequest = onDismiss,
         onDismissFinished = onDismissFinished,
-        startAction = {
-            SheetScrollToTopTitle(
-                text = stringResource(R.string.sort_title),
-                canScroll = scroll.canScrollBackward,
-                scrollToTop = scroll::scrollToTop,
-            )
-        },
     ) {
         val scheme = MiuixTheme.colorScheme
-        val rowShape = RoundedCornerShape(14.dp)
+        val rowShape = RoundedCornerShape(CandyRadius.Inner)
         Column(
             modifier = Modifier
                 .heightIn(max = LocalWindowInfo.current.containerDpSize.height * 0.7f)
                 .verticalScroll(scroll)
-                .padding(horizontal = 12.dp)
+                .padding(horizontal = 8.dp)
                 .padding(top = 4.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -90,18 +83,19 @@ internal fun SortSheet(
                 val direction = stringResource(if (ascending) R.string.sort_ascending else R.string.sort_descending)
                 val reverseAction = stringResource(if (ascending) R.string.sort_use_descending else R.string.sort_use_ascending)
                 val rowBg by animateColorAsState(
-                    targetValue = if (isCurrent) scheme.primaryVariant.copy(alpha = 0.11f) else Color.Transparent,
+                    targetValue = if (isCurrent) scheme.primaryContainer else scheme.primaryContainer.copy(alpha = 0f),
                     animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
                     label = "sortRowBg",
                 )
                 val titleColor by animateColorAsState(
-                    targetValue = if (isCurrent) scheme.primaryVariant else scheme.onSurface,
+                    targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
                     animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
                     label = "sortTitleColor",
                 )
                 BasicComponent(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clip(rowShape)
                         .background(rowBg)
                         .semantics(mergeDescendants = true) {
@@ -127,7 +121,7 @@ internal fun SortSheet(
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_back),
                                 contentDescription = null,
-                                tint = scheme.primaryVariant,
+                                tint = scheme.onPrimaryContainer,
                                 modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = arrowRotation },
                             )
                         }

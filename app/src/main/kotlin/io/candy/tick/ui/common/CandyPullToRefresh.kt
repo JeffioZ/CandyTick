@@ -41,23 +41,26 @@ internal fun <T> CandyPullToRefresh(
     content: @Composable () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    var headerRefreshing by remember(requestState, refreshing) { mutableStateOf(refreshing(requestState.value)) }
+    // 初始恒为 false：切走再切回页面时若后台仍在刷新，不重播一遍「下拉展开→刷新完成」动画
+    var headerRefreshing by remember(requestState, refreshing) { mutableStateOf(false) }
     // 最短显示：失败/304 来得快时刷新头一闪而过（loading 反馈要匹配等待、避免闪烁）。
-    // 自首次置忙起保底 300ms（Motion.PROGRESS 档，与 SyncDots 的防闪延迟共用同一取值）。
     var busySince by remember(requestState, refreshing) { mutableLongStateOf(0L) }
     LaunchedEffect(requestState, refreshing) {
+        var armed = !refreshing(requestState.value)
         requestState.collect {
             if (refreshing(it)) {
-                // 仅在空闲→刷新起点记时：避免详情页刷新中途多次发射 State 反复延后收起
-                if (!headerRefreshing) {
+                if (armed && !headerRefreshing) {
                     busySince = android.os.SystemClock.elapsedRealtime()
                     headerRefreshing = true
                 }
-            } else if (headerRefreshing) {
-                val elapsed = android.os.SystemClock.elapsedRealtime() - busySince
-                if (elapsed < MIN_REFRESHING_SHOWN_MS) delay(MIN_REFRESHING_SHOWN_MS - elapsed)
-                // 保底期间可能又起一轮新刷新：只有确实空闲才收起
-                if (!refreshing(requestState.value)) headerRefreshing = false
+            } else {
+                armed = true
+                if (headerRefreshing) {
+                    val elapsed = android.os.SystemClock.elapsedRealtime() - busySince
+                    if (elapsed < MIN_REFRESHING_SHOWN_MS) delay(MIN_REFRESHING_SHOWN_MS - elapsed)
+                    // 保底期间可能又起一轮新刷新：只有确实空闲才收起
+                    if (!refreshing(requestState.value)) headerRefreshing = false
+                }
             }
         }
     }
@@ -67,11 +70,16 @@ internal fun <T> CandyPullToRefresh(
             onRefresh()
             // 回读而非强制置 true：onRefresh 可能不产生状态发射（如刷新已在途被合并），
             // 强制置 true 后 collector 无事件收尾 → 刷新头永久转圈
-            headerRefreshing = refreshing(requestState.value)
+            if (refreshing(requestState.value)) {
+                busySince = android.os.SystemClock.elapsedRealtime()
+                headerRefreshing = true
+            } else {
+                headerRefreshing = false
+            }
         },
         pullToRefreshState = pullToRefreshState,
         topAppBarScrollBehavior = topAppBarScrollBehavior,
-        contentPadding = PaddingValues(top = topOffset + 9.dp),
+        contentPadding = PaddingValues(top = topOffset + 2.dp),
         color = scheme.primaryVariant, // 薄荷主色：与全应用活动色统一
         refreshTexts = listOf(
             stringResource(R.string.refresh_pull),

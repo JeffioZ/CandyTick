@@ -1,16 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- mono：几何同步（1.10x 与彩版对齐） -->
+<!-- Android 13+ 桌面主题单色层（极简节拍环，略加粗补偿单色着色观感） -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
     <path
-        android:pathData="M54,54 m-17.6,0 a17.6,17.6 0 1,1 35.2,0 a17.6,17.6 0 1,1 -35.2,0"
         android:fillColor="#00000000"
+        android:pathData="M75.29,51.01 A21.5,21.5 0 1,1 56.99,32.71"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="7.7" />
+        android:strokeLineCap="round"
+        android:strokeWidth="6.0" />
+
     <path
-        android:pathData="M54,54 m-9.35,0 a9.35,9.35 0 1,1 18.7,0 a9.35,9.35 0 1,1 -18.7,0"
-        android:fillColor="#FFFFFFFF" />
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,54 m-8.8,0 a8.8,8.8 0 1,1 17.6,0 a8.8,8.8 0 1,1 -17.6,0" />
+
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M69.20,38.80 m-4.0,0 a4.0,4.0 0 1,1 8.0,0 a4.0,4.0 0 1,1 -8.0,0" />
 </vector>

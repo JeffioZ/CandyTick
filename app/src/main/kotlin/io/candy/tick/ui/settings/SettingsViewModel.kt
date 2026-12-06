@@ -76,6 +76,7 @@ class SettingsViewModel(
     private val displayedRateLimit = MutableStateFlow(githubApi.rateLimit.value)
     private var tokenValidation: Job? = null
     private var rateLimitJob: Job? = null
+    @Volatile private var lastRateLimitSuccessMs: Long = 0L
     private val localVersion = selfUpdater.localVersionName()
 
     private val tokenTransient = combine(tokenInput, tokenTest, rateLimitLoading, ::TokenTransient)
@@ -128,6 +129,10 @@ class SettingsViewModel(
 
     fun setThemeMode(mode: ThemeMode) {
         mutateSettings { it.copy(themeMode = mode) }
+    }
+
+    fun setDynamicColor(enabled: Boolean) {
+        mutateSettings { it.copy(dynamicColor = enabled) }
     }
 
     fun setAppIconMode(mode: AppIconMode) {
@@ -191,10 +196,12 @@ class SettingsViewModel(
                     tokenTest.value = TokenTest.SAVE_FAILED
                     return@launch
                 }
-                // 保存成功后才清被拒标记：失败时保留提示，避免「坏 Token 仍在用且不再提示被拒」
+                // 保存成功后才清被拒标记与旧 5000 额度，避免匿名模式下继续残留旧额度数字
                 githubApi.clearTokenRejected()
+                displayedRateLimit.value = null
+                lastRateLimitSuccessMs = 0L
                 tokenTest.value = TokenTest.REMOVED
-                refreshRateLimit()
+                refreshRateLimit(force = true)
                 return@launch
             }
             tokenTest.value = TokenTest.TESTING
@@ -212,7 +219,8 @@ class SettingsViewModel(
                         validation.rateLimit?.let {
                             githubApi.applyRateLimit(it)
                             displayedRateLimit.value = it
-                        } ?: refreshRateLimit()
+                            lastRateLimitSuccessMs = android.os.SystemClock.elapsedRealtime()
+                        } ?: refreshRateLimit(force = true)
                         TokenTest.VALID
                     }
                     GitHubApi.TokenValidation.Invalid -> TokenTest.INVALID
@@ -228,12 +236,22 @@ class SettingsViewModel(
     }
 
     /** 免费查询当前 GitHub core 额度，并在已有 Token 但未缓存用户名时顺手补拉一次 */
-    fun refreshRateLimit() {
+    fun refreshRateLimit(force: Boolean = false, onFailed: (() -> Unit)? = null) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!force && (rateLimitJob?.isActive == true || (lastRateLimitSuccessMs > 0L && now - lastRateLimitSuccessMs < 5_000L))) {
+            return
+        }
         rateLimitJob?.cancel()
         rateLimitJob = viewModelScope.launch {
             rateLimitLoading.value = true
             try {
-                githubApi.fetchRateLimit()?.let { displayedRateLimit.value = it }
+                val fetched = githubApi.fetchRateLimit()
+                if (fetched != null) {
+                    displayedRateLimit.value = fetched
+                    lastRateLimitSuccessMs = android.os.SystemClock.elapsedRealtime()
+                } else if (force) {
+                    onFailed?.invoke()
+                }
                 val settings = repository.state.value.settings
                 if (!settings.githubToken.isNullOrBlank() &&
                     settings.githubUsername.isNullOrBlank() &&

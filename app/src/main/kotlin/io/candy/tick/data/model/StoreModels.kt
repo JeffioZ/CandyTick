@@ -92,6 +92,7 @@ data class StoreAppChecks(
 /** 应用商店监控设置（精简开关 + 单应用跳过/固定来源）。 */
 @Serializable
 data class StorePreferences(
+    val enabled: Boolean = true,
     val enabledStores: List<String> = emptyList(),
     val priorityCustomized: Boolean = false,
     val includeSystemApps: Boolean = false,
@@ -102,6 +103,8 @@ data class StorePreferences(
     val skippedVersions: Map<String, Long> = emptyMap(),
     val pinnedSources: Map<String, String> = emptyMap(),
 ) {
+    /** 总开关开启且至少启用了一个商店源时，才执行本机应用更新扫描、检查与通知。 */
+    val isActive: Boolean get() = enabled && enabledStores.isNotEmpty()
     val trackedPackages: Set<String> get() = excludedPackages + skippedVersions.keys + pinnedSources.keys
 }
 

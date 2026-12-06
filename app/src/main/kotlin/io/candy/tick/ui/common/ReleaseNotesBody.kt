@@ -51,7 +51,7 @@ internal fun ReleaseNotesBody(
             }
             BasicText(
                 text = notes,
-                style = MiuixTheme.textStyles.body2.copy(color = scheme.onBackground),
+                style = MiuixTheme.textStyles.paragraph.copy(color = scheme.onBackground),
                 modifier = baseModifier,
             )
         }

@@ -117,7 +117,7 @@ internal object XiaomiProtocol {
             "clientConfigVersion" to "447",
             "installDay" to "1",
             "launchDay" to "1",
-            "oaId" to "6f24320b1e9596bf",
+            // 不传固定 oaId：小米 updateinfo/v2 会按 oaId 做系统组件灰度分桶，写死常量会把所有设备锁进固定旧桶
             "network" to "unknown",
             "ro" to "unknown",
             "newUser" to "false",

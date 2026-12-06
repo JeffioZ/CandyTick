@@ -16,6 +16,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -53,7 +55,9 @@ import io.candy.tick.ui.common.TextFieldActionButton
 import io.candy.tick.ui.common.refreshRotation
 import io.candy.tick.ui.common.relTimeUntilString
 import io.candy.tick.ui.common.rememberMotionEnabled
-import io.candy.tick.ui.theme.LocalDarkTheme
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandyStroke
+import io.candy.tick.ui.theme.LocalCandySemanticColors
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -76,41 +80,34 @@ internal fun CacheCleanupSheet(
         onDismissRequest = { if (!state.cleaning) onDismiss() },
     ) {
         val scheme = MiuixTheme.colorScheme
-        val dark = LocalDarkTheme.current
         val motionEnabled = rememberMotionEnabled()
         val hasCache = !state.scanning && state.totalBytes > 0L
-        val neutralBadgeBg = if (io.candy.tick.ui.common.LocalAppBackdrop.current != null) {
-            if (dark) {
-                androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f)
-            } else {
-                androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.06f)
-            }
-        } else {
-            if (dark) scheme.secondary else scheme.surface
-        }
+        val neutralBadgeBg = scheme.surfaceContainerHigh
         val badgeBg by androidx.compose.animation.animateColorAsState(
-            targetValue = if (hasCache) scheme.primaryVariant.copy(alpha = 0.12f) else neutralBadgeBg,
+            targetValue = if (hasCache) scheme.primaryContainer else neutralBadgeBg,
             animationSpec = tween(if (motionEnabled) Motion.PHASE else 0),
             label = "cacheSummaryBadgeBg",
         )
         val badgeTint by androidx.compose.animation.animateColorAsState(
-            targetValue = if (hasCache) scheme.primaryVariant else scheme.onSurfaceContainerVariant,
+            targetValue = if (hasCache) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
             animationSpec = tween(if (motionEnabled) Motion.PHASE else 0),
             label = "cacheSummaryBadgeTint",
         )
         val cardBg = io.candy.tick.ui.common.sheetCardColor()
+        val cardShape = RoundedCornerShape(CandyRadius.Control)
         Column(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(top = 8.dp, bottom = 18.dp),
+                .padding(top = 4.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(cardBg),
+                    .clip(cardShape)
+                    .background(cardBg, cardShape)
+                    .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetDividerColor(), cardShape),
             ) {
                 CacheCategoryRow(
                     iconRes = R.drawable.ic_package,
@@ -372,23 +369,17 @@ internal fun CrashLogActionDialog(
 /** 崩溃日志底部次级清空按钮：中性底 + 低调警示色，不抢三列主操作风头 */
 @Composable
 private fun CrashLogClearButton(onClick: () -> Unit) {
-    val scheme = MiuixTheme.colorScheme
-    val dark = LocalDarkTheme.current
-    val baseBg = if (io.candy.tick.ui.common.LocalAppBackdrop.current != null) {
-        if (dark) {
-            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.06f)
-        } else {
-            androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.045f)
-        }
-    } else {
-        scheme.secondary
-    }
+    val semantic = LocalCandySemanticColors.current
+    val baseBg = io.candy.tick.ui.common.sheetCardColor()
     val (press, pressColor) = io.candy.tick.ui.common.rememberRowPressTint(surface = baseBg)
+    val shape = RoundedCornerShape(CandyRadius.Control)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(pressColor)
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(pressColor, shape)
+            .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetDividerColor(), shape)
             .clickable(
                 interactionSource = press,
                 indication = null,
@@ -402,13 +393,13 @@ private fun CrashLogClearButton(onClick: () -> Unit) {
         Icon(
             imageVector = ImageVector.vectorResource(R.drawable.ic_delete),
             contentDescription = null,
-            tint = scheme.error,
+            tint = semantic.error,
             modifier = Modifier.size(16.dp),
         )
         Text(
             text = stringResource(R.string.crash_log_clear),
             style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
-            color = scheme.error,
+            color = semantic.error,
             maxLines = 1,
         )
     }
@@ -422,14 +413,15 @@ private fun ActionSourceCard(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val cardShape = RoundedCornerShape(16.dp)
-    val badgeShape = RoundedCornerShape(12.dp)
+    val cardShape = RoundedCornerShape(CandyRadius.Card)
+    val badgeShape = RoundedCornerShape(CandyRadius.Control)
     val cardBg = io.candy.tick.ui.common.sheetCardColor()
     val (press, pressColor) = io.candy.tick.ui.common.rememberRowPressTint(surface = cardBg)
     Column(
         modifier = modifier
             .clip(cardShape)
-            .background(pressColor)
+            .background(pressColor, cardShape)
+            .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetDividerColor(), cardShape)
             .clickable(
                 interactionSource = press,
                 indication = null,
@@ -444,13 +436,13 @@ private fun ActionSourceCard(
             modifier = Modifier
                 .size(44.dp)
                 .clip(badgeShape)
-                .background(scheme.primaryVariant.copy(alpha = 0.12f)),
+                .background(scheme.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = ImageVector.vectorResource(iconRes),
                 contentDescription = null,
-                tint = scheme.primaryVariant,
+                tint = scheme.onPrimaryContainer,
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -477,18 +469,19 @@ internal fun TokenDialog(
     onToggleVisible: () -> Unit,
     onTokenInput: (String) -> Unit,
     onSaveAndTest: () -> Unit,
-    onRefreshRateLimit: () -> Unit,
+    onRefreshRateLimit: (force: Boolean, onFailed: (() -> Unit)?) -> Unit,
     onOpenHelp: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    // 打开弹窗免费刷新一次当前额度；仅未配 Token 或当前 Token 被拒时自动聚焦输入，查额度不弹键盘糊脸
+    val networkErrorMsg = stringResource(R.string.token_network_error)
+    // 打开弹窗免费刷新一次当前额度（自动复用 5 秒内已有请求）；仅未配 Token 或当前 Token 被拒时自动聚焦输入
     val tokenFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(show) {
         if (show) {
-            onRefreshRateLimit()
+            onRefreshRateLimit(false, null)
             if (state.settings.githubToken.isNullOrBlank() || state.tokenRejected) {
                 kotlinx.coroutines.delay(150)
                 runQuietly { tokenFocus.requestFocus() }
@@ -505,7 +498,7 @@ internal fun TokenDialog(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(top = 8.dp),
+                .padding(top = 4.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // 账号与 API 额度卡：未填展示匿名额度，已填展示 @用户名 + 认证额度，免费接口实时刷新
@@ -515,15 +508,24 @@ internal fun TokenDialog(
                 tokenRejected = state.tokenRejected,
                 rateLimit = state.rateLimit,
                 loading = state.rateLimitLoading,
-                onRefresh = onRefreshRateLimit,
+                onRefresh = {
+                    onRefreshRateLimit(true) {
+                        io.candy.tick.ui.common.Feedback.show(networkErrorMsg, isError = true)
+                    }
+                },
             )
-            // 说明（左对齐：sheet 内容语言；居中是对话框时代遗产）
+            // 说明（左对齐 + LineBreak.Heading 防大字号下末尾孤儿折行）
             Text(
                 text = stringResource(R.string.settings_token_hint),
-                style = MiuixTheme.textStyles.footnote1,
+                style = MiuixTheme.textStyles.footnote1.copy(
+                    lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
+                ),
                 color = scheme.onBackgroundVariant,
             )
-            // 输入框：单行密码式，眼睛切换在原生 trailingIcon 槽位（48dp 触控）
+            val tokenSettled = state.tokenTest == SettingsViewModel.TokenTest.VALID ||
+                state.tokenTest == SettingsViewModel.TokenTest.REMOVED
+            val removingToken = state.tokenInput.isBlank() && !state.settings.githubToken.isNullOrBlank()
+            // 输入框：单行密码式，眼睛切换在原生 trailingIcon 槽位（48dp 触控），键盘「完成」直接触发验证保存
             CandyTextField(
                 value = state.tokenInput,
                 // Token 不设前端长度上限：官方无长度文档，正确性由 Save & verify 的
@@ -537,6 +539,18 @@ internal fun TokenDialog(
                 maskPassword = !tokenVisible,
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                     keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                ),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                    onDone = {
+                        if (state.tokenTest != SettingsViewModel.TokenTest.TESTING &&
+                            (state.tokenInput.isNotBlank() || removingToken)
+                        ) {
+                            focusManager.clearFocus()
+                            keyboard?.hide()
+                            onSaveAndTest()
+                        }
+                    },
                 ),
                 trailingIcon = {
                     TextFieldActionButton(
@@ -562,9 +576,6 @@ internal fun TokenDialog(
                 else -> null
             }
             // 满宽主按钮：验证或移除成功后原地切「完成」一键关闭，重新编辑输入框自动复位
-            val tokenSettled = state.tokenTest == SettingsViewModel.TokenTest.VALID ||
-                state.tokenTest == SettingsViewModel.TokenTest.REMOVED
-            val removingToken = state.tokenInput.isBlank() && !state.settings.githubToken.isNullOrBlank()
             Column {
                 androidx.compose.animation.AnimatedVisibility(
                     visible = tokenStatus != null,
@@ -580,6 +591,7 @@ internal fun TokenDialog(
                     lastStatus?.let { (isValid, resId) ->
                         Column(modifier = Modifier.padding(bottom = 10.dp)) {
                             if (isValid) {
+                                val semantic = LocalCandySemanticColors.current
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -587,13 +599,13 @@ internal fun TokenDialog(
                                     Icon(
                                         imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
                                         contentDescription = null,
-                                        tint = scheme.primaryVariant,
+                                        tint = semantic.success,
                                         modifier = Modifier.size(16.dp),
                                     )
                                     Text(
                                         text = stringResource(resId),
                                         style = MiuixTheme.textStyles.footnote1,
-                                        color = scheme.primaryVariant,
+                                        color = semantic.success,
                                     )
                                 }
                             } else {
@@ -647,8 +659,9 @@ private fun TokenRateLimitCard(
     onRefresh: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val semantic = LocalCandySemanticColors.current
     val motionEnabled = rememberMotionEnabled()
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(CandyRadius.Control)
     val cardBg = io.candy.tick.ui.common.sheetCardColor()
     val identityLabel = when {
         tokenRejected -> stringResource(R.string.token_quota_rejected_mode)
@@ -656,14 +669,15 @@ private fun TokenRateLimitCard(
         hasToken -> stringResource(R.string.token_quota_auth_mode)
         else -> stringResource(R.string.token_quota_anon_mode)
     }
-    val identityColor = if (tokenRejected) scheme.onErrorContainer else scheme.onSurfaceContainer
+    val identityColor = if (tokenRejected) semantic.error else scheme.onSurfaceContainer
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(cardBg)
-            // 右侧 0dp 配合 44dp 刷新热区，使 16dp 图标右缘正好落在 14dp 线（与下方进度条右端及左缘对齐）
+            .background(cardBg, shape)
+            .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetDividerColor(), shape)
+            // 右侧 0dp 配合 48dp 刷新热区，使 16dp 图标右缘自然与下方进度条对齐
             .padding(start = 14.dp, end = 0.dp, top = 4.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -674,8 +688,8 @@ private fun TokenRateLimitCard(
         ) {
             val dotColor by androidx.compose.animation.animateColorAsState(
                 targetValue = when {
-                    tokenRejected -> scheme.onErrorContainer
-                    hasToken -> scheme.primaryVariant
+                    tokenRejected -> semantic.error
+                    hasToken -> semantic.success
                     else -> scheme.onBackgroundVariant.copy(alpha = 0.45f)
                 },
                 animationSpec = tween(if (motionEnabled) Motion.PHASE else 0),
@@ -717,10 +731,10 @@ private fun TokenRateLimitCard(
                 val (refreshPress, refreshBg) = io.candy.tick.ui.common.rememberRowPressTint(
                     surface = androidx.compose.ui.graphics.Color.Transparent,
                 )
-                // 44×48dp 触控热区包住 32dp 按压圆与 16dp 图标：图标右缘精准落在 14dp 线，与下方进度条右端对齐
+                // 48×48dp 触控热区包住 32dp 按压圆与 16dp 图标
                 Box(
                     modifier = Modifier
-                        .size(width = 44.dp, height = 48.dp)
+                        .size(48.dp)
                         .clickable(
                             enabled = !spinning,
                             interactionSource = refreshPress,
@@ -755,8 +769,13 @@ private fun TokenRateLimitCard(
             targetState = rateLimit != null,
             modifier = Modifier.padding(end = 14.dp),
             transitionSpec = {
-                val spec = tween<Float>(if (motionEnabled) Motion.PHASE else 0)
-                (fadeIn(spec) togetherWith fadeOut(spec)).using(SizeTransform(clip = false))
+                if (motionEnabled) {
+                    val spec = tween<Float>(Motion.PHASE)
+                    (fadeIn(spec) togetherWith fadeOut(spec)).using(SizeTransform(clip = false))
+                } else {
+                    (androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None)
+                        .using(SizeTransform(clip = false) { _, _ -> androidx.compose.animation.core.snap() })
+                }
             },
             label = "tokenRateLimitBody",
         ) { hasData ->
@@ -767,14 +786,16 @@ private fun TokenRateLimitCard(
                 } else 0f
                 val animatedFraction by animateFloatAsState(
                     targetValue = targetFraction,
-                    animationSpec = tween(if (motionEnabled) Motion.PROGRESS else 0),
+                    animationSpec = if (motionEnabled) {
+                        tween(Motion.PROGRESS, easing = androidx.compose.animation.core.LinearEasing)
+                    } else androidx.compose.animation.core.snap(),
                     label = "rateLimitBar",
                 )
                 val barColor by androidx.compose.animation.animateColorAsState(
                     targetValue = if (tokenRejected || targetFraction < 0.2f) {
-                        scheme.onErrorContainer
+                        semantic.error
                     } else {
-                        scheme.primaryVariant
+                        scheme.primary
                     },
                     animationSpec = tween(if (motionEnabled) Motion.PHASE else 0),
                     label = "rateLimitBarColor",

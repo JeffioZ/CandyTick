@@ -44,13 +44,14 @@ import io.candy.tick.ui.common.FooterText
 import io.candy.tick.ui.common.InlineErrorRow
 import io.candy.tick.ui.common.LoadingDots
 import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.common.SKELETON_STATIC_ALPHA
 import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.rememberSkeletonPulseState
 import io.candy.tick.ui.common.skeletonBaseColor
 import io.candy.tick.ui.detail.DetailViewModel.DetailTab
+import io.candy.tick.ui.theme.CandyCard
 import kotlinx.coroutines.delay
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal val HistoryItemSpacing = 10.dp
@@ -133,12 +134,12 @@ private fun HistorySkeletonLines(tab: DetailTab, index: Int, modifier: Modifier)
     val baseColor = skeletonBaseColor()
     val pulseState = rememberSkeletonPulseState()
     Canvas(modifier.padding(horizontal = 16.dp)) {
-        // 在 draw 阶段读动画值，零重组开销；系统关闭动画时静态显示
-        val color = baseColor.copy(alpha = baseColor.alpha * (pulseState?.value ?: 0.85f))
+        // 在 draw 阶段读动画值，零重组开销；系统关闭动画时静态显示 0.65（DESIGN.md §4.2）
+        val color = baseColor.copy(alpha = pulseState?.value ?: SKELETON_STATIC_ALPHA)
         val gap = 8.dp.toPx()
         val meta = 8.dp.toPx()
         val title = if (tab == DetailTab.COMMITS) 12.dp.toPx() else 14.dp.toPx()
-        val radius = CornerRadius(4.dp.toPx())
+        val radius = CornerRadius(8.dp.toPx())
         val titleWidth = size.width * if (index % 2 == 0) 0.76f else 0.60f
         val top = ((size.height - title - meta - gap) / 2f).coerceAtLeast(0f)
         fun bar(x: Float, y: Float, width: Float, height: Float) {
@@ -182,7 +183,7 @@ internal fun LazyListScope.historyPlaceholders(tab: DetailTab, count: Int, motio
             fadeOutSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
         ) else Modifier
         val gapModifier = if (tab == DetailTab.COMMITS) Modifier.padding(bottom = HistoryItemSpacing) else Modifier
-        Card(reveal.then(gapModifier).fillMaxWidth().historyLoadingSemantics(index)) {
+        CandyCard(reveal.then(gapModifier).fillMaxWidth().historyLoadingSemantics(index)) {
             HistorySkeletonLines(tab, index, Modifier.fillMaxWidth().height(tab.placeholderHeight))
         }
     }

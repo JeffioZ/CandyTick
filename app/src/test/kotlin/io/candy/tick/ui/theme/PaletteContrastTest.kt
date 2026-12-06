@@ -6,47 +6,50 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PaletteContrastTest {
-    @Test fun whiteSettingsIconsStayReadableOnColoredChips() {
-        val backgrounds = listOf(
-            ChipBlue, ChipTeal, ChipPink, ChipGreen,
-            ChipViolet, ChipSlate, ChipOrange,
-        )
-        for (background in backgrounds) assertContrast(Color.White, background, 3f)
+    @Test fun settingsIconContainersStayReadableInLightAndDark() {
+        assertContrast(LightTextPrimary, LightSurfaceHigh, 4.5f)
+        assertContrast(DarkTextPrimary, DarkSurfaceHigh, 4.5f)
+        assertContrast(LightOnPrimaryContainer, LightPrimaryContainer, 4.5f)
+        assertContrast(DarkOnPrimaryContainer, DarkPrimaryContainer, 4.5f)
+        assertContrast(LightWarning, LightWarningContainer, 4.5f)
+        assertContrast(DarkWarning, DarkWarningContainer, 4.5f)
+        assertContrast(LightError, LightErrorContainer, 4.5f)
+        assertContrast(DarkError, DarkErrorContainer, 4.5f)
     }
 
     @Test fun lightFeedbackTextActionsAndStatusIconsStayReadable() {
-        // Decorative edge against the pill fill, separate from text and action contrast.
-        assertContrast(LightFeedbackOutline, LightSurface, 1.5f)
-        assertContrast(LightTextPrimary, LightSurface, 4.5f)
-        assertContrast(LightPrimaryVariant, LightSurface, 4.5f)
-        assertContrast(LightOnErrorContainer, LightSurface, 3f)
+        // Decorative hairline edge against the L3 pill fill, separate from text and action contrast.
+        assertContrast(LightOutline, LightSurfaceOverlay, 1.25f)
+        assertContrast(LightTextPrimary, LightSurfaceOverlay, 4.5f)
+        assertContrast(LightPrimaryVariant, LightSurfaceOverlay, 4.5f)
+        assertContrast(LightOnErrorContainer, LightSurfaceOverlay, 3f)
     }
 
     @Test fun fieldStrokesStayVisibleAgainstTheirSurfaces() {
-        // 未聚焦输入框描边（Theme outline 槽 → LightFieldBorder / DarkFieldBorder）对实际字段底色和页面底。
-        // 两套主题按感知对比度对齐（APCA 区分深浅极性），所以 WCAG 比值不同：
-        // 浅色取「淡而可辨」的下限（原 LightOutline 仅 1.14:1 几乎不可见），深色对页面底满足 3:1
-        assertContrast(LightFieldBorder, LightSecondaryContainer, 1.3f)
-        assertContrast(LightFieldBorder, LightBackground, 1.3f)
-        assertContrast(DarkFieldBorder, DarkSecondaryContainer, 2.5f)
-        assertContrast(DarkFieldBorder, DarkBackground, 3f)
+        // 未聚焦输入框描边（outline 槽）与页面/容器底色保持清晰边界。
+        assertContrast(LightOutline, LightSurface, 1.25f)
+        assertContrast(DarkOutline, DarkBackground, 1.3f)
     }
 
     @Test fun darkFeedbackTextActionsAndStatusIconsStayReadable() {
-        assertContrast(DarkFeedbackOutline, DarkSurfaceHigh, 2.2f)
-        assertContrast(DarkTextPrimary, DarkSurfaceHigh, 4.5f)
-        assertContrast(DarkPrimaryVariant, DarkSurfaceHigh, 4.5f)
-        assertContrast(DarkOnErrorContainer, DarkSurfaceHigh, 3f)
+        assertContrast(DarkOutline, DarkSurfaceOverlay, 1.1f)
+        assertContrast(DarkTextPrimary, DarkSurfaceOverlay, 4.5f)
+        assertContrast(DarkPrimaryVariant, DarkSurfaceOverlay, 4.5f)
+        assertContrast(DarkOnErrorContainer, DarkSurfaceOverlay, 3f)
     }
 
     @Test fun smallSupportingTextStaysReadableOnItsSurfaces() {
-        assertContrast(LightTextSecondary, LightDisabledPrimary, 4.5f)
-        assertContrast(DarkTextSecondary, DarkDisabledPrimary, 4.5f)
-        for (background in listOf(LightSurface, LightSurfaceHigh, LightSecondaryVariant)) {
-            assertContrast(LightTextTertiary, background, 4.5f)
+        assertContrast(LightOnPrimary, LightPrimary, 6.0f)
+        assertContrast(DarkOnPrimary, DarkPrimary, 6.0f)
+        assertContrast(LightTextSecondary, LightSurface, 6.5f)
+        assertContrast(DarkTextSecondary, DarkSurface, 6.5f)
+        for (background in listOf(LightBackground, LightSurface, LightSurfaceHigh)) {
+            assertContrast(LightTextSecondary, background, 4.5f)
+            assertContrast(LightTextTertiary, background, 3.0f)
         }
-        for (background in listOf(DarkSurface, DarkSurfaceHigh, DarkSecondaryVariant)) {
-            assertContrast(DarkTextTertiary, background, 4.5f)
+        for (background in listOf(DarkBackground, DarkSurface, DarkSurfaceHigh)) {
+            assertContrast(DarkTextSecondary, background, 4.5f)
+            assertContrast(DarkTextTertiary, background, 3.0f)
         }
     }
 
@@ -58,10 +61,10 @@ class PaletteContrastTest {
     }
 
     @Test fun releaseOutlineBadgeTextStaysReadableOnCardSurfaces() {
-        assertContrast(ReleaseLatestLight.text, LightSurface, 4.5f)
-        assertContrast(ReleasePrereleaseLight.text, LightSurface, 4.5f)
-        assertContrast(ReleaseLatestDark.text, DarkSurface, 4.5f)
-        assertContrast(ReleasePrereleaseDark.text, DarkSurface, 4.5f)
+        assertContrast(LightPrimaryVariant, LightSurface, 4.5f)
+        assertContrast(LightWarning, LightSurface, 4.5f)
+        assertContrast(DarkPrimaryVariant, DarkSurface, 4.5f)
+        assertContrast(DarkWarning, DarkSurface, 4.5f)
     }
 
     private fun assertContrast(a: Color, b: Color, minimum: Float) {

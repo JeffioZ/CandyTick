@@ -2,7 +2,10 @@ package io.candy.tick.ui.common
 
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -48,6 +51,9 @@ object Motion {
     /** 面板档 */
     const val PANEL = 220
 
+    /** 导航转场档（Navigation 3 前进/返回与预测性返回） */
+    const val NAV = 260
+
     /** 进度平滑档 */
     const val PROGRESS = 300
 
@@ -63,8 +69,16 @@ internal fun <S> AnimatedContentTransitionScope<S>.downloadActionTransition(
     duration: Int = Motion.PHASE,
     clip: Boolean = false,
 ): ContentTransform {
-    val enter = fadeIn(tween(duration)) + slideInVertically(tween(duration)) { it / 6 }
-    return (enter togetherWith fadeOut(tween(duration))).using(SizeTransform(clip = clip) { _, _ -> tween(duration) })
+    if (duration <= 0) {
+        return (EnterTransition.None togetherWith ExitTransition.None).using(
+            SizeTransform(clip = clip) { _, _ -> snap() },
+        )
+    }
+    val enter = fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate))
+    val exit = fadeOut(tween(Motion.PRESS))
+    return (enter togetherWith exit).using(
+        SizeTransform(clip = clip) { _, _ -> tween(duration, easing = Motion.Decelerate) },
+    )
 }
 
 private val LocalMotionEnabled = compositionLocalOf { true }

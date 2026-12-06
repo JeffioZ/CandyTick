@@ -26,7 +26,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -43,10 +42,23 @@ import androidx.compose.ui.unit.sp
 import io.candy.tick.R
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.rememberMotionEnabled
+import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalDarkTheme
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+// 同心圆角约束：外圈选中环圆角 = 内缩略图圆角(14dp) + 环宽与呼吸缝(5dp) = 19dp
+private val VisualThumbCorner = 14.dp
+private val VisualRingPadding = 5.dp
+private val VisualRingCorner = VisualThumbCorner + VisualRingPadding
+
+// 可视化缩略图底色：深色用 L1(#171A20) 与 L3(#252A34) 拉开明度差，浅色用 L2(#EAEFF5) 与 L3(#FFFFFF) 拉开明度差
+@Composable
+private fun visualPickerTileColor(): androidx.compose.ui.graphics.Color {
+    val scheme = MiuixTheme.colorScheme
+    return if (LocalDarkTheme.current) scheme.surfaceContainer else scheme.surfaceContainerHigh
+}
 
 /** 桌面图标三档可视化选择弹层：3 枚通透大图标 + 外呼吸选中环（跟随系统垂直正中对称双拼） */
 @Composable
@@ -140,7 +152,7 @@ internal fun ThemeModePickerSheet(
     }
 }
 
-/** 同步频率四档可视化选择弹层：单行 4 列横排（与深浅模式 / 桌面图标 / 应用语言同款外呼吸选中环） */
+/** 同步频率四档可视化选择弹层：2×2 宫格（大字号/窄屏不挤碰，与深浅模式/图标/语言同款外呼吸选中环） */
 @Composable
 internal fun SyncFrequencyPickerSheet(
     show: Boolean,
@@ -153,30 +165,42 @@ internal fun SyncFrequencyPickerSheet(
         title = stringResource(R.string.settings_sync_frequency),
         onDismissRequest = onDismiss,
     ) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Max)
-                    .selectableGroup()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 0.dp, bottom = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(
-                    io.candy.tick.data.model.SyncFrequency.ON_OPEN,
-                    io.candy.tick.data.model.SyncFrequency.EVERY_6_HOURS,
-                    io.candy.tick.data.model.SyncFrequency.EVERY_12_HOURS,
-                    io.candy.tick.data.model.SyncFrequency.DAILY,
-                ).forEach { freq ->
-                    val isSelected = selected == freq
-                    VisualPickerOption(
-                        label = frequencyLabel(freq),
-                        selected = isSelected,
-                        onClick = { onSelect(freq) },
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                    ) {
-                        SyncFrequencyThumbnail(frequency = freq, selected = isSelected)
+        val rows = listOf(
+            listOf(
+                io.candy.tick.data.model.SyncFrequency.ON_OPEN,
+                io.candy.tick.data.model.SyncFrequency.EVERY_6_HOURS,
+            ),
+            listOf(
+                io.candy.tick.data.model.SyncFrequency.EVERY_12_HOURS,
+                io.candy.tick.data.model.SyncFrequency.DAILY,
+            ),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .selectableGroup()
+                .padding(horizontal = 20.dp)
+                .padding(top = 0.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            rows.forEach { pair ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    pair.forEach { freq ->
+                        val isSelected = selected == freq
+                        VisualPickerOption(
+                            label = frequencyLabel(freq),
+                            selected = isSelected,
+                            onClick = { onSelect(freq) },
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        ) {
+                            SyncFrequencyThumbnail(frequency = freq, selected = isSelected)
+                        }
                     }
                 }
             }
@@ -191,14 +215,8 @@ private fun SyncFrequencyThumbnail(
     selected: Boolean,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val dark = LocalDarkTheme.current
-    val thumbShape = RoundedCornerShape(14.dp)
-    val baseSurface = io.candy.tick.ui.common.sheetCardColor()
-    val tileBg = if (selected) {
-        scheme.primaryVariant.copy(alpha = if (dark) 0.16f else 0.10f).compositeOver(baseSurface)
-    } else {
-        baseSurface
-    }
+    val thumbShape = RoundedCornerShape(VisualThumbCorner)
+    val tileBg = visualPickerTileColor()
     val fgColor = if (selected) scheme.primaryVariant else scheme.onSurface
     val baseDensity = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1f)) {
@@ -207,7 +225,7 @@ private fun SyncFrequencyThumbnail(
                 .size(52.dp)
                 .clip(thumbShape)
                 .background(tileBg)
-                .border(0.5.dp, io.candy.tick.ui.common.sheetDividerColor(), thumbShape)
+                .border(CandyStroke.Hairline, scheme.outline, thumbShape)
                 .clearAndSetSemantics {},
             contentAlignment = Alignment.Center,
         ) {
@@ -286,15 +304,9 @@ internal fun LanguagePickerSheet(
 @Composable
 private fun LanguageThumbnail(language: String, selected: Boolean) {
     val scheme = MiuixTheme.colorScheme
-    val dark = LocalDarkTheme.current
-    val thumbShape = RoundedCornerShape(14.dp)
+    val thumbShape = RoundedCornerShape(VisualThumbCorner)
     val fgColor = if (selected) scheme.primaryVariant else scheme.onSurface
-    val baseSurface = io.candy.tick.ui.common.sheetCardColor()
-    val tileBg = if (selected) {
-        scheme.primaryVariant.copy(alpha = if (dark) 0.16f else 0.10f).compositeOver(baseSurface)
-    } else {
-        baseSurface
-    }
+    val tileBg = visualPickerTileColor()
     val baseDensity = LocalDensity.current
     // 缩略图内为图形化徽章（下方已有随系统缩放的可读标题），锁定 fontScale=1f 防大字号下挤碰裁切
     CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1f)) {
@@ -303,7 +315,7 @@ private fun LanguageThumbnail(language: String, selected: Boolean) {
                 .size(56.dp)
                 .clip(thumbShape)
                 .background(tileBg)
-                .border(0.5.dp, io.candy.tick.ui.common.sheetDividerColor(), thumbShape)
+                .border(CandyStroke.Hairline, scheme.outline, thumbShape)
                 .clearAndSetSemantics {},
             contentAlignment = Alignment.Center,
         ) {
@@ -345,9 +357,9 @@ private fun VisualPickerOption(
     val scheme = MiuixTheme.colorScheme
     val motionEnabled = rememberMotionEnabled()
     val hitShape = RoundedCornerShape(16.dp)
-    val ringShape = RoundedCornerShape(19.dp)
+    val ringShape = RoundedCornerShape(VisualRingCorner)
     val ringColor by androidx.compose.animation.animateColorAsState(
-        targetValue = if (selected) scheme.primaryVariant else androidx.compose.ui.graphics.Color.Transparent,
+        targetValue = if (selected) scheme.primaryVariant else scheme.primaryVariant.copy(alpha = 0f),
         animationSpec = tween(if (motionEnabled) Motion.PHASE else 0),
         label = "visualPickerRing",
     )
@@ -374,11 +386,11 @@ private fun VisualPickerOption(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // 外圈 2dp 主题绿选中环 + 3dp 呼吸缝（与桌面图标选择器共用）
+        // 外圈 2dp 主题主色选中环 + 3dp 呼吸缝（与桌面图标选择器共用）
         androidx.compose.foundation.layout.Box(
             modifier = Modifier
                 .border(2.dp, ringColor, ringShape)
-                .padding(5.dp),
+                .padding(VisualRingPadding),
             contentAlignment = Alignment.Center,
         ) {
             thumbnail()
@@ -397,16 +409,16 @@ private fun VisualPickerOption(
     }
 }
 
-/** 迷你深浅界面 56dp 缩略预览（100% 取自 Color.kt 真实双色板，柔和薄荷双卡 + 跟随系统垂直正中双拼） */
+/** 迷你深浅界面 56dp 缩略预览（100% 取自 Color.kt Mineral Cobalt 双色板 + 跟随系统垂直正中双拼） */
 @Composable
 private fun ThemeModeThumbnail(mode: io.candy.tick.data.model.ThemeMode) {
-    val thumbShape = RoundedCornerShape(14.dp)
+    val thumbShape = RoundedCornerShape(VisualThumbCorner)
 
     androidx.compose.foundation.Canvas(
         modifier = Modifier
             .size(56.dp)
             .clip(thumbShape)
-            .border(0.5.dp, io.candy.tick.ui.common.sheetDividerColor(), thumbShape),
+            .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetDividerColor(), thumbShape),
     ) {
         fun drawMiniUi(dark: Boolean) {
             val bg = if (dark) io.candy.tick.ui.theme.DarkBackground else io.candy.tick.ui.theme.LightBackground
@@ -425,7 +437,7 @@ private fun ThemeModeThumbnail(mode: io.candy.tick.data.model.ThemeMode) {
             val cardW = w - pad * 2
             val r = androidx.compose.ui.geometry.CornerRadius(w * 0.10f, w * 0.10f)
 
-            // 上方仓库卡片：淡薄荷圆角方徽章 + 小绿点 + 两行骨架
+            // 上方仓库卡片：钴蓝容器圆角方徽章 + 主色圆点 + 两行骨架
             val c1Top = h * 0.143f
             val c1H = h * 0.34f
             drawRoundRect(
@@ -462,7 +474,7 @@ private fun ThemeModeThumbnail(mode: io.candy.tick.data.model.ThemeMode) {
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(4f, 4f),
             )
 
-            // 下方次卡片：PrimaryContainer 柔和薄荷胶囊 + 小绿点 + 细强调条
+            // 下方次卡片：PrimaryContainer 浅钴蓝胶囊 + 主色圆点 + 细强调条
             val c2Top = c1Top + c1H + h * 0.062f
             val c2H = h * 0.312f
             drawRoundRect(
@@ -517,96 +529,9 @@ private fun ThemeModeThumbnail(mode: io.candy.tick.data.model.ThemeMode) {
     }
 }
 
-/** 按桌面自适应图标真实几何比例绘制 56dp 缩略图（同步 B2 · 1.10x，跟随系统垂直正中对称双拼） */
+/** 按桌面自适应图标真实几何比例绘制 56dp 缩略图（极简节拍环 Mineral Cobalt） */
 @Composable
 private fun AppIconThumbnail(mode: io.candy.tick.data.model.AppIconMode) {
-    val iconShape = RoundedCornerShape(14.dp)
-
-    androidx.compose.foundation.Canvas(
-        modifier = Modifier
-            .size(56.dp)
-            .clip(iconShape)
-            .border(0.5.dp, io.candy.tick.ui.common.sheetDividerColor(), iconShape),
-    ) {
-        fun drawEcho(dark: Boolean) {
-            val bgBrush = androidx.compose.ui.graphics.Brush.radialGradient(
-                colors = if (dark) {
-                    listOf(androidx.compose.ui.graphics.Color(0xFF1F4B38), androidx.compose.ui.graphics.Color(0xFF0F251B))
-                } else {
-                    listOf(androidx.compose.ui.graphics.Color(0xFFFAF7EE), androidx.compose.ui.graphics.Color(0xFFECE6D5))
-                },
-                center = center,
-                radius = size.minDimension * 0.72f,
-            )
-            drawRect(brush = bgBrush)
-            val unit = size.minDimension / 72f
-            val glowBrush = androidx.compose.ui.graphics.Brush.radialGradient(
-                colorStops = if (dark) {
-                    arrayOf(
-                        0f to androidx.compose.ui.graphics.Color(0x525BD6A4),
-                        0.56f to androidx.compose.ui.graphics.Color(0x175BD6A4),
-                        1f to androidx.compose.ui.graphics.Color.Transparent,
-                    )
-                } else {
-                    arrayOf(
-                        0f to androidx.compose.ui.graphics.Color(0x3318936C),
-                        0.56f to androidx.compose.ui.graphics.Color(0x0D18936C),
-                        1f to androidx.compose.ui.graphics.Color.Transparent,
-                    )
-                },
-                center = center,
-                radius = 36.3f * unit,
-            )
-            drawCircle(brush = glowBrush, radius = 36.3f * unit)
-            drawCircle(
-                color = if (dark) androidx.compose.ui.graphics.Color(0x668BDEBB) else androidx.compose.ui.graphics.Color(0x8512825C),
-                radius = 24.2f * unit,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 4.95f * unit),
-            )
-            val innerBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                colors = if (dark) {
-                    listOf(androidx.compose.ui.graphics.Color(0xFF6EE0B4), androidx.compose.ui.graphics.Color(0xFF49C495))
-                } else {
-                    listOf(androidx.compose.ui.graphics.Color(0xFF179269), androidx.compose.ui.graphics.Color(0xFF0F7654))
-                },
-            )
-            drawCircle(
-                brush = innerBrush,
-                radius = 17.6f * unit,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 7.15f * unit),
-            )
-            val coreBrush = androidx.compose.ui.graphics.Brush.radialGradient(
-                colors = if (dark) {
-                    listOf(androidx.compose.ui.graphics.Color(0xFF64D8AC), androidx.compose.ui.graphics.Color(0xFF4CC798))
-                } else {
-                    listOf(androidx.compose.ui.graphics.Color(0xFF168E66), androidx.compose.ui.graphics.Color(0xFF0F7856))
-                },
-                center = center,
-                radius = 10.2f * unit,
-            )
-            drawCircle(brush = coreBrush, radius = 9.35f * unit)
-        }
-
-        when (mode) {
-            io.candy.tick.data.model.AppIconMode.LIGHT -> drawEcho(dark = false)
-            io.candy.tick.data.model.AppIconMode.DARK -> drawEcho(dark = true)
-            io.candy.tick.data.model.AppIconMode.SYSTEM -> {
-                drawEcho(dark = false)
-                val darkHalf = androidx.compose.ui.graphics.Path().apply {
-                    addRect(
-                        androidx.compose.ui.geometry.Rect(
-                            left = size.width / 2f,
-                            top = 0f,
-                            right = size.width,
-                            bottom = size.height,
-                        ),
-                    )
-                }
-                clipPath(darkHalf) {
-                    drawEcho(dark = true)
-                }
-            }
-        }
-    }
+    io.candy.tick.ui.common.CandyAppIconBadge(mode = mode, size = 56.dp, cornerRadius = VisualThumbCorner)
 }
 

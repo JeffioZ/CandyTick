@@ -1,8 +1,5 @@
 package io.candy.tick.ui.common
 
-import top.yukonga.miuix.kmp.blur.blur
-import top.yukonga.miuix.kmp.blur.drawBackdrop
-
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -46,9 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -65,15 +60,14 @@ import androidx.compose.ui.text.withStyle
 
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import io.candy.tick.ui.theme.DarkFeedbackOutline
-import io.candy.tick.ui.theme.LightFeedbackOutline
+import io.candy.tick.ui.theme.CandyStroke
+import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.theme.LocalDarkTheme
 
 /**
@@ -97,6 +91,14 @@ object Feedback {
 
     private val _current = MutableStateFlow<Message?>(null)
     val current: StateFlow<Message?> = _current
+
+    /** 底部导航栏在场时的额外底部避让（由主壳层设置，防止提示胶囊压在底部导航栏上） */
+    private val _extraBottomClearance = MutableStateFlow(0.dp)
+    val extraBottomClearance: StateFlow<androidx.compose.ui.unit.Dp> = _extraBottomClearance
+
+    fun setExtraBottomClearance(clearance: androidx.compose.ui.unit.Dp) {
+        _extraBottomClearance.value = clearance
+    }
 
     /** 被逐出的可操作消息（单条暂存；连撤多条时只保最新一条被逐出的） */
     private val heldLock = Any()
@@ -225,7 +227,14 @@ fun FeedbackHost() {
     val motionEnabled = rememberMotionEnabled()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
 
-    // 底部居中（对齐系统原生 Toast 高度）：无键盘时落在导航栏上方 64dp，避免贴手势条过低；
+    val extraBottom by Feedback.extraBottomClearance.collectAsStateWithLifecycle()
+    val animatedExtraBottom by androidx.compose.animation.core.animateDpAsState(
+        targetValue = extraBottom,
+        animationSpec = if (motionEnabled) tween(Motion.PANEL, easing = Motion.Decelerate) else snap(),
+        label = "feedbackExtraBottom",
+    )
+
+    // 底部居中（对齐系统原生 Toast 高度）：无键盘时落在导航栏上方 64dp（底部三栏在场时叠加底栏避让），
     // 软键盘弹出时通过 union 平滑跟手停在键盘上方 16dp（不重复叠加导航栏高度）。
     // 动效为原位淡入淡出——可交互目标（「撤销」）不移动（见 AnimatedVisibility 注释）
     Box(
@@ -233,7 +242,7 @@ fun FeedbackHost() {
             .fillMaxSize()
             .windowInsetsPadding(
                 WindowInsets.navigationBars
-                    .add(WindowInsets(bottom = 64.dp))
+                    .add(WindowInsets(bottom = 64.dp + animatedExtraBottom))
                     .union(WindowInsets.ime.add(WindowInsets(bottom = 16.dp))),
             )
             .padding(horizontal = 16.dp),
@@ -244,7 +253,7 @@ fun FeedbackHost() {
             // 原位淡入淡出 + 克制微缩放（不做位移：可交互目标不移动，点撤销不落空；关闭系统动画直接显隐）
             enter = if (motionEnabled) {
                 fadeIn(tween(Motion.PANEL)) +
-                    scaleIn(tween(Motion.PANEL, easing = Motion.Decelerate), initialScale = 0.94f)
+                    scaleIn(tween(Motion.PANEL, easing = Motion.Decelerate), initialScale = 0.96f)
             } else EnterTransition.None,
             exit = if (motionEnabled) {
                 fadeOut(tween(Motion.PANEL)) +
@@ -252,52 +261,22 @@ fun FeedbackHost() {
             } else ExitTransition.None,
         ) {
             shown?.let { m ->
-                val backdrop = LocalAppBackdrop.current
-                val textTint = scheme.onSurfaceContainer
-                val toastBg = if (dark) scheme.surfaceContainerHigh else scheme.surfaceContainer
-                val shadowTint = Color.Black.copy(alpha = if (dark) 0.16f else 0.05f)
-                val borderModifier = when {
-                    m.isError -> Modifier.border(
-                        width = 0.5.dp,
-                        color = scheme.onErrorContainer.copy(alpha = if (dark) 0.42f else 0.30f),
-                        shape = feedbackShape,
-                    )
-                    backdrop != null -> Modifier.border(
-                        width = 0.5.dp,
-                        brush = Brush.verticalGradient(
-                            if (dark) {
-                                // 顶部保留玻璃微高光，底边适当提亮避免在深色卡片上边缘发虚
-                                listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.08f))
-                            } else {
-                                // 浅色胶囊与白卡/浅灰底接近，避免顶部用纯白高光导致上边缘融进背景
-                                listOf(Color.Black.copy(alpha = 0.07f), Color.Black.copy(alpha = 0.11f))
-                            },
-                        ),
-                        shape = feedbackShape,
-                    )
-                    else -> Modifier.border(
-                        width = 0.5.dp,
-                        color = if (dark) DarkFeedbackOutline else LightFeedbackOutline,
-                        shape = feedbackShape,
-                    )
-                }
-                val surfaceModifier = if (backdrop != null) {
-                    // 使用 miuix-blur 的 drawBackdrop + blur（0.9.5-rc03 已修复 kVogel AGSL 崩溃，但瞬时胶囊
-                    // 带 AnimatedContent 尺寸形变，纯模糊比折射 glassPanel 更轻量且无形变折射畸变）；
-                    // 由 drawBackdrop/background/border 各自按 feedbackShape 单层抗锯齿，避免外层 clip 叠裁发毛
-                    Modifier
-                        .drawBackdrop(
-                            backdrop = backdrop,
-                            shape = { feedbackShape },
-                            effects = { blur(20.dp.toPx()) },
-                        )
-                        .background(toastBg.copy(alpha = if (dark) 0.78f else 0.84f), feedbackShape)
-                        .then(borderModifier)
+                val semantic = LocalCandySemanticColors.current
+                val textTint = scheme.onSurfaceContainerHighest
+                val toastBg = scheme.surfaceContainerHighest
+                val shadowTint = Color.Black.copy(alpha = if (dark) 0.24f else 0.06f)
+                val borderColor = if (m.isError) {
+                    semantic.error.copy(alpha = if (dark) 0.55f else 0.42f)
                 } else {
-                    Modifier
-                        .background(toastBg, feedbackShape)
-                        .then(borderModifier)
+                    scheme.outline
                 }
+                val surfaceModifier = Modifier
+                    .background(toastBg, feedbackShape)
+                    .border(
+                        width = CandyStroke.Hairline,
+                        color = borderColor,
+                        shape = feedbackShape,
+                    )
                 Box(
                     modifier = Modifier
                         // 仅限平板/横屏最大宽度，竖屏手机保留自然左右 16dp 留白避免人为折行
@@ -306,7 +285,7 @@ fun FeedbackHost() {
                         .dropShadow(
                             shape = feedbackShape,
                             shadow = Shadow(
-                                radius = 16.dp,
+                                radius = 14.dp,
                                 spread = (-2).dp,
                                 color = shadowTint,
                                 offset = DpOffset(0.dp, 3.dp),
@@ -328,8 +307,8 @@ fun FeedbackHost() {
                         transitionSpec = {
                             if (motionEnabled) {
                                 (
-                                    fadeIn(tween(Motion.MICRO, delayMillis = 40)) togetherWith
-                                        fadeOut(tween(90))
+                                    fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2)) togetherWith
+                                        fadeOut(tween(Motion.PRESS))
                                     ).using(
                                         SizeTransform(clip = false) { _, _ ->
                                             tween(Motion.PANEL, easing = Motion.Decelerate)
@@ -343,7 +322,7 @@ fun FeedbackHost() {
                         },
                         label = "feedbackContent",
                     ) { current ->
-                        val currentAccent = if (current.isError) scheme.onErrorContainer else scheme.primaryVariant
+                        val currentAccent = if (current.isError) semantic.error else scheme.primaryVariant
                         Row(
                             modifier = Modifier.padding(
                                 start = 16.dp,
@@ -361,14 +340,15 @@ fun FeedbackHost() {
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(Modifier.width(8.dp))
-                            val displayContent = remember(current.text, current.errorCode, scheme.onSurfaceContainerVariant) {
+                            val errorCodeFontSize = MiuixTheme.textStyles.footnote2.fontSize
+                            val displayContent = remember(current.text, current.errorCode, scheme.onSurfaceContainerVariant, errorCodeFontSize) {
                                 buildAnnotatedString {
                                     append(current.text)
                                     current.errorCode?.let { code ->
                                         append("  ")
                                         withStyle(
                                             SpanStyle(
-                                                fontSize = 11.sp,
+                                                fontSize = errorCodeFontSize,
                                                 fontFamily = FontFamily.Monospace,
                                                 color = scheme.onSurfaceContainerVariant,
                                             ),
@@ -383,19 +363,14 @@ fun FeedbackHost() {
                                 modifier = Modifier.weight(1f, fill = false).padding(vertical = 10.dp),
                                 // LineBreak.Heading：短文案保持单行；必须换行时均分两行宽度，消除孤儿尾词与右侧大空白
                                 style = MiuixTheme.textStyles.footnote1.copy(
-                                    lineHeight = 19.sp,
                                     lineBreak = LineBreak.Heading,
                                 ),
                                 color = textTint,
                             )
                             current.actionLabel?.let { label ->
                                 Spacer(Modifier.width(8.dp))
-                                // 取消/操作钮带状态色 12% 叠底（玻璃态直接半透融入，降级态叠在 toastBg 上）
-                                val chipColor = if (backdrop != null) {
-                                    currentAccent.copy(alpha = 0.12f)
-                                } else {
-                                    currentAccent.copy(alpha = 0.12f).compositeOver(toastBg)
-                                }
+                                // 取消/操作钮使用实底语义容器，零半透模糊依赖
+                                val chipColor = if (current.isError) semantic.errorContainer else scheme.primaryContainer
                                 val (press, pressColor) = rememberRowPressTint(surface = chipColor)
                                 Box(
                                     modifier = Modifier

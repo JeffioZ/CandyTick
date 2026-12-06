@@ -278,7 +278,7 @@ object Notifications {
         if (posted == null && newlyDiscovered.isEmpty()) return
         val current = state.value
         val prefs = current.settings.storePrefs
-        if (prefs.enabledStores.isEmpty() || !current.settings.notificationsEnabled || current.storeState.updates.isEmpty()) {
+        if (!prefs.isActive || !current.settings.notificationsEnabled || current.storeState.updates.isEmpty()) {
             if (posted != null) runQuietly { manager.cancel(STORE_SUMMARY_ID) }
             return
         }

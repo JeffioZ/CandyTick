@@ -10,6 +10,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +71,9 @@ import io.candy.tick.ui.common.TextFieldActionButton
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandyStroke
+import io.candy.tick.ui.theme.LocalCandySemanticColors
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -260,12 +264,13 @@ internal fun TranslationSettingsSheet(
                 color = scheme.onBackgroundVariant,
             )
 
-            // 一线厂商预设胶囊（液态玻璃态下走 sheetCardColor + sheetDividerColor）
+            // 一线厂商预设胶囊（统一实底 sheetCardColor + 0.5dp sheetDividerColor；外围透明热区补足 ≥48dp 触控高度）
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
                 modifier = Modifier.fillMaxWidth().selectableGroup(),
             ) {
+                val pillShape = RoundedCornerShape(CandyRadius.Pill)
                 for (preset in TranslationPresets.all) {
                     val selected = providerId == preset.id
                     val bg = if (selected) scheme.primary else chipCardColor
@@ -273,18 +278,18 @@ internal fun TranslationSettingsSheet(
                     val borderMod = if (selected) {
                         Modifier
                     } else {
-                        Modifier.border(0.5.dp, chipDividerColor, RoundedCornerShape(999.dp))
+                        Modifier.border(CandyStroke.Hairline, chipDividerColor, pillShape)
                     }
+                    val pillPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .heightIn(min = 36.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(bg)
-                            .then(borderMod)
+                            .heightIn(min = 48.dp)
                             .selectable(
                                 selected = selected,
                                 role = Role.RadioButton,
+                                interactionSource = pillPress,
+                                indication = null,
                             ) {
                                 if (providerId != preset.id) {
                                     cancelPendingVerify()
@@ -307,6 +312,12 @@ internal fun TranslationSettingsSheet(
                                     }
                                 }
                             }
+                            .padding(vertical = 5.dp)
+                            .heightIn(min = 38.dp)
+                            .clip(pillShape)
+                            .background(bg)
+                            .then(borderMod)
+                            .indication(pillPress, androidx.compose.foundation.LocalIndication.current)
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                     ) {
                         Text(
@@ -366,8 +377,8 @@ internal fun TranslationSettingsSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 36.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(CandyRadius.Inner))
                         .semantics { stateDescription = expandStateDesc }
                         .clickable(role = Role.Button) { advancedOpen = !advancedOpen }
                         .padding(horizontal = 4.dp, vertical = 8.dp),
@@ -471,6 +482,7 @@ internal fun TranslationSettingsSheet(
                 if (statusFeedback != null) lastFb = statusFeedback
                 lastFb?.let { (ok, msg) ->
                     if (ok) {
+                        val semantic = LocalCandySemanticColors.current
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -478,13 +490,13 @@ internal fun TranslationSettingsSheet(
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
                                 contentDescription = null,
-                                tint = scheme.primaryVariant,
+                                tint = semantic.success,
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
                                 text = msg,
                                 style = MiuixTheme.textStyles.footnote1,
-                                color = scheme.primaryVariant,
+                                color = semantic.success,
                             )
                         }
                     } else {
@@ -523,7 +535,7 @@ internal fun TranslationSettingsSheet(
             if (footerParts.isNotEmpty()) {
                 Text(
                     text = footerParts.joinToString(" · "),
-                    style = MiuixTheme.textStyles.footnote1,
+                    style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
                     color = scheme.onBackgroundVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),

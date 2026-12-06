@@ -84,16 +84,14 @@ import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.rememberRowPressTint
-import io.candy.tick.ui.theme.LocalDarkTheme
+import io.candy.tick.ui.theme.CandyCard
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandyStroke
+import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.theme.MonoTokenStyle
-import io.candy.tick.ui.theme.ReleaseLatestDark
-import io.candy.tick.ui.theme.ReleaseLatestLight
-import io.candy.tick.ui.theme.ReleasePrereleaseDark
-import io.candy.tick.ui.theme.ReleasePrereleaseLight
 import io.candy.tick.util.ApkPicker
 import io.candy.tick.util.CountFormat
 import io.candy.tick.util.VersionCompare
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -134,7 +132,7 @@ fun LazyListScope.releaseList(
 ) {
     if (localTarget != null) {
         item(key = "releases:${localTarget.version}", contentType = "release") {
-            Card(modifier = contentModifier.fillMaxWidth()) {
+            CandyCard(modifier = contentModifier.fillMaxWidth()) {
                 SavedPackageAction(localTarget) {
                     onRead(it.version)
                     onInstallDownloaded(it)
@@ -258,7 +256,7 @@ private fun ReleaseCard(
     val panelDur = if (motion) Motion.PANEL else 0
     val shownMarkdown = translatedBody ?: release.body
 
-    Card(modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+    CandyCard(modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth()) {
             ReleaseHeader(
                 release = release,
@@ -322,8 +320,8 @@ private fun ReleaseCard(
                             Row(
                                 modifier = Modifier
                                     .padding(bottom = 8.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(scheme.primaryVariant.copy(alpha = 0.12f))
+                                    .clip(RoundedCornerShape(CandyRadius.Badge))
+                                    .background(scheme.primaryContainer)
                                     .padding(horizontal = 10.dp, vertical = 5.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -488,11 +486,11 @@ private fun ReleaseDownloadActionArea(
     val downloaded = saved?.takeIf { it.displayAssetName == selected?.name }
     val actionPhase = when {
         releaseTransfer is RepoDownloadState.Active && !releaseTransfer.fromHeader -> "progress"
-        downloaded != null -> "downloaded"
         mine && releaseTransfer is RepoDownloadState.Failed -> "failed"
-        else -> "download"
+        else -> "button"
     }
-    val actionDuration = if (rememberMotionEnabled()) Motion.PHASE else 0
+    val motion = rememberMotionEnabled()
+    val actionDuration = if (motion) Motion.PHASE else 0
     Box(modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
         AnimatedContent(
             targetState = actionPhase to releaseTransfer,
@@ -502,33 +500,6 @@ private fun ReleaseDownloadActionArea(
         ) { (phase, transfer) ->
             val current = phase == actionPhase
             when (phase) {
-                "downloaded" -> Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        PrimaryButton(
-                            text = stringResource(R.string.install_apk),
-                            leadingIcon = R.drawable.ic_package,
-                            onClick = { downloaded?.let(onInstallDownloaded) },
-                            enabled = current,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    PressIconButton(
-                        onClick = { downloaded?.let(onDeleteDownloaded) },
-                        enabled = current,
-                        contentDescription = stringResource(R.string.detail_delete_download),
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_delete),
-                            contentDescription = null,
-                            tint = scheme.onErrorContainer,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
                 "progress" -> {
                     val active = transfer as RepoDownloadState.Active
                     DownloadProgress(
@@ -544,15 +515,68 @@ private fun ReleaseDownloadActionArea(
                     retryEnabled = current,
                 )
                 else -> {
-                    PrimaryButton(
-                        text = stringResource(
-                            if (selected != null) R.string.download_apk else R.string.detail_select_asset_hint,
-                        ),
-                        leadingIcon = if (selected != null) R.drawable.ic_download else null,
-                        onClick = { selected?.let { onDownload(release, it) } },
-                        enabled = selected != null && current && !anyDownloadActive,
+                    // 安装 ↔ 下载共用同一枚主按钮壳，删除钮独立水平收展，消除删除瞬间的双按钮错位重影
+                    val isDownloaded = downloaded != null
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PrimaryButton(
+                            text = stringResource(
+                                when {
+                                    isDownloaded -> R.string.install_apk
+                                    selected != null -> R.string.download_apk
+                                    else -> R.string.detail_select_asset_hint
+                                },
+                            ),
+                            leadingIcon = when {
+                                isDownloaded -> R.drawable.ic_package
+                                selected != null -> R.drawable.ic_download
+                                else -> null
+                            },
+                            onClick = {
+                                if (isDownloaded) {
+                                    onInstallDownloaded(downloaded)
+                                } else {
+                                    selected?.let { onDownload(release, it) }
+                                }
+                            },
+                            enabled = current && (isDownloaded || (selected != null && !anyDownloadActive)),
+                            modifier = Modifier.weight(1f),
+                        )
+                        AnimatedVisibility(
+                            visible = isDownloaded,
+                            enter = if (motion) {
+                                androidx.compose.animation.expandHorizontally(
+                                    tween(Motion.PHASE, easing = Motion.Decelerate),
+                                    expandFrom = Alignment.End,
+                                ) + fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2))
+                            } else androidx.compose.animation.EnterTransition.None,
+                            exit = if (motion) {
+                                fadeOut(tween(Motion.PRESS)) + androidx.compose.animation.shrinkHorizontally(
+                                    tween(Motion.PHASE, easing = Motion.Decelerate),
+                                    shrinkTowards = Alignment.End,
+                                )
+                            } else androidx.compose.animation.ExitTransition.None,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Spacer(Modifier.width(12.dp))
+                                PressIconButton(
+                                    onClick = { downloaded?.let(onDeleteDownloaded) },
+                                    enabled = current && isDownloaded,
+                                    contentDescription = stringResource(R.string.detail_delete_download),
+                                ) {
+                                    val semantic = LocalCandySemanticColors.current
+                                    Icon(
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_delete),
+                                        contentDescription = null,
+                                        tint = semantic.onErrorContainer,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -602,14 +626,14 @@ private fun ReleaseHeader(
         modifier = Modifier
             .fillMaxWidth()
             .longPressCopy(versionLabel, release.tagName)
-            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Column(
             modifier = Modifier
                 .weight(1f)
-                .padding(top = 2.dp),
+                .padding(top = 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             ReleaseInlineTitleWithBadges(
@@ -620,26 +644,20 @@ private fun ReleaseHeader(
             if (published != null) {
                 Text(
                     text = published,
-                    style = MiuixTheme.textStyles.footnote2,
+                    style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
                     color = scheme.onBackgroundVariant,
                 )
             }
         }
-        // 右上角外链图标：与全仓「在浏览器打开 / GitHub 查看」统一使用 ic_external_link
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .clickable(
-                    role = Role.Button,
-                    onClickLabel = stringResource(R.string.release_open_on_github),
-                    onClick = onOpenOnGitHub,
-                ),
-            contentAlignment = Alignment.Center,
+        // 右上角外链图标（标准 PressIconButton：48dp 热区 + 40dp 按压圆）
+        io.candy.tick.ui.common.PressIconButton(
+            onClick = onOpenOnGitHub,
+            contentDescription = stringResource(R.string.release_open_on_github),
+            containerColor = scheme.surfaceContainer,
         ) {
             Icon(
                 imageVector = ImageVector.vectorResource(R.drawable.ic_external_link),
-                contentDescription = stringResource(R.string.release_open_on_github),
+                contentDescription = null,
                 tint = scheme.onBackgroundVariant,
                 modifier = Modifier.size(16.dp),
             )
@@ -723,31 +741,23 @@ private fun ReleaseBadgePill(
     textStyle: TextStyle,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val dark = LocalDarkTheme.current
-    val pillModifier = when (kind) {
-        ReleaseBadgeKind.LATEST -> {
-            val colors = if (dark) ReleaseLatestDark else ReleaseLatestLight
-            Modifier.border(1.dp, colors.border, CircleShape)
-        }
-        ReleaseBadgeKind.PRERELEASE -> {
-            val colors = if (dark) ReleasePrereleaseDark else ReleasePrereleaseLight
-            Modifier.border(1.dp, colors.border, CircleShape)
-        }
-        ReleaseBadgeKind.INSTALLED -> Modifier.background(scheme.secondaryVariant, CircleShape)
-    }
-    val textColor: Color = when (kind) {
-        ReleaseBadgeKind.LATEST -> if (dark) ReleaseLatestDark.text else ReleaseLatestLight.text
-        ReleaseBadgeKind.PRERELEASE -> if (dark) ReleasePrereleaseDark.text else ReleasePrereleaseLight.text
-        ReleaseBadgeKind.INSTALLED -> scheme.onBackgroundVariant
+    val semantic = LocalCandySemanticColors.current
+    val (bgColor, fgColor, borderCol) = when (kind) {
+        ReleaseBadgeKind.LATEST -> Triple(scheme.primaryContainer, scheme.primaryVariant, scheme.primaryVariant.copy(alpha = 0.28f))
+        ReleaseBadgeKind.PRERELEASE -> Triple(semantic.warningContainer, semantic.warning, semantic.warning.copy(alpha = 0.28f))
+        ReleaseBadgeKind.INSTALLED -> Triple(semantic.successContainer, semantic.success, null)
     }
     Box(
-        modifier = pillModifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        modifier = Modifier
+            .background(bgColor, CircleShape)
+            .then(if (borderCol != null) Modifier.border(CandyStroke.Hairline, borderCol, CircleShape) else Modifier)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             style = textStyle,
-            color = textColor,
+            color = fgColor,
             maxLines = 1,
             softWrap = false,
         )
@@ -778,8 +788,8 @@ private fun ReleaseNotesToggleHeader(
                 onClickLabel = stringResource(if (expanded) R.string.collapse_details else R.string.expand_details),
                 onClick = onClick,
             )
-            .heightIn(min = 40.dp)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
@@ -833,7 +843,7 @@ private fun AssetsAccordionHeader(
                 onClickLabel = stringResource(if (expanded) R.string.collapse_details else R.string.expand_details),
                 onClick = onClick,
             )
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -852,10 +862,13 @@ private fun AssetsAccordionHeader(
         if (count > 0) {
             Text(
                 text = count.toString(),
-                style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
+                style = MiuixTheme.textStyles.footnote2.copy(
+                    fontWeight = FontWeight.Medium,
+                    fontFeatureSettings = "tnum",
+                ),
                 color = scheme.onBackgroundVariant,
                 modifier = Modifier
-                    .background(scheme.secondaryVariant, CircleShape)
+                    .background(scheme.surfaceContainerHigh, CircleShape)
                     .padding(horizontal = 7.dp, vertical = 1.dp),
             )
         }
@@ -888,16 +901,16 @@ private fun OtherAssetsToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(9.dp))
-            .background(pressColor, RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(CandyRadius.Inner))
+            .background(pressColor, RoundedCornerShape(CandyRadius.Inner))
             .clickable(
                 interactionSource = pressSrc,
                 indication = null,
                 role = Role.Button,
                 onClick = onClick,
             )
-            .heightIn(min = 38.dp)
-            .padding(horizontal = TextInset, vertical = 6.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = TextInset, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -911,7 +924,7 @@ private fun OtherAssetsToggleRow(
         )
         Text(
             text = pluralStringResource(R.plurals.release_other_assets, count, count),
-            style = MiuixTheme.textStyles.footnote2,
+            style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
             color = scheme.onBackgroundVariant,
         )
     }
@@ -923,21 +936,19 @@ private fun OtherAssetsList(
     onOpenAsset: (ApkAsset) -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val containerSurface = scheme.secondaryVariant
-    val containerShape = RoundedCornerShape(11.dp)
+    // 去嵌套卡片（/distill）：在 ReleaseCard 内直接以极细分割线平铺次级资产行，避免卡中套卡
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 2.dp)
-            .clip(containerShape)
-            .background(containerSurface, containerShape),
+            .padding(horizontal = 4.dp),
     ) {
         assets.forEachIndexed { idx, asset ->
-            if (idx > 0) SectionDivider(Modifier.padding(horizontal = 10.dp))
-            val (pressSrc, pressColor) = rememberRowPressTint(surface = containerSurface)
+            if (idx > 0) SectionDivider(Modifier.padding(horizontal = 8.dp))
+            val (pressSrc, pressColor) = rememberRowPressTint()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(RoundedCornerShape(CandyRadius.Inner))
                     .background(pressColor)
                     .clickable(
                         interactionSource = pressSrc,
@@ -946,8 +957,8 @@ private fun OtherAssetsList(
                         onClickLabel = stringResource(R.string.open_in_browser),
                         onClick = { onOpenAsset(asset) },
                     )
-                    .heightIn(min = 40.dp)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -968,7 +979,7 @@ private fun OtherAssetsList(
                 asset.size.takeIf { it > 0 }?.let { size ->
                     Text(
                         text = CountFormat.formatBytes(size),
-                        style = MiuixTheme.textStyles.footnote2,
+                        style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
                         color = scheme.onBackgroundVariant,
                     )
                 }
@@ -1017,10 +1028,11 @@ private fun AssetRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (selectable) {
+            val motion = rememberMotionEnabled()
             val radioTint by animateColorAsState(
                 targetValue = if (selected) scheme.primaryVariant
                 else scheme.onBackgroundVariant.copy(alpha = 0.45f),
-                animationSpec = tween(Motion.MICRO),
+                animationSpec = if (motion) tween(Motion.MICRO) else androidx.compose.animation.core.snap(),
                 label = "radioTint",
             )
             Box(modifier = Modifier.size(20.dp), contentAlignment = Alignment.Center) {
@@ -1032,8 +1044,12 @@ private fun AssetRow(
                 )
                 androidx.compose.animation.AnimatedVisibility(
                     visible = selected,
-                    enter = fadeIn(tween(Motion.MICRO)) + scaleIn(initialScale = 0.6f, animationSpec = tween(Motion.MICRO)),
-                    exit = fadeOut(tween(Motion.MICRO)) + scaleOut(targetScale = 0.6f, animationSpec = tween(Motion.MICRO)),
+                    enter = if (motion) {
+                        fadeIn(tween(Motion.MICRO)) + scaleIn(initialScale = 0.6f, animationSpec = tween(Motion.MICRO, easing = Motion.Decelerate))
+                    } else androidx.compose.animation.EnterTransition.None,
+                    exit = if (motion) {
+                        fadeOut(tween(Motion.MICRO)) + scaleOut(targetScale = 0.6f, animationSpec = tween(Motion.MICRO))
+                    } else androidx.compose.animation.ExitTransition.None,
                 ) {
                     Box(
                         modifier = Modifier
@@ -1063,7 +1079,7 @@ private fun AssetRow(
             Spacer(Modifier.width(8.dp))
             Text(
                 text = CountFormat.formatBytes(size),
-                style = MiuixTheme.textStyles.footnote2,
+                style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
                 color = scheme.onBackgroundVariant,
             )
         }

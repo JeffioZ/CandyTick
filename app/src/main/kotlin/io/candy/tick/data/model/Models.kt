@@ -243,8 +243,9 @@ data class TranslationConfig(
 @Serializable
 data class Settings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColor: Boolean = false,
     val appIconMode: AppIconMode = AppIconMode.SYSTEM,
-    val syncFrequency: SyncFrequency = SyncFrequency.ON_OPEN,
+    val syncFrequency: SyncFrequency = SyncFrequency.EVERY_12_HOURS,
     val wifiOnly: Boolean = false,
     val githubToken: String? = null,
     val githubUsername: String? = null,

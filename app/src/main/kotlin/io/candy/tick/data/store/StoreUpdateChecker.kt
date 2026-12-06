@@ -121,6 +121,7 @@ class StoreUpdateChecker(
     private suspend fun checkAllLocked(force: Boolean): StoreCheckSummary? {
         val start = stateStore.state.value
         val prefs = start.settings.storePrefs
+        if (!prefs.enabled) return summary(start, checked = 0, complete = false)
         val ids = prefs.enabledStores.filter { it in sources }
         if (ids.isEmpty()) return summary(start, checked = 0, complete = false)
 
@@ -305,6 +306,7 @@ class StoreUpdateChecker(
             val currentCode = runCatching { context.packageManager.getPackageInfo(local.packageName, 0).longVersionCode }.getOrNull()
             if (currentCode != local.versionCode) return@withLock SingleStoreCheckResult.INCOMPLETE
             val prefs = stateStore.state.value.settings.storePrefs
+            if (!prefs.enabled) return@withLock SingleStoreCheckResult.NO_ELIGIBLE_STORE
             val ids = prefs.enabledStores.filter { it in sources && StoreSystemAppPolicy.isStoreEligibleForApp(local, it) }
             if (ids.isEmpty() || local.packageName in prefs.excludedPackages || (local.isSystemApp && !prefs.includeSystemApps)) {
                 return@withLock SingleStoreCheckResult.NO_ELIGIBLE_STORE

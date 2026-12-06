@@ -45,6 +45,8 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.candy.tick.R
 import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.LocalCandySemanticColors
 
 /** 向末端滑动删除，向起始侧滑动置顶或取消置顶；松手时以卡片宽度的 42% 为阈值。 */
 @Composable
@@ -172,16 +174,17 @@ fun SwipeToDelete(
                 animationSpec = tween(if (motionEnabled) Motion.MICRO else 0, easing = Motion.Decelerate),
                 label = "swipeIconScale",
             )
+            val semantic = LocalCandySemanticColors.current
             Box(
                 modifier = Modifier
                     .matchParentSize()
                     .squircleSurface(
                         color = when {
-                            movingRight -> scheme.errorContainer
-                            pinned -> scheme.secondaryVariant
+                            movingRight -> semantic.errorContainer
+                            pinned -> scheme.surfaceContainerHigh
                             else -> scheme.primaryContainer
                         },
-                        cornerRadius = CardDefaults.CornerRadius,
+                        cornerRadius = CandyRadius.Card,
                     ),
                 contentAlignment = if (movingRight) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
@@ -189,7 +192,7 @@ fun SwipeToDelete(
                     imageVector = ImageVector.vectorResource(if (movingRight) R.drawable.ic_delete else R.drawable.ic_pin),
                     contentDescription = null,
                     tint = when {
-                        movingRight -> scheme.onErrorContainer
+                        movingRight -> semantic.error
                         pinned -> scheme.onBackgroundVariant
                         else -> scheme.onPrimaryContainer
                     },
@@ -228,6 +231,7 @@ fun SwipeToDelete(
         }
         // 粒子层：删除消散时从卡片中心迸散（红/薄荷双色系，重力下坠），不随卡片缩放。
         // dissolve 读取放在 draw 阶段——组合期的条件读取会让整个内容子树随动画每帧重组
+        val particleAccent = LocalCandySemanticColors.current.onErrorContainer
         androidx.compose.foundation.Canvas(
             modifier = Modifier
                 .matchParentSize()
@@ -236,7 +240,7 @@ fun SwipeToDelete(
             val value = dissolve.value
             if (value >= 0.999f) return@Canvas
             val p = 1f - value
-            val accent = scheme.onErrorContainer
+            val accent = particleAccent
             val main = scheme.primaryVariant
             repeat(22) { i ->
                 val angle = (i / 22f) * 2f * Math.PI + i * 2.399963f

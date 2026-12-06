@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -17,6 +18,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,6 +69,9 @@ import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandyStroke
+import io.candy.tick.ui.theme.LocalCandySemanticColors
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -77,10 +82,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private data class StoreMoreSnapshot(
     val activeTab: StoreFilterTab,
     val hasEnabledStores: Boolean,
-    val updateAllCount: Int,
-    val downloadingCount: Int,
     val ignorableCount: Int,
-    val skippedCount: Int,
 )
 
 @Composable
@@ -88,43 +90,28 @@ internal fun StoreMoreSheet(
     show: Boolean,
     activeTab: StoreFilterTab,
     hasEnabledStores: Boolean,
-    updateAllCount: Int,
-    downloadingCount: Int,
     ignorableCount: Int,
-    skippedCount: Int,
-    onUpdateAll: () -> Unit,
-    onCancelAllDownloads: () -> Unit,
     onSkipAll: () -> Unit,
-    onUnskipAll: () -> Unit,
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val cardShape = RoundedCornerShape(14.dp)
+    val cardShape = RoundedCornerShape(CandyRadius.Control)
     val groupBg = sheetCardColor()
-    val actionBadgeBg = scheme.primary.copy(alpha = 0.14f)
-    val dangerBadgeBg = scheme.errorContainer.copy(alpha = 0.55f)
+    val dividerColor = sheetDividerColor()
+    val actionBadgeBg = scheme.primaryContainer
 
     // 退场动画期间保留最后一次展开时的快照，防止点击批量操作后列表瞬间清空导致浮层高度塌缩
     val liveSnapshot = StoreMoreSnapshot(
         activeTab = activeTab,
         hasEnabledStores = hasEnabledStores,
-        updateAllCount = updateAllCount,
-        downloadingCount = downloadingCount,
         ignorableCount = ignorableCount,
-        skippedCount = skippedCount,
     )
     var cachedSnapshot by remember { mutableStateOf(liveSnapshot) }
     if (show) cachedSnapshot = liveSnapshot
     val snap = if (show) liveSnapshot else cachedSnapshot
 
-    val showUpdateAll = snap.hasEnabledStores && snap.activeTab == StoreFilterTab.UPDATABLE && snap.updateAllCount > 0
-    val showCancelDownloads = snap.hasEnabledStores &&
-        (snap.activeTab == StoreFilterTab.UPDATABLE || snap.activeTab == StoreFilterTab.ALL_INSTALLED) &&
-        snap.downloadingCount > 0
     val showSkipAll = snap.hasEnabledStores && snap.activeTab == StoreFilterTab.UPDATABLE && snap.ignorableCount > 0
-    val showUnskipAll = snap.hasEnabledStores && snap.activeTab == StoreFilterTab.SKIPPED && snap.skippedCount > 0
-    val hasBatchGroup = showUpdateAll || showCancelDownloads || showSkipAll || showUnskipAll
 
     CandySheet(
         show = show,
@@ -134,99 +121,49 @@ internal fun StoreMoreSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 16.dp),
+                .padding(top = 4.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (hasBatchGroup) {
+            if (showSkipAll) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(cardShape)
-                        .background(groupBg),
+                        .background(groupBg, cardShape)
+                        .border(CandyStroke.Hairline, dividerColor, cardShape),
                 ) {
-                    var rendered = 0
-                    if (showUpdateAll) {
-                        StoreSheetActionRow(
-                            icon = R.drawable.ic_download,
-                            title = stringResource(R.string.store_update_all),
-                            summary = pluralStringResource(R.plurals.store_batch_count, snap.updateAllCount, snap.updateAllCount),
-                            titleColor = scheme.onSurface,
-                            iconTint = scheme.primaryVariant,
-                            badgeBg = actionBadgeBg,
-                            onClick = onUpdateAll,
-                        )
-                        rendered++
-                    }
-                    if (showCancelDownloads) {
-                        if (rendered > 0) StoreMoreDivider()
-                        StoreSheetActionRow(
-                            icon = R.drawable.ic_close_circle,
-                            title = stringResource(R.string.store_cancel_all_downloads),
-                            summary = pluralStringResource(R.plurals.store_batch_count, snap.downloadingCount, snap.downloadingCount),
-                            titleColor = scheme.onErrorContainer,
-                            iconTint = scheme.onErrorContainer,
-                            badgeBg = dangerBadgeBg,
-                            onClick = onCancelAllDownloads,
-                        )
-                        rendered++
-                    }
-                    if (showSkipAll) {
-                        if (rendered > 0) StoreMoreDivider()
-                        StoreSheetActionRow(
-                            icon = R.drawable.ic_hide,
-                            title = stringResource(R.string.store_skip_all),
-                            summary = pluralStringResource(R.plurals.store_batch_count, snap.ignorableCount, snap.ignorableCount),
-                            titleColor = scheme.onSurface,
-                            iconTint = scheme.primaryVariant,
-                            badgeBg = actionBadgeBg,
-                            onClick = onSkipAll,
-                        )
-                        rendered++
-                    }
-                    if (showUnskipAll) {
-                        if (rendered > 0) StoreMoreDivider()
-                        StoreSheetActionRow(
-                            icon = R.drawable.ic_show,
-                            title = stringResource(R.string.store_unskip_all),
-                            summary = pluralStringResource(R.plurals.store_batch_count, snap.skippedCount, snap.skippedCount),
-                            titleColor = scheme.onSurface,
-                            iconTint = scheme.primaryVariant,
-                            badgeBg = actionBadgeBg,
-                            onClick = onUnskipAll,
-                        )
-                    }
+                    StoreSheetActionRow(
+                        icon = R.drawable.ic_hide,
+                        title = stringResource(R.string.store_skip_all),
+                        summary = pluralStringResource(R.plurals.store_batch_count, snap.ignorableCount, snap.ignorableCount),
+                        titleColor = scheme.onSurface,
+                        iconTint = scheme.onPrimaryContainer,
+                        badgeBg = actionBadgeBg,
+                        onClick = onSkipAll,
+                    )
                 }
             }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(cardShape)
-                    .background(groupBg),
+                    .background(groupBg, cardShape)
+                    .border(CandyStroke.Hairline, dividerColor, cardShape),
             ) {
                 StoreSheetActionRow(
                     icon = R.drawable.ic_settings,
                     title = stringResource(R.string.store_more_settings),
                     summary = null,
                     titleColor = scheme.onSurface,
-                    iconTint = scheme.primaryVariant,
+                    iconTint = scheme.onPrimaryContainer,
                     badgeBg = actionBadgeBg,
                     onClick = onOpenSettings,
                 )
             }
         }
     }
-}
-
-@Composable
-private fun StoreMoreDivider() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 60.dp, end = 16.dp)
-            .height(0.5.dp)
-            .background(sheetDividerColor()),
-    )
 }
 
 @Composable
@@ -247,9 +184,9 @@ private fun StoreSheetActionRow(
         startAction = {
             Box(
                 modifier = Modifier
-                    .padding(end = 6.dp)
+                    .padding(end = 4.dp)
                     .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(CandyRadius.Inner))
                     .background(badgeBg),
                 contentAlignment = Alignment.Center,
             ) {
@@ -272,6 +209,7 @@ internal fun StoreCheckSummaryCard(
     checking: Boolean,
     progressFlow: kotlinx.coroutines.flow.StateFlow<StoreCheckProgress?>,
     onDetails: () -> Unit,
+    trailingAction: (@Composable () -> Unit)? = null,
 ) {
     val progress by progressFlow.collectAsStateWithLifecycle()
     val scheme = MiuixTheme.colorScheme
@@ -317,7 +255,7 @@ internal fun StoreCheckSummaryCard(
                         modifier = Modifier.fillMaxWidth(),
                         transitionSpec = {
                             if (motion) {
-                                (fadeIn(tween(Motion.MICRO)) togetherWith fadeOut(tween(90))).using(null)
+                                (fadeIn(tween(Motion.MICRO)) togetherWith fadeOut(tween(Motion.PRESS))).using(null)
                             } else {
                                 (EnterTransition.None togetherWith ExitTransition.None).using(null)
                             }
@@ -351,11 +289,15 @@ internal fun StoreCheckSummaryCard(
                                         transitionSpec = {
                                             if (motion) {
                                                 val dir = if (targetState >= initialState) 1 else -1
-                                                (fadeIn(tween(Motion.MICRO)) + slideInVertically(tween(Motion.MICRO)) { dir * it / 4 }) togetherWith
-                                                    (fadeOut(tween(90)) + slideOutVertically(tween(90)) { -dir * it / 4 })
+                                                (fadeIn(tween(Motion.MICRO)) + slideInVertically(tween(Motion.MICRO, easing = Motion.Decelerate)) { dir * it / 4 }) togetherWith
+                                                    (fadeOut(tween(Motion.PRESS)) + slideOutVertically(tween(Motion.PRESS)) { -dir * it / 4 })
                                             } else {
                                                 EnterTransition.None togetherWith ExitTransition.None
-                                            }.using(SizeTransform(clip = false))
+                                            }.using(
+                                                SizeTransform(clip = false) { _, _ ->
+                                                    if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else snap()
+                                                },
+                                            )
                                         },
                                         label = "storeSummaryCount",
                                     ) { shownCount ->
@@ -404,7 +346,7 @@ internal fun StoreCheckSummaryCard(
                         modifier = Modifier.fillMaxWidth(),
                         transitionSpec = {
                             if (motion) {
-                                (fadeIn(tween(Motion.MICRO)) togetherWith fadeOut(tween(90))).using(null)
+                                (fadeIn(tween(Motion.MICRO)) togetherWith fadeOut(tween(Motion.PRESS))).using(null)
                             } else {
                                 (EnterTransition.None togetherWith ExitTransition.None).using(null)
                             }
@@ -421,16 +363,20 @@ internal fun StoreCheckSummaryCard(
                         )
                     }
                 }
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_info),
-                    contentDescription = stringResource(R.string.store_check_details),
-                    tint = scheme.onSurfaceContainerVariant,
-                )
+                if (trailingAction != null) {
+                    trailingAction()
+                } else {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_info),
+                        contentDescription = stringResource(R.string.store_check_details),
+                        tint = scheme.onSurfaceContainerVariant,
+                    )
+                }
             }
             if (checking && displayedProgress != null && displayedProgress.total > 0) {
                 val ratio by animateFloatAsState(
                     targetValue = (displayedProgress.completed.toFloat() / displayedProgress.total).coerceIn(0f, 1f),
-                    animationSpec = if (motion) tween(Motion.PROGRESS, easing = Motion.Decelerate) else snap(),
+                    animationSpec = if (motion) tween(Motion.PROGRESS, easing = LinearEasing) else snap(),
                     label = "storeCheckBar",
                 )
                 Box(Modifier.matchParentSize().padding(horizontal = 14.dp, vertical = 5.dp)) {
@@ -468,9 +414,10 @@ internal fun StoreCheckDetailsSheet(
 ) {
     val context = LocalContext.current
     val scheme = MiuixTheme.colorScheme
+    val semantic = LocalCandySemanticColors.current
     val motion = rememberMotionEnabled()
     val haptic = LocalHapticFeedback.current
-    val cardShape = RoundedCornerShape(14.dp)
+    val cardShape = RoundedCornerShape(CandyRadius.Control)
     val cardBg = sheetCardColor()
     val dividerColor = sheetDividerColor()
 
@@ -482,13 +429,13 @@ internal fun StoreCheckDetailsSheet(
         else -> R.drawable.ic_info
     }
     val statusBadgeBg = when {
-        isIncomplete -> scheme.errorContainer.copy(alpha = 0.55f)
-        checking || isComplete -> scheme.primary.copy(alpha = 0.14f)
-        else -> scheme.secondaryVariant
+        isIncomplete -> semantic.errorContainer
+        checking || isComplete -> scheme.primaryContainer
+        else -> scheme.surfaceContainerHigh
     }
     val statusIconTint = when {
-        isIncomplete -> scheme.onErrorContainer
-        checking || isComplete -> scheme.primaryVariant
+        isIncomplete -> semantic.error
+        checking || isComplete -> scheme.onPrimaryContainer
         else -> scheme.onSurfaceContainerVariant
     }
     val statusTitle = when {
@@ -524,7 +471,8 @@ internal fun StoreCheckDetailsSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(cardShape)
-                    .background(cardBg),
+                    .background(cardBg, cardShape)
+                    .border(CandyStroke.Hairline, dividerColor, cardShape),
             ) {
                 Row(
                     modifier = Modifier
@@ -574,7 +522,7 @@ internal fun StoreCheckDetailsSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp)
-                            .height(1.dp)
+                            .height(CandyStroke.Hairline)
                             .background(dividerColor),
                     )
                     Text(
@@ -598,7 +546,8 @@ internal fun StoreCheckDetailsSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(cardShape)
-                        .background(cardBg),
+                        .background(cardBg, cardShape)
+                        .border(CandyStroke.Hairline, dividerColor, cardShape),
                 ) {
                     FlowRow(
                         modifier = Modifier
@@ -611,20 +560,21 @@ internal fun StoreCheckDetailsSheet(
                             val name = StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } ?: id
                             val failed = isIncomplete && id in state.failedStores
                             val chipBg = if (failed) {
-                                scheme.errorContainer.copy(alpha = 0.55f)
+                                semantic.errorContainer
                             } else {
-                                scheme.surface.copy(alpha = 0.72f)
+                                scheme.surfaceContainer
                             }
                             val dotColor = when {
-                                failed -> scheme.error
-                                isComplete || (isIncomplete && !failed) -> scheme.primaryVariant
+                                failed -> semantic.error
+                                isComplete || (isIncomplete && !failed) -> semantic.success
                                 else -> scheme.onSurfaceContainerVariant.copy(alpha = 0.45f)
                             }
-                            val textColor = if (failed) scheme.onErrorContainer else scheme.onSurfaceContainer
+                            val textColor = if (failed) semantic.onErrorContainer else scheme.onSurfaceContainer
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(CandyRadius.Inner))
                                     .background(chipBg)
+                                    .border(CandyStroke.Hairline, if (failed) semantic.error.copy(alpha = 0.25f) else dividerColor, RoundedCornerShape(CandyRadius.Inner))
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -651,7 +601,7 @@ internal fun StoreCheckDetailsSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 14.dp)
-                                .height(1.dp)
+                                .height(CandyStroke.Hairline)
                                 .background(dividerColor),
                         )
                         Column(
@@ -682,7 +632,7 @@ internal fun StoreCheckDetailsSheet(
                                             .padding(top = 6.dp)
                                             .size(5.dp)
                                             .clip(CircleShape)
-                                            .background(scheme.error),
+                                            .background(semantic.error),
                                     )
                                     Text(
                                         text = message,

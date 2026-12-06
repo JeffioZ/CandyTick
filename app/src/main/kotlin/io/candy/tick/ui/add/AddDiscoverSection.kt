@@ -24,10 +24,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -74,6 +78,7 @@ import io.candy.tick.ui.common.CompactTextAction
 import io.candy.tick.ui.common.InlineErrorRow
 import io.candy.tick.ui.common.LoadingDots
 import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.common.SKELETON_STATIC_ALPHA
 import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.collectPressTint
 import io.candy.tick.ui.common.rememberMotionEnabled
@@ -84,8 +89,11 @@ import io.candy.tick.ui.common.sourceErrorText
 import io.candy.tick.ui.common.topEdgeFeather
 import io.candy.tick.ui.common.topFeatherProgress
 import io.candy.tick.ui.detail.firstPagePlaceholderReady
+import io.candy.tick.ui.theme.CandyCard
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandySpacing
+import io.candy.tick.ui.theme.CandyStroke
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -98,6 +106,7 @@ internal fun AddDiscoverSection(
     onActiveListStateChange: (LazyListState) -> Unit,
     onReleaseListState: (LazyListState) -> Unit,
     iconRevision: Int,
+    extraBottomPadding: Dp = 0.dp,
     onSelectCategory: (DiscoverCategory) -> Unit,
     onShuffle: (DiscoverCategory) -> Unit,
     onRetry: (DiscoverCategory, Boolean) -> Unit,
@@ -154,6 +163,7 @@ internal fun AddDiscoverSection(
                     subscribedIds = subscribedIds,
                     listState = listStates[pageIndex],
                     iconRevision = iconRevision,
+                    extraBottomPadding = extraBottomPadding,
                     motion = motion,
                     isInitialPage = pageIndex == 0,
                     onShuffle = { onShuffle(category) },
@@ -173,6 +183,7 @@ private fun DiscoverCategoryPage(
     subscribedIds: Set<Long>,
     listState: LazyListState,
     iconRevision: Int,
+    extraBottomPadding: Dp = 0.dp,
     motion: Boolean,
     isInitialPage: Boolean,
     onShuffle: () -> Unit,
@@ -255,8 +266,8 @@ private fun DiscoverCategoryPage(
                     modifier = Modifier
                         .fillMaxSize()
                         .topEdgeFeather(progress = { topFeatherProgress(listState) }),
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp + extraBottomPadding),
+                    verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
                 ) {
                     if (pageState.isStale) {
                         item(key = "discover-stale") {
@@ -304,24 +315,31 @@ private fun DiscoverCategoryPage(
                                 skeleton -> {
                                     val pulseState = rememberSkeletonPulseState(motion)
                                     val baseColor = skeletonBaseColor()
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        repeat(2) {
-                                            DiscoverSkeletonCard(baseColor, pulseState)
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
+                                    ) {
+                                        items(2) {
+                                            DiscoverSkeletonCard(baseColor, pulseState, modifier = Modifier.width(232.dp))
                                         }
                                     }
                                 }
                                 pageState.randomAllSubscribed -> AllSubscribedPlaceholder()
                                 picks.isEmpty() -> Unit
                                 else -> {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        for (info in picks) {
-                                            RepoResultCard(
-                                                info = info,
-                                                linkedPackage = discoverPackages[info.githubId],
-                                                iconRevision = iconRevision,
-                                                subscribed = info.githubId in subscribedIds,
-                                                onPick = onPick,
-                                            )
+                                    // 横向滑卡（232dp 宽）：1.3× 大字号下不溢出，同时让首屏直接露出下方热门榜单 #1 #2
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
+                                    ) {
+                                        items(picks, key = { "random-${it.githubId}" }) { info ->
+                                            Box(modifier = Modifier.width(232.dp)) {
+                                                RepoResultCard(
+                                                    info = info,
+                                                    linkedPackage = discoverPackages[info.githubId],
+                                                    iconRevision = iconRevision,
+                                                    subscribed = info.githubId in subscribedIds,
+                                                    onPick = onPick,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -411,10 +429,12 @@ private fun TrendingHeaderRow(loading: Boolean = false) {
 }
 
 private val DiscoverTabInset = 3.dp
-private val DiscoverTabTrackShape = RoundedCornerShape(16.dp)
-private val DiscoverTabThumbRadius = 16.dp - DiscoverTabInset
+private val DiscoverTabTrackRadius = CandyRadius.Control
+private val DiscoverTabTrackShape = RoundedCornerShape(DiscoverTabTrackRadius)
+private val DiscoverTabThumbRadius = DiscoverTabTrackRadius - DiscoverTabInset
+private val DiscoverTabThumbShape = RoundedCornerShape(DiscoverTabThumbRadius)
 
-/** 与详情页 DetailTabs / 商店页 StoreTabs 统一风格的带图标 3 槽滑动页签 */
+/** 与详情页 DetailTabs / 商店页 StoreTabs 统一风格的带图标 3 槽滑动页签（L2 轨道 + L1 滑块 + 0.5dp 描边） */
 @Composable
 private fun DiscoverHeaderBar(
     selected: DiscoverCategory,
@@ -423,15 +443,16 @@ private fun DiscoverHeaderBar(
     motionEnabled: Boolean,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
-    val trackColor = if (dark) scheme.surface else scheme.secondary
-    val thumbColor = if (dark) scheme.secondary else scheme.surface
+    val trackColor = scheme.surfaceContainerHigh
+    val thumbColor = scheme.surface
+    val borderColor = scheme.outline
     val tabs = DiscoverCategory.entries
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .background(trackColor, DiscoverTabTrackShape)
+            .border(CandyStroke.Hairline, borderColor, DiscoverTabTrackShape)
             .padding(horizontal = DiscoverTabInset),
     ) {
         Row(
@@ -444,11 +465,21 @@ private fun DiscoverHeaderBar(
                     val start = tabWidth * position.value
                     val left = if (layoutDirection == LayoutDirection.Ltr) start else size.width - start - tabWidth
                     val inset = DiscoverTabInset.toPx()
+                    val thumbTopLeft = Offset(left, inset)
+                    val thumbSize = Size(tabWidth, size.height - 2 * inset)
+                    val corner = CornerRadius(DiscoverTabThumbRadius.toPx())
                     drawRoundRect(
                         color = thumbColor,
-                        topLeft = Offset(left, inset),
-                        size = Size(tabWidth, size.height - 2 * inset),
-                        cornerRadius = CornerRadius(DiscoverTabThumbRadius.toPx()),
+                        topLeft = thumbTopLeft,
+                        size = thumbSize,
+                        cornerRadius = corner,
+                    )
+                    drawRoundRect(
+                        color = borderColor,
+                        topLeft = thumbTopLeft,
+                        size = thumbSize,
+                        cornerRadius = corner,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = CandyStroke.Hairline.toPx()),
                     )
                 }
                 .selectableGroup(),
@@ -469,7 +500,7 @@ private fun DiscoverHeaderBar(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .then(if (focused) Modifier.border(1.dp, scheme.primaryVariant, DiscoverTabTrackShape) else Modifier)
+                        .then(if (focused) Modifier.border(1.dp, scheme.primaryVariant, DiscoverTabThumbShape) else Modifier)
                         .selectable(
                             selected = isSelected,
                             interactionSource = source,
@@ -488,6 +519,7 @@ private fun DiscoverHeaderBar(
                             val amount = press.value
                             scaleX = if (motionEnabled) 1f - 0.035f * amount else 1f
                             scaleY = scaleX
+                            alpha = if (motionEnabled) 1f else 1f - 0.12f * amount
                         },
                     ) {
                         Icon(
@@ -516,11 +548,13 @@ private fun DiscoverHeaderBar(
 @Composable
 private fun AllSubscribedPlaceholder() {
     val scheme = MiuixTheme.colorScheme
+    val shape = RoundedCornerShape(CandyRadius.Card)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .border(1.dp, scheme.dividerLine, RoundedCornerShape(14.dp))
+            .clip(shape)
+            .background(scheme.surfaceContainer, shape)
+            .border(CandyStroke.Hairline, scheme.outline, shape)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -547,12 +581,17 @@ private fun DiscoverSkeletonList(motionEnabled: Boolean) {
             }
             .verticalScroll(rememberScrollState())
             .padding(top = 8.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
     ) {
-        // 复用真实标题行，仅对下方卡片做骨架占位，彻底消除加载前后的标题位置跳跃
+        // 复用真实标题行，随机推荐同步使用 232dp 横向滑卡骨架，消除加载前后布局形态跳变
         RandomHeaderRow(shuffleEnabled = false)
-        repeat(2) {
-            DiscoverSkeletonCard(baseColor, pulseState)
+        LazyRow(
+            userScrollEnabled = false,
+            horizontalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
+        ) {
+            items(2) {
+                DiscoverSkeletonCard(baseColor, pulseState, modifier = Modifier.width(232.dp))
+            }
         }
         TrendingHeaderRow(loading = false)
         repeat(5) {
@@ -565,27 +604,28 @@ private fun DiscoverSkeletonList(motionEnabled: Boolean) {
 private fun DiscoverSkeletonCard(
     baseColor: Color,
     pulseState: State<Float>?,
+    modifier: Modifier = Modifier.fillMaxWidth(),
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    CandyCard(modifier = modifier) {
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .height(94.dp),
         ) {
-            val color = baseColor.copy(alpha = baseColor.alpha * (pulseState?.value ?: 0.85f))
-            val smallR = CornerRadius(4.dp.toPx())
+            val color = baseColor.copy(alpha = pulseState?.value ?: SKELETON_STATIC_ALPHA)
+            val barR = CornerRadius(8.dp.toPx())
             val iconR = CornerRadius(12.dp.toPx())
             val avatarSize = 48.dp.toPx()
             drawRoundRect(color, Offset.Zero, Size(avatarSize, avatarSize), iconR)
             val textX = avatarSize + 12.dp.toPx()
             val textMaxW = (size.width - textX).coerceAtLeast(0f)
-            drawRoundRect(color, Offset(textX, 6.dp.toPx()), Size(textMaxW * 0.55f, 14.dp.toPx()), smallR)
-            drawRoundRect(color, Offset(textX, 26.dp.toPx()), Size(textMaxW * 0.32f, 12.dp.toPx()), smallR)
+            drawRoundRect(color, Offset(textX, 6.dp.toPx()), Size(textMaxW * 0.55f, 14.dp.toPx()), barR)
+            drawRoundRect(color, Offset(textX, 26.dp.toPx()), Size(textMaxW * 0.32f, 12.dp.toPx()), barR)
 
             val bodyTop = avatarSize + 6.dp.toPx()
-            drawRoundRect(color, Offset(0f, bodyTop + 2.dp.toPx()), Size(size.width * 0.92f, 12.dp.toPx()), smallR)
-            drawRoundRect(color, Offset(0f, bodyTop + 22.dp.toPx()), Size(size.width * 0.64f, 12.dp.toPx()), smallR)
+            drawRoundRect(color, Offset(0f, bodyTop + 2.dp.toPx()), Size(size.width * 0.92f, 12.dp.toPx()), barR)
+            drawRoundRect(color, Offset(0f, bodyTop + 22.dp.toPx()), Size(size.width * 0.64f, 12.dp.toPx()), barR)
         }
     }
 }

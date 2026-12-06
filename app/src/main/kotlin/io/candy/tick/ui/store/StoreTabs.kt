@@ -53,13 +53,17 @@ import androidx.compose.ui.unit.dp
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.collectPressTint
 import io.candy.tick.ui.common.rememberMotionEnabled
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandyStroke
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val TabInset = 3.dp
-private val TabTrackShape = RoundedCornerShape(16.dp)
-private val TabThumbRadius = 16.dp - TabInset
+private val TabTrackRadius = CandyRadius.Control
+private val TabTrackShape = RoundedCornerShape(TabTrackRadius)
+private val TabThumbRadius = TabTrackRadius - TabInset
+private val TabThumbShape = RoundedCornerShape(TabThumbRadius)
 
 internal data class StoreTabItem(
     val label: String,
@@ -80,9 +84,9 @@ internal fun StoreTabs(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
-    val trackColor = if (dark) scheme.surface else scheme.secondary
-    val thumbColor = if (dark) scheme.secondary else scheme.surface
+    val trackColor = scheme.surfaceContainerHigh
+    val thumbColor = scheme.surface
+    val borderColor = scheme.outline
     val motion = rememberMotionEnabled()
     val tabs = StoreFilterTab.entries
 
@@ -90,6 +94,7 @@ internal fun StoreTabs(
         modifier = modifier
             .fillMaxWidth()
             .background(trackColor, TabTrackShape)
+            .border(CandyStroke.Hairline, borderColor, TabTrackShape)
             .padding(horizontal = TabInset),
     ) {
         Row(
@@ -102,11 +107,21 @@ internal fun StoreTabs(
                     val start = tabWidth * position.value
                     val left = if (layoutDirection == LayoutDirection.Ltr) start else size.width - start - tabWidth
                     val inset = TabInset.toPx()
+                    val thumbTopLeft = Offset(left, inset)
+                    val thumbSize = Size(tabWidth, size.height - 2 * inset)
+                    val corner = CornerRadius(TabThumbRadius.toPx())
                     drawRoundRect(
                         color = thumbColor,
-                        topLeft = Offset(left, inset),
-                        size = Size(tabWidth, size.height - 2 * inset),
-                        cornerRadius = CornerRadius(TabThumbRadius.toPx()),
+                        topLeft = thumbTopLeft,
+                        size = thumbSize,
+                        cornerRadius = corner,
+                    )
+                    drawRoundRect(
+                        color = borderColor,
+                        topLeft = thumbTopLeft,
+                        size = thumbSize,
+                        cornerRadius = corner,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = CandyStroke.Hairline.toPx()),
                     )
                 }
                 .selectableGroup(),
@@ -121,7 +136,7 @@ internal fun StoreTabs(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .then(if (focused) Modifier.border(1.dp, scheme.primaryVariant, TabTrackShape) else Modifier)
+                        .then(if (focused) Modifier.border(1.dp, scheme.primaryVariant, TabThumbShape) else Modifier)
                         .selectable(
                             selected = isSelected,
                             interactionSource = source,
@@ -145,6 +160,7 @@ internal fun StoreTabs(
                             val amount = press.value
                             scaleX = if (motion) 1f - 0.035f * amount else 1f
                             scaleY = scaleX
+                            alpha = if (motion) 1f else 1f - 0.12f * amount
                         },
                     ) {
                         if (item?.icon != null) {
@@ -181,11 +197,15 @@ internal fun StoreTabs(
                                 transitionSpec = {
                                     if (motion) {
                                         val dir = if (targetState >= initialState) 1 else -1
-                                        (fadeIn(tween(Motion.MICRO)) + slideInVertically(tween(Motion.MICRO)) { dir * it / 4 }) togetherWith
-                                            (fadeOut(tween(90)) + slideOutVertically(tween(90)) { -dir * it / 4 })
+                                        (fadeIn(tween(Motion.MICRO)) + slideInVertically(tween(Motion.MICRO, easing = Motion.Decelerate)) { dir * it / 4 }) togetherWith
+                                            (fadeOut(tween(Motion.PRESS)) + slideOutVertically(tween(Motion.PRESS)) { -dir * it / 4 })
                                     } else {
                                         EnterTransition.None togetherWith ExitTransition.None
-                                    }.using(SizeTransform(clip = false))
+                                    }.using(
+                                        SizeTransform(clip = false) { _, _ ->
+                                            if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
+                                        },
+                                    )
                                 },
                                 label = "storeTabCount",
                             ) { shownCount ->

@@ -89,7 +89,7 @@ fun VersionStatusLine(remoteTag: String, installed: String?, comparison: Int?, m
                     installed,
                     labelWidth,
                     status = statusLabel,
-                    updatable = false,
+                    statusTone = if (comparison == null) VersionStatusTone.NEUTRAL else VersionStatusTone.LOCAL_NEWER,
                     onSecondarySurface = true,
                 )
             }
@@ -104,7 +104,11 @@ fun VersionStatusLine(remoteTag: String, installed: String?, comparison: Int?, m
         else -> stringResource(R.string.version_line, release)
     }
     val stackedLines: Pair<String, String>? = if (highlight && local != null) local to "→ $release" else null
-    val textStyle = if (highlight) MonoTokenStyle.copy(fontWeight = FontWeight.Medium) else MiuixTheme.textStyles.footnote1
+    val textStyle = if (highlight) {
+        MonoTokenStyle.copy(fontWeight = FontWeight.Medium)
+    } else {
+        MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum")
+    }
     val textColor = if (highlight) scheme.primaryVariant else scheme.onBackgroundVariant
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
@@ -192,13 +196,19 @@ internal fun LinkedVersionSummary(remoteTag: String, local: String?, comparison:
                     order < 0 -> stringResource(R.string.version_local_newer)
                     else -> stringResource(R.string.version_local_current)
                 }
+                val statusTone = when {
+                    order == null -> VersionStatusTone.NEUTRAL
+                    order > 0 -> VersionStatusTone.UPDATABLE
+                    order < 0 -> VersionStatusTone.LOCAL_NEWER
+                    else -> VersionStatusTone.CURRENT
+                }
                 VersionRow(
                     installedLabel,
                     version,
                     labelWidth,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = 6.dp),
                     status = status,
-                    updatable = order != null && order > 0,
+                    statusTone = statusTone,
                 )
             }
         }
@@ -223,6 +233,8 @@ private fun rememberVersionLabelWidth(
     }
 }
 
+private enum class VersionStatusTone { UPDATABLE, CURRENT, LOCAL_NEWER, NEUTRAL }
+
 @Composable
 private fun VersionRow(
     label: String,
@@ -230,7 +242,7 @@ private fun VersionRow(
     labelWidth: Dp,
     modifier: Modifier = Modifier,
     status: String? = null,
-    updatable: Boolean = false,
+    statusTone: VersionStatusTone = VersionStatusTone.NEUTRAL,
     onSecondarySurface: Boolean = false,
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -260,7 +272,7 @@ private fun VersionRow(
             if (status != null) {
                 VersionStatusPill(
                     text = status,
-                    updatable = updatable,
+                    tone = statusTone,
                     onSecondarySurface = onSecondarySurface,
                 )
             }
@@ -271,20 +283,21 @@ private fun VersionRow(
 @Composable
 private fun VersionStatusPill(
     text: String,
-    updatable: Boolean,
+    tone: VersionStatusTone,
     onSecondarySurface: Boolean,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val bgColor = when {
-        updatable -> scheme.primaryContainer
-        onSecondarySurface -> scheme.surface
-        else -> scheme.secondaryVariant
+    val semantic = io.candy.tick.ui.theme.LocalCandySemanticColors.current
+    val (bgColor, fgColor) = when (tone) {
+        VersionStatusTone.UPDATABLE -> scheme.primaryContainer to scheme.primaryVariant
+        VersionStatusTone.CURRENT -> semantic.successContainer to semantic.success
+        VersionStatusTone.LOCAL_NEWER -> semantic.warningContainer to semantic.warning
+        VersionStatusTone.NEUTRAL -> (if (onSecondarySurface) scheme.surface else scheme.surfaceContainerHigh) to scheme.onBackgroundVariant
     }
-    val fgColor = if (updatable) scheme.primaryVariant else scheme.onBackgroundVariant
     Box(
         modifier = Modifier
             .background(bgColor, CircleShape)
-            .padding(horizontal = 6.dp, vertical = 1.dp),
+            .padding(horizontal = 7.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

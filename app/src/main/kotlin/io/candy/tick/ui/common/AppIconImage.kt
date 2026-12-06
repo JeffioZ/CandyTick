@@ -30,7 +30,7 @@ fun AppIconImage(
             .size(size)
             .clip(RoundedCornerShape(corner))
             .border(
-                0.5.dp,
+                io.candy.tick.ui.theme.CandyStroke.Hairline,
                 MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.6f),
                 RoundedCornerShape(corner),
             ),

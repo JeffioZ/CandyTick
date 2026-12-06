@@ -1,10 +1,7 @@
 package io.candy.tick.ui.detail
 
-import io.candy.tick.ui.common.isScrolledPastTop
-import io.candy.tick.ui.common.topBarProgressiveBlur
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import io.candy.tick.ui.common.topEdgeFeather
+import io.candy.tick.ui.common.topFeatherProgress
 
 import android.net.Uri
 import androidx.compose.animation.fadeIn
@@ -14,6 +11,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,11 +19,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -93,6 +93,7 @@ import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.rememberMotionEnabled
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DetailScreen(
     target: DetailTarget,
@@ -324,6 +325,7 @@ fun DetailScreen(
         tabContentModifier.graphicsLayer { alpha = historyOpacity.value }
     } else tabContentModifier
     val titleHeight = with(LocalDensity.current) { 32.dp.roundToPx() }
+    var stickyTabsHeightPx by remember { mutableIntStateOf(0) }
     LaunchedEffect(detailListState) {
         snapshotFlow { detailListState.canScrollBackward }.first { it }
         interacted = true
@@ -366,10 +368,10 @@ fun DetailScreen(
                 val key = "releases:$tag"
                 val targetIndex = HISTORY_TABS_INDEX + 1 + releaseIndex
                 snapshotFlow { detailListState.layoutInfo.totalItemsCount }.first { it > targetIndex }
-                if (!detailListState.layoutInfo.isReleaseInFocus(key)) {
-                    detailListState.scrollToItem(targetIndex)
+                if (!detailListState.layoutInfo.isReleaseInFocus(key, stickyTabsHeightPx)) {
+                    detailListState.scrollToItem(targetIndex, scrollOffset = -stickyTabsHeightPx)
                 }
-                snapshotFlow { key in detailListState.layoutInfo.visibleHistoryKeys(titleHeight) }.first { it }
+                snapshotFlow { key in detailListState.layoutInfo.visibleHistoryKeys(titleHeight, stickyTabsHeightPx) }.first { it }
                 positioned = true
                 if (packageTag == tag && releases[releaseIndex].apkAssets.isNotEmpty()) {
                     io.candy.tick.ui.common.Feedback.show(selectPackageMsg)
@@ -384,7 +386,7 @@ fun DetailScreen(
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow {
                 if (historyFading || detailListState.isScrollInProgress) emptySet()
-                else detailListState.layoutInfo.visibleHistoryKeys(titleHeight)
+                else detailListState.layoutInfo.visibleHistoryKeys(titleHeight, stickyTabsHeightPx)
             }.collect { keys ->
                 if (!browsing) {
                     if (tag != null && "releases:$tag" in keys) vm.markVisibleActivity(releaseTags = setOf(tag))
@@ -646,17 +648,6 @@ fun DetailScreen(
             }
         }
     }
-    val pageBackdrop = if (top.yukonga.miuix.kmp.material.isRuntimeShaderSupported()) {
-        top.yukonga.miuix.kmp.blur.rememberLayerBackdrop(backgroundColor = scheme.background)
-    } else null
-    // Chromium WebView 硬件绘制层与 Compose 离屏 GraphicsLayer（layerBackdrop 模糊采样）冲突，
-    // 滚动、转场或弹出液态玻璃浮层时会导致图块闪烁与掉帧；README Tab 下同时停用页内与根级模糊层
-    val activeBackdrop = pageBackdrop?.takeIf { !readmeTab }
-    val appBackdropController = io.candy.tick.ui.common.LocalAppBackdropController.current
-    androidx.compose.runtime.DisposableEffect(appBackdropController, readmeTab) {
-        val release = if (readmeTab) appBackdropController?.suppress() else null
-        onDispose { release?.invoke() }
-    }
     Scaffold(
         modifier = Modifier
             .onPreviewKeyEvent {
@@ -673,22 +664,16 @@ fun DetailScreen(
             },
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
-            val detailScrolled by remember { derivedStateOf { detailListState.isScrolledPastTop } }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .topBarProgressiveBlur(activeBackdrop, active = detailScrolled),
-            ) {
-                SmallTopAppBar(
-                    color = androidx.compose.ui.graphics.Color.Transparent,
-                    title = "",
+            SmallTopAppBar(
+                color = scheme.background,
+                title = "",
                     actions = {
                         TopBarActionRow(minimum = 48.dp * 4 + 12.dp) {
                             PressIconButton(
                                 onClick = { if (showAppPicker) showAppPicker = false else onBack() },
                                 contentDescription = stringResource(R.string.back),
                                 containerColor = androidx.compose.ui.graphics.Color.Unspecified,
-                                glass = true,
+                                outlined = true,
                             ) {
                                 Icon(
                                     imageVector = ImageVector.vectorResource(R.drawable.ic_back),
@@ -758,8 +743,8 @@ fun DetailScreen(
                                     },
                                     enabled = !state.addingSubscription,
                                     contentDescription = stringResource(R.string.add_confirm),
-                                    containerColor = scheme.primaryVariant.copy(alpha = 0.14f),
-                                    glass = true,
+                                    containerColor = scheme.primaryContainer,
+                                    outlined = true,
                                 ) {
                                     Icon(
                                         imageVector = ImageVector.vectorResource(R.drawable.ic_add),
@@ -788,7 +773,7 @@ fun DetailScreen(
                                     onClick = { showMoreSheet = true },
                                     contentDescription = stringResource(R.string.detail_more_actions),
                                     containerColor = androidx.compose.ui.graphics.Color.Unspecified,
-                                    glass = true,
+                                    outlined = true,
                                 ) {
                                     Icon(
                                         imageVector = ImageVector.vectorResource(R.drawable.ic_more),
@@ -801,7 +786,6 @@ fun DetailScreen(
                     },
                     scrollBehavior = scrollBehavior,
                 )
-            }
         },
     ) { padding ->
         val topPad = padding.calculateTopPadding()
@@ -836,22 +820,32 @@ fun DetailScreen(
             },
             pullToRefreshState = pullState,
             topAppBarScrollBehavior = scrollBehavior,
-            topOffset = topPad,
+            topOffset = 0.dp,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = padding.calculateBottomPadding())
-                .then(if (activeBackdrop != null) Modifier.layerBackdrop(activeBackdrop) else Modifier),
+                .padding(top = topPad, bottom = padding.calculateBottomPadding()),
         ) {
+            val tabsStuck by remember {
+                derivedStateOf { detailListState.firstVisibleItemIndex >= HISTORY_TABS_INDEX }
+            }
+            val stickyFeatherOffset = if (tabsStuck) with(LocalDensity.current) { stickyTabsHeightPx.toDp() } else 0.dp
             LazyColumn(
                 state = detailListState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .topEdgeFeather(
+                        progress = {
+                            if (pullState.refreshState != RefreshState.Idle) 0f
+                            else topFeatherProgress(detailListState)
+                        },
+                        topOffset = stickyFeatherOffset,
+                    )
                     .candyScrollBar(
                         state = detailListState,
-                        trackPadding = PaddingValues(top = topPad, bottom = 32.dp),
+                        trackPadding = PaddingValues(top = 0.dp, bottom = 32.dp),
                     ),
-                // 底部 32：全 App 滚动终止留白统一档；提交页签由组头与分段卡自管间距以实现同日无隙拼接
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPad, bottom = 32.dp),
+                // 顶部由外层容器承接 topPad，保证 stickyHeader 像素级贴合实底顶栏下沿（不被顶栏遮挡）
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(if (commitsTab) 0.dp else HistoryItemSpacing),
             ) {
                 item {
@@ -934,31 +928,35 @@ fun DetailScreen(
                         }
                     }
                 }
-                item(key = HISTORY_TABS_KEY) {
+                stickyHeader(key = HISTORY_TABS_KEY) {
                     val tabsTopPadding by animateDpAsState(
-                        targetValue = if (state.banner != null) 0.dp else 8.dp,
+                        targetValue = if (state.banner != null || tabsStuck) 4.dp else 8.dp,
                         animationSpec = if (motion) tween(Motion.PANEL) else snap(),
                         label = "tabsTop",
                     )
-                    DetailTabs(
-                        selected = tab,
-                        position = tabPosition,
-                        onSelect = { selected ->
-                            interacted = true
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            savedTab = selected
-                            vm.setTab(selected)
-                            browsing = true
-                            packageTag = null
-                        },
-                        // 错误横幅在场时页签顶部留白归零：横幅内衬 6 + item 间距 10 = 16dp，
-                        // 与横幅上方 10+6=16 对齐；随横幅 220ms 尺寸过渡同拍动画（与首页列表顶隙
-                        // 同规则），避免两段跳动
-                        modifier = Modifier.padding(
-                            top = tabsTopPadding,
-                            bottom = if (commitsTab) 8.dp + HistoryItemSpacing else 8.dp,
-                        ),
-                    )
+                    androidx.compose.foundation.layout.Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(scheme.background)
+                            .onSizeChanged { stickyTabsHeightPx = it.height },
+                    ) {
+                        DetailTabs(
+                            selected = tab,
+                            position = tabPosition,
+                            onSelect = { selected ->
+                                interacted = true
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                savedTab = selected
+                                vm.setTab(selected)
+                                browsing = true
+                                packageTag = null
+                            },
+                            modifier = Modifier.padding(
+                                top = tabsTopPadding,
+                                bottom = 8.dp,
+                            ),
+                        )
+                    }
                 }
                 if (lookupTag != null) {
                     item(key = RELEASE_LOOKUP_KEY) {
@@ -1078,7 +1076,10 @@ fun DetailScreen(
                             },
                             onScrollToWebOffsetPx = { webOffsetPx ->
                                 scope.launch {
-                                    detailListState.animateScrollToItem(HISTORY_TABS_INDEX + 1, scrollOffset = webOffsetPx)
+                                    detailListState.animateScrollToItem(
+                                        HISTORY_TABS_INDEX + 1,
+                                        scrollOffset = (webOffsetPx - stickyTabsHeightPx).coerceAtLeast(0),
+                                    )
                                 }
                             },
                             onAnchorConsumed = vm::consumePendingReadmeAnchor,
@@ -1267,23 +1268,26 @@ private const val HISTORY_TABS_INDEX = 1
 private const val HISTORY_TABS_KEY = "history-tabs"
 private const val RELEASE_LOOKUP_KEY = "notification-release-lookup"
 
-private fun LazyListLayoutInfo.isReleaseInFocus(key: String): Boolean {
+private fun LazyListLayoutInfo.isReleaseInFocus(key: String, topInset: Int = 0): Boolean {
     val item = visibleItemsInfo.firstOrNull { it.key == key } ?: return false
-    val viewportHeight = viewportEndOffset - viewportStartOffset
+    val effectiveStart = viewportStartOffset + topInset
+    val viewportHeight = (viewportEndOffset - effectiveStart).coerceAtLeast(1)
     val needed = minOf(item.size, viewportHeight * 2 / 3)
-    return item.offset >= viewportStartOffset && item.offset + needed <= viewportEndOffset
+    return item.offset >= effectiveStart && item.offset + needed <= viewportEndOffset
 }
 
-private fun LazyListLayoutInfo.visibleHistoryKeys(titleHeight: Int): Set<String> =
+private fun LazyListLayoutInfo.visibleHistoryKeys(titleHeight: Int, topInset: Int = 0): Set<String> {
+    val effectiveStart = viewportStartOffset + topInset
     // asReversed：从旧到新收集——已读记忆容量从旧端淘汰，可见集合的最新行必须排在最后
-    visibleItemsInfo.asReversed().mapNotNullTo(mutableSetOf()) { item ->
+    return visibleItemsInfo.asReversed().mapNotNullTo(mutableSetOf()) { item ->
         val key = item.key as? String ?: return@mapNotNullTo null
         val titleEnd = item.offset + minOf(titleHeight, item.size)
         key.takeIf {
             (item.contentType == "release" || item.contentType == "commit") &&
-                item.offset >= viewportStartOffset && titleEnd <= viewportEndOffset
+                item.offset >= effectiveStart && titleEnd <= viewportEndOffset
         }
     }
+}
 
 private fun Set<String>.historyIds(prefix: String): Set<String> =
     mapNotNullTo(mutableSetOf()) { if (it.startsWith(prefix)) it.removePrefix(prefix) else null }

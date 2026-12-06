@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 深夜绿砖底（B2 居中径向微渐变）：系统深色时使用 -->
+<!-- 深色桌面图标背景（方案 A：炭墨纵向微渐变 #1A2130→#0E121B + 14% 中心微光晕） -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -9,12 +9,25 @@
     <path android:pathData="M0,0 h108 v108 h-108 Z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:type="radial"
+                android:endX="54"
+                android:endY="108"
+                android:startX="54"
+                android:startY="0"
+                android:type="linear">
+                <item android:color="#FF1A2130" android:offset="0" />
+                <item android:color="#FF0E121B" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0,0 h108 v108 h-108 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
                 android:centerX="54"
                 android:centerY="54"
-                android:gradientRadius="66">
-                <item android:offset="0" android:color="#FF1F4B38" />
-                <item android:offset="1" android:color="#FF0F251B" />
+                android:gradientRadius="56"
+                android:type="radial">
+                <item android:color="#246B96FF" android:offset="0" />
+                <item android:color="#006B96FF" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>

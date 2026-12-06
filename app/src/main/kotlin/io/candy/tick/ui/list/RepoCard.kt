@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -60,6 +61,9 @@ import io.candy.tick.ui.common.StatusBadge
 import io.candy.tick.ui.common.VersionStatusLine
 import io.candy.tick.ui.common.downloadActionTransition
 import io.candy.tick.ui.common.relTimeString
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandyStroke
+import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.theme.MonoTokenStyle
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -120,7 +124,7 @@ internal fun RepoCard(
             if (pinnedDescription != null) stateDescription = pinnedDescription
         },
     ) {
-        Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
+        Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
                 val nonDefaultBranch = item.repo.branch?.takeIf { it != snapshot?.defaultBranch }
                 RepoIdentityHeader(
                     owner = item.repo.owner,
@@ -165,7 +169,7 @@ internal fun RepoCard(
                         .semantics { if (unread != null) stateDescription = unread }
                         // 收起和展开共用同一对留白，留白也响应展开操作。
                         .padding(vertical = 4.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(CandyRadius.Inner))
                         .indication(expandPress, LocalIndication.current)
                         .padding(horizontal = 8.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -361,23 +365,23 @@ internal fun RepoCard(
                                     if (annotated != null) {
                                         Text(
                                             text = annotated,
-                                            style = MiuixTheme.textStyles.footnote2,
+                                            style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
                                         )
                                     }
                                 }
                             }
                         }
                     }
-                    // 「可更新」直显标识（浅薄荷轻描边胶囊）：展开与收起态始终常驻，保持头部稳定不跳动；
-                    // 有未读新版且折叠态时，胶囊内左侧自带实心薄荷圆点 [ ● 可更新 ]，避免与左侧文字重复。
+                    // 「可更新」直显标识（轻主色描边胶囊）：展开与收起态始终常驻，保持头部稳定不跳动；
+                    // 有未读新版且折叠态时，胶囊内左侧自带实心主色圆点 [ ● 可更新 ]，避免与左侧文字重复。
                     androidx.compose.animation.AnimatedVisibility(
                         visible = updatable,
-                        enter = androidx.compose.animation.fadeIn(
+                        enter = if (motionEnabled) androidx.compose.animation.fadeIn(
                             animationSpec = androidx.compose.animation.core.tween(Motion.MICRO),
-                        ),
-                        exit = androidx.compose.animation.fadeOut(
+                        ) else androidx.compose.animation.EnterTransition.None,
+                        exit = if (motionEnabled) androidx.compose.animation.fadeOut(
                             animationSpec = androidx.compose.animation.core.tween(Motion.MICRO),
-                        ),
+                        ) else androidx.compose.animation.ExitTransition.None,
                     ) {
                         val pillDotDuration = if (motionEnabled) Motion.MICRO else 0
                         val pillDotSize by androidx.compose.animation.core.animateDpAsState(
@@ -396,7 +400,7 @@ internal fun RepoCard(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .background(scheme.primaryContainer, CircleShape)
-                                    .border(1.dp, scheme.primary.copy(alpha = 0.28f), CircleShape)
+                                    .border(CandyStroke.Hairline, scheme.primary.copy(alpha = 0.28f), CircleShape)
                                     .padding(horizontal = 8.dp, vertical = 3.dp),
                             ) {
                                 Box(
@@ -409,7 +413,7 @@ internal fun RepoCard(
                                 Text(
                                     text = stringResource(R.string.card_updatable),
                                     style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
-                                    color = scheme.primaryVariant,
+                                    color = scheme.onPrimaryContainer,
                                 )
                             }
                             Spacer(Modifier.width(6.dp))
@@ -434,24 +438,24 @@ internal fun RepoCard(
                     )
                 }
 
-                // 展开收起钉 220 表层档：高度与透明度同拍（默认 spring 时长不可控且在体系外）
+                // 展开收起钉 220 表层档：高度与透明度同拍（遵循系统减弱动效）
                 androidx.compose.animation.AnimatedVisibility(
                     visible = expanded,
                     // 贴顶收展（expandFrom/shrinkTowards = Top）：内容锚定与卡身衔接的一侧，
                     // 底边与卡片高度同步生长/收缩——默认贴底时面板与卡底各自运动，
                     // 收起时"卡中卡"与卡身分离感（两个色块没一起收）
-                    enter = androidx.compose.animation.expandVertically(
+                    enter = if (motionEnabled) androidx.compose.animation.expandVertically(
                         animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
                         expandFrom = Alignment.Top,
                     ) + androidx.compose.animation.fadeIn(
                         animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
-                    ),
-                    exit = androidx.compose.animation.shrinkVertically(
+                    ) else androidx.compose.animation.EnterTransition.None,
+                    exit = if (motionEnabled) androidx.compose.animation.shrinkVertically(
                         animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
                         shrinkTowards = Alignment.Top,
                     ) + androidx.compose.animation.fadeOut(
                         animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
-                    ),
+                    ) else androidx.compose.animation.ExitTransition.None,
                 ) {
                     // 图层隔离：展开动画逐帧只改裁剪/尺寸，面板内容缓存在独立层
                     // （与 ReleaseList 展开区同款缓解）
@@ -496,6 +500,7 @@ private fun ExpandedDetails(
     onRetrySettled: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val semantic = LocalCandySemanticColors.current
     val activity = item.snapshot?.activity
     val rawInitialLoad = extras == null || extras.load == ListViewModel.CardLoad.INITIAL
     val showingInitialLoading = io.candy.tick.ui.common.rememberMinDwellBusy(rawInitialLoad)
@@ -523,17 +528,24 @@ private fun ExpandedDetails(
     // 错误行与重试行自带 32dp 触控/居中高度，收紧面板纵衬到 4dp（视觉上下约 12dp），
     // 避免与常规 16dp 文本行的 10dp 纵衬叠加出过大空白
     val verticalPad = if (showErrorRow || showRetryRow) 4.dp else 10.dp
+    val motionEnabled = io.candy.tick.ui.common.rememberMotionEnabled()
     Column(
         modifier = Modifier
             .fillMaxWidth()
             // 首次展开时加载占位换成提交行、出错条出现 / 消失：面板高度走 220ms 渐变，
             // 下面的卡片跟着平滑移动，而不是瞬间跳一段。内容按完整高度排版，
             // 超出渐变高度的部分由外层 AnimatedVisibility 裁掉
-            .animateContentSize(androidx.compose.animation.core.tween(Motion.PANEL))
+            .then(
+                if (motionEnabled) {
+                    Modifier.animateContentSize(
+                        androidx.compose.animation.core.tween(Motion.PANEL, easing = Motion.Decelerate),
+                    )
+                } else Modifier,
+            )
             // 全宽（与按压色块同宽同圆角）：「按哪里、展开哪里」的视觉逻辑一致；
             // 内衬 8dp 与上方展开行同值：面板里的文字和「最近提交…」落在同一条文字线上
-            .clip(RoundedCornerShape(10.dp))
-            .background(scheme.secondaryVariant)
+            .clip(RoundedCornerShape(CandyRadius.Inner))
+            .background(scheme.surfaceContainerHigh)
             .padding(horizontal = 8.dp, vertical = verticalPad),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -559,19 +571,19 @@ private fun ExpandedDetails(
                 Icon(
                     imageVector = ImageVector.vectorResource(R.drawable.ic_info),
                     contentDescription = null,
-                    tint = scheme.onErrorContainer,
+                    tint = semantic.error,
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
                     text = stringResource(R.string.card_details_failed),
                     style = MiuixTheme.textStyles.footnote1,
-                    color = scheme.onErrorContainer,
+                    color = semantic.onErrorContainer,
                     modifier = Modifier.weight(1f),
                 )
                 if (onRetry != null) {
                     CompactTextAction(
                         onClick = onRetry,
-                        surface = scheme.secondaryVariant,
+                        surface = scheme.surfaceContainerHigh,
                         alignment = Alignment.Center,
                     ) {
                         Text(
@@ -579,7 +591,7 @@ private fun ExpandedDetails(
                             style = MiuixTheme.textStyles.footnote1.copy(
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                             ),
-                            color = scheme.onErrorContainer,
+                            color = semantic.onErrorContainer,
                         )
                     }
                 }
@@ -616,6 +628,7 @@ private fun ExpandedDetails(
                                 style = MiuixTheme.textStyles.footnote1,
                                 color = scheme.onBackgroundVariant,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -670,7 +683,7 @@ private fun Modifier.whenRowSeen(
         if (motionEnabled) {
             highlightAlpha.animateTo(1f, androidx.compose.animation.core.tween(Motion.MICRO))
             delay(350L)
-            highlightAlpha.animateTo(0f, androidx.compose.animation.core.tween(500))
+            highlightAlpha.animateTo(0f, androidx.compose.animation.core.tween(Motion.PROGRESS, easing = Motion.Decelerate))
         } else {
             highlightAlpha.snapTo(1f)
             delay(600L)

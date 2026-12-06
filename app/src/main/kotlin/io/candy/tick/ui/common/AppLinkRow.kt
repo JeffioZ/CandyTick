@@ -30,7 +30,7 @@ import io.candy.tick.R
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val LinkActionSize = 48.dp
+private val LinkActionSize = 44.dp
 
 private enum class LinkTrailingMode { CHEVRON, SUGGESTED, CHANGE_ONLY, CHANGE_AND_UNLINK }
 
@@ -55,7 +55,7 @@ internal fun AppLinkRow(
     val motionEnabled = rememberMotionEnabled()
     val duration = if (motionEnabled) Motion.PHASE else 0
     val surface by animateColorAsState(
-        if (suggested) scheme.tertiaryContainer else scheme.surfaceContainer,
+        if (suggested) scheme.tertiaryContainer else scheme.surfaceContainerHigh,
         tween(if (motionEnabled) Motion.MICRO else 0),
         label = "linkedAppSurface",
     )
@@ -80,7 +80,7 @@ internal fun AppLinkRow(
     Row(
         // 圆角同卡内其他色块（版本卡标题行、APK 行、首页展开行）：10dp
         modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(tint)
-            .then(rowAction).heightIn(min = 48.dp),
+            .then(rowAction).heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(LinkActionSize), contentAlignment = Alignment.Center) {

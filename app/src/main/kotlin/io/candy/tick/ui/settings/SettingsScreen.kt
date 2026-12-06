@@ -2,11 +2,10 @@ package io.candy.tick.ui.settings
 
 import io.candy.tick.util.runQuietly
 import androidx.compose.foundation.layout.fillMaxWidth
-import io.candy.tick.ui.common.isScrolledPastTop
-import io.candy.tick.ui.common.topBarProgressiveBlur
-import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import io.candy.tick.ui.common.topEdgeFeather
+import io.candy.tick.ui.common.topFeatherProgress
+import io.candy.tick.ui.theme.CandySpacing
+import io.candy.tick.ui.theme.LocalCandySemanticColors
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -58,13 +57,6 @@ import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
-import io.candy.tick.ui.theme.ChipBlue
-import io.candy.tick.ui.theme.ChipOrange
-import io.candy.tick.ui.theme.ChipGreen
-import io.candy.tick.ui.theme.ChipPink
-import io.candy.tick.ui.theme.ChipSlate
-import io.candy.tick.ui.theme.ChipTeal
-import io.candy.tick.ui.theme.ChipViolet
 import io.candy.tick.util.VersionCompare
 import io.candy.tick.util.openAppSettings
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -74,8 +66,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 private const val REPO_URL = "https://github.com/JeffioZ/CandyTick"
 
-/** 「数据」分组在 LazyColumn 的条目序号（appearance/sync/appupdate 之后的第 4 项）；增删分组时同步 */
-private const val DATA_GROUP_INDEX = 3
+/** 「数据」分组在 LazyColumn 的条目序号（appearance/sources/sync/appupdate 之后的第 5 项）；增删分组时同步 */
+private const val DATA_GROUP_INDEX = 4
 
 @Composable
 fun SettingsScreen(
@@ -150,8 +142,8 @@ fun SettingsScreen(
     var showCacheCleanup by remember { mutableStateOf(false) }
     var showTranslationSheet by rememberSaveable { mutableStateOf(false) }
     val hasTranslationKey by app.container.translator.isConfigured.collectAsStateWithLifecycle()
-    // 空态「导入已有订阅」直达：等页面滑入转场落稳（entrySettled）再拉起玻璃浮层，
-    // 避免导航动画、首帧布局与液态玻璃初始化撞在同一帧导致掉帧；系统关动画时首帧即 settled
+    // 空态「导入已有订阅」直达：等页面滑入转场落稳（entrySettled）再拉起浮层，
+    // 避免导航动画与首帧布局撞在同一帧；系统关动画时首帧即 settled
     val entryTransition = androidx.navigation3.ui.LocalNavAnimatedContentScope.current.transition
     val entrySettled = entryTransition.currentState == androidx.compose.animation.EnterExitState.Visible &&
         entryTransition.targetState == androidx.compose.animation.EnterExitState.Visible
@@ -273,11 +265,6 @@ fun SettingsScreen(
     }
 
     val links = rememberExternalUriHandler()
-    val scheme = MiuixTheme.colorScheme
-    val pageBackdrop = if (isRuntimeShaderSupported()) {
-        rememberLayerBackdrop(backgroundColor = scheme.background)
-    } else null
-    val settingsScrolled by remember { androidx.compose.runtime.derivedStateOf { listState.isScrolledPastTop } }
 
     Scaffold(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -285,7 +272,7 @@ fun SettingsScreen(
             androidx.compose.foundation.layout.Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .topBarProgressiveBlur(pageBackdrop, active = settingsScrolled),
+                    .background(MiuixTheme.colorScheme.background),
             ) {
                 SecondaryScrollToTopBar(
                     title = stringResource(R.string.settings_title),
@@ -295,27 +282,28 @@ fun SettingsScreen(
             }
         },
     ) { padding ->
-        // LazyColumn：延伸至顶栏下方以支撑顶栏渐进模糊，由 contentPadding.top 让位
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (pageBackdrop != null) Modifier.layerBackdrop(pageBackdrop) else Modifier),
+                .topEdgeFeather(
+                    progress = { topFeatherProgress(listState) },
+                    topOffset = padding.calculateTopPadding(),
+                ),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 12.dp,
-                end = 12.dp,
+                start = CandySpacing.ScreenHorizontal,
+                end = CandySpacing.ScreenHorizontal,
                 top = padding.calculateTopPadding(),
                 bottom = padding.calculateBottomPadding(),
             ),
         ) {
             // ── 外观 ──
             item(key = "appearance") {
-            SettingsGroup(title = stringResource(R.string.settings_appearance)) {
+            SettingsGroup(title = stringResource(R.string.settings_appearance), topPadding = 12.dp) {
                 SettingRow(
                     title = stringResource(R.string.settings_language),
                     value = languageLabel(state.settings.language),
                     icon = ImageVector.vectorResource(R.drawable.ic_globe),
-                    iconTint = ChipBlue,
                     onClick = { showLanguageSheet = true },
                 )
                 RowDivider()
@@ -323,7 +311,6 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_theme_mode),
                     value = themeModeLabel(state.settings.themeMode),
                     icon = ImageVector.vectorResource(R.drawable.ic_theme),
-                    iconTint = ChipViolet,
                     onClick = { showThemeSheet = true },
                 )
                 RowDivider()
@@ -331,45 +318,35 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_app_icon),
                     value = appIconModeLabel(state.settings.appIconMode),
                     icon = ImageVector.vectorResource(R.drawable.ic_app_icon),
-                    iconTint = ChipTeal,
                     onClick = { showIconSheet = true },
                 )
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    RowDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.settings_dynamic_color),
+                        summary = stringResource(R.string.settings_dynamic_color_summary),
+                        checked = state.settings.dynamicColor,
+                        icon = ImageVector.vectorResource(R.drawable.ic_theme),
+                        onChange = vm::setDynamicColor,
+                    )
+                }
             }
             }
 
-            // ── 同步与通知（通知 = 同步的结果输出）──
-            item(key = "sync") {
-            SettingsGroup(title = stringResource(R.string.settings_sync_and_notify)) {
+            // ── 数据源与服务（多商店、GitHub 令牌、翻译服务，与同步调度拆分保持每组 ≤4 项）──
+            item(key = "sources") {
+            SettingsGroup(title = stringResource(R.string.settings_sources_and_services)) {
                 SettingRow(
                     title = stringResource(R.string.store_settings_title),
                     summary = stringResource(R.string.store_settings_entry_summary),
-                    value = if (state.settings.storePrefs.enabledStores.isEmpty()) {
+                    value = if (!state.settings.storePrefs.isActive) {
                         stringResource(R.string.store_settings_off)
                     } else {
                         stringResource(R.string.store_settings_enabled_count, state.settings.storePrefs.enabledStores.size)
                     },
-                    icon = ImageVector.vectorResource(R.drawable.ic_app_icon),
-                    iconTint = ChipTeal,
+                    icon = ImageVector.vectorResource(R.drawable.ic_package),
                     onClick = onOpenStoreSettings,
                 )
-                RowDivider()
-                SettingRow(
-                    title = stringResource(R.string.settings_sync_frequency),
-                    value = frequencyLabel(state.settings.syncFrequency),
-                    icon = ImageVector.vectorResource(R.drawable.ic_timer),
-                    iconTint = ChipTeal,
-                    onClick = { showFrequencySheet = true },
-                )
-                RowDivider()
-                SwitchRow(
-                    title = stringResource(R.string.settings_sync_wifi_only),
-                    summary = stringResource(R.string.settings_sync_wifi_only_summary),
-                    checked = state.settings.wifiOnly,
-                    icon = ImageVector.vectorResource(R.drawable.ic_wifi),
-                    iconTint = ChipBlue,
-                    onChange = vm::setWifiOnly,
-                )
-
                 RowDivider()
                 val rateLimit = state.rateLimit
                 val tokenSummary = when {
@@ -393,7 +370,7 @@ fun SettingsScreen(
                     summary = tokenSummary,
                     value = tokenValue,
                     icon = ImageVector.vectorResource(R.drawable.ic_lock),
-                    iconTint = ChipOrange,
+                    iconTone = if (state.tokenRejected) SettingIconTone.WARNING else SettingIconTone.NEUTRAL,
                     onClick = {
                         vm.resetTokenDraft()
                         tokenVisible = false
@@ -417,8 +394,27 @@ fun SettingsScreen(
                     summary = transSummary,
                     value = transValue,
                     icon = ImageVector.vectorResource(R.drawable.ic_translate),
-                    iconTint = ChipBlue,
                     onClick = { showTranslationSheet = true },
+                )
+            }
+            }
+
+            // ── 同步与通知（通知 = 同步的结果输出）──
+            item(key = "sync") {
+            SettingsGroup(title = stringResource(R.string.settings_sync_and_notify)) {
+                SettingRow(
+                    title = stringResource(R.string.settings_sync_frequency),
+                    value = frequencyLabel(state.settings.syncFrequency),
+                    icon = ImageVector.vectorResource(R.drawable.ic_timer),
+                    onClick = { showFrequencySheet = true },
+                )
+                RowDivider()
+                SwitchRow(
+                    title = stringResource(R.string.settings_sync_wifi_only),
+                    summary = stringResource(R.string.settings_sync_wifi_only_summary),
+                    checked = state.settings.wifiOnly,
+                    icon = ImageVector.vectorResource(R.drawable.ic_wifi),
+                    onChange = vm::setWifiOnly,
                 )
                 RowDivider()
                 // 通知 = 同步的结果输出，并入同步组（原孤组收敛）
@@ -426,14 +422,12 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_notifications),
                     checked = state.settings.notificationsEnabled,
                     icon = ImageVector.vectorResource(R.drawable.ic_bell),
-                    iconTint = ChipPink,
                     onChange = vm::setNotifications,
                 )
                 RowDivider()
                 // 通知权限 = 通知开关的先决条件：组尾附加（开关主体在前，不打断节奏）
                 SettingRow(
                     icon = ImageVector.vectorResource(R.drawable.ic_shield),
-                    iconTint = ChipViolet,
                     title = stringResource(R.string.settings_perm_notifications),
                     value = permText(notifGranted),
                     onClick = {
@@ -454,7 +448,6 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_self_update_check),
                     checked = state.settings.selfUpdateCheck,
                     icon = ImageVector.vectorResource(R.drawable.ic_refresh),
-                    iconTint = ChipTeal,
                     onChange = vm::setSelfUpdateCheck,
                 )
                 RowDivider()
@@ -466,7 +459,6 @@ fun SettingsScreen(
                         stringResource(R.string.settings_self_update_download_requires_check),
                     onChange = vm::setSelfUpdateDownload,
                     icon = ImageVector.vectorResource(R.drawable.ic_download),
-                    iconTint = ChipBlue,
                 )
                 RowDivider()
                 SwitchRow(
@@ -475,12 +467,10 @@ fun SettingsScreen(
                     onChange = vm::setAutoInstallDownload,
                     summary = stringResource(R.string.settings_auto_install_summary),
                     icon = ImageVector.vectorResource(R.drawable.ic_package),
-                    iconTint = ChipGreen,
                 )
                 RowDivider()
                 SettingRow(
                     icon = ImageVector.vectorResource(R.drawable.ic_wifi),
-                    iconTint = ChipBlue,
                     title = stringResource(R.string.store_metered_title),
                     value = meteredPolicyLabel(state.settings.storePrefs.meteredDownloadPolicy),
                     onClick = { showMeteredSheet = true },
@@ -489,7 +479,6 @@ fun SettingsScreen(
                 // 安装权限 = 安装功能的先决条件：与自动安装成对呈现
                 SettingRow(
                     icon = ImageVector.vectorResource(R.drawable.ic_unlock),
-                    iconTint = ChipSlate,
                     title = stringResource(R.string.settings_perm_install_unknown),
                     summary = stringResource(R.string.settings_perm_install_summary),
                     value = permText(installPermGranted),
@@ -507,7 +496,6 @@ fun SettingsScreen(
             SettingsGroup(title = stringResource(R.string.settings_backup_group)) {
                 SettingRow(
                     icon = ImageVector.vectorResource(R.drawable.ic_share),
-                    iconTint = ChipBlue,
                     title = stringResource(R.string.settings_export),
                     summary = stringResource(R.string.settings_export_summary),
                     onClick = { showExportDialog = true },
@@ -515,7 +503,6 @@ fun SettingsScreen(
                 RowDivider()
                 SettingRow(
                     icon = ImageVector.vectorResource(R.drawable.ic_import),
-                    iconTint = ChipGreen,
                     title = stringResource(R.string.settings_import),
                     summary = stringResource(R.string.settings_import_summary),
                     onClick = { showImportDialog = true },
@@ -523,7 +510,6 @@ fun SettingsScreen(
                 RowDivider()
                 SettingRow(
                     icon = ImageVector.vectorResource(R.drawable.ic_delete),
-                    iconTint = ChipOrange,
                     title = stringResource(R.string.settings_cache_cleanup),
                     summary = stringResource(R.string.settings_cache_summary),
                     value = cacheState.totalBytes.takeIf { it > 0L }?.let(io.candy.tick.util.CountFormat::formatBytes),
@@ -557,7 +543,6 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_version_and_updates),
                     value = rowValue,
                     icon = ImageVector.vectorResource(R.drawable.ic_info),
-                    iconTint = ChipTeal,
                     trailing = upgradeTag?.let { tag ->
                         { VersionUpdateDotLabel(tag = tag, isPrerelease = state.selfUpdatePrerelease) }
                     },
@@ -566,7 +551,6 @@ fun SettingsScreen(
                 RowDivider()
                 SettingRow(
                     icon = ImageVector.vectorResource(R.drawable.ic_external_link),
-                    iconTint = ChipBlue,
                     title = stringResource(R.string.settings_github_repo),
                     value = "JeffioZ/CandyTick",
                     onClick = { links.openUri(REPO_URL) },
@@ -574,7 +558,6 @@ fun SettingsScreen(
                 RowDivider()
                 SettingRow(
                     icon = ImageVector.vectorResource(R.drawable.ic_scale),
-                    iconTint = ChipSlate,
                     title = stringResource(R.string.settings_license),
                     onClick = onOpenLicenses,
                 )
@@ -582,7 +565,7 @@ fun SettingsScreen(
                 SettingRow(
                     // Report（错误报告）：与「当前版本」的 Info 区分，崩溃日志语义更准
                     icon = ImageVector.vectorResource(R.drawable.ic_report),
-                    iconTint = ChipOrange,
+                    iconTone = if (crashLogPresent) SettingIconTone.WARNING else SettingIconTone.NEUTRAL,
                     title = stringResource(R.string.settings_crash_log),
                     summary = stringResource(R.string.settings_crash_log_summary),
                     // 存在性标记 Phosphor 带圈勾（与全 App 结果符单源；此前是 Unicode 文字"✓"）
@@ -612,16 +595,26 @@ fun SettingsScreen(
                 } else {
                     stringResource(R.string.app_name)
                 }
-                androidx.compose.foundation.layout.Box(
+                val footerColor = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.75f)
+                androidx.compose.foundation.layout.Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 18.dp, bottom = 24.dp),
-                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                        .padding(top = 24.dp, bottom = 24.dp),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(
+                        6.dp,
+                        androidx.compose.ui.Alignment.CenterHorizontally,
+                    ),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 ) {
+                    io.candy.tick.ui.common.CandyBrandMark(
+                        size = 14.dp,
+                        ringColor = footerColor,
+                        coreColor = footerColor,
+                    )
                     top.yukonga.miuix.kmp.basic.Text(
                         text = footerText,
                         style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
-                        color = MiuixTheme.colorScheme.onBackgroundVariant,
+                        color = footerColor,
                         maxLines = 1,
                     )
                 }
@@ -694,7 +687,7 @@ fun SettingsScreen(
                 },
             )
         }
-        Spacer(Modifier.size(8.dp))
+        Spacer(Modifier.size(16.dp))
     }
 
     // 导出去向选择浮层（本地文件 / 剪贴板 / 分享给其他应用）：与导入浮层对称
@@ -779,7 +772,7 @@ fun SettingsScreen(
         onToggleVisible = { tokenVisible = !tokenVisible },
         onTokenInput = vm::onTokenInput,
         onSaveAndTest = vm::saveAndTestToken,
-        onRefreshRateLimit = vm::refreshRateLimit,
+        onRefreshRateLimit = { force, onFailed -> vm.refreshRateLimit(force = force, onFailed = onFailed) },
         onOpenHelp = { links.openUri("https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens") },
         onDismiss = {
             showTokenDialog = false
@@ -902,16 +895,15 @@ private fun appIconModeLabel(mode: io.candy.tick.data.model.AppIconMode): String
     },
 )
 
-/** 「版本与更新」行尾无底框圆点目标版本号：正式版薄荷色，测试版琥珀色 */
+/** 「版本与更新」行尾无底框圆点目标版本号：正式版主色，测试版琥珀警示色 */
 @Composable
 private fun VersionUpdateDotLabel(
     tag: String,
     isPrerelease: Boolean,
 ) {
-    val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
-    val betaColors = if (dark) io.candy.tick.ui.theme.ReleasePrereleaseDark else io.candy.tick.ui.theme.ReleasePrereleaseLight
-    val dotColor = if (isPrerelease) betaColors.border else MiuixTheme.colorScheme.primaryVariant
-    val textColor = if (isPrerelease) betaColors.text else MiuixTheme.colorScheme.primaryVariant
+    val semantic = LocalCandySemanticColors.current
+    val dotColor = if (isPrerelease) semantic.warning else MiuixTheme.colorScheme.primaryVariant
+    val textColor = if (isPrerelease) semantic.warning else MiuixTheme.colorScheme.primaryVariant
     androidx.compose.foundation.layout.Row(
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),

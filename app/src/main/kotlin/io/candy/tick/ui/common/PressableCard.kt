@@ -40,9 +40,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import io.candy.tick.ui.theme.CandyCard
+import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.LocalDarkTheme
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** Shared surface and press indication for tappable repository and commit cards. */
@@ -59,16 +59,16 @@ fun PressableCard(
 ) {
     val scheme = MiuixTheme.colorScheme
     val maxAlpha = pressTint(LocalDarkTheme.current)
-    val indication = remember(scheme.surfaceContainer, scheme.onSurfaceContainer, maxAlpha) {
-        CardPressIndication(scheme.surfaceContainer, scheme.onSurfaceContainer, maxAlpha)
+    val motionEnabled = rememberMotionEnabled()
+    val indication = remember(scheme.surfaceContainer, scheme.onSurfaceContainer, maxAlpha, motionEnabled) {
+        CardPressIndication(scheme.surfaceContainer, scheme.onSurfaceContainer, maxAlpha, motionEnabled)
     }
-    Card(
+    CandyCard(
         modifier = modifier,
+        cornerRadius = CandyRadius.Card,
         insideMargin = PaddingValues(0.dp),
-        colors = CardDefaults.defaultColors(
-            color = scheme.surfaceContainer,
-            contentColor = scheme.onSurfaceContainer,
-        ),
+        containerColor = scheme.surfaceContainer,
+        contentColor = scheme.onSurfaceContainer,
     ) {
         val clickModifier = if (onLongClick == null) {
             Modifier.clickable(
@@ -101,9 +101,10 @@ private data class CardPressIndication(
     val surface: Color,
     val foreground: Color,
     val maxAlpha: Float,
+    val animated: Boolean,
 ) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode =
-        CardPressNode(interactionSource, surface, foreground, maxAlpha)
+        CardPressNode(interactionSource, surface, foreground, maxAlpha, animated)
 }
 
 private class CardPressNode(
@@ -111,13 +112,14 @@ private class CardPressNode(
     private val surface: Color,
     private val foreground: Color,
     private val maxAlpha: Float,
+    private val animated: Boolean,
 ) : Modifier.Node(), DrawModifierNode {
     private var amount = Animatable(0f)
     private var focused by mutableStateOf(false)
 
     override fun onAttach() {
         coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            collectPressTint(source, amount) { focused = it }
+            collectPressTint(source, amount, animated = animated) { focused = it }
         }
     }
 
@@ -189,13 +191,13 @@ internal suspend fun collectPressTint(
     }
 }
 
-/** 卡内分隔线，默认全宽，可通过 [modifier] 添加左右内缩。 */
+/** 卡内分隔线，默认全宽 `0.5dp` 极细线（DESIGN.md §2.3），可通过 [modifier] 添加左右内缩。 */
 @Composable
 fun SectionDivider(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(1.dp)
+            .height(io.candy.tick.ui.theme.CandyStroke.Hairline)
             .background(MiuixTheme.colorScheme.dividerLine),
     )
 }

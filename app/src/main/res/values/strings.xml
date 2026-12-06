@@ -73,7 +73,7 @@
     <string name="remove_confirm_body_with_apk">CandyTick will stop checking %1$s for updates. Downloaded packages from this repository will be removed the next time you open CandyTick.</string>
     <string name="remove_confirm_body_linked_with_apk">CandyTick will stop checking %1$s for updates. Your installed app won’t be affected, and downloaded packages will be removed the next time you open CandyTick.</string>
     <string name="action_cancel">Cancel</string>
-    <string name="action_remove">Remove</string>
+    <string name="action_remove">Remove repository</string>
     <string name="empty_title">No repositories yet</string>
     <string name="empty_subtitle">Subscribe to see the latest commits and releases.</string>
     <string name="empty_cta">Add your first repository</string>
@@ -115,14 +115,14 @@
     <string name="version_order_unknown">Can’t compare</string>
 
     <!-- 失败分类文案 -->
-    <string name="err_network">Network unavailable</string>
-    <string name="err_timeout">Request timed out</string>
+    <string name="err_network">No network connection. Check your connection and try again.</string>
+    <string name="err_timeout">Connection timed out. Check your connection and try again.</string>
     <string name="err_not_found">Content not found or access denied</string>
     <string name="err_token_rejected">Token is invalid or lacks access to this repository. Check it in Settings.</string>
     <string name="err_rate_limited">GitHub rate limit reached. Try again %1$s; a token in Settings raises the limit.</string>
-    <string name="err_rate_limited_plain">GitHub rate limit reached. Try again later.</string>
-    <string name="err_http">Request failed (HTTP %1$d)</string>
-    <string name="err_storage_full">Not enough storage space</string>
+    <string name="err_rate_limited_plain">GitHub rate limit reached. Try again later or add a token in Settings.</string>
+    <string name="err_http">Server error (HTTP %1$d). Please try again later.</string>
+    <string name="err_storage_full">Not enough storage space. Free up space and try again.</string>
 
     <!-- 相对时间（过去 → … ago；未来 → in …） -->
     <string name="rel_now">just now</string>
@@ -357,6 +357,8 @@
     <string name="import_from_clipboard">Clipboard</string>
     <string name="import_sheet_hint">Supports CandyTick JSON backups</string>
     <string name="settings_theme_mode">Theme</string>
+    <string name="settings_dynamic_color">Dynamic color</string>
+    <string name="settings_dynamic_color_summary">Match colors to your wallpaper</string>
     <string name="settings_sync_and_notify">Sync &amp; notifications</string>
     <string name="settings_sync_frequency">Sync frequency</string>
     <string name="settings_sync_wifi_only">Pause auto-sync on mobile data</string>
@@ -410,9 +412,9 @@
     <string name="settings_checking">Checking…</string>
     <string name="settings_install_update">Install downloaded update</string>
     <string name="self_update_install_saved_version">Install downloaded %1$s</string>
-    <string name="settings_update_failed">Update check failed</string>
-    <string name="settings_download_failed">Download failed</string>
-    <string name="settings_install_failed">Installation failed</string>
+    <string name="settings_update_failed">Update check failed. Check your connection and try again.</string>
+    <string name="settings_download_failed">Download failed. Check your connection and try again.</string>
+    <string name="settings_install_failed">Installation failed. Please try again.</string>
     <string name="settings_new_release_incomparable">Release %1$s · Can’t compare versions</string>
     <string name="self_update_no_apk">No installable APK in this release</string>
     <string name="self_update_view_releases">View all releases on GitHub</string>
@@ -432,7 +434,7 @@
     <string name="licenses_open_project_home">Open project homepage</string>
     <string name="licenses_view_full_on_github">View full license on GitHub</string>
     <string name="license_desc_candytick">Open source under GNU GPL v3</string>
-    <string name="license_desc_miuix">UI components and liquid glass effects</string>
+    <string name="license_desc_miuix">UI component library</string>
     <string name="license_desc_phosphor">Vector icon set</string>
     <string name="license_desc_androidx">App architecture, UI toolkit, and navigation</string>
     <string name="license_desc_kotlin">Standard library, Coroutines, and Serialization</string>
@@ -452,7 +454,7 @@
     <string name="settings_cache_other_note">README, translations, recommendations, store index, and temp files</string>
     <string name="settings_cache_scanning">Scanning cache</string>
     <string name="settings_cache_cleaning">Clearing cache</string>
-    <string name="settings_cache_clean_action">Clear</string>
+    <string name="settings_cache_clean_action">Clear cache</string>
     <string name="settings_cache_empty">Nothing to clear</string>
     <string name="settings_cache_none">None</string>
     <string name="settings_cache_freed">Freed %1$s</string>
@@ -462,7 +464,7 @@
     <string name="crash_log_saved">Crash log saved</string>
     <string name="crash_log_save_failed">Couldn’t save crash log</string>
     <string name="crash_log_too_large_for_clipboard">Log is too large; save as a file or share instead</string>
-    <string name="crash_log_clear">Clear log</string>
+    <string name="crash_log_clear">Clear crash log</string>
     <string name="crash_log_cleared">Crash log cleared</string>
     <string name="crash_log_clear_failed">Couldn’t clear crash log</string>
 
@@ -490,7 +492,7 @@
     <string name="detail_translate">Translate</string>
     <string name="detail_show_original">Original</string>
     <string name="detail_translating">Translating…</string>
-    <string name="detail_translate_failed">Translation failed</string>
+    <string name="detail_translate_failed">Translation failed. Check your network or translation settings.</string>
     <string name="detail_more_actions">More</string>
 
     <!-- 桌面图标颜色 -->
@@ -506,7 +508,7 @@
     <string name="store_settings_entry_summary">Check for installed app updates</string>
     <string name="store_settings_off">Off</string>
     <string name="store_settings_enabled_count">%1$d enabled</string>
-    <string name="store_settings_privacy_note">F-Droid and IzzyOnDroid catalogs are downloaded for on-device version checks. Other sources receive app package names, and some also receive installed versions, signing certificate hashes, or device information.</string>
+    <string name="store_settings_privacy_note">• Local catalog: F-Droid and IzzyOnDroid download their index for on-device version checks.\n\n• Online sources: Other stores receive app package names, and some also receive installed versions, signing hashes, or device info.</string>
     <string name="store_settings_oem_stores_section">Device brand stores</string>
     <string name="store_settings_other_stores_section">Third-party &amp; open-source stores</string>
     <string name="store_settings_data_note_action">Data info</string>
@@ -532,12 +534,14 @@
     <string name="store_metered_over_200_desc">Confirm before downloading packages over 200 MB (recommended)</string>
     <string name="store_metered_always_ask">Always</string>
     <string name="store_metered_always_ask_desc">Always confirm before downloading on mobile data</string>
+    <string name="store_settings_master_toggle">Local app updates</string>
+    <string name="store_settings_master_toggle_desc">Hides the Store tab and pauses checks when off</string>
     <string name="store_settings_excluded_apps">Excluded apps</string>
-    <string name="store_settings_excluded_apps_desc">Skipped during update checks</string>
+    <string name="store_settings_excluded_apps_desc">Excluded from update checks</string>
     <string name="store_settings_excluded_short">%1$d</string>
     <string name="store_settings_none">None</string>
     <string name="store_settings_excluded_empty">No excluded apps</string>
-    <string name="store_settings_excluded_empty_desc">Tap “Exclude this app” in an app’s update sheet to stop checking it</string>
+    <string name="store_settings_excluded_empty_desc">Use “Exclude this app” in an app’s update sheet</string>
     <string name="store_settings_restore">Restore</string>
     <string name="store_settings_restore_all">Restore all</string>
     <plurals name="store_settings_restored_all_toast">
@@ -578,7 +582,7 @@
     <string name="store_tab_updatable_name">Updates</string>
     <string name="store_tab_all_name">Installed</string>
     <string name="store_tab_skipped_name">Ignored</string>
-    <string name="store_checking_progress">Checking stores (%1$d/%2$d)…</string>
+    <string name="store_checking_progress">Checking sources (%1$d/%2$d)…</string>
     <string name="store_checking_progress_names">Checking (%1$d/%2$d): %3$s…</string>
     <string name="store_checking_empty_title">Checking for updates…</string>
     <string name="store_checking_empty_desc">Checking enabled sources for updates…</string>
@@ -590,8 +594,8 @@
     <string name="store_action_check_single">Check for update</string>
     <string name="store_current_version_label">Installed version</string>
     <string name="store_open_app_info">App info</string>
-    <string name="store_single_found">Found a new version for %1$s</string>
-    <string name="store_single_up_to_date">No installable update for %1$s was found in the enabled sources</string>
+    <string name="store_single_found">New version found</string>
+    <string name="store_single_up_to_date">No new version found</string>
     <string name="store_last_checked">Checked %1$s</string>
     <string name="store_empty_no_source_title">No update sources enabled</string>
     <string name="store_empty_no_source_desc">Enable a source to check your installed apps for updates.</string>
@@ -604,9 +608,9 @@
     <string name="store_resolving_download">Preparing download…</string>
     <string name="store_verifying">Checking…</string>
     <string name="store_installing">Installing…</string>
-    <string name="store_switch_source">Switch store</string>
+    <string name="store_switch_source">Switch source</string>
     <string name="store_dismiss_error">Dismiss</string>
-    <string name="store_unskip">Restore</string>
+    <string name="store_unskip">Stop ignoring</string>
     <string name="store_sheet_choose_source">Choose download source</string>
     <string name="store_sheet_current_ver">Installed %1$s</string>
     <string name="store_sig_compatible">Signature matches</string>
@@ -620,13 +624,13 @@
     <string name="store_skipped_toast">Ignored this version</string>
     <string name="store_excluded_toast">App excluded</string>
     <string name="store_metered_confirm">Continue downloading (%1$s) on mobile data?</string>
-    <string name="store_metered_confirm_unknown">You are on mobile data. Continue downloading?</string>
+    <string name="store_metered_confirm_unknown">You are on mobile data. Downloading will use mobile data—continue?</string>
     <string name="store_metered_confirm_all">The selected updates will use about %1$s of mobile data. Continue?</string>
     <string name="store_metered_continue">Download anyway</string>
     <string name="store_32bit_warning">This package is an older 32-bit build and may run less smoothly on your device. Tap Install if you still want it.</string>
     <string name="store_err_signature_mismatch">The package from %1$s has a different signature from the installed app and cannot update it. Try another source.</string>
     <string name="store_err_verify_hash">Download was incomplete or corrupted. Please try again.</string>
-    <string name="store_err_verify_archive">The downloaded package is invalid or not newer than your current version.</string>
+    <string name="store_err_verify_archive">The downloaded package is invalid or not newer than the installed version. Try another source.</string>
     <string name="store_err_install_failed">Installation failed. Please try again.</string>
     <string name="store_err_download_failed">Download failed. Check your connection and try again.</string>
     <string name="store_err_download_restricted">%1$s restricts direct external downloads. Open the store app or switch sources.</string>
@@ -643,9 +647,9 @@
     <string name="store_check_incomplete">Update check incomplete</string>
     <string name="store_not_checked_yet">No update check yet</string>
     <string name="store_check_retry_hint">Check your connection and make sure CandyTick can read your app list, then try again.</string>
-    <string name="store_no_eligible_source">No enabled source can check this app</string>
+    <string name="store_no_eligible_source">Enabled sources don’t support checking this app</string>
     <string name="store_update_all">Update all</string>
-    <string name="store_batch_started">Processing updates</string>
+    <string name="store_batch_started">Updates started</string>
     <string name="store_pin_source">Always use this source</string>
     <string name="store_use_automatic">Use automatic source selection</string>
     <string name="store_pin_source_toast">Pinned source: %1$s</string>
@@ -701,8 +705,8 @@
     </plurals>
     <string name="store_unskip_all">Stop ignoring all</string>
     <plurals name="store_unskip_all_toast">
-        <item quantity="one">Restored %1$d app</item>
-        <item quantity="other">Restored %1$d apps</item>
+        <item quantity="one">Unignored %1$d update</item>
+        <item quantity="other">Unignored %1$d updates</item>
     </plurals>
     <string name="toast_copied_item">Copied %1$s</string>
     <string name="copy_failed">Failed to copy</string>
@@ -747,7 +751,7 @@
     <string name="translation_provider_custom">Custom</string>
     <string name="translation_verifying">Verifying…</string>
     <string name="translation_verified">API key verified</string>
-    <string name="translation_remove">Remove</string>
+    <string name="translation_remove">Remove key</string>
     <string name="translation_removed">API key removed</string>
     <string name="translation_err_invalid_key">Invalid API key or insufficient permission</string>
     <string name="translation_err_model">Endpoint or model not found</string>
@@ -761,4 +765,17 @@
     <string name="readme_translating_stop">Cancel</string>
     <string name="a11y_expanded">Expanded</string>
     <string name="a11y_collapsed">Collapsed</string>
+
+    <!-- Navigation & layout redesign -->
+    <string name="nav_tab_repos">Repos</string>
+    <string name="nav_tab_store">Stores</string>
+    <string name="nav_tab_discover">Discover</string>
+    <string name="add_paste_action">Paste</string>
+    <string name="add_clipboard_empty">Clipboard is empty</string>
+    <string name="settings_sources_and_services">Sources &amp; services</string>
+    <string name="store_update_all_count">Update all (%1$d)</string>
+    <string name="store_cancel_all_short">Cancel all</string>
+    <string name="store_unskip_all_short">Restore all</string>
+    <string name="store_priority_move_up">Move up</string>
+    <string name="store_priority_move_down">Move down</string>
 </resources>

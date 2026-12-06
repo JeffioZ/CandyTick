@@ -7,22 +7,30 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
+import io.candy.tick.ui.common.CandyBrandMark
 import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.rememberMotionEnabled
+import io.candy.tick.ui.theme.CandyStroke
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -41,19 +49,21 @@ internal fun EmptyState(onAdd: () -> Unit, onImport: () -> Unit, modifier: Modif
         // 空态设计的通用光学中心（几何居中略偏上），按比例恒定、不随屏幕长短漂移。
         // 注：上方 spacer 权重越大内容越靠下（此前几轮方向调反的教训）
         Spacer(Modifier.weight(1f))
-        EchoPing(mint = scheme.primary)
-        Spacer(Modifier.height(12.dp))
+        CadenceEchoMark(accent = scheme.primary)
+        Spacer(Modifier.height(14.dp))
         Text(
             text = stringResource(R.string.empty_title),
-            style = MiuixTheme.textStyles.title4,
+            style = MiuixTheme.textStyles.title2.copy(lineBreak = LineBreak.Heading),
             color = scheme.onBackground,
+            textAlign = TextAlign.Center,
         )
+        Spacer(Modifier.height(6.dp))
         Text(
             text = stringResource(R.string.empty_subtitle),
             style = MiuixTheme.textStyles.body2,
             color = scheme.onBackgroundVariant,
             // 居中换行：窄屏两行时避免「孤字挂左」的失衡断行
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(20.dp))
         PrimaryButton(
@@ -73,35 +83,50 @@ internal fun EmptyState(onAdd: () -> Unit, onImport: () -> Unit, modifier: Modif
     }
 }
 
-/** 回声「ping」：糖珠 + 两圈涟漪扩散（Canvas 直绘，零中间合成层；仅空态非滚动路径，尊重系统动画时长缩放） */
+/** 极简节拍环空态图形：L1 实底圆徽 + 0.5dp 描边 + CandyBrandMark + 两圈克制扩散脉冲环（遵循低动效偏好） */
 @Composable
-private fun EchoPing(mint: Color) {
-    // 与 LoadingDots 同一开关（rememberMotionEnabled）：动画时长缩放=0 时涟漪静态化
+private fun CadenceEchoMark(accent: Color) {
+    val scheme = MiuixTheme.colorScheme
     val animationsOn = rememberMotionEnabled()
     val phase = if (animationsOn) {
         rememberInfiniteTransition(label = "echoPing").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(durationMillis = 2400, easing = LinearEasing)),
+            animationSpec = infiniteRepeatable(tween(durationMillis = 2600, easing = LinearEasing)),
             label = "echoPingProgress",
         )
     } else null
-    val ringWidth = 2.dp
-    Canvas(modifier = Modifier.size(140.dp)) {
-        val center = this.center
-        // 两圈涟漪：半径 18~64dp 扩散、透明度随扩散衰减
-        val progress = phase?.value ?: 0.55f
-        val stroke = Stroke(width = ringWidth.toPx())
-        repeat(2) { ring ->
-            val p = (progress + ring * 0.5f) % 1f
-            drawCircle(
-                color = mint.copy(alpha = (1f - p) * 0.4f),
-                radius = (18 + 46 * p).dp.toPx(),
-                center = center,
-                style = stroke,
+    Box(
+        modifier = Modifier.size(136.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.size(136.dp)) {
+            val center = this.center
+            val progress = phase?.value ?: 0.5f
+            val stroke = Stroke(width = 1.25.dp.toPx())
+            repeat(2) { ring ->
+                val p = (progress + ring * 0.5f) % 1f
+                drawCircle(
+                    color = accent.copy(alpha = (1f - p) * 0.28f),
+                    radius = (34f + 32f * p).dp.toPx(),
+                    center = center,
+                    style = stroke,
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(scheme.surfaceContainer, CircleShape)
+                .border(CandyStroke.Hairline, scheme.outline, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            CandyBrandMark(
+                size = 34.dp,
+                ringColor = scheme.primary,
+                coreColor = scheme.primaryVariant,
             )
         }
-        // 糖珠
-        drawCircle(color = mint, radius = 13.dp.toPx(), center = center)
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -48,6 +49,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.candy.tick.R
 import io.candy.tick.data.SelfUpdater
 import io.candy.tick.data.SourceError
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.MonoTokenStyle
 import io.candy.tick.util.CountFormat
 import io.candy.tick.util.ReleaseNotes
@@ -266,7 +269,7 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
                 .padding(top = 4.dp, bottom = 14.dp),
         ) {
             val motionEnabled = rememberMotionEnabled()
-            // 首帧即锁定内容槽高度，避免 GlassBottomSheet 打开期间高度突变引发首次收起卡顿；
+            // 首帧即锁定内容槽高度，避免 OverlayBottomSheet 打开期间高度突变引发首次收起卡顿；
             // 预留高度按系统字号缩放，横屏或超大字号降级为整卡滚动且动作区前置
             val reservedChrome = 185.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
             val shortBody = maxHeight < 240.dp + reservedChrome
@@ -294,13 +297,15 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
                 }
             }
 
+            val notesShape = RoundedCornerShape(CandyRadius.Control)
             val notesBlock: @Composable () -> Unit = {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(if (shortBody) Modifier else Modifier.height(bodyHeight))
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(sheetCardColor()),
+                        .clip(notesShape)
+                        .background(sheetCardColor(), notesShape)
+                        .border(CandyStroke.Hairline, sheetDividerColor(), notesShape),
                 ) {
                     AnimatedContent(
                         targetState = notesSlotState,
@@ -440,7 +445,14 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
                                 }
                             }
 
-                            phase is SelfUpdater.State.Downloading -> DownloadProgress(phase.progress)
+                            phase is SelfUpdater.State.Downloading -> DownloadProgress(
+                                progress = phase.progress,
+                                trackColor = if (io.candy.tick.ui.theme.LocalDarkTheme.current) {
+                                    MiuixTheme.colorScheme.surfaceContainer
+                                } else {
+                                    MiuixTheme.colorScheme.surfaceContainerHigh
+                                },
+                            )
 
                             phase is SelfUpdater.State.Downloaded -> {
                                 val checked = lastCheck?.takeIf { it.first == phase }?.second
@@ -631,11 +643,13 @@ private fun UpdateVersionBanner(
     val scheme = MiuixTheme.colorScheme
     val enterDur = if (motionEnabled) Motion.PHASE else 0
     val exitDur = if (motionEnabled) Motion.MICRO else 0
+    val bannerShape = RoundedCornerShape(CandyRadius.Control)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(sheetCardColor())
+            .clip(bannerShape)
+            .background(sheetCardColor(), bannerShape)
+            .border(CandyStroke.Hairline, sheetDividerColor(), bannerShape)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,

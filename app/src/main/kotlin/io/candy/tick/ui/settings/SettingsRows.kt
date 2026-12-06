@@ -3,6 +3,7 @@ package io.candy.tick.ui.settings
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -34,32 +35,39 @@ import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.data.model.SyncFrequency
 import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.theme.CandyCard
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandyStroke
+import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.theme.MonoTokenStyle
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val RowSideInset = 16.dp
-private val IconChipSize = 30.dp
+private val IconChipSize = 32.dp
+
+/** 设置项前置图标容器语义：默认低饱和 L2 中性底，少量主入口用主色轻底，警示/清理类用语义浅底。 */
+internal enum class SettingIconTone { NEUTRAL, ACCENT, WARNING }
 
 @Composable
 internal fun SettingsGroup(
     title: String,
     modifier: Modifier = Modifier,
+    topPadding: androidx.compose.ui.unit.Dp = 20.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = title,
-            style = MiuixTheme.textStyles.footnote1,
+            style = MiuixTheme.textStyles.subtitle,
             color = MiuixTheme.colorScheme.onBackgroundVariant,
-            modifier = Modifier.padding(start = RowSideInset, top = 20.dp, bottom = 8.dp),
+            modifier = Modifier.padding(start = 12.dp, top = topPadding, bottom = 8.dp),
         )
         val motionEnabled = io.candy.tick.ui.common.rememberMotionEnabled()
-        Card(modifier = Modifier.fillMaxWidth()) {
+        CandyCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = if (motionEnabled) {
                     Modifier.animateContentSize(tween(Motion.PHASE, easing = Motion.Decelerate))
@@ -77,38 +85,47 @@ internal fun RowDivider() {
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = RowSideInset + IconChipSize + 12.dp, end = RowSideInset)
-            .height(1.dp)
+            .height(CandyStroke.Hairline)
             .background(MiuixTheme.colorScheme.dividerLine),
     )
 }
 
-/** 图标芯片（LibChecker 风格：实色圆角方块 + 白 glyph；end=4dp 配合 BasicComponent 默认 8dp 凑齐 12dp 图文间距） */
+/** 低饱和实底图标容器：L2 中性底 / 语义轻底 + 0.5dp 极细描边 + 18dp 线性 Phosphor 图标 */
 @Composable
-private fun IconChip(icon: ImageVector, tint: Color) {
+private fun IconChip(icon: ImageVector, tone: SettingIconTone) {
+    val scheme = MiuixTheme.colorScheme
+    val semantic = LocalCandySemanticColors.current
+    val (bg, fg, border) = when (tone) {
+        SettingIconTone.NEUTRAL -> Triple(scheme.surfaceContainerHigh, scheme.onSurfaceContainer, scheme.outline)
+        SettingIconTone.ACCENT -> Triple(scheme.primaryContainer, scheme.onPrimaryContainer, scheme.primary.copy(alpha = 0.18f))
+        SettingIconTone.WARNING -> Triple(semantic.warningContainer, semantic.warning, semantic.warning.copy(alpha = 0.22f))
+    }
+    val shape = RoundedCornerShape(CandyRadius.Inner)
     Box(
         modifier = Modifier
             .padding(end = 4.dp)
             .size(IconChipSize)
-            .clip(RoundedCornerShape(9.dp))
-            .background(tint),
+            .clip(shape)
+            .background(bg, shape)
+            .border(CandyStroke.Hairline, border, shape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = Color.White,
+            tint = fg,
             modifier = Modifier.size(18.dp),
         )
     }
 }
 
-/** 设置行：BasicComponent + 图标芯片 + 等宽 value 支持 */
+/** 设置行：BasicComponent + 低饱和实底图标容器 + 等宽 value 支持 */
 @Composable
 internal fun SettingRow(
     title: String,
     icon: ImageVector,
-    iconTint: Color,
     modifier: Modifier = Modifier,
+    iconTone: SettingIconTone = SettingIconTone.NEUTRAL,
     summary: String? = null,
     value: String? = null,
     valueMonospace: Boolean = false,
@@ -119,7 +136,7 @@ internal fun SettingRow(
         modifier = modifier.fillMaxWidth(),
         title = title,
         summary = summary,
-        startAction = { IconChip(icon = icon, tint = iconTint) },
+        startAction = { IconChip(icon = icon, tone = iconTone) },
         endActions = {
             if (trailing != null || value != null) Spacer(Modifier.width(12.dp))
             when {
@@ -144,9 +161,9 @@ internal fun SettingRow(
 internal fun SwitchRow(
     title: String,
     icon: ImageVector,
-    iconTint: Color,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
+    iconTone: SettingIconTone = SettingIconTone.NEUTRAL,
     summary: String? = null,
     enabled: Boolean = true,
 ) {
@@ -155,7 +172,7 @@ internal fun SwitchRow(
         title = title,
         summary = summary,
         icon = icon,
-        iconTint = iconTint,
+        iconTone = iconTone,
         onClick = if (enabled) { { onChange(!checked) } } else null,
         trailing = {
             Switch(
