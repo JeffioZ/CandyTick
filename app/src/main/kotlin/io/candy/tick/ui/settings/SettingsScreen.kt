@@ -1,5 +1,6 @@
 package io.candy.tick.ui.settings
 
+import io.candy.tick.util.runQuietly
 import androidx.compose.foundation.layout.fillMaxWidth
 import io.candy.tick.ui.common.topBarProgressiveBlur
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -181,7 +182,7 @@ fun SettingsScreen(
         if (added > 0) {
             // 挂在 appScope：用户导入完立刻返回首页也能继续按额度安全预热新导入仓库
             app.container.appScope.launch(Dispatchers.IO) {
-                runCatching { app.container.repoRepository.warmupUnsyncedAfterImport() }
+                runQuietly { app.container.repoRepository.warmupUnsyncedAfterImport() }
             }
         }
     }

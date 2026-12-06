@@ -1,5 +1,6 @@
 package io.candy.tick.data.store
 
+import io.candy.tick.util.runQuietly
 import android.content.res.Resources
 import android.os.Build
 import android.util.Log
@@ -166,7 +167,7 @@ internal suspend fun StoreSource.queryWithCoverage(
     val reason = firstError ?: if (!finished && unconfirmed.isNotEmpty()) SourceError.Timeout.errorCode else null
     if (reason != null) {
         val detailSuffix = firstErrorDetail?.takeIf { it.isNotBlank() }?.let { " - $it" }.orEmpty()
-        runCatching { Log.w("StoreUpdateChecker", "$id check incomplete: $reason (${unconfirmed.size} unconfirmed)$detailSuffix") }
+        runQuietly { Log.w("StoreUpdateChecker", "$id check incomplete: $reason (${unconfirmed.size} unconfirmed)$detailSuffix") }
     }
     val confirmed = if (resume != null || checkedEarlier.isNotEmpty()) {
         apps.filterNot { it.packageName in unconfirmed }.associate { it.packageName to it.versionCode }

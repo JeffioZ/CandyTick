@@ -37,5 +37,5 @@ jobs:
         run: |
           { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
 
-      - name: Test and build release APK
-        run: bash gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon --no-configuration-cache
+      - name: Test, lint, and build release APK
+        run: bash gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --no-daemon --no-configuration-cache

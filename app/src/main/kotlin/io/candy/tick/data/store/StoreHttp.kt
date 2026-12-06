@@ -1,5 +1,6 @@
 package io.candy.tick.data.store
 
+import io.candy.tick.util.runQuietly
 import android.util.Log
 import io.candy.tick.data.SourceError
 import io.candy.tick.data.SourceException
@@ -169,7 +170,7 @@ internal object StoreHttp {
     }
 
     private fun logWarn(msg: String) {
-        runCatching { Log.w("StoreHttp", msg) }
+        runQuietly { Log.w("StoreHttp", msg) }
     }
 
     fun upgradeToHttps(raw: String): String = when {

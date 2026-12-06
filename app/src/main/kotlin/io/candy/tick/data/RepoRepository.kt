@@ -1,5 +1,6 @@
 package io.candy.tick.data
 
+import io.candy.tick.util.runQuietly
 import io.candy.tick.data.model.AppState
 import io.candy.tick.data.model.ApkPublication
 import io.candy.tick.data.model.CommitRecord
@@ -586,7 +587,7 @@ class RepoRepository(
             if (!file.isFile) return@withContext null
             val parsed = runCatching { DiscoverCacheCodec.decode(file.readText()) }.getOrNull()
             if (parsed == null) {
-                runCatching { file.delete() }
+                runQuietly { file.delete() }
                 null
             } else {
                 memory[category] = parsed
@@ -605,7 +606,7 @@ class RepoRepository(
         memory[category] = fetchedAtEpochMs to items
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             var tmp: File? = null
-            runCatching {
+            runQuietly {
                 val file = discoverCacheFile(category, randomPool)
                 file.parentFile?.mkdirs()
                 tmp = File(file.parentFile, "${file.name}.${System.nanoTime()}.tmp")
@@ -614,7 +615,7 @@ class RepoRepository(
                     file.writeText(tmp.readText())
                 }
             }
-            tmp?.let { if (it.exists()) runCatching { it.delete() } }
+            tmp?.let { if (it.exists()) runQuietly { it.delete() } }
         }
     }
 

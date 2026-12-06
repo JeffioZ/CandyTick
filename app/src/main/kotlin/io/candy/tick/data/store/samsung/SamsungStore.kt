@@ -1,5 +1,6 @@
 package io.candy.tick.data.store.samsung
 
+import io.candy.tick.util.runQuietly
 import io.candy.tick.data.SourceError
 import io.candy.tick.data.SourceException
 import io.candy.tick.data.model.StoreReleaseInfo
@@ -242,7 +243,7 @@ class SamsungStore(
     private suspend fun invalidateEndpoint(failedEndpoint: String) = endpointMutex.withLock {
         if (cachedEndpoint == failedEndpoint) {
             cachedEndpoint = null
-            stateDir?.let { dir -> runCatching { File(dir, FILE_COUNTRY_URL).delete() } }
+            stateDir?.let { dir -> runQuietly { File(dir, FILE_COUNTRY_URL).delete() } }
         }
     }
 
@@ -254,7 +255,7 @@ class SamsungStore(
         if (existing != null) return existing
         val generated = ByteArray(16).also(Random.Default::nextBytes).joinToString("") { "%02x".format(it) }
         if (file != null) {
-            runCatching {
+            runQuietly {
                 file.parentFile?.mkdirs()
                 file.writeText(generated)
             }
@@ -271,7 +272,7 @@ class SamsungStore(
 
     private fun saveEndpoint(url: String) {
         val dir = stateDir ?: return
-        runCatching {
+        runQuietly {
             dir.mkdirs()
             File(dir, FILE_COUNTRY_URL).writeText(url)
         }

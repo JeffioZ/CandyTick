@@ -1,5 +1,6 @@
 package io.candy.tick.data
 
+import io.candy.tick.util.runQuietly
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -101,7 +102,7 @@ class InstallManager(private val context: Context, private val scope: CoroutineS
             PackageInstaller.STATUS_SUCCESS -> InstallResult.Success
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 if (intent.getBooleanExtra(EXTRA_SILENT_SELF, false)) {
-                    if (sessionId >= 0) runCatching { ctx.packageManager.packageInstaller.abandonSession(sessionId) }
+                    if (sessionId >= 0) runQuietly { ctx.packageManager.packageInstaller.abandonSession(sessionId) }
                     results.tryEmit(Event(DownloadKey.SelfUpdate, InstallResult.Failed(null, false)))
                     return
                 }
@@ -126,7 +127,7 @@ class InstallManager(private val context: Context, private val scope: CoroutineS
                 ) {
                     InstallResult.PendingUserAction
                 } else {
-                    if (sessionId >= 0) runCatching { ctx.packageManager.packageInstaller.abandonSession(sessionId) }
+                    if (sessionId >= 0) runQuietly { ctx.packageManager.packageInstaller.abandonSession(sessionId) }
                     InstallResult.Failed(null, false)
                 }
             }
@@ -271,7 +272,7 @@ class InstallManager(private val context: Context, private val scope: CoroutineS
                 }
                 // A process can die between persisting the session ID and submitting its commit.
                 if (recovering && !info.isCommitted) {
-                    runCatching { installer.abandonSession(id) }
+                    runQuietly { installer.abandonSession(id) }
                     return InstallResult.Cancelled
                 }
                 withTimeoutOrNull(10_000L) { waiter.await() }?.let { return it }
@@ -347,7 +348,7 @@ class InstallManager(private val context: Context, private val scope: CoroutineS
             onFailure(InstallResult.Failed(message = e.message, signatureMismatch = false))
             return null
         } finally {
-            uncommittedId?.let { runCatching { installer.abandonSession(it) } }
+            uncommittedId?.let { runQuietly { installer.abandonSession(it) } }
         }
     }
 

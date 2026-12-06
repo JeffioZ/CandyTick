@@ -1,5 +1,6 @@
 package io.candy.tick
 
+import io.candy.tick.util.runQuietly
 import android.app.Activity
 import android.app.Application
 import io.candy.tick.data.Notifications
@@ -37,7 +38,7 @@ class CandyTickApp : Application() {
         val crashDir = getExternalFilesDir(null) ?: filesDir
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            runCatching {
+            runQuietly {
                 java.io.File(crashDir, "crash.log").writeText(
                     buildString {
                         appendLine("Time: ${java.time.Instant.now()}")
@@ -58,7 +59,7 @@ class CandyTickApp : Application() {
         // 状态文件损坏重置：向用户明说，而不是表现为「订阅悄悄变空」
         container.appScope.launch {
             container.appStateStore.corruptResetNotices.collect {
-                runCatching {
+                runQuietly {
                     val localized = applicationContext.forAppLanguage(
                         container.appStateStore.state.value.settings.language,
                     )
@@ -89,7 +90,7 @@ class CandyTickApp : Application() {
             container.appStateStore.awaitLoaded()
             val restored = container.appStateStore.state.value
             withContext(Dispatchers.IO) {
-                runCatching {
+                runQuietly {
                     container.cacheManager.cleanStaleFiles(restored, container.appStateStore.corruptReset)
                     // Android restores the subscription file without the device's downloaded APKs.
                     container.repoRepository.clearMissingDownloads()
@@ -121,7 +122,7 @@ class CandyTickApp : Application() {
                 .distinctUntilChanged()
                 .collect { (enabled, includeSystem) ->
                     if (enabled) {
-                        runCatching {
+                        runQuietly {
                             val scan = container.installedAppCache.refresh(includeSystem)
                             container.storeUpdateChecker.reconcileInstalledApps(scan)
                             container.existingStoreDownloads()?.reconcileFiles()
@@ -133,7 +134,7 @@ class CandyTickApp : Application() {
             container.installManager.packageInstalled.collect {
                 val prefs = container.appStateStore.state.value.settings.storePrefs
                 if (prefs.enabledStores.isNotEmpty()) {
-                    runCatching {
+                    runQuietly {
                         val scan = container.installedAppCache.refresh(prefs.includeSystemApps)
                         container.storeUpdateChecker.reconcileInstalledApps(scan)
                     }
@@ -156,7 +157,7 @@ class CandyTickApp : Application() {
                     .distinctUntilChanged(),
                 container.installedAppCache.scan,
             ) { _, _ -> Unit }.collect {
-                runCatching {
+                runQuietly {
                     Notifications.reconcileStoreSummary(this@CandyTickApp, container.appStateStore.state, container.installedAppCache.scan)
                 }
             }
@@ -165,13 +166,13 @@ class CandyTickApp : Application() {
         container.appScope.launch(Dispatchers.IO) {
             container.appStateStore.awaitLoaded()
             visible.filter { it }.collect {
-                runCatching { container.syncScheduler.maybeSyncOnOpen(container.appStateStore.state.value.settings) }
-                runCatching {
+                runQuietly { container.syncScheduler.maybeSyncOnOpen(container.appStateStore.state.value.settings) }
+                runQuietly {
                     Notifications.reconcileRepoNotifications(this@CandyTickApp, container.appStateStore.state.value)
                 }
                 val prefs = container.appStateStore.state.value.settings.storePrefs
                 if (prefs.enabledStores.isNotEmpty()) {
-                    runCatching {
+                    runQuietly {
                         val scan = container.installedAppCache.refresh(prefs.includeSystemApps)
                         container.storeUpdateChecker.reconcileInstalledApps(scan)
                         container.existingStoreDownloads()?.reconcileFiles()
@@ -191,7 +192,7 @@ class CandyTickApp : Application() {
                     // 避免前台禁用 activity-alias 触发系统杀进程闪退，且不打断后台 APK 下载
                     if (!activity.isChangingConfigurations) {
                         container.appScope.launch(Dispatchers.IO) {
-                            runCatching {
+                            runQuietly {
                                 container.appStateStore.awaitLoaded()
                                 if (visible.value) return@launch
                                 val storeEnabled = container.appStateStore.state.value.settings.storePrefs.enabledStores.isNotEmpty()

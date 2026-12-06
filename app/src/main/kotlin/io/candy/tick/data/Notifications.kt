@@ -1,5 +1,6 @@
 package io.candy.tick.data
 
+import io.candy.tick.util.runQuietly
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
@@ -109,7 +110,7 @@ object Notifications {
             .setGroup(GROUP_REPO_UPDATES) // 多仓库同轮发版折叠（≥2 条时摘要汇总）
             .setSilent(silent)
             .build()
-        runCatching {
+        runQuietly {
             NotificationManagerCompat.from(context).notify(repoId.toString(), 0, notification)
         }
     }
@@ -130,7 +131,7 @@ object Notifications {
             .setContentIntent(openRepoRelease(context, repoId, record.version))
             .setAutoCancel(true)
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(repoId.toString(), DOWNLOAD_READY_ID, notice) }
+        runQuietly { NotificationManagerCompat.from(context).notify(repoId.toString(), DOWNLOAD_READY_ID, notice) }
     }
 
     /** Downloads can be replaced, installed or cleared without opening their notification. */
@@ -147,7 +148,7 @@ object Notifications {
             if (!current.settings.notificationsEnabled || saved == null ||
                 saved.fileName != notice.notification.extras.getString(EXTRA_DOWNLOAD_FILE)
             ) {
-                runCatching { manager.cancel(notice.tag, notice.id) }
+                runQuietly { manager.cancel(notice.tag, notice.id) }
             }
         }
     }
@@ -177,7 +178,7 @@ object Notifications {
             .setNumber(count)
             .setOnlyAlertOnce(true)
             .build()
-        runCatching {
+        runQuietly {
             NotificationManagerCompat.from(context).notify(SUMMARY_ID, notification)
         }
     }
@@ -202,7 +203,7 @@ object Notifications {
             .setContentIntent(pending)
             .setAutoCancel(true)
             .build()
-        runCatching {
+        runQuietly {
             NotificationManagerCompat.from(context).notify(SELF_UPDATE_ID, notification)
         }
     }
@@ -246,7 +247,7 @@ object Notifications {
             }
         }
         if (remaining == 0 && summaryCount != null) {
-            runCatching { manager.cancel(SUMMARY_ID) }
+            runQuietly { manager.cancel(SUMMARY_ID) }
         } else if (state.settings.notificationsEnabled && remaining != summaryCount && (remaining >= 2 || summaryCount != null)) {
             notifyRepoUpdatesSummary(context.forAppLanguage(state.settings.language), remaining)
         }
@@ -254,7 +255,7 @@ object Notifications {
 
     /** 自更新装完撤「下载完成」通知（SelfUpdater 检测到本机已是新版时调用） */
     fun cancelSelfUpdateReady(context: Context) {
-        runCatching { NotificationManagerCompat.from(context).cancel(SELF_UPDATE_ID) }
+        runQuietly { NotificationManagerCompat.from(context).cancel(SELF_UPDATE_ID) }
     }
 
     /** A background discovery can add updates. Passive reconciliation only removes outdated entries. */
@@ -269,7 +270,7 @@ object Notifications {
         val current = state.value
         val prefs = current.settings.storePrefs
         if (prefs.enabledStores.isEmpty() || !current.settings.notificationsEnabled || current.storeState.updates.isEmpty()) {
-            if (posted != null) runCatching { manager.cancel(STORE_SUMMARY_ID) }
+            if (posted != null) runQuietly { manager.cancel(STORE_SUMMARY_ID) }
             return
         }
         val scan = installedScan.value ?: return
@@ -296,7 +297,7 @@ object Notifications {
         val remaining = existing.filter { (pkg, version) -> actionable[pkg] == version }
         val next = remaining + fresh
         if (next.isEmpty()) {
-            if (posted != null) runCatching { manager.cancel(STORE_SUMMARY_ID) }
+            if (posted != null) runQuietly { manager.cancel(STORE_SUMMARY_ID) }
         } else if (next != existing) {
             notifyStoreUpdatesSummary(context.forAppLanguage(current.settings.language), next, silent = fresh.isEmpty())
         }
@@ -329,7 +330,7 @@ object Notifications {
             .setContentIntent(pending)
             .setAutoCancel(true)
             .build()
-        runCatching {
+        runQuietly {
             NotificationManagerCompat.from(context).notify(STORE_SUMMARY_ID, notification)
         }
     }

@@ -1,5 +1,6 @@
 package io.candy.tick.ui.detail
 
+import io.candy.tick.util.runQuietly
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
@@ -309,7 +310,7 @@ internal class ReadmeWebViewHolder {
                         if (dead != null) {
                             (dead.parent as? ViewGroup)?.removeView(dead)
                             dead.removeJavascriptInterface(ReadmeHtmlBuilder.JS_BRIDGE_NAME)
-                            runCatching { dead.destroy() }
+                            runQuietly { dead.destroy() }
                         }
                         recoveryEpoch++
                     }
@@ -351,7 +352,7 @@ internal class ReadmeWebViewHolder {
             wv.removeJavascriptInterface(ReadmeHtmlBuilder.JS_BRIDGE_NAME)
             wv.stopLoading()
             wv.onPause()
-            mainHandler.post { runCatching { wv.destroy() } }
+            mainHandler.post { runQuietly { wv.destroy() } }
         }
     }
 }
@@ -666,7 +667,7 @@ private fun ReadmeDocumentCard(
                         it.stream,
                     )
                 }.onFailure { _ ->
-                    runCatching { it.stream.close() }
+                    runQuietly { it.stream.close() }
                 }.getOrNull()
             }
         }

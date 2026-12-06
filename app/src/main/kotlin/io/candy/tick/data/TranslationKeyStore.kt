@@ -1,5 +1,6 @@
 package io.candy.tick.data
 
+import io.candy.tick.util.runQuietly
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
@@ -78,7 +79,7 @@ class TranslationKeyStore(private val noBackupDir: File) {
         return try {
             val bytes = file.readBytes()
             if (bytes.size <= IV_LENGTH) {
-                runCatching { file.delete() }
+                runQuietly { file.delete() }
                 return ReadOutcome.Loaded(null)
             }
             val key = getOrCreateKey() ?: return ReadOutcome.TransientFailure
@@ -95,7 +96,7 @@ class TranslationKeyStore(private val noBackupDir: File) {
                 e is javax.crypto.BadPaddingException ||
                 e is javax.crypto.IllegalBlockSizeException
             if (permanentCorruption) {
-                runCatching { file.delete() }
+                runQuietly { file.delete() }
                 ReadOutcome.Loaded(null)
             } else {
                 ReadOutcome.TransientFailure
@@ -125,12 +126,12 @@ class TranslationKeyStore(private val noBackupDir: File) {
         } catch (_: Exception) {
             false
         } finally {
-            tmp?.let { if (it.exists()) runCatching { it.delete() } }
+            tmp?.let { if (it.exists()) runQuietly { it.delete() } }
         }
     }
 
     private fun deleteKeyAlias() {
-        runCatching {
+        runQuietly {
             val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
             if (ks.containsAlias(KEY_ALIAS)) ks.deleteEntry(KEY_ALIAS)
         }

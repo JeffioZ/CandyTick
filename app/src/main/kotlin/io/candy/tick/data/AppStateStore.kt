@@ -1,5 +1,6 @@
 package io.candy.tick.data
 
+import io.candy.tick.util.runQuietly
 import android.content.Context
 import android.util.Log
 import io.candy.tick.data.model.AppState
@@ -208,7 +209,7 @@ class AppStateStore internal constructor(filesDir: File, noBackupDir: File) {
     } catch (_: NoSuchFileException) {
         AppState()
     } catch (e: kotlinx.serialization.SerializationException) {
-        runCatching { Log.w(TAG, "state file corrupt, keeping a copy", e) }
+        runQuietly { Log.w(TAG, "state file corrupt, keeping a copy", e) }
         if (recordCorruptReset) {
             // Record detection time before moving the only copy. Renaming a file retains its mtime.
             markRecovery()
@@ -419,7 +420,7 @@ class AppStateStore internal constructor(filesDir: File, noBackupDir: File) {
     }
 
     private fun deleteTokenKeyAlias() {
-        runCatching {
+        runQuietly {
             val ks = java.security.KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
             if (ks.containsAlias(TOKEN_KEY_ALIAS)) ks.deleteEntry(TOKEN_KEY_ALIAS)
         }

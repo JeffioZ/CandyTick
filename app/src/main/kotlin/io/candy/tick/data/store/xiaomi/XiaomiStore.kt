@@ -1,5 +1,6 @@
 package io.candy.tick.data.store.xiaomi
 
+import io.candy.tick.util.runQuietly
 import io.candy.tick.data.SourceError
 import io.candy.tick.data.SourceException
 import io.candy.tick.data.errorCode
@@ -177,7 +178,7 @@ class XiaomiStore(
         if (existing != null) return existing
         val generated = ByteArray(16).also(Random.Default::nextBytes).joinToString("") { "%02x".format(it) }
         if (file != null) {
-            runCatching {
+            runQuietly {
                 file.parentFile?.mkdirs()
                 file.writeText(generated)
             }

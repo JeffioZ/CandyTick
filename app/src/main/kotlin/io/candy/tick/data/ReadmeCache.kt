@@ -1,5 +1,6 @@
 package io.candy.tick.data
 
+import io.candy.tick.util.runQuietly
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicInteger
@@ -65,7 +66,7 @@ internal class ReadmeCache(private val cacheDir: File?) {
                 json.decodeFromString<DiskEntry>(file.readText(Charsets.UTF_8)).toDocument()
             }.getOrNull()
             if (parsed == null) {
-                runCatching { file.delete() }
+                runQuietly { file.delete() }
                 null
             } else {
                 synchronized(memoryLock) { memory[k] = parsed }
@@ -80,7 +81,7 @@ internal class ReadmeCache(private val cacheDir: File?) {
         withContext(Dispatchers.IO) {
             val file = diskFile(k) ?: return@withContext
             var tmp: File? = null
-            runCatching {
+            runQuietly {
                 file.parentFile?.mkdirs()
                 tmp = File(file.parentFile, "${file.name}.${System.nanoTime()}.tmp")
                 val entry = DiskEntry(
@@ -96,7 +97,7 @@ internal class ReadmeCache(private val cacheDir: File?) {
                     file.writeText(tmp.readText(Charsets.UTF_8), Charsets.UTF_8)
                 }
             }
-            tmp?.let { if (it.exists()) runCatching { it.delete() } }
+            tmp?.let { if (it.exists()) runQuietly { it.delete() } }
             if (writeCounter.incrementAndGet() % PRUNE_EVERY_WRITES == 0) {
                 pruneDiskIfNeeded(file.parentFile)
             }

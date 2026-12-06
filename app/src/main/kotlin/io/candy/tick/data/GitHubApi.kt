@@ -1,5 +1,6 @@
 package io.candy.tick.data
 
+import io.candy.tick.util.runQuietly
 import io.candy.tick.data.download.ApkDownloader
 import io.candy.tick.data.model.ApkAsset
 import io.candy.tick.data.model.CommitRecord
@@ -356,7 +357,7 @@ class GitHubApi(private val tokenProvider: () -> String?) {
                 stream = safeStream,
             )
         } catch (_: Exception) {
-            runCatching { response?.close() }
+            runQuietly { response?.close() }
             null
         }
     }

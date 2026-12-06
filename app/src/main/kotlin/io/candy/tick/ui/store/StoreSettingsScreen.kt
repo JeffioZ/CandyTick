@@ -1,5 +1,6 @@
 package io.candy.tick.ui.store
 
+import io.candy.tick.util.runQuietly
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -127,7 +128,7 @@ fun StoreSettingsScreen(
         permissionDenied = !granted
         if (granted) {
             scope.launch {
-                runCatching { installedCache.refresh(stateStore.state.value.settings.storePrefs.includeSystemApps) }
+                runQuietly { installedCache.refresh(stateStore.state.value.settings.storePrefs.includeSystemApps) }
             }
         }
     }

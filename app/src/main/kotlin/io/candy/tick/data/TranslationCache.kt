@@ -1,5 +1,6 @@
 package io.candy.tick.data
 
+import io.candy.tick.util.runQuietly
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicInteger
@@ -61,7 +62,7 @@ internal class TranslationCache(private val cacheDir: File?) {
         withContext(Dispatchers.IO) {
             val file = diskFile(hash) ?: return@withContext
             var tmp: File? = null
-            runCatching {
+            runQuietly {
                 file.parentFile?.mkdirs()
                 tmp = File(file.parentFile, "${file.name}.${System.nanoTime()}.tmp")
                 tmp.writeText(translated, Charsets.UTF_8)
@@ -69,7 +70,7 @@ internal class TranslationCache(private val cacheDir: File?) {
                     file.writeText(translated, Charsets.UTF_8)
                 }
             }
-            tmp?.let { if (it.exists()) runCatching { it.delete() } }
+            tmp?.let { if (it.exists()) runQuietly { it.delete() } }
             if (writeCounter.incrementAndGet() % PRUNE_EVERY_WRITES == 0) {
                 pruneDiskIfNeeded(file.parentFile)
             }
