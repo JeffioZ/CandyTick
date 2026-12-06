@@ -2,6 +2,7 @@ package io.candy.tick.ui.settings
 
 import io.candy.tick.util.runQuietly
 import androidx.compose.foundation.layout.fillMaxWidth
+import io.candy.tick.ui.common.isScrolledPastTop
 import io.candy.tick.ui.common.topBarProgressiveBlur
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -70,7 +71,6 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.graphics.vector.ImageVector
 
 private const val REPO_URL = "https://github.com/JeffioZ/CandyTick"
-private const val LICENSE_URL = "https://github.com/JeffioZ/CandyTick/blob/main/LICENSE"
 
 /** 「数据」分组在 LazyColumn 的条目序号（appearance/sync/appupdate 之后的第 4 项）；增删分组时同步 */
 private const val DATA_GROUP_INDEX = 3
@@ -80,6 +80,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     autoOpenImport: Boolean = false,
     onOpenStoreSettings: () -> Unit = {},
+    onOpenLicenses: () -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as CandyTickApp
     val vm: SettingsViewModel = viewModel {
@@ -286,7 +287,7 @@ fun SettingsScreen(
     val pageBackdrop = if (isRuntimeShaderSupported()) {
         rememberLayerBackdrop(backgroundColor = scheme.background)
     } else null
-    val settingsScrolled by remember { androidx.compose.runtime.derivedStateOf { listState.canScrollBackward } }
+    val settingsScrolled by remember { androidx.compose.runtime.derivedStateOf { listState.isScrolledPastTop } }
 
     Scaffold(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -616,8 +617,7 @@ fun SettingsScreen(
                     icon = ImageVector.vectorResource(R.drawable.ic_scale),
                     iconTint = ChipSlate,
                     title = stringResource(R.string.settings_license),
-                    value = "GPL-3.0",
-                    onClick = { links.openUri(LICENSE_URL) },
+                    onClick = onOpenLicenses,
                 )
                 RowDivider()
                 SettingRow(

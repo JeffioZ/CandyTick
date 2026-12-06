@@ -1,5 +1,6 @@
 package io.candy.tick.ui.detail
 
+import io.candy.tick.ui.common.isScrolledPastTop
 import io.candy.tick.ui.common.topBarProgressiveBlur
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
@@ -658,7 +659,7 @@ fun DetailScreen(
             },
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
-            val detailScrolled by remember { derivedStateOf { detailListState.canScrollBackward } }
+            val detailScrolled by remember { derivedStateOf { detailListState.isScrolledPastTop } }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

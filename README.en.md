@@ -108,7 +108,7 @@ In Windows PowerShell, run `.\gradlew.bat assembleDebug`. The APK is written to 
 
 ## 🤝 Credits
 
-CandyTick uses [Miuix](https://github.com/compose-miuix-ui/miuix) components and [Phosphor](https://phosphoricons.com) icons. [Obtainium](https://github.com/ImranR98/Obtainium) inspired how CandyTick compares versions and selects packages.
+CandyTick uses [Miuix](https://github.com/compose-miuix-ui/miuix) components and [Phosphor](https://phosphoricons.com) icons. [Obtainium](https://github.com/ImranR98/Obtainium) inspired how CandyTick compares versions and selects packages, and [Trove](https://github.com/BeiChen-CN/Trove) served as a reference for parts of the app store update protocols.
 
 ## 📄 License
 

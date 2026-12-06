@@ -1,6 +1,7 @@
 package io.candy.tick.ui.list
 
 import io.candy.tick.ui.common.drawSearchHeaderVeil
+import io.candy.tick.ui.common.isScrolledPastTop
 import io.candy.tick.ui.common.topBarProgressiveBlur
 import io.candy.tick.ui.common.topFeatherProgress
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -332,7 +333,7 @@ fun ListScreen(
     } else null
     val homeScrolled by remember {
         androidx.compose.runtime.derivedStateOf {
-            if (state.items.isEmpty()) emptyScroll.value > 0 else listState.canScrollBackward
+            if (state.items.isEmpty()) emptyScroll.value > 0 else listState.isScrolledPastTop
         }
     }
     Box(modifier = Modifier.fillMaxSize()) {

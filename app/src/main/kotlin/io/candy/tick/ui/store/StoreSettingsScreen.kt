@@ -68,6 +68,7 @@ import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
+import io.candy.tick.ui.common.isScrolledPastTop
 import io.candy.tick.ui.common.topBarProgressiveBlur
 import io.candy.tick.ui.settings.RowDivider
 import io.candy.tick.ui.settings.SettingRow
@@ -146,7 +147,7 @@ fun StoreSettingsScreen(
     val scheme = MiuixTheme.colorScheme
     val listState = rememberLazyListState()
     val pageBackdrop = if (isRuntimeShaderSupported()) rememberLayerBackdrop(backgroundColor = scheme.background) else null
-    val scrolled by remember(listState) { derivedStateOf { listState.canScrollBackward } }
+    val scrolled by remember(listState) { derivedStateOf { listState.isScrolledPastTop } }
 
     val enabledSet = remember(prefs.enabledStores) { prefs.enabledStores.toSet() }
     val fdroidEnabled = StoreCatalog.ID_FDROID in enabledSet

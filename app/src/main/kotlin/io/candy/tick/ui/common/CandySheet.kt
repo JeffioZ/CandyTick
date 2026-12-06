@@ -274,12 +274,20 @@ internal fun Modifier.topBarProgressiveBlur(
         }
 }
 
+/**
+ * 列表是否已离开顶部（供顶栏渐进模糊等首帧视觉门控使用）：
+ * Navigation 3 返回恢复 `rememberLazyListState` 时，`firstVisibleItemIndex/Offset` 在首帧即已恢复，
+ * 而 `canScrollBackward` 要等首次布局后才变为 true；同步检查偏移量可避免返回瞬间顶栏先透明再重跑模糊淡入动画。
+ */
+internal val LazyListState.isScrolledPastTop: Boolean
+    get() = firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0 || canScrollBackward
+
 /** 按列表滚动距离在 0..[range] 内连续计算顶缘羽化强度（仅在绘制期读取，零重组） */
 internal fun Density.topFeatherProgress(
     listState: LazyListState,
     range: Dp = ListTopEdgeFeatherScrollRange,
 ): Float {
-    if (!listState.canScrollBackward) return 0f
+    if (!listState.isScrolledPastTop) return 0f
     if (listState.firstVisibleItemIndex > 0) return 1f
     val rangePx = range.toPx()
     if (rangePx <= 0f) return 1f

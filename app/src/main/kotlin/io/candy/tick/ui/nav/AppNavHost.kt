@@ -27,6 +27,7 @@ import io.candy.tick.ui.add.AddScreen
 import io.candy.tick.ui.detail.DetailScreen
 import io.candy.tick.ui.detail.DetailTarget
 import io.candy.tick.ui.list.ListScreen
+import io.candy.tick.ui.settings.OpenSourceLicensesScreen
 import io.candy.tick.ui.settings.SettingsScreen
 import io.candy.tick.ui.store.StoreSettingsScreen
 import io.candy.tick.ui.store.StoreUpdatesScreen
@@ -64,6 +65,9 @@ data object RouteStoreUpdates : AppRoute
 
 @Serializable
 data object RouteStoreSettings : AppRoute
+
+@Serializable
+data object RouteOpenSourceLicenses : AppRoute
 
 @Composable
 fun AppNavHost(
@@ -190,6 +194,10 @@ fun AppNavHost(
                                 onBack = { goBackFrom(k) },
                                 autoOpenImport = k.focusImport,
                                 onOpenStoreSettings = { openOrPopTo(RouteStoreSettings) },
+                                onOpenLicenses = { openOrPopTo(RouteOpenSourceLicenses) },
+                            )
+                            RouteOpenSourceLicenses -> OpenSourceLicensesScreen(
+                                onBack = { goBackFrom(k) },
                             )
                             RouteStoreUpdates -> StoreUpdatesScreen(
                                 onBack = { goBackFrom(k) },
