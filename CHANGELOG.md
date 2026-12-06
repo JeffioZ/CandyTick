@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[0.9.0-beta.9]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.9
 [0.9.0-beta.8]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.8
 [0.9.0-beta.7]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.7
 [0.9.0-beta.6]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.6
@@ -34,6 +35,32 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [0.9.0-beta.9] - 2026-12-07
+
+### 新增
+
+- 全新「矿物钴蓝（Mineral Cobalt）」视觉系统、L0–L3 统一实底色阶层级与新版自适应桌面图标，并新增首页底部三标签导航栏（首页 / 本机应用更新 / 设置）。
+- 本机应用更新新增总开关：六大主流 OEM 机型新装默认开启并启用本机厂商商店，其他品牌默认关闭并自动隐藏对应底部标签。
+- 首页搜索支持多关键词空格分词 AND 匹配，便于快速筛选订阅仓库。
+
+### 优化
+
+- 全应用顶栏统一为实底 + 20dp 渐隐羽化，统一卡片与头部间距、底部浮层及可视化选择器样式，优化深色模式状态徽章与分支标签配色，并全面校准多态按压反馈。
+- 优化下载/取消按钮的淡入淡出过渡、首页展开卡刷新状态的垂直滚动切换，以及商店优先级拖拽排序弹窗的边界、对比度与分隔线表现。
+- 默认后台同步频率调整为每 12 小时。
+
+### 修复
+
+- 修复下拉刷新切换底部标签后异常重播、多提交日期分组圆角边框错位的问题。
+- 加固 GitHub 令牌额度刷新逻辑，并移除小米商店硬编码的 `oaId` 灰度桶参数以避免漏报新版。
+
+### English summary
+
+- Introduced the new Mineral Cobalt visual system with solid L0–L3 surface hierarchy, updated adaptive launcher icons, and a 3-tab bottom navigation bar (Home / Store Updates / Settings).
+- Added a master toggle for Store Updates (enabled by default with the native OEM store on major OEM devices, disabled with the tab hidden on other devices) and multi-keyword AND search on the home screen.
+- Unified top bar feathering, card/header spacing, bottom sheets, visual pickers, dark-mode badge/branch pairing, press feedback, download/cancel transitions, expanded card refresh ticker, and store priority drag-to-reorder sheet; changed the default background sync interval to every 12 hours.
+- Fixed pull-to-refresh re-triggering across tab switches, multi-commit date group rounded borders, GitHub token rate-limit refresh edge cases, and removed the hardcoded Xiaomi `oaId` bucket pin.
 
 ## [0.9.0-beta.8] - 2026-12-06
 
