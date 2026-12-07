@@ -758,7 +758,7 @@ fun SettingsScreen(
     }
 
     // 导出去向选择浮层（本地文件 / 剪贴板 / 分享给其他应用）：与导入浮层对称
-    val exportHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     ExportDestinationDialog(
         show = showExportDialog,
         onToFile = {
@@ -789,7 +789,7 @@ fun SettingsScreen(
                     return@launch
                 }
                 if (runCatching { clipboard.setPrimaryClip(ClipData.newPlainText(null, text)) }.isSuccess) {
-                    exportHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
                     Feedback.show(resources.getString(R.string.toast_copied))
                 } else {
                     Feedback.show(resources.getString(R.string.export_save_failed), isError = true, errorCode = "E-EXPORT")
@@ -860,7 +860,6 @@ fun SettingsScreen(
         onDismiss = { showTranslationSheet = false },
     )
 
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     // 崩溃日志浮层（本地文件 / 剪贴板 / 分享 + 底部清空）
     CrashLogActionDialog(
         show = showCrashLogDialog,
