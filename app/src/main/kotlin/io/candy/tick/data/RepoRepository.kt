@@ -381,10 +381,11 @@ class RepoRepository(
     suspend fun search(query: String): RepoSearchPage =
         provider(PROVIDER_GITHUB).search(query)
 
-    /** 清空进程内榜单与 README 内存缓存（配合设置页「清理缓存」一并清理干净） */
-    fun clearDiscoverCache() {
+    /** 清空进程内榜单、README 与预览种子内存缓存（配合设置页「清理缓存」一并清理干净） */
+    fun clearMemoryCaches() {
         discoverMemory.clear()
         discoverRandomMemory.clear()
+        previewSeeds.clear()
         readmeCache.clearMemory()
     }
 

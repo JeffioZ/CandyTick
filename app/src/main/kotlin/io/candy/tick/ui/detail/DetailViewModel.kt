@@ -1323,7 +1323,10 @@ private class HistoryCursor<T>(private val pageSize: Int, private val key: (T) -
     }
 }
 
-/** Main-thread only. Null means never loaded; an empty list is a successful empty page. */
+/**
+ * Pages fields are main-thread only; [clear] only calls [LruCache.evictAll] and is safe from any thread.
+ * Null means never loaded; an empty list is a successful empty page.
+ */
 private object DetailHistoryCache {
     private data class Key(val id: Long, val addedAt: Instant, val provider: String, val owner: String, val repo: String)
 
@@ -1342,6 +1345,14 @@ private object DetailHistoryCache {
         val key = Key(repo.id, repo.addedAt, repo.provider, repo.owner, repo.repo)
         return recent.get(key) ?: Pages().also { recent.put(key, it) }
     }
+
+    fun clear() {
+        recent.evictAll()
+    }
+}
+
+internal fun clearDetailHistoryCache() {
+    DetailHistoryCache.clear()
 }
 
 /** A new first page replaces the snapshot (including an empty page). Later pages can overlap

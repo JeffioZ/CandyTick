@@ -122,7 +122,7 @@ class DiscoverModelsTest {
 
         // 清空内存缓存与磁盘后，再次加载会重新发起网络请求
         shouldFail = false
-        repo.clearDiscoverCache()
+        repo.clearMemoryCaches()
         File(cache, "discover").deleteRecursively()
         val reloaded = repo.loadDiscover(DiscoverCategory.ANDROID, nowEpochMs = t0 + 1000L)
         assertFalse(reloaded.isStale)

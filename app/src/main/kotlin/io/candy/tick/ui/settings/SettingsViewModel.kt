@@ -379,7 +379,7 @@ class SettingsViewModel(
             withContext(NonCancellable + Dispatchers.IO) {
                 val freed = scan.clean()
                 repository.clearMissingDownloads()
-                repository.clearDiscoverCache()
+                repository.clearMemoryCaches()
                 translator.clearMemoryCache()
                 clearExtraMemoryCaches()
                 selfUpdater.clearMissingDownload()
