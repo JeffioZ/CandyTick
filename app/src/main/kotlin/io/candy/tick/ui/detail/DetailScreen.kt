@@ -196,6 +196,18 @@ fun DetailScreen(
     androidx.compose.runtime.DisposableEffect(stateKey) {
         onDispose { readmeWebViewHolder.dispose() }
     }
+    val currentExiting by androidx.compose.runtime.rememberUpdatedState(isExiting)
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, readmeWebViewHolder) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> readmeWebViewHolder.pause()
+                Lifecycle.Event.ON_RESUME -> if (!currentExiting) readmeWebViewHolder.resume()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(entrySettled) {
         if (entrySettled) webViewAllowed = true
     }
@@ -214,7 +226,7 @@ fun DetailScreen(
         DetailViewModel.DetailTab.COMMITS -> 2f
     }
     val tabPosition = animateFloatAsState(
-        targetPosition, tween(if (motion) Motion.PHASE else 0, easing = Motion.Decelerate), label = "detailTab",
+        targetPosition, tween(if (motion) Motion.PANEL else 0, easing = Motion.Decelerate), label = "detailTab",
     )
     var lastTargetPosition by remember { mutableFloatStateOf(targetPosition) }
     var tabJumpSpan by remember { mutableFloatStateOf(1f) }
@@ -240,7 +252,7 @@ fun DetailScreen(
     val tabContentModifier = if (motion && tabMoving && !tabEmpty) {
         Modifier.offset {
             val shiftFraction = ((targetPosition - tabPosition.value) / tabJumpSpan).coerceIn(-1f, 1f)
-            IntOffset((12.dp.toPx() * shiftFraction).roundToInt(), 0)
+            IntOffset((8.dp.toPx() * shiftFraction).roundToInt(), 0)
         }
     } else Modifier
     // The download notification can outlive the in-memory release page or the remote release itself.
@@ -949,6 +961,13 @@ fun DetailScreen(
                                 vm.setTab(selected)
                                 browsing = true
                                 packageTag = null
+                                // 若页签已吸顶，切页时复位到吸顶栏起始位置，避免带着旧页深处索引越界跳闪
+                                if (detailListState.firstVisibleItemIndex > HISTORY_TABS_INDEX ||
+                                    (detailListState.firstVisibleItemIndex == HISTORY_TABS_INDEX &&
+                                        detailListState.firstVisibleItemScrollOffset > 0)
+                                ) {
+                                    scope.launch { detailListState.scrollToItem(HISTORY_TABS_INDEX) }
+                                }
                             },
                             modifier = Modifier.padding(
                                 top = tabsTopPadding,
@@ -992,9 +1011,10 @@ fun DetailScreen(
                             repo = displayRepo,
                             githubApi = app.container.githubApi,
                             webViewHolder = readmeWebViewHolder,
-                            // 避免对硬件加速 WebView 叠加 Compose 离屏 graphicsLayer（仅保留布局位移）
-                            contentModifier = tabContentModifier,
-                            allowWebView = webViewAllowed,
+                            // README 卡片承载硬件加速 WebView：不叠加逐帧 Modifier.offset 布局位移；
+                            // 且等待 DetailTabs 滑块动画落定（!tabMoving）再复挂 WebView，防止 Chromium 附着抢帧导致页签动画卡顿
+                            contentModifier = Modifier,
+                            allowWebView = webViewAllowed && !tabMoving,
                             isExiting = isExiting,
                             showLoadingPlaceholder = readmePlaceholderReady,
                             translateEnabled = translateEnabled && hasTranslationKey,

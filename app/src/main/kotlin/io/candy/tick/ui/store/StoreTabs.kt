@@ -5,7 +5,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -43,6 +45,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -88,6 +92,7 @@ internal fun StoreTabs(
     val thumbColor = scheme.surface
     val borderColor = scheme.outline
     val motion = rememberMotionEnabled()
+    val haptic = LocalHapticFeedback.current
     val tabs = StoreFilterTab.entries
 
     Box(
@@ -136,20 +141,28 @@ internal fun StoreTabs(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .then(if (focused) Modifier.border(1.dp, scheme.primaryVariant, TabThumbShape) else Modifier)
                         .selectable(
                             selected = isSelected,
                             interactionSource = source,
                             indication = null,
                             role = Role.Tab,
                         ) {
-                            if (!isSelected) onSelect(tab)
+                            if (!isSelected) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(tab)
+                            }
                         }
-                        .padding(vertical = TabInset, horizontal = 6.dp),
+                        .padding(vertical = TabInset)
+                        .then(if (focused) Modifier.border(1.dp, scheme.primaryVariant, TabThumbShape) else Modifier)
+                        .padding(horizontal = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     val item = items.getOrNull(idx)
-                    val textColor = if (isSelected) scheme.onSurface else scheme.onBackgroundVariant
+                    val textColor by animateColorAsState(
+                        targetValue = if (isSelected) scheme.onSurface else scheme.onBackgroundVariant,
+                        animationSpec = if (motion) tween(Motion.MICRO) else snap(),
+                        label = "storeTabFg",
+                    )
                     val labelStyle = MiuixTheme.textStyles.body2.copy(
                         fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                     )

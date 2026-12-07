@@ -220,15 +220,38 @@ private fun CacheCategoryRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(
-            text = sizeText,
-            style = MiuixTheme.textStyles.body2.copy(
-                fontWeight = if (hasItems) FontWeight.SemiBold else FontWeight.Medium,
-                fontFeatureSettings = "tnum",
-            ),
-            color = if (hasItems) scheme.onSurface else scheme.onSurfaceContainerVariant,
-            maxLines = 1,
-        )
+        val motionEnabled = rememberMotionEnabled()
+        AnimatedContent(
+            targetState = sizeText to hasItems,
+            contentAlignment = Alignment.CenterEnd,
+            transitionSpec = {
+                if (motionEnabled) {
+                    (
+                        fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith
+                            fadeOut(tween(Motion.PRESS))
+                        ).using(
+                        SizeTransform(clip = false) { _, _ ->
+                            tween(Motion.MICRO, easing = Motion.Decelerate)
+                        },
+                    )
+                } else {
+                    (androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None).using(
+                        SizeTransform(clip = false) { _, _ -> androidx.compose.animation.core.snap() },
+                    )
+                }
+            },
+            label = "cacheCategorySize",
+        ) { (shownText, shownHasItems) ->
+            Text(
+                text = shownText,
+                style = MiuixTheme.textStyles.body2.copy(
+                    fontWeight = if (shownHasItems) FontWeight.SemiBold else FontWeight.Medium,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = if (shownHasItems) scheme.onSurface else scheme.onSurfaceContainerVariant,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -493,6 +516,7 @@ internal fun TokenDialog(
         show = show,
         title = stringResource(R.string.settings_token_row),
         onDismissRequest = { onDismiss() },
+        toastClearance = 56.dp,
     ) {
         Column(
             modifier = Modifier

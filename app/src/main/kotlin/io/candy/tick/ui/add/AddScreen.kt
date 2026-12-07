@@ -415,6 +415,7 @@ internal fun RepoResultCard(
     iconRevision: Int,
     rank: Int? = null,
     subscribed: Boolean = false,
+    fixedDescriptionLines: Boolean = false,
     onPick: (RepoInfo) -> Unit,
 ) {
     val icon = rememberAppIconResult(linkedPackage, refreshKey = iconRevision)
@@ -455,12 +456,13 @@ internal fun RepoResultCard(
             ) {
                 RepoAvatar(info.owner, info.repo, repoAvatarIcon(linkedPackage, icon), 48.dp, 12.dp)
             }
-            if (!info.description.isNullOrBlank()) {
+            if (fixedDescriptionLines || !info.description.isNullOrBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = info.description,
+                    text = info.description.orEmpty(),
                     style = MiuixTheme.textStyles.body2,
                     color = scheme.onBackgroundVariant,
+                    minLines = if (fixedDescriptionLines) 2 else 1,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

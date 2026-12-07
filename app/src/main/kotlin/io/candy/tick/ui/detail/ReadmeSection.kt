@@ -71,7 +71,7 @@ import io.candy.tick.data.GitHubApi
 import io.candy.tick.data.ReadmeDocument
 import io.candy.tick.data.SourceError
 import io.candy.tick.ui.common.Motion
-import io.candy.tick.ui.common.SKELETON_STATIC_ALPHA
+import io.candy.tick.ui.common.skeletonStaticAlpha
 import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.sourceErrorText
@@ -83,6 +83,7 @@ import io.candy.tick.util.ReadmeHtmlBuilder
 import io.candy.tick.util.ReadmeLinkAction
 import io.candy.tick.util.ReadmeLinkResolver
 import io.candy.tick.util.ReadmeThemeColors
+import io.candy.tick.util.ReadmeUiLabels
 import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -120,16 +121,24 @@ internal class ReadmeWebViewHolder {
     private var disposed = false
     @Volatile
     private var loadGen = 0
+    @Volatile
+    private var visualStateGen = 0L
     private var pendingFinishRunnable: Runnable? = null
     private var pendingSafetyRunnable: Runnable? = null
+    private var pendingVisualSafetyRunnable: Runnable? = null
     private var currentHeightCacheKey: String? = null
     private var preseededHeightDp: Int = 0
     private var pageFinishedForGen: Boolean = false
+    private var lastMeasuredWidthDp: Int = 0
 
     var lastLoadKey: String? by mutableStateOf(null)
     var lastDocPath: String? = null
     var lastHeightDp: Int by mutableIntStateOf(0)
     var pageReady: Boolean by mutableStateOf(false)
+    /** 复挂已有 WebView 时等 Chromium 首帧光栅化就绪（postVisualStateCallback）再撤遮罩，杜绝白屏闪烁 */
+    var visualReady: Boolean by mutableStateOf(true)
+    /** 是否处于「切离页签后再切回」的复挂遮罩期（与首次加载宽限期严格区分，避免首次快渲染误闪静态骨架） */
+    var reattachCover: Boolean by mutableStateOf(false)
     var domReadyGen: Int by mutableIntStateOf(0)
     var recoveryEpoch: Int by mutableIntStateOf(0)
 
@@ -139,6 +148,7 @@ internal class ReadmeWebViewHolder {
 
     var onScrollCallback: ((Int) -> Unit)? = null
     var onLinkClickCallback: ((String) -> Unit)? = null
+    var onOpenExternalCallback: ((String) -> Unit)? = null
     @Volatile
     var interceptRequestCallback: ((String) -> WebResourceResponse?)? = null
 
@@ -147,8 +157,9 @@ internal class ReadmeWebViewHolder {
         docPath: String,
         loadKey: String,
         heightCacheKey: String,
+        widthDp: Int,
         baseUrl: String,
-        wrappedHtml: String,
+        buildHtml: () -> String,
     ) {
         if (lastLoadKey == loadKey) return
         // 同路径静默刷新（如缓存命中后后台拉到新版）直接原地替换，不回退骨架避免闪烁
@@ -156,6 +167,7 @@ internal class ReadmeWebViewHolder {
         lastLoadKey = loadKey
         lastDocPath = docPath
         currentHeightCacheKey = heightCacheKey
+        lastMeasuredWidthDp = widthDp
         pageFinishedForGen = false
         val cachedHeight = readmeHeightCache.get(heightCacheKey) ?: 0
         preseededHeightDp = cachedHeight
@@ -164,6 +176,8 @@ internal class ReadmeWebViewHolder {
         }
         if (!isSilentSameDocUpdate) {
             pageReady = false
+            visualReady = true
+            reattachCover = false
         }
         appliedLang = null
         hasAppliedDomTranslations = false
@@ -181,7 +195,7 @@ internal class ReadmeWebViewHolder {
         }
         pendingSafetyRunnable = safety
         mainHandler.postDelayed(safety, 1500L)
-        wv.loadDataWithBaseURL(baseUrl, wrappedHtml, "text/html", "UTF-8", null)
+        wv.loadDataWithBaseURL(baseUrl, buildHtml(), "text/html", "UTF-8", null)
     }
 
     fun syncSurfaceBackground(wv: ReadmeWebView, surfaceArgb: Int) {
@@ -191,27 +205,66 @@ internal class ReadmeWebViewHolder {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    fun acquire(context: Context, surfaceArgb: Int): ReadmeWebView {
+    fun acquire(context: Context, surfaceArgb: Int, widthDp: Int): ReadmeWebView {
         val existing = webView
         if (existing != null && !disposed) {
             (existing.parent as? ViewGroup)?.removeView(existing)
             syncSurfaceBackground(existing, surfaceArgb)
-            existing.onResume()
-            // 复挂瞬间先归零滚动，并在挂树完成当前帧布局后校准 JS 滚动与高度，防止顶部裁切或慢图高度滞后
             existing.scrollTo(0, 0)
-            existing.post {
-                if (!disposed) {
-                    existing.scrollTo(0, 0)
-                    existing.evaluateJavascript(
-                        "window.scrollTo(0,0);window.__candyReportHeight && window.__candyReportHeight();",
-                        null,
-                    )
+            // 复挂已有 WebView 时 Chromium 需 1–3 帧重新光栅化硬件层：先用纯 Compose 底色遮罩盖住防白屏，
+            // 待 postVisualStateCallback 回调（或 220ms 兜底）后再柔和淡出遮罩。
+            if (pageReady) {
+                visualReady = false
+                val reqId = ++visualStateGen
+                pendingVisualSafetyRunnable?.let(mainHandler::removeCallbacks)
+                val visualSafety = Runnable {
+                    if (!disposed && reqId == visualStateGen) {
+                        visualReady = true
+                    }
+                }
+                pendingVisualSafetyRunnable = visualSafety
+                mainHandler.postDelayed(visualSafety, 220L)
+                existing.post {
+                    if (disposed || reqId != visualStateGen) return@post
+                    runQuietly {
+                        existing.postVisualStateCallback(
+                            reqId,
+                            object : WebView.VisualStateCallback() {
+                                override fun onComplete(requestId: Long) {
+                                    mainHandler.post {
+                                        if (!disposed && requestId == visualStateGen) {
+                                            pendingVisualSafetyRunnable?.let(mainHandler::removeCallbacks)
+                                            pendingVisualSafetyRunnable = null
+                                            visualReady = true
+                                        }
+                                    }
+                                }
+                            },
+                        )
+                    }
                 }
             }
-            existing.requestLayout()
+            // 仅当尚未测得有效高度或屏幕宽度发生变化（旋转/折叠屏展开）时才触发 JS 测高，
+            // 同宽切回直接复用已缓存高度，避免复挂帧内跨进程同步回流造成掉帧。
+            val needsRemeasure = lastHeightDp <= 0 || lastMeasuredWidthDp != widthDp
+            if (needsRemeasure) {
+                lastMeasuredWidthDp = widthDp
+                existing.post {
+                    if (!disposed) {
+                        existing.scrollTo(0, 0)
+                        existing.evaluateJavascript(
+                            "window.scrollTo(0,0);window.__candyReportHeight && window.__candyReportHeight();",
+                            null,
+                        )
+                    }
+                }
+                existing.requestLayout()
+            }
             return existing
         }
         lastSurfaceArgb = surfaceArgb
+        lastMeasuredWidthDp = widthDp
+        visualReady = true
         val created = ReadmeWebView(context).apply {
             setBackgroundColor(surfaceArgb)
             isVerticalScrollBarEnabled = false
@@ -252,6 +305,16 @@ internal class ReadmeWebViewHolder {
                     onScroll = { y ->
                         mainHandler.post {
                             if (!disposed) onScrollCallback?.invoke(y)
+                        }
+                    },
+                    onLinkClick = { url ->
+                        mainHandler.post {
+                            if (!disposed) onLinkClickCallback?.invoke(url)
+                        }
+                    },
+                    onOpenExternal = { url ->
+                        mainHandler.post {
+                            if (!disposed) onOpenExternalCallback?.invoke(url)
                         }
                     },
                 ),
@@ -329,6 +392,15 @@ internal class ReadmeWebViewHolder {
 
     fun current(): ReadmeWebView? = webView?.takeUnless { disposed }
 
+    /** 仅在详情页内切离 README 页签时调用：不冻结 Chromium 渲染器，并预先将 visualReady 置 false 防止复挂首帧微闪 */
+    fun onTabDetached() {
+        if (!pageReady) lastLoadKey = null
+        if (webView != null && pageReady) {
+            visualReady = false
+            reattachCover = true
+        }
+    }
+
     fun pause() {
         webView?.onPause()
         // 若文档尚未完成首帧渲染就被切走/退场，清空 loadKey 确保下次返回时重新加载而不留白
@@ -346,8 +418,11 @@ internal class ReadmeWebViewHolder {
         pendingFinishRunnable = null
         pendingSafetyRunnable?.let(mainHandler::removeCallbacks)
         pendingSafetyRunnable = null
+        pendingVisualSafetyRunnable?.let(mainHandler::removeCallbacks)
+        pendingVisualSafetyRunnable = null
         onScrollCallback = null
         onLinkClickCallback = null
+        onOpenExternalCallback = null
         interceptRequestCallback = null
         val wv = webView
         webView = null
@@ -629,16 +704,19 @@ private fun ReadmeDocumentCard(
         )
     }
 
-    val wrappedHtml = remember(document?.html, themeColors) {
-        document?.let { ReadmeHtmlBuilder.wrap(it.html, themeColors) }
-    }
+    val uiLabels = ReadmeUiLabels(
+        viewOnGitHub = stringResource(R.string.readme_diagram_view_github),
+        viewSource = stringResource(R.string.readme_diagram_source),
+        diagramHint = stringResource(R.string.readme_diagram_unsupported),
+    )
+
     val baseUrl = remember(owner, repo, document?.branch, document?.path) {
         document?.let { ReadmeLinkResolver.baseUrlFor(owner, repo, it.branch, it.path) }
     }
     // 确定性 loadKey（绝不对含随机 CSP nonce 的 wrappedHtml 求哈希），保证跨 Tab 切换 0ms 复用且保留已翻译状态
-    val loadKey = remember(baseUrl, document?.html, themeColors) {
+    val loadKey = remember(baseUrl, document?.html, document?.htmlUrl, themeColors, uiLabels) {
         if (baseUrl != null && document != null) {
-            "$baseUrl|${document.html.hashCode()}|${document.html.length}|${themeColors.hashCode()}"
+            "$baseUrl|${document.html.hashCode()}|${document.html.length}|${document.htmlUrl.hashCode()}|${themeColors.hashCode()}|${uiLabels.hashCode()}"
         } else null
     }
     val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
@@ -656,6 +734,7 @@ private fun ReadmeDocumentCard(
     val webBoxTopPaddingPx = with(density) { 14.dp.roundToPx() }
 
     val currentLinkClick by rememberUpdatedState(onLinkClick)
+    val currentOpenOnGitHub by rememberUpdatedState(onOpenOnGitHub)
     val currentScrollToY by rememberUpdatedState(onScrollToWebOffsetPx)
     val currentOwner by rememberUpdatedState(owner)
     val currentRepo by rememberUpdatedState(repo)
@@ -679,6 +758,12 @@ private fun ReadmeDocumentCard(
                 currentLinkClick(action)
             }
         }
+        webViewHolder.onOpenExternalCallback = { url ->
+            val trimmed = url.trim()
+            if (trimmed.startsWith("https://", ignoreCase = true) || trimmed.startsWith("http://", ignoreCase = true)) {
+                currentOpenOnGitHub(trimmed)
+            }
+        }
         webViewHolder.interceptRequestCallback = { url ->
             val raw = githubApi.fetchAuthenticatedRawResource(url)
             raw?.let {
@@ -698,19 +783,21 @@ private fun ReadmeDocumentCard(
         }
     }
 
-    // 用上方同底色遮罩淡出替代在 WebView 本体套 graphicsLayer，避免硬件层与离屏合成层冲突导致闪烁/错位
+    // 用上方同底色遮罩淡出替代在 WebView 本体套 graphicsLayer，避免硬件层与离屏合成层冲突导致闪烁/错位；
+    // 切回已有 README 时等 allowWebView（页签动画落定）与 visualReady（Chromium 首帧光栅化完成）双就绪后再淡出
+    val contentVisible = pageReady && allowWebView && webViewHolder.visualReady
     val coverAlpha by animateFloatAsState(
-        targetValue = if (pageReady) 0f else 1f,
+        targetValue = if (contentVisible) 0f else 1f,
         animationSpec = tween(if (motion) Motion.MICRO else 0, easing = Motion.Decelerate),
         label = "readmeCoverAlpha",
     )
     // 无缓存路径已在外层走过 100ms 宽限期，跨 doc == null → doc != null 持续保持骨架不断档；
-    // 有缓存路径（showLoadingPlaceholder = false）仍保留 100ms 宽限期，快渲染时不闪骨架
+    // 已有 pageReady 的文档切回时不闪骨架，仅以干净同色底遮罩柔和淡出
     var hadOuterPlaceholder by remember { mutableStateOf(showLoadingPlaceholder) }
     if (showLoadingPlaceholder) hadOuterPlaceholder = true
     if (pageReady) hadOuterPlaceholder = false
-    val cardPlaceholderReady = firstPagePlaceholderReady(document != null && (!allowWebView || !pageReady))
-    val showSkeleton = document == null || (hadOuterPlaceholder && !pageReady) || cardPlaceholderReady
+    val cardPlaceholderReady = firstPagePlaceholderReady(document != null && !pageReady)
+    val showSkeleton = document == null || (!pageReady && (hadOuterPlaceholder || cardPlaceholderReady))
 
     // 锚点跳转：文档就绪后驱动 JS 查找目标标题并回调滚动
     LaunchedEffect(domReady, pendingAnchor) {
@@ -772,11 +859,11 @@ private fun ReadmeDocumentCard(
         if (isExiting) webViewHolder.pause() else webViewHolder.resume()
     }
 
-    // 切离 README Tab 时只暂停而不销毁（真正销毁由 DetailScreen 的 DisposableEffect 负责）
+    // 切离 README Tab 时不冻结渲染器（真正暂停由 DetailScreen 的页面退场与 ON_PAUSE 生命周期负责）
     DisposableEffect(Unit) {
         onDispose {
             onTranslatingChange(false)
-            webViewHolder.pause()
+            webViewHolder.onTabDetached()
         }
     }
 
@@ -923,31 +1010,48 @@ private fun ReadmeDocumentCard(
                 }
                 val surfaceArgb = cardColor.toArgb()
 
-                if (allowWebView && document != null && loadKey != null && heightCacheKey != null && baseUrl != null && wrappedHtml != null) {
+                if (allowWebView && document != null && loadKey != null && heightCacheKey != null && baseUrl != null) {
                     key(webViewHolder.recoveryEpoch) {
                         AndroidView(
                             modifier = heightModifier,
-                            factory = { ctx -> webViewHolder.acquire(ctx, surfaceArgb) },
+                            factory = { ctx -> webViewHolder.acquire(ctx, surfaceArgb, screenWidthDp) },
                             update = { wv ->
                                 webViewHolder.syncSurfaceBackground(wv, surfaceArgb)
-                                webViewHolder.loadIfNeeded(wv, document.path, loadKey, heightCacheKey, baseUrl, wrappedHtml)
+                                webViewHolder.loadIfNeeded(
+                                    wv = wv,
+                                    docPath = document.path,
+                                    loadKey = loadKey,
+                                    heightCacheKey = heightCacheKey,
+                                    widthDp = screenWidthDp,
+                                    baseUrl = baseUrl,
+                                    buildHtml = { ReadmeHtmlBuilder.wrap(document.html, themeColors, uiLabels, document.htmlUrl) },
+                                )
                             },
                         )
                     }
+                } else {
+                    // 页签滑块动画期间暂缓挂载 WebView 时，保持完整已知高度占位，避免卡片先缩成 48dp 小方块再撑大
+                    Spacer(heightModifier)
                 }
 
-                // 首次渲染就绪前用纯 Compose 同色遮罩覆盖并平滑淡出；就绪后立即移出组合树、零拦截触摸
-                if (!pageReady || coverAlpha > 0.001f) {
+                // 首次渲染或复挂光栅化就绪前用纯 Compose 同色遮罩覆盖并平滑淡出；就绪后立即移出组合树、零拦截触摸
+                if (!contentVisible || coverAlpha > 0.001f) {
+                    val showReattachSkeleton = pageReady && webViewHolder.reattachCover
                     Box(
                         modifier = Modifier
                             .matchParentSize()
                             .graphicsLayer { alpha = coverAlpha }
                             .background(cardColor),
                     ) {
-                        if (showSkeleton) {
-                            ReadmeInlineSkeleton(Modifier.fillMaxWidth().height(200.dp))
+                        if (showSkeleton || showReattachSkeleton) {
+                            ReadmeInlineSkeleton(
+                                animated = !pageReady,
+                                modifier = Modifier.fillMaxWidth().height(200.dp),
+                            )
                         }
                     }
+                } else if (webViewHolder.reattachCover) {
+                    SideEffect { webViewHolder.reattachCover = false }
                 }
             }
         }
@@ -955,11 +1059,15 @@ private fun ReadmeDocumentCard(
 }
 
 @Composable
-private fun ReadmeInlineSkeleton(modifier: Modifier = Modifier) {
+private fun ReadmeInlineSkeleton(
+    modifier: Modifier = Modifier,
+    animated: Boolean = true,
+) {
     val base = io.candy.tick.ui.common.skeletonBaseColor()
-    val pulse = io.candy.tick.ui.common.rememberSkeletonPulseState()
+    val staticAlpha = skeletonStaticAlpha()
+    val pulse = if (animated) io.candy.tick.ui.common.rememberSkeletonPulseState() else null
     androidx.compose.foundation.Canvas(modifier) {
-        val color = base.copy(alpha = pulse?.value ?: SKELETON_STATIC_ALPHA)
+        val color = base.copy(alpha = pulse?.value ?: staticAlpha)
         val radius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx())
         val heading = 18.dp.toPx()
         val body = 11.dp.toPx()
@@ -1032,6 +1140,8 @@ internal class ReadmeWebView(context: Context) : WebView(context) {
 private class ReadmeJsBridge(
     private val onHeight: (Int) -> Unit,
     private val onScroll: (Int) -> Unit,
+    private val onLinkClick: (String) -> Unit,
+    private val onOpenExternal: (String) -> Unit,
 ) {
     @Keep
     @JavascriptInterface
@@ -1040,6 +1150,14 @@ private class ReadmeJsBridge(
     @Keep
     @JavascriptInterface
     fun onScrollToY(yCssPx: Int) = onScroll(yCssPx)
+
+    @Keep
+    @JavascriptInterface
+    fun onLinkClick(rawUrl: String) = onLinkClick.invoke(rawUrl)
+
+    @Keep
+    @JavascriptInterface
+    fun onOpenExternal(rawUrl: String) = onOpenExternal.invoke(rawUrl)
 }
 
 private suspend fun collectTranslatableBlocks(wv: WebView): List<Pair<Int, String>> =

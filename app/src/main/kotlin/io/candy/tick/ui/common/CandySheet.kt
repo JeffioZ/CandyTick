@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -171,8 +173,20 @@ internal fun CandySheet(
     title: String? = null,
     startAction: @Composable (() -> Unit)? = null,
     onDismissFinished: (() -> Unit)? = null,
+    toastClearance: Dp = 0.dp,
     content: @Composable () -> Unit,
 ) {
+    if (toastClearance > 0.dp) {
+        val clearanceToken = remember { Any() }
+        DisposableEffect(show, toastClearance) {
+            if (show) {
+                Feedback.setOverlayBottomClearance(clearanceToken, toastClearance)
+            } else {
+                Feedback.clearOverlayBottomClearance(clearanceToken)
+            }
+            onDispose { Feedback.clearOverlayBottomClearance(clearanceToken) }
+        }
+    }
     val scheme = MiuixTheme.colorScheme
     val dark = LocalDarkTheme.current
     val topEdgeBorder = if (dark) Color.White.copy(alpha = 0.08f) else scheme.outline

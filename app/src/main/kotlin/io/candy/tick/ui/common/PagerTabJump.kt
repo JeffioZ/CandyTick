@@ -10,6 +10,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,10 +39,17 @@ internal class PagerTabJumpController(
     private val scope: CoroutineScope,
 ) {
     private var jumping by mutableStateOf(false)
+    private var jumpTargetPage by mutableIntStateOf(pagerState.currentPage)
     private val jumpPosition = Animatable(pagerState.currentPage.toFloat())
     private val pageAlpha = Animatable(1f)
     private val pageShift = Animatable(0f)
     private var jumpJob: Job? = null
+    private var jumpToken = 0
+
+    val selectedPage: Int by derivedStateOf {
+        val maxIndex = (pageCount - 1).coerceAtLeast(0)
+        (if (jumping) jumpTargetPage else pagerState.targetPage).coerceIn(0, maxIndex)
+    }
 
     val tabPosition: State<Float> = derivedStateOf {
         val maxIndex = (pageCount - 1).coerceAtLeast(0).toFloat()
@@ -54,22 +62,32 @@ internal class PagerTabJumpController(
 
     fun selectPage(targetIndex: Int, animated: Boolean) {
         if (targetIndex !in 0 until pageCount) return
+        if (jumping && targetIndex == jumpTargetPage) return
+        if (!jumping && targetIndex == pagerState.currentPage && abs(pagerState.currentPageOffsetFraction) < 0.01f) return
+        val wasJumping = jumping
         val startPos = tabPosition.value
         val distance = abs(targetIndex - pagerState.currentPage)
+        val token = ++jumpToken
         jumpJob?.cancel()
         if (!animated) {
             jumping = false
-            scope.launch { pagerState.scrollToPage(targetIndex) }
-        } else if (distance > 1) {
-            val dir = if (targetIndex > pagerState.currentPage) 1f else -1f
+            jumpTargetPage = targetIndex
+            jumpJob = scope.launch {
+                pageAlpha.snapTo(1f)
+                pageShift.snapTo(0f)
+                pagerState.scrollToPage(targetIndex)
+            }
+        } else if (distance > 1 || wasJumping) {
+            val dir = if (targetIndex >= startPos) 1f else -1f
+            jumpTargetPage = targetIndex
             jumpJob = scope.launch {
                 jumping = true
                 try {
                     jumpPosition.snapTo(startPos)
-                    pageAlpha.snapTo(0.25f)
+                    pageAlpha.snapTo(0.55f)
                     pageShift.snapTo(dir)
                     pagerState.scrollToPage(targetIndex)
-                    val spec = tween<Float>(Motion.PHASE, easing = Motion.Decelerate)
+                    val spec = tween<Float>(Motion.PANEL, easing = Motion.Decelerate)
                     val slideThumb = launch { jumpPosition.animateTo(targetIndex.toFloat(), spec) }
                     val fadePage = launch { pageAlpha.animateTo(1f, tween(Motion.MICRO, easing = Motion.Decelerate)) }
                     val shiftPage = launch { pageShift.animateTo(0f, spec) }
@@ -77,7 +95,7 @@ internal class PagerTabJumpController(
                     fadePage.join()
                     shiftPage.join()
                 } finally {
-                    if (jumpJob == coroutineContext[Job]) {
+                    if (jumpToken == token) {
                         jumping = false
                         withContext(NonCancellable) {
                             pageAlpha.snapTo(1f)
@@ -88,12 +106,19 @@ internal class PagerTabJumpController(
             }
         } else {
             jumping = false
-            scope.launch { pagerState.animateScrollToPage(targetIndex) }
+            jumpTargetPage = targetIndex
+            jumpJob = scope.launch {
+                pagerState.animateScrollToPage(
+                    page = targetIndex,
+                    animationSpec = tween(Motion.PANEL, easing = Motion.Decelerate),
+                )
+            }
         }
     }
 
     internal suspend fun onUserDragStart() {
         if (!jumping) return
+        jumpToken++
         jumpJob?.cancel()
         jumping = false
         pageAlpha.snapTo(1f)
@@ -101,9 +126,9 @@ internal class PagerTabJumpController(
     }
 
     fun pageModifier(page: Int): Modifier = Modifier.graphicsLayer {
-        if (jumping && page == pagerState.currentPage) {
+        if (jumping && page == jumpTargetPage) {
             alpha = pageAlpha.value
-            translationX = 12.dp.toPx() * pageShift.value
+            translationX = 8.dp.toPx() * pageShift.value
         }
     }
 }

@@ -1,7 +1,16 @@
 package io.candy.tick.ui.settings
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -16,6 +25,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -129,25 +142,78 @@ internal fun SettingRow(
     summary: String? = null,
     value: String? = null,
     valueMonospace: Boolean = false,
+    animateEnd: Boolean = true,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    val motionEnabled = io.candy.tick.ui.common.rememberMotionEnabled()
     BasicComponent(
         modifier = modifier.fillMaxWidth(),
         title = title,
         summary = summary,
         startAction = { IconChip(icon = icon, tone = iconTone) },
         endActions = {
-            if (trailing != null || value != null) Spacer(Modifier.width(12.dp))
-            when {
-                trailing != null -> trailing()
-                value != null -> Text(
-                    text = value,
-                    style = if (valueMonospace) MonoTokenStyle else MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onBackgroundVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (!animateEnd) {
+                if (trailing != null || value != null) Spacer(Modifier.width(12.dp))
+                when {
+                    trailing != null -> trailing()
+                    value != null -> Text(
+                        text = value,
+                        style = if (valueMonospace) MonoTokenStyle else MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onBackgroundVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
+                var lastTrailing by remember { mutableStateOf(trailing) }
+                if (trailing != null) lastTrailing = trailing
+                val endKey = when {
+                    trailing != null -> "trailing"
+                    value != null -> "value:$value"
+                    else -> "empty"
+                }
+                AnimatedContent(
+                    targetState = endKey,
+                    contentAlignment = Alignment.CenterEnd,
+                    transitionSpec = {
+                        if (motionEnabled) {
+                            (
+                                fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith
+                                    fadeOut(tween(Motion.PRESS))
+                                ).using(
+                                SizeTransform(clip = false) { _, _ ->
+                                    tween(Motion.MICRO, easing = Motion.Decelerate)
+                                },
+                            )
+                        } else {
+                            (EnterTransition.None togetherWith ExitTransition.None).using(
+                                SizeTransform(clip = false) { _, _ -> snap() },
+                            )
+                        }
+                    },
+                    label = "settingRowEnd",
+                ) { key ->
+                    when {
+                        key == "empty" -> Unit
+                        key == "trailing" -> lastTrailing?.let { slot ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Spacer(Modifier.width(12.dp))
+                                slot()
+                            }
+                        }
+                        key.startsWith("value:") -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = key.removePrefix("value:"),
+                                style = if (valueMonospace) MonoTokenStyle else MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onBackgroundVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
         },
         onClick = onClick,
@@ -173,6 +239,7 @@ internal fun SwitchRow(
         summary = summary,
         icon = icon,
         iconTone = iconTone,
+        animateEnd = false,
         onClick = if (enabled) { { onChange(!checked) } } else null,
         trailing = {
             Switch(

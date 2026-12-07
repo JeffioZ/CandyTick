@@ -227,7 +227,7 @@ internal fun RepoCard(
                                     !item.releaseIsLatest && leftUnreadRelease -> R.string.card_unread_release
                                     else -> null
                                 }
-                                // 左侧 12dp 单槽位：未读时显示圆点（● 新版本 / ○ 新提交），已读或胶囊接管时原地切为淡灰微图标
+                                // 左侧 12dp 单槽位：未读时统一显示 6dp 实心圆点（主色新版本 / 中性深灰新提交），已读或胶囊接管时原地切为微图标
                                 val leadingGlyph = when {
                                     leftUnreadRelease -> CardLeadingGlyph.DOT_RELEASE
                                     leftUnreadCommit -> CardLeadingGlyph.DOT_COMMIT
@@ -358,7 +358,7 @@ internal fun RepoCard(
                                                         CardLeadingGlyph.DOT_COMMIT -> Box(
                                                             modifier = Modifier
                                                                 .size(6.dp)
-                                                                .border(1.5.dp, scheme.primaryVariant, CircleShape),
+                                                                .background(scheme.onSurfaceSecondary, CircleShape),
                                                         )
                                                         CardLeadingGlyph.ICON_RELEASE_MINT -> Icon(
                                                             imageVector = ImageVector.vectorResource(R.drawable.ic_tag),

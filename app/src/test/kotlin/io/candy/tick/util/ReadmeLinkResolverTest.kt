@@ -138,4 +138,24 @@ class ReadmeLinkResolverTest {
             ),
         )
     }
+
+    @Test
+    fun `handles bare relative markdown, file, and directory links`() {
+        assertEquals(
+            ReadmeLinkAction.InRepoMarkdown(path = "port/ledger.md", ref = null, anchor = null),
+            ReadmeLinkResolver.resolve("port/ledger.md", owner, repo, branch, "README.md"),
+        )
+        assertEquals(
+            ReadmeLinkAction.InRepoMarkdown(path = "CONTRIBUTING.md", ref = null, anchor = null),
+            ReadmeLinkResolver.resolve("CONTRIBUTING.md", owner, repo, branch, "README.md"),
+        )
+        assertEquals(
+            ReadmeLinkAction.ExternalUrl("https://github.com/JeffioZ/CandyTick/blob/main/LICENSE.txt"),
+            ReadmeLinkResolver.resolve("LICENSE.txt", owner, repo, branch, "README.md"),
+        )
+        assertEquals(
+            ReadmeLinkAction.ExternalUrl("https://github.com/JeffioZ/CandyTick/tree/main/port/ledger"),
+            ReadmeLinkResolver.resolve("port/ledger/", owner, repo, branch, "README.md"),
+        )
+    }
 }

@@ -145,10 +145,18 @@ object ReadmeLinkResolver {
                 )
             }
 
-            // 非 Markdown 相对源码文件：还原为 GitHub blob 网页地址供外部浏览器打开
+            // 非 Markdown 相对源码文件/目录：还原为 GitHub blob/tree 网页地址供外部浏览器打开
             if (relPath.isNotEmpty()) {
+                val isDir = parsed.encodedPath.endsWith("/")
                 return ReadmeLinkAction.ExternalUrl(
-                    buildGitHubBlobUrl(owner, repo, ref.ifEmpty { branch }, relPath, fragment),
+                    buildGitHubBlobUrl(
+                        owner = owner,
+                        repo = repo,
+                        branch = ref.ifEmpty { branch },
+                        path = relPath,
+                        fragment = fragment,
+                        kind = if (isDir) "tree" else "blob",
+                    ),
                 )
             }
             return ReadmeLinkAction.ExternalUrl(buildGitHubRepoUrl(owner, repo))
@@ -260,10 +268,11 @@ object ReadmeLinkResolver {
         branch: String,
         path: String,
         fragment: String?,
+        kind: String = "blob",
     ): String = "https://github.com".toHttpUrl().newBuilder()
         .addPathSegment(owner)
         .addPathSegment(repo)
-        .addPathSegment("blob")
+        .addPathSegment(kind)
         .apply {
             branch.trim('/').split('/').filter { it.isNotEmpty() }.forEach(::addPathSegment)
             path.trim('/').split('/').filter { it.isNotEmpty() }.forEach(::addPathSegment)

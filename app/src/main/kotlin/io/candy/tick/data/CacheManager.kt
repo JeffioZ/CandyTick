@@ -26,10 +26,11 @@ class CacheManager(private val context: Context, private val protectedStorePacka
         private val files: List<ScannedFile>,
         val apkBytes: Long = files.sumOf { it.bytes },
         val otherBytes: Long = 0L,
+        private val cleanOther: () -> Long = { 0L },
     ) {
         val totalBytes = apkBytes + otherBytes
 
-        fun clean(): Long = files.sumOf { it.delete() }
+        fun clean(): Long = files.sumOf { it.delete() } + cleanOther()
     }
 
     private val apksRoot: File get() = File(context.filesDir, "apks")
@@ -49,13 +50,13 @@ class CacheManager(private val context: Context, private val protectedStorePacka
     private val crashLogFile: File
         get() = File(context.getExternalFilesDir(null) ?: context.filesDir, "crash.log")
 
-    /** Use the files counted in this scan. Downloads published later belong to the next scan. */
+    /** Use the files counted in this scan for APKs; rebuildable cache dirs are swept live on clean. */
     internal fun scan(): CacheInfo {
         val storeRoot = File(apksRoot, "store")
         val busy = protectedStorePackages()
         var apkBytes = 0L
         var otherBytes = 0L
-        val files = buildList {
+        val apkFiles = buildList {
             for (file in sequenceOf(apksRoot, updatesDir).flatMap { it.walkTopDown() }) {
                 if (!file.isFile || file.isDownloadPart()) continue
                 val pkg = file.parentFile?.takeIf { it.parentFile == storeRoot }?.name
@@ -67,16 +68,44 @@ class CacheManager(private val context: Context, private val protectedStorePacka
                 add(scanned)
                 apkBytes += scanned.bytes
             }
-            val otherDirs = sequenceOf(sharesDir, storeIndexDir, discoverDir, readmeDir, translationsDir) +
-                webViewCacheDirs.asSequence()
-            for (file in otherDirs.flatMap { it.walkTopDown() }) {
-                if (!file.isFile || file.isDownloadPart() || file.isLockFile()) continue
-                val scanned = ScannedFile(file)
-                add(scanned)
-                otherBytes += scanned.bytes
+        }
+        for (file in otherCacheDirs().flatMap { it.walkTopDown() }) {
+            if (!file.isFile || file.isDownloadPart() || file.isLockFile()) continue
+            otherBytes += file.length()
+        }
+        return CacheInfo(
+            files = apkFiles,
+            apkBytes = apkBytes,
+            otherBytes = otherBytes,
+            cleanOther = ::cleanOtherCacheDirs,
+        )
+    }
+
+    private fun otherCacheDirs(): Sequence<File> =
+        sequenceOf(sharesDir, storeIndexDir, discoverDir, readmeDir, translationsDir) +
+            webViewCacheDirs.asSequence()
+
+    /**
+     * 可重建缓存（含 WebView/Chromium 缓存）不做 mtime/size 校验、直接现场遍历删除：
+     * Chromium 后台线程在 scan() 与 clean() 之间常刷写 HTTP/GPU Cache 索引，
+     * 若沿用 APK 的快照校验会跳过这些文件导致第一次清理后仍残留缓存。
+     * 仍跳过 .part 临时文件与 .lock 锁文件，并顺手回收空子目录。
+     */
+    private fun cleanOtherCacheDirs(): Long {
+        var freed = 0L
+        for (root in otherCacheDirs()) {
+            if (!root.exists()) continue
+            for (entry in root.walkBottomUp()) {
+                if (entry == root) continue
+                if (entry.isDirectory) {
+                    entry.delete() // Succeeds only when empty.
+                } else if (entry.isFile && !entry.isDownloadPart() && !entry.isLockFile()) {
+                    val len = entry.length()
+                    if (entry.delete()) freed += len
+                }
             }
         }
-        return CacheInfo(files = files, apkBytes = apkBytes, otherBytes = otherBytes)
+        return freed
     }
 
     internal fun crashLogBytes(): Long = crashLogFile.takeIf { it.isFile }?.length() ?: 0L

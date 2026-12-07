@@ -416,7 +416,7 @@ fun StoreUpdatesScreen(
                     .padding(top = topPad, bottom = padding.calculateBottomPadding()),
             ) {
                     StoreTabs(
-                        selected = currentTab,
+                        selected = StoreFilterTab.entries[tabJump.selectedPage],
                         position = tabJump.tabPosition,
                         items = listOf(
                             StoreTabItem(stringResource(R.string.store_tab_updatable_name), state.availableCount, R.drawable.ic_download),
@@ -497,7 +497,6 @@ fun StoreUpdatesScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .then(tabJump.pageModifier(page))
                                     .candyScrollBar(
                                         state = pageListState,
                                         trackPadding = PaddingValues(top = 4.dp, bottom = 32.dp + extraBottomPadding),
@@ -582,33 +581,36 @@ fun StoreUpdatesScreen(
 
                                 if (pageTab == StoreFilterTab.ALL_INSTALLED) {
                                     item(key = "installed_filter") {
-                                        InstalledFilterBar(
-                                            selected = installedFilter,
-                                            allCount = state.allInstalled.size,
-                                            userCount = userAppCount,
-                                            systemCount = systemAppCount,
-                                            headlessCount = headlessAppCount,
-                                            showHeadless = state.includeSystemApps && headlessAppCount > 0,
-                                            onSelect = { installedFilter = it },
-                                        )
+                                        Box(modifier = tabJump.pageModifier(page)) {
+                                            InstalledFilterBar(
+                                                selected = installedFilter,
+                                                allCount = state.allInstalled.size,
+                                                userCount = userAppCount,
+                                                systemCount = systemAppCount,
+                                                headlessCount = headlessAppCount,
+                                                showHeadless = state.includeSystemApps && headlessAppCount > 0,
+                                                onSelect = { installedFilter = it },
+                                            )
+                                        }
                                     }
                                 }
 
                                 if (pageItems.isEmpty() && (pageTab != StoreFilterTab.UPDATABLE || state.lastCheckComplete == true)) {
                                     item(key = "empty_tab") {
+                                        val jumpMod = tabJump.pageModifier(page)
                                         val emptyMod = if (motionEnabled && pageTab == StoreFilterTab.ALL_INSTALLED) {
-                                            Modifier.animateItem(
+                                            jumpMod.animateItem(
                                                 fadeInSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
                                                 fadeOutSpec = null,
                                                 placementSpec = null,
                                             )
-                                        } else Modifier
+                                        } else jumpMod
                                         when (pageTab) {
                                             StoreFilterTab.UPDATABLE -> StatusPage(
                                                 icon = ImageVector.vectorResource(R.drawable.ic_check_circle),
                                                 title = stringResource(R.string.store_empty_updatable_title),
                                                 subtitle = stringResource(R.string.store_empty_updatable_desc),
-                                                modifier = Modifier.fillParentMaxHeight(0.60f).fillMaxWidth(),
+                                                modifier = jumpMod.fillParentMaxHeight(0.60f).fillMaxWidth(),
                                             )
                                             StoreFilterTab.ALL_INSTALLED -> if (
                                                 installedFilter == AllInstalledFilter.SYSTEM &&
@@ -638,7 +640,7 @@ fun StoreUpdatesScreen(
                                                 icon = ImageVector.vectorResource(R.drawable.ic_hide),
                                                 title = stringResource(R.string.store_empty_skipped),
                                                 subtitle = stringResource(R.string.store_empty_skipped_desc),
-                                                modifier = Modifier.fillParentMaxHeight(0.60f).fillMaxWidth(),
+                                                modifier = jumpMod.fillParentMaxHeight(0.60f).fillMaxWidth(),
                                             )
                                         }
                                     }
@@ -653,23 +655,25 @@ fun StoreUpdatesScreen(
                                             }
                                             taskFlow.collectAsStateWithLifecycle(initialValue = row.task).value
                                         } else row.task
-                                        val itemAnimMod = if (!motionEnabled) {
-                                            Modifier
-                                        } else if (pageTab == StoreFilterTab.ALL_INSTALLED) {
-                                            // 「已安装」支持筛选切换与搜索过滤：批量替换时禁用 fadeOut/placement，
-                                            // 避免旧卡片残影叠在新卡片上或大量项跨行乱飞，仅新入场项轻淡入。
-                                            Modifier.animateItem(
-                                                fadeInSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
-                                                fadeOutSpec = null,
-                                                placementSpec = null,
-                                            )
-                                        } else {
-                                            Modifier.animateItem(
-                                                fadeInSpec = tween(Motion.PHASE, easing = Motion.Decelerate),
-                                                fadeOutSpec = tween(Motion.MICRO),
-                                                placementSpec = tween(Motion.PHASE, easing = Motion.Decelerate),
-                                            )
-                                        }
+                                        val itemAnimMod = tabJump.pageModifier(page).then(
+                                            if (!motionEnabled) {
+                                                Modifier
+                                            } else if (pageTab == StoreFilterTab.ALL_INSTALLED) {
+                                                // 「已安装」支持筛选切换与搜索过滤：批量替换时禁用 fadeOut/placement，
+                                                // 避免旧卡片残影叠在新卡片上或大量项跨行乱飞，仅新入场项轻淡入。
+                                                Modifier.animateItem(
+                                                    fadeInSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
+                                                    fadeOutSpec = null,
+                                                    placementSpec = null,
+                                                )
+                                            } else {
+                                                Modifier.animateItem(
+                                                    fadeInSpec = tween(Motion.PHASE, easing = Motion.Decelerate),
+                                                    fadeOutSpec = tween(Motion.MICRO),
+                                                    placementSpec = tween(Motion.PHASE, easing = Motion.Decelerate),
+                                                )
+                                            },
+                                        )
                                         StoreAppCard(
                                             row = if (task == row.task) row else row.copy(task = task),
                                             onCardClick = { sheetPackage = row.local.packageName },
@@ -796,7 +800,7 @@ fun StoreUpdatesScreen(
             vm.clearAllDownloaded { freed ->
                 if (freed > 0L) {
                     Feedback.show(
-                        resources.getString(R.string.store_apk_deleted, Formatter.formatShortFileSize(context, freed)),
+                        resources.getString(R.string.store_apks_cleared, Formatter.formatShortFileSize(context, freed)),
                     )
                 }
             }

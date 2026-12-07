@@ -44,7 +44,7 @@ import io.candy.tick.ui.common.FooterText
 import io.candy.tick.ui.common.InlineErrorRow
 import io.candy.tick.ui.common.LoadingDots
 import io.candy.tick.ui.common.Motion
-import io.candy.tick.ui.common.SKELETON_STATIC_ALPHA
+import io.candy.tick.ui.common.skeletonStaticAlpha
 import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.rememberSkeletonPulseState
@@ -132,10 +132,11 @@ private fun Modifier.historyLoadingSemantics(index: Int): Modifier {
 @Composable
 private fun HistorySkeletonLines(tab: DetailTab, index: Int, modifier: Modifier) {
     val baseColor = skeletonBaseColor()
+    val staticAlpha = skeletonStaticAlpha()
     val pulseState = rememberSkeletonPulseState()
     Canvas(modifier.padding(horizontal = 16.dp)) {
-        // 在 draw 阶段读动画值，零重组开销；系统关闭动画时静态显示 0.65（DESIGN.md §4.2）
-        val color = baseColor.copy(alpha = pulseState?.value ?: SKELETON_STATIC_ALPHA)
+        // 在 draw 阶段读动画值，零重组开销；系统关闭动画时保持中值静态骨架（DESIGN.md §4.2）
+        val color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha)
         val gap = 8.dp.toPx()
         val meta = 8.dp.toPx()
         val title = if (tab == DetailTab.COMMITS) 12.dp.toPx() else 14.dp.toPx()

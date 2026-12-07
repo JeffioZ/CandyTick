@@ -96,6 +96,7 @@ class SelfUpdater(
     /** 近期发布列表的 ETag 与原始列表缓存：304 时仍按当次 includePrerelease 重新筛选，防止正式版/测试版口径污染 */
     private var releasesEtag: String? = null
     private var cachedReleases: List<ReleaseRecord>? = null
+    private var lastCheckedAtMs: Long = 0L
 
     private fun savedDownload(): State.Downloaded? {
         val saved = store.state.value.downloadedSelfUpdate ?: return null
@@ -139,21 +140,12 @@ class SelfUpdater(
      * - 已有本机日志缓存且处于 UpToDate 时零网络秒开；
      * - 其余场景（首次打开或上次拉取失败）发起一次合并检查并填充本机更新日志。
      */
-    suspend fun ensureLoadedForManualOpen(): State? {
-        val currentState = _state.value
-        val currentLog = _localChangelog.value
-        if (currentState is State.NewVersion ||
-            currentState is State.Downloading ||
-            currentState is State.Downloaded ||
-            (currentState is State.Failed && (currentState.reason == Reason.DOWNLOAD || currentState.reason == Reason.INSTALL))
-        ) {
-            return null
-        }
-        if (currentState is State.UpToDate && (currentLog is LocalChangelog.Loaded || currentLog is LocalChangelog.Empty)) {
-            return currentState
-        }
-        return manualCheck()
-    }
+    suspend fun ensureLoadedForManualOpen(): State? =
+        checkRelease(
+            includePrerelease = true,
+            loadLocalChangelog = true,
+            skipIfFreshManualOpen = true,
+        )
 
     /** 手动检查更新（含测试版）：已有本机日志缓存时不清空，未命中前 10 条 Release 时按需补拉本机 tag 日志。 */
     suspend fun manualCheck(): State {
@@ -165,15 +157,37 @@ class SelfUpdater(
         expected: State.Downloaded? = null,
         includePrerelease: Boolean = false,
         loadLocalChangelog: Boolean = false,
+        skipIfFreshManualOpen: Boolean = false,
         allowed: (Settings) -> Boolean = { true },
     ): State? = operations.withLock {
         if (expected != null && _state.value != expected) return@withLock null
+        if (skipIfFreshManualOpen) {
+            val curState = _state.value
+            val curLog = _localChangelog.value
+            if (curState is State.NewVersion ||
+                curState is State.Downloading ||
+                curState is State.Downloaded ||
+                (curState is State.Failed && (curState.reason == Reason.DOWNLOAD || curState.reason == Reason.INSTALL))
+            ) {
+                return@withLock null
+            }
+            if (curState is State.UpToDate && (curLog is LocalChangelog.Loaded || curLog is LocalChangelog.Empty)) {
+                return@withLock curState
+            }
+        }
         discardInstalledDownload()
         if (!allowed(store.state.value.settings)) return@withLock null
         val previous = _state.value
         val silentBackground = !includePrerelease && expected == null && !loadLocalChangelog
-        // 后台静默检查不打断正在展示/待处理的更新或已下载安装包，避免已打开的浮层闪成「正在检查…」
-        val preserveActive = silentBackground && (previous is State.NewVersion || previous is State.Downloaded)
+        // 刚在 60 秒内完成过一次有效检查且当前已是最新时，后台静默检查直接复用，避免冷启动打开浮层后重复拉取
+        if (silentBackground && previous is State.UpToDate &&
+            lastCheckedAtMs > 0L && (System.currentTimeMillis() - lastCheckedAtMs) in 0L until 60_000L
+        ) {
+            return@withLock previous
+        }
+        // 后台静默检查不打断正在展示的更新/已下载/已是最新态，避免已打开的浮层按钮突然自动跳成「正在检查…」
+        val preserveActive = silentBackground &&
+            (previous is State.NewVersion || previous is State.Downloaded || previous is State.UpToDate)
         if (!preserveActive) {
             _state.value = State.Checking
         }
@@ -215,6 +229,7 @@ class SelfUpdater(
                 _releaseMeta.value = null
                 // 同步落定本机日志与 UpToDate 状态，消除版本卡右侧「空 → 时间 → 已是最新 · 时间」二次跳变
                 if (finalLocal != null) _localChangelog.value = finalLocal
+                lastCheckedAtMs = System.currentTimeMillis()
                 _state.value = State.UpToDate
                 return@withLock State.UpToDate
             }
@@ -247,6 +262,7 @@ class SelfUpdater(
                 isPrerelease = latest.prerelease,
             )
             lastNewVersion = available
+            lastCheckedAtMs = System.currentTimeMillis()
             _state.value = available
             available
         } catch (cancelled: CancellationException) {

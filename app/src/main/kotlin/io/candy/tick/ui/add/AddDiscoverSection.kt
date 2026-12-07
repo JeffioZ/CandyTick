@@ -57,6 +57,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -78,7 +79,7 @@ import io.candy.tick.ui.common.CompactTextAction
 import io.candy.tick.ui.common.InlineErrorRow
 import io.candy.tick.ui.common.LoadingDots
 import io.candy.tick.ui.common.Motion
-import io.candy.tick.ui.common.SKELETON_STATIC_ALPHA
+import io.candy.tick.ui.common.skeletonStaticAlpha
 import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.collectPressTint
 import io.candy.tick.ui.common.rememberMotionEnabled
@@ -131,7 +132,7 @@ internal fun AddDiscoverSection(
     }
 
     val tabJump = rememberPagerTabJumpController(pagerState, categories.size)
-    val currentTab = categories[pagerState.currentPage]
+    val currentTab = categories[tabJump.selectedPage]
 
     Column(modifier = Modifier.fillMaxSize()) {
         DiscoverHeaderBar(
@@ -288,8 +289,16 @@ private fun DiscoverCategoryPage(
                                 onShuffle()
                                 if (motion) {
                                     scope.launch {
+                                        // 与全应用刷新图标（850ms/圈 顺时针 + RefreshCoastOut 缓出）角速度和手感完全对齐
+                                        val start = ((shuffleRotation.value % 180f) + 180f) % 180f
+                                        val target = if (start > 0.5f) 360f else 180f
+                                        val durationMs = if (start > 0.5f) 560 else 420
+                                        shuffleRotation.snapTo(start)
+                                        shuffleRotation.animateTo(
+                                            targetValue = target,
+                                            animationSpec = tween(durationMs, easing = io.candy.tick.ui.common.RefreshCoastOut),
+                                        )
                                         shuffleRotation.snapTo(0f)
-                                        shuffleRotation.animateTo(360f, tween(Motion.PANEL))
                                     }
                                 }
                             },
@@ -337,6 +346,7 @@ private fun DiscoverCategoryPage(
                                                     linkedPackage = discoverPackages[info.githubId],
                                                     iconRevision = iconRevision,
                                                     subscribed = info.githubId in subscribedIds,
+                                                    fixedDescriptionLines = true,
                                                     onPick = onPick,
                                                 )
                                             }
@@ -377,7 +387,14 @@ private fun RandomHeaderRow(
     onShuffle: () -> Unit = {},
 ) {
     val scheme = MiuixTheme.colorScheme
-    val actionColor = if (shuffleEnabled) scheme.primaryVariant else scheme.onBackgroundVariant.copy(alpha = 0.45f)
+    val motion = rememberMotionEnabled()
+    // 禁用色预合成到页面底色成为不透明实色，避免 skeleton→loaded 交叉淡入淡出时双层半透明叠加变深再变浅产生「呼吸感」
+    val disabledColor = scheme.onBackgroundVariant.copy(alpha = 0.45f).compositeOver(scheme.background)
+    val actionColor by androidx.compose.animation.animateColorAsState(
+        targetValue = if (shuffleEnabled) scheme.primaryVariant else disabledColor,
+        animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),
+        label = "discoverShuffleColor",
+    )
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -446,6 +463,7 @@ private fun DiscoverHeaderBar(
     val trackColor = scheme.surfaceContainerHigh
     val thumbColor = scheme.surface
     val borderColor = scheme.outline
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val tabs = DiscoverCategory.entries
 
     Box(
@@ -495,21 +513,29 @@ private fun DiscoverHeaderBar(
                     DiscoverCategory.NEW_APPS -> R.string.add_discover_cat_new_apps to R.drawable.ic_star
                     DiscoverCategory.TRENDING -> R.string.add_discover_cat_trending to R.drawable.ic_globe
                 }
-                val foreground = if (isSelected) scheme.onSurface else scheme.onBackgroundVariant
+                val foreground by androidx.compose.animation.animateColorAsState(
+                    targetValue = if (isSelected) scheme.onSurface else scheme.onBackgroundVariant,
+                    animationSpec = if (motionEnabled) tween(Motion.MICRO) else androidx.compose.animation.core.snap(),
+                    label = "discoverTabFg",
+                )
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .then(if (focused) Modifier.border(1.dp, scheme.primaryVariant, DiscoverTabThumbShape) else Modifier)
                         .selectable(
                             selected = isSelected,
                             interactionSource = source,
                             indication = null,
                             role = Role.Tab,
                         ) {
-                            if (!isSelected) onSelectCategory(cat)
+                            if (!isSelected) {
+                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                onSelectCategory(cat)
+                            }
                         }
-                        .padding(vertical = DiscoverTabInset, horizontal = 6.dp),
+                        .padding(vertical = DiscoverTabInset)
+                        .then(if (focused) Modifier.border(1.dp, scheme.primaryVariant, DiscoverTabThumbShape) else Modifier)
+                        .padding(horizontal = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(
@@ -606,6 +632,7 @@ private fun DiscoverSkeletonCard(
     pulseState: State<Float>?,
     modifier: Modifier = Modifier.fillMaxWidth(),
 ) {
+    val staticAlpha = skeletonStaticAlpha()
     CandyCard(modifier = modifier) {
         Canvas(
             modifier = Modifier
@@ -613,7 +640,7 @@ private fun DiscoverSkeletonCard(
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .height(94.dp),
         ) {
-            val color = baseColor.copy(alpha = pulseState?.value ?: SKELETON_STATIC_ALPHA)
+            val color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha)
             val barR = CornerRadius(8.dp.toPx())
             val iconR = CornerRadius(12.dp.toPx())
             val avatarSize = 48.dp.toPx()

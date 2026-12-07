@@ -443,6 +443,7 @@ internal fun StoreUpdateSheet(
         show = show && current != null,
         onDismissRequest = onDismiss,
         onDismissFinished = onDismissFinished,
+        toastClearance = 56.dp,
     ) {
         if (current == null) return@CandySheet
         val candidates = remember(current.local.packageName, current.update?.candidates) {

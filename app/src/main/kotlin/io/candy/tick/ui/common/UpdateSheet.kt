@@ -42,6 +42,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -143,7 +145,11 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
         if (nonce == handledNonce) return@LaunchedEffect
         handledNonce = nonce
         show = true
-        if (contentTagOf(selfUpdater.state.value) == null) {
+        val curState = selfUpdater.state.value
+        val curLog = selfUpdater.localChangelog.value
+        val alreadyFresh = curState is SelfUpdater.State.UpToDate &&
+            (curLog is SelfUpdater.LocalChangelog.Loaded || curLog is SelfUpdater.LocalChangelog.Empty)
+        if (contentTagOf(curState) == null && !alreadyFresh) {
             manualChecking = true
             try {
                 selfUpdater.ensureLoadedForManualOpen()
@@ -252,6 +258,7 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
             }
         },
         onDismissFinished = { scope.launch { scroll.scrollTo(0) } },
+        toastClearance = 56.dp,
         startAction = {
             SheetScrollToTopTitle(
                 text = sheetTitle,
@@ -326,17 +333,12 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
                         label = "updateNotesSlot",
                     ) { slot ->
                         when (slot) {
-                            NotesSlotState.Loading -> Box(
+                            NotesSlotState.Loading -> UpdateChangelogSkeleton(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .then(if (shortBody) Modifier.height(120.dp) else Modifier.fillMaxSize()),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                LoadingDots(
-                                    dotSize = 5.dp,
-                                    contentDescription = stringResource(R.string.loading),
-                                )
-                            }
+                                    .then(if (shortBody) Modifier.height(120.dp) else Modifier.fillMaxSize())
+                                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                            )
 
                             is NotesSlotState.Loaded -> ReleaseNotesBody(
                                 markdown = slot.markdown,
@@ -422,8 +424,9 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
                             contentTagOf(phase) == null -> PrimaryButton(
                                 text = stringResource(R.string.settings_current_version_title),
                                 leadingIcon = R.drawable.ic_refresh,
-                                enabled = !initialLoading,
-                                busyText = if (manualChecking && !initialLoading) stringResource(R.string.settings_checking) else null,
+                                busyText = if (manualChecking || initialLoading || state is SelfUpdater.State.Checking) {
+                                    stringResource(R.string.settings_checking)
+                                } else null,
                                 onClick = { runManualCheck(toastUpToDate = true) },
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -689,6 +692,42 @@ private fun UpdateVersionBanner(
                     modifier = Modifier.padding(start = 10.dp),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun UpdateChangelogSkeleton(modifier: Modifier = Modifier) {
+    val base = skeletonBaseColor()
+    val staticAlpha = skeletonStaticAlpha()
+    val pulse = rememberSkeletonPulseState()
+    val loadingDesc = stringResource(R.string.loading)
+    androidx.compose.foundation.Canvas(
+        modifier.semantics { contentDescription = loadingDesc },
+    ) {
+        val color = base.copy(alpha = pulse?.value ?: staticAlpha)
+        val radius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx())
+        val heading = 14.dp.toPx()
+        val line = 10.dp.toPx()
+        val gap = 11.dp.toPx()
+        var y = 2.dp.toPx()
+        drawRoundRect(
+            color = color,
+            topLeft = androidx.compose.ui.geometry.Offset(0f, y),
+            size = androidx.compose.ui.geometry.Size(size.width * 0.44f, heading),
+            cornerRadius = radius,
+        )
+        y += heading + 14.dp.toPx()
+        val widths = floatArrayOf(0.94f, 0.86f, 0.68f, 0.90f, 0.56f)
+        for (w in widths) {
+            if (y + line > size.height) break
+            drawRoundRect(
+                color = color,
+                topLeft = androidx.compose.ui.geometry.Offset(0f, y),
+                size = androidx.compose.ui.geometry.Size(size.width * w, line),
+                cornerRadius = radius,
+            )
+            y += line + gap
         }
     }
 }

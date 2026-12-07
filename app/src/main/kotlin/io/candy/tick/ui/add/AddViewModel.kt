@@ -249,15 +249,19 @@ class AddViewModel(
             discoverJob?.cancel()
             discoverRandomJob?.cancel()
             activeDiscoverCategory = category
+            val needRandomPool = currentPage.randomPool.isEmpty() && !currentPage.randomLoading
             _state.update { state ->
                 val cleanedPages = state.discover.pages.mapValues { (cat, page) ->
-                    if (cat != category && (page.loading || page.randomLoading)) {
-                        page.copy(loading = false, randomLoading = false)
-                    } else page
+                    when {
+                        cat == category && needRandomPool -> page.copy(randomLoading = true)
+                        cat != category && (page.loading || page.randomLoading) ->
+                            page.copy(loading = false, randomLoading = false)
+                        else -> page
+                    }
                 }
                 state.copy(discover = state.discover.copy(category = category, pages = cleanedPages))
             }
-            if (currentPage.randomPool.isEmpty() && !currentPage.randomLoading) {
+            if (needRandomPool) {
                 loadRandomPool(category, forceRefresh = false)
             }
             return
@@ -311,7 +315,12 @@ class AddViewModel(
             val fastTrending = repository.cachedDiscoverIfFresh(category)
             if (fastTrending != null) {
                 val fastRandom = repository.cachedDiscoverRandomPoolIfFresh(category)
-                applyDiscoverLoaded(category, DiscoverResult(fastTrending, isStale = false), prefetchedRandomPool = fastRandom)
+                applyDiscoverLoaded(
+                    category,
+                    DiscoverResult(fastTrending, isStale = false),
+                    prefetchedRandomPool = fastRandom,
+                    expectingRandomPool = fastRandom == null,
+                )
                 if (fastRandom == null) {
                     loadRandomPool(category, forceRefresh = false)
                 }
@@ -388,6 +397,7 @@ class AddViewModel(
         category: DiscoverCategory,
         result: DiscoverResult,
         prefetchedRandomPool: List<RepoInfo>? = null,
+        expectingRandomPool: Boolean = false,
     ) {
         if (category != activeDiscoverCategory) return
         val repos = repository.state.value.repos
@@ -402,7 +412,7 @@ class AddViewModel(
             }
             val prev = cleaned[category] ?: DiscoverPageState()
             val pool = prefetchedRandomPool ?: prev.randomPool
-            val waitingRandom = prev.randomLoading && pool.isEmpty()
+            val waitingRandom = (prev.randomLoading || expectingRandomPool) && pool.isEmpty()
             val (picks, allSubscribed) = when {
                 waitingRandom -> emptyList<RepoInfo>() to false
                 prev.randomPicks.isNotEmpty() && pool.isNotEmpty() -> prev.randomPicks to prev.randomAllSubscribed

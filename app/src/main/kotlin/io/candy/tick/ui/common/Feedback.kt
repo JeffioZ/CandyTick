@@ -96,8 +96,29 @@ object Feedback {
     private val _extraBottomClearance = MutableStateFlow(0.dp)
     val extraBottomClearance: StateFlow<androidx.compose.ui.unit.Dp> = _extraBottomClearance
 
+    /** 底部弹层（如自更新 / 商店更新 / Token 浮层）在场时的独立底部避让：按浮层 token 维护并取最大值，避免嵌套或先后关闭互相清零 */
+    private val overlayClearanceLock = Any()
+    private val overlayClearances = linkedMapOf<Any, androidx.compose.ui.unit.Dp>()
+    private val _overlayBottomClearance = MutableStateFlow(0.dp)
+    val overlayBottomClearance: StateFlow<androidx.compose.ui.unit.Dp> = _overlayBottomClearance
+
     fun setExtraBottomClearance(clearance: androidx.compose.ui.unit.Dp) {
         _extraBottomClearance.value = clearance
+    }
+
+    fun setOverlayBottomClearance(token: Any, clearance: androidx.compose.ui.unit.Dp) {
+        synchronized(overlayClearanceLock) {
+            if (clearance > 0.dp) overlayClearances[token] = clearance else overlayClearances.remove(token)
+            _overlayBottomClearance.value = overlayClearances.values.maxOrNull() ?: 0.dp
+        }
+    }
+
+    fun clearOverlayBottomClearance(token: Any) {
+        synchronized(overlayClearanceLock) {
+            if (overlayClearances.remove(token) != null) {
+                _overlayBottomClearance.value = overlayClearances.values.maxOrNull() ?: 0.dp
+            }
+        }
     }
 
     /** 被逐出的可操作消息（单条暂存；连撤多条时只保最新一条被逐出的） */
@@ -228,8 +249,9 @@ fun FeedbackHost() {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
 
     val extraBottom by Feedback.extraBottomClearance.collectAsStateWithLifecycle()
+    val overlayBottom by Feedback.overlayBottomClearance.collectAsStateWithLifecycle()
     val animatedExtraBottom by androidx.compose.animation.core.animateDpAsState(
-        targetValue = extraBottom,
+        targetValue = maxOf(extraBottom, overlayBottom),
         animationSpec = if (motionEnabled) tween(Motion.PANEL, easing = Motion.Decelerate) else snap(),
         label = "feedbackExtraBottom",
     )

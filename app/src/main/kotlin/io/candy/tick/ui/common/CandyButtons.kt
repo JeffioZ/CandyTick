@@ -3,15 +3,17 @@ package io.candy.tick.ui.common
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.LaunchedEffect
+import kotlin.math.roundToInt
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -106,57 +108,13 @@ fun PrimaryButton(
                 disabledContentColor = contentColor,
             ),
         ) {
-            AnimatedContent(
-                targetState = Triple(shownBusyText, leadingIcon, text),
-                contentAlignment = Alignment.Center,
-                transitionSpec = {
-                    val spec = tween<Float>(if (motion) Motion.MICRO else 0)
-                    fadeIn(spec) togetherWith fadeOut(spec)
-                },
+            ButtonBusyContent(
+                text = text,
+                busyText = shownBusyText,
+                leadingIcon = leadingIcon,
+                motion = motion,
                 label = "primaryBtnContent",
-            ) { (currentBusy, currentIcon, currentText) ->
-                if (currentBusy != null) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        LoadingDots(color = LocalContentColor.current, contentDescription = null)
-                        Text(
-                            text = currentBusy,
-                            style = MiuixTheme.textStyles.button,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                    }
-                } else if (currentIcon != null) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(currentIcon),
-                            contentDescription = null,
-                            tint = LocalContentColor.current,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = currentText,
-                            style = MiuixTheme.textStyles.button,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                    }
-                } else {
-                    Text(
-                        text = currentText,
-                        style = MiuixTheme.textStyles.button,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            )
         }
     }
 }
@@ -199,49 +157,61 @@ fun SecondaryButton(
             disabledContentColor = contentColor,
         ),
     ) {
-        AnimatedContent(
-            targetState = Triple(shownBusyText, leadingIcon, text),
-            contentAlignment = Alignment.Center,
-            transitionSpec = {
-                val spec = tween<Float>(if (motion) Motion.MICRO else 0)
-                fadeIn(spec) togetherWith fadeOut(spec)
-            },
+        ButtonBusyContent(
+            text = text,
+            busyText = shownBusyText,
+            leadingIcon = leadingIcon,
+            motion = motion,
             label = "secondaryBtnContent",
-        ) { (currentBusy, currentIcon, currentText) ->
-            if (currentBusy != null) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LoadingDots(color = LocalContentColor.current, contentDescription = null)
-                    Text(
-                        text = currentBusy,
-                        style = MiuixTheme.textStyles.button,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                }
-            } else if (currentIcon != null) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(currentIcon),
-                        contentDescription = null,
-                        tint = LocalContentColor.current,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = currentText,
-                        style = MiuixTheme.textStyles.button,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                }
-            } else {
+        )
+    }
+}
+
+@Composable
+private fun ButtonBusyContent(
+    text: String,
+    busyText: String?,
+    @DrawableRes leadingIcon: Int?,
+    motion: Boolean,
+    label: String,
+) {
+    // 刷新类按钮（ic_refresh）进入忙碌态时保持原图标原地旋转，仅交叉淡入文字，避免图标切换成跳跃圆点造成视觉跳动
+    if (leadingIcon == R.drawable.ic_refresh) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(leadingIcon),
+                contentDescription = null,
+                tint = LocalContentColor.current,
+                modifier = Modifier
+                    .size(18.dp)
+                    .refreshRotation(busyText != null),
+            )
+            AnimatedContent(
+                targetState = busyText ?: text,
+                contentAlignment = Alignment.Center,
+                transitionSpec = {
+                    if (motion) {
+                        // 先快退再淡入，避免「检查更新」与「正在检查…」同位重叠产生重影；SizeTransform 用无回弹缓动
+                        (
+                            fadeIn(tween(115, delayMillis = 50, easing = Motion.Decelerate)) togetherWith
+                                fadeOut(tween(65))
+                            ).using(
+                            SizeTransform(clip = false) { _, _ ->
+                                tween(Motion.MICRO, easing = Motion.Decelerate)
+                            },
+                        )
+                    } else {
+                        (fadeIn(tween(0)) togetherWith fadeOut(tween(0))).using(
+                            SizeTransform(clip = false) { _, _ -> tween(0) },
+                        )
+                    }
+                },
+                label = "${label}RefreshLabel",
+                modifier = Modifier.weight(1f, fill = false),
+            ) { currentText ->
                 Text(
                     text = currentText,
                     style = MiuixTheme.textStyles.button,
@@ -249,6 +219,58 @@ fun SecondaryButton(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+        return
+    }
+    AnimatedContent(
+        targetState = Triple(busyText, leadingIcon, text),
+        contentAlignment = Alignment.Center,
+        transitionSpec = {
+            val spec = tween<Float>(if (motion) Motion.MICRO else 0)
+            fadeIn(spec) togetherWith fadeOut(spec)
+        },
+        label = label,
+    ) { (currentBusy, currentIcon, currentText) ->
+        if (currentBusy != null) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LoadingDots(color = LocalContentColor.current, contentDescription = null)
+                Text(
+                    text = currentBusy,
+                    style = MiuixTheme.textStyles.button,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+        } else if (currentIcon != null) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = ImageVector.vectorResource(currentIcon),
+                    contentDescription = null,
+                    tint = LocalContentColor.current,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = currentText,
+                    style = MiuixTheme.textStyles.button,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+        } else {
+            Text(
+                text = currentText,
+                style = MiuixTheme.textStyles.button,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -350,17 +372,54 @@ fun PressIconButton(
     }
 }
 
+private const val REFRESH_SPIN_DURATION_MS = 850
+// 恒定减速度二次缓出：f(t) = 2t - t^2，初斜率严格为 2.0、末斜率严格为 0，用于全应用刷新图标与匀速旋转 C1 速度无缝衔接
+internal val RefreshCoastOut = Easing { t -> t * (2f - t) }
+
+/**
+ * 全应用统一的刷新图标旋转修饰符：
+ * - 忙碌期：850ms/圈 顺时针匀速旋转（v0 = 360° / 850ms）；
+ * - 结束期：沿顺时针方向用恒定减速度二次缓出滑行至最近 180° 对称位（`ic_refresh` 180° 中心对称），
+ *   时长按 T = 2 * remaining / v0 精确匹配匀速段初速度，避免任何突然加速猛冲或突兀硬跳；
+ * - 减弱动效开启时直接保持 0° 静止。
+ */
 @Composable
 internal fun Modifier.refreshRotation(spinning: Boolean): Modifier {
     val motionEnabled = rememberMotionEnabled()
-    if (!spinning || !motionEnabled) return this
-    val rotation = rememberInfiniteTransition(label = "refreshSpin").animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(durationMillis = 850, easing = LinearEasing)),
-        label = "refreshAngle",
-    )
-    return graphicsLayer { rotationZ = rotation.value }
+    val angle = remember { Animatable(0f) }
+    LaunchedEffect(spinning, motionEnabled) {
+        if (!motionEnabled) {
+            angle.snapTo(0f)
+            return@LaunchedEffect
+        }
+        if (spinning) {
+            while (true) {
+                val start = ((angle.value % 360f) + 360f) % 360f
+                angle.snapTo(start)
+                angle.animateTo(
+                    targetValue = start + 360f,
+                    animationSpec = tween(durationMillis = REFRESH_SPIN_DURATION_MS, easing = LinearEasing),
+                )
+            }
+        } else {
+            val mod180 = ((angle.value % 180f) + 180f) % 180f
+            if (mod180 > 2f) {
+                val remaining = 180f - mod180
+                val settleMs = (remaining * (2f * REFRESH_SPIN_DURATION_MS / 360f))
+                    .roundToInt()
+                    .coerceIn(50, 620)
+                angle.snapTo(mod180)
+                angle.animateTo(
+                    targetValue = 180f,
+                    animationSpec = tween(durationMillis = settleMs, easing = RefreshCoastOut),
+                )
+            }
+            if (angle.value != 0f) {
+                angle.snapTo(0f)
+            }
+        }
+    }
+    return graphicsLayer { rotationZ = angle.value }
 }
 
 /** The field can still be focused after Back or a preview dismissed the keyboard. */

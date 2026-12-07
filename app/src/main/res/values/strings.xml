@@ -451,13 +451,13 @@
     <string name="settings_cache_apk">Downloaded packages</string>
     <string name="settings_cache_apk_note">Subscriptions and settings stay intact</string>
     <string name="settings_cache_other">Other cache</string>
-    <string name="settings_cache_other_note">README, translations, recommendations, store index, and temp files</string>
+    <string name="settings_cache_other_note">Pages, translations, and temp data</string>
     <string name="settings_cache_scanning">Scanning cache</string>
     <string name="settings_cache_cleaning">Clearing cache</string>
     <string name="settings_cache_clean_action">Clear cache</string>
     <string name="settings_cache_empty">Nothing to clear</string>
     <string name="settings_cache_none">None</string>
-    <string name="settings_cache_freed">Freed %1$s</string>
+    <string name="settings_cache_freed">Cleared %1$s</string>
     <string name="settings_crash_log">Crash log</string>
     <string name="settings_crash_log_summary">Export, share, or clear crash log</string>
     <string name="crash_log_empty">No crash recorded</string>
@@ -651,7 +651,7 @@
     <string name="store_batch_started">Updates started</string>
     <string name="store_pin_source">Always use this source</string>
     <string name="store_use_automatic">Use automatic source selection</string>
-    <string name="store_pin_source_toast">Pinned source: %1$s</string>
+    <string name="store_pin_source_toast">Always using %1$s</string>
     <string name="store_unpin_source_toast">Restored automatic source</string>
     <string name="store_pinned_suffix"> (pinned)</string>
     <string name="store_skipped_badge">Ignored</string>
@@ -683,7 +683,8 @@
     <string name="store_skipped_hint">Current update ignored. Newer versions will still be shown.</string>
     <string name="store_delete_apk">Delete package</string>
     <string name="store_delete_apk_size">Delete package · %1$s</string>
-    <string name="store_apk_deleted">Package deleted · freed %1$s</string>
+    <string name="store_apk_deleted">Deleted package · %1$s</string>
+    <string name="store_apks_cleared">Cleared packages · %1$s</string>
     <string name="store_clear_cached_apks">Clear downloaded packages</string>
     <string name="store_clear_cached_apks_size">Clear downloaded packages · %1$s</string>
     <string name="store_more_actions">More actions</string>
@@ -704,8 +705,8 @@
     </plurals>
     <string name="store_unskip_all">Stop ignoring all</string>
     <plurals name="store_unskip_all_toast">
-        <item quantity="one">Unignored %1$d update</item>
-        <item quantity="other">Unignored %1$d updates</item>
+        <item quantity="one">Restored %1$d update</item>
+        <item quantity="other">Restored %1$d updates</item>
     </plurals>
     <string name="toast_copied_item">Copied %1$s</string>
     <string name="copy_failed">Failed to copy</string>
@@ -731,6 +732,9 @@
     <string name="readme_back_to_main">Back to README</string>
     <string name="readme_back_step">Back</string>
     <string name="readme_open_on_github">GitHub</string>
+    <string name="readme_diagram_view_github">View on GitHub</string>
+    <string name="readme_diagram_source">View source</string>
+    <string name="readme_diagram_unsupported">Interactive diagram is not rendered inline</string>
     <string name="readme_stale_hint">Showing cached document · refresh failed</string>
     <string name="readme_download_sheet_title">Download package?</string>
     <string name="readme_download_via_app">Download &amp; install in CandyTick</string>

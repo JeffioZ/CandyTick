@@ -1,6 +1,9 @@
 package io.candy.tick.ui.detail
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -177,7 +180,11 @@ private fun DetailTab(
         collectPressTint(source, press) { focused = it }
     }
     val motion = rememberMotionEnabled()
-    val foreground = if (isSelected) scheme.onSurface else scheme.onBackgroundVariant
+    val foreground by animateColorAsState(
+        targetValue = if (isSelected) scheme.onSurface else scheme.onBackgroundVariant,
+        animationSpec = if (motion) tween(io.candy.tick.ui.common.Motion.MICRO) else snap(),
+        label = "detailTabFg",
+    )
     Box(
         modifier
             .selectable(selected = isSelected, interactionSource = source, indication = null, role = Role.Tab) {

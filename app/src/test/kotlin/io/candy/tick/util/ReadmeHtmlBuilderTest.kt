@@ -45,4 +45,25 @@ class ReadmeHtmlBuilderTest {
         assertTrue(html.contains("""<meta name="color-scheme" content="light">"""))
         assertTrue(html.contains("#gh-dark-mode-only"))
     }
+
+    @Test
+    fun `includes enrichment loader hiding, pie renderer, and safe relative href handling`() {
+        val html = ReadmeHtmlBuilder.wrap(
+            bodyHtml = "<p><a href=\"port/ledger.md\">ledger</a></p>",
+            theme = sampleTheme(isDark = false),
+            labels = ReadmeUiLabels(
+                viewOnGitHub = "在 GitHub 查看",
+                viewSource = "查看源码",
+                diagramHint = "交互图表暂不支持页内渲染",
+            ),
+            docUrl = "https://github.com/rokartur/vsrustium/blob/main/README.md",
+        )
+        assertTrue(html.contains(".js-render-enrichment-loader"))
+        assertTrue(html.contains("parseMermaidPie"))
+        assertTrue(html.contains("onOpenExternal"))
+        assertTrue(html.contains("onLinkClick"))
+        assertTrue(html.contains("在 GitHub 查看"))
+        assertTrue(html.contains("https://github.com/rokartur/vsrustium/blob/main/README.md"))
+        assertTrue(html.contains("a[href]"))
+    }
 }
