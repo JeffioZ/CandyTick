@@ -172,7 +172,7 @@ internal fun InstalledFilterBar(
                                 fontWeight = FontWeight.Medium,
                                 fontFeatureSettings = "tnum",
                             ),
-                            color = fg.copy(alpha = if (isSelected) 0.90f else 0.72f),
+                            color = if (isSelected) fg else scheme.onSurfaceContainerVariant,
                             maxLines = 1,
                             softWrap = false,
                         )
@@ -224,18 +224,22 @@ private fun StoreCardActionButton(
     val dark = LocalDarkTheme.current
     val shape = RoundedCornerShape(CandyRadius.Control)
     val pressSrc = remember { MutableInteractionSource() }
-    val bg = when (tone) {
-        StoreCardActionTone.PRIMARY -> scheme.primary
-        StoreCardActionTone.TONAL -> scheme.primaryContainer
-        StoreCardActionTone.SECONDARY -> scheme.secondary
+    val bg = when {
+        !enabled && tone == StoreCardActionTone.PRIMARY -> scheme.disabledPrimaryButton
+        !enabled -> scheme.disabledSecondary
+        tone == StoreCardActionTone.PRIMARY -> scheme.primary
+        tone == StoreCardActionTone.TONAL -> scheme.primaryContainer
+        else -> scheme.secondary
     }
-    val fg = when (tone) {
-        StoreCardActionTone.PRIMARY -> scheme.onPrimary
-        StoreCardActionTone.TONAL -> scheme.onPrimaryContainer
-        StoreCardActionTone.SECONDARY -> scheme.onSecondary
+    val fg = when {
+        !enabled && tone == StoreCardActionTone.PRIMARY -> scheme.disabledOnPrimaryButton
+        !enabled -> scheme.disabledOnSecondary
+        tone == StoreCardActionTone.PRIMARY -> scheme.onPrimary
+        tone == StoreCardActionTone.TONAL -> scheme.onPrimaryContainer
+        else -> scheme.onSecondary
     }
-    val borderColor = if (tone == StoreCardActionTone.TONAL) scheme.primary.copy(alpha = 0.28f) else null
-    val indication = if (tone == StoreCardActionTone.PRIMARY && dark) {
+    val borderColor = if (enabled && tone == StoreCardActionTone.TONAL) scheme.primary.copy(alpha = 0.28f) else null
+    val indication = if (enabled && tone == StoreCardActionTone.PRIMARY && dark) {
         remember { CandyIndication(color = Color.Black, maxAlpha = 0.14f) }
     } else {
         LocalIndication.current

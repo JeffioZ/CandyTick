@@ -184,7 +184,7 @@ fun StatusPage(
 /** 在列表末尾显示当前列表的数量与单位（全站统一静默纯排印页脚，无装饰短线）。 */
 @Composable
 fun FooterText(@PluralsRes countLabel: Int, count: Int, modifier: Modifier = Modifier) {
-    val footerColor = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.75f)
+    val footerColor = MiuixTheme.colorScheme.onSurfaceContainerVariant
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier

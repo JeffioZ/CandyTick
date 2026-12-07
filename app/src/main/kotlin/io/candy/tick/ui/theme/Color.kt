@@ -24,7 +24,7 @@ val LightOnPrimaryContainer = Color(0xFF1A3E99)
 // ── 浅色主题 · 文字阶梯 ──
 val LightTextPrimary = Color(0xFF111622)
 val LightTextSecondary = Color(0xFF4E586B)
-val LightTextTertiary = Color(0xFF748096)
+val LightTextTertiary = Color(0xFF616D82)
 val LightTextDisabled = Color(0xFFA6B0C2)
 
 // ── 浅色主题 · 描边、分割线与遮罩 ──
@@ -35,7 +35,7 @@ val LightWindowDimming = Color(0x520B0F19)    // 32%
 // ── 浅色主题 · 四大语义色（固定高辨识度，不随 Monet 漂移）──
 val LightSuccess = Color(0xFF137A55)
 val LightSuccessContainer = Color(0xFFE5F5EE)
-val LightWarning = Color(0xFFA15C07)
+val LightWarning = Color(0xFF965405)
 val LightWarningContainer = Color(0xFFFDF3E3)
 val LightError = Color(0xFFC42B37)
 val LightOnError = Color(0xFFFFFFFF)
@@ -79,7 +79,7 @@ val DarkOnPrimaryContainer = Color(0xFFC7DAFF)
 // ── 深色主题 · 文字阶梯 ──
 val DarkTextPrimary = Color(0xFFEEF1F6)
 val DarkTextSecondary = Color(0xFFA4AEBF)
-val DarkTextTertiary = Color(0xFF7A8496)
+val DarkTextTertiary = Color(0xFF8993A6)
 val DarkTextDisabled = Color(0xFF4E5666)
 
 // ── 深色主题 · 描边、分割线与遮罩 ──

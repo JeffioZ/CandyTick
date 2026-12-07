@@ -130,7 +130,6 @@ fun SecondaryButton(
 ) {
     val shownBusyText = rememberBusyValue(busyText)
     val scheme = MiuixTheme.colorScheme
-    val dark = LocalDarkTheme.current
     val motion = rememberMotionEnabled()
     val interactive = enabled && busyText == null && shownBusyText == null
     val busy = busyText != null || shownBusyText != null

@@ -283,10 +283,15 @@ private fun BottomNavTabItem(
     val motion = rememberMotionEnabled()
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val tint by animateColorAsState(
+    val iconTint by animateColorAsState(
+        targetValue = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
+        animationSpec = if (motion) tween(Motion.MICRO) else snap(),
+        label = "bottomNavIconTint",
+    )
+    val labelColor by animateColorAsState(
         targetValue = if (selected) scheme.primaryVariant else scheme.onSurfaceContainerVariant,
         animationSpec = if (motion) tween(Motion.MICRO) else snap(),
-        label = "bottomNavTint",
+        label = "bottomNavLabelColor",
     )
     // 纯 alpha 驱动选中胶囊，避免 Color.Transparent(#00000000) 插值中途发灰闪烁；
     // 按压仅做 0.92f 微缩放，不叠灰色按压底色，彻底消除松手时「灰→蓝」闪烁
@@ -331,7 +336,7 @@ private fun BottomNavTabItem(
                 Icon(
                     imageVector = ImageVector.vectorResource(iconRes),
                     contentDescription = null,
-                    tint = tint,
+                    tint = iconTint,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -363,7 +368,7 @@ private fun BottomNavTabItem(
             style = MiuixTheme.textStyles.footnote2.copy(
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             ),
-            color = tint,
+            color = labelColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

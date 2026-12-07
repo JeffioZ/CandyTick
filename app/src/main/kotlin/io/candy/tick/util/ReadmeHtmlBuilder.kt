@@ -46,7 +46,8 @@ object ReadmeHtmlBuilder {
             append("viewOnGitHub:").append(jsStringLiteral(labels.viewOnGitHub)).append(',')
             append("viewSource:").append(jsStringLiteral(labels.viewSource)).append(',')
             append("diagramHint:").append(jsStringLiteral(labels.diagramHint)).append(',')
-            append("docUrl:").append(if (docUrl.isNullOrBlank()) "''" else jsStringLiteral(docUrl))
+            append("docUrl:").append(if (docUrl.isNullOrBlank()) "''" else jsStringLiteral(docUrl)).append(',')
+            append("isDark:").append(theme.isDark)
             append("};\n")
         }
         return buildString(bodyHtml.length + 4096) {
@@ -416,9 +417,9 @@ object ReadmeHtmlBuilder {
                 var sections = document.querySelectorAll('section.js-render-needs-enrichment');
                 if (!sections || sections.length === 0) return;
 
-                var DEFAULT_PIE_PALETTE = [
-                    '#2da44e', '#2558d4', '#d4a72c', '#cf222e', '#8250df', '#0e8a16', '#bf8700', '#6e7781'
-                ];
+                var DEFAULT_PIE_PALETTE = ui.isDark
+                    ? ['#6b96ff', '#4dd19d', '#f0b44c', '#f57680', '#a98bff', '#5cc2e8', '#f07ca4', '#9aa8bd']
+                    : ['#2558d4', '#137a55', '#965405', '#c42b37', '#6b48c7', '#1b6e8c', '#b53b62', '#4b5e75'];
 
                 function safeCssColor(raw, fallback) {
                     if (typeof raw !== 'string') return fallback;
@@ -426,6 +427,11 @@ object ReadmeHtmlBuilder {
                     if (/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(s)) return s;
                     if (/^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(\s*,\s*(0|1|0?\.\d+))?\s*\)$/i.test(s)) return s;
                     return fallback;
+                }
+
+                function srgbChannel(v) {
+                    var s = v / 255;
+                    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
                 }
 
                 function contrastTextOnHex(hex) {
@@ -436,8 +442,8 @@ object ReadmeHtmlBuilder {
                     var r = parseInt(h.slice(0, 2), 16);
                     var g = parseInt(h.slice(2, 4), 16);
                     var b = parseInt(h.slice(4, 6), 16);
-                    var lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-                    return lum > 0.64 ? '#111622' : '#ffffff';
+                    var lum = 0.2126 * srgbChannel(r) + 0.7152 * srgbChannel(g) + 0.0722 * srgbChannel(b);
+                    return lum > 0.179 ? '#111622' : '#ffffff';
                 }
 
                 function parseMermaidPie(raw) {

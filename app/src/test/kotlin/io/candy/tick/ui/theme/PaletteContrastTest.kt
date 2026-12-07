@@ -22,7 +22,8 @@ class PaletteContrastTest {
         assertContrast(LightOutline, LightSurfaceOverlay, 1.25f)
         assertContrast(LightTextPrimary, LightSurfaceOverlay, 4.5f)
         assertContrast(LightPrimaryVariant, LightSurfaceOverlay, 4.5f)
-        assertContrast(LightOnErrorContainer, LightSurfaceOverlay, 3f)
+        assertContrast(LightError, LightSurfaceOverlay, 4.5f)
+        assertContrast(LightOnErrorContainer, LightSurfaceOverlay, 4.5f)
     }
 
     @Test fun fieldStrokesStayVisibleAgainstTheirSurfaces() {
@@ -35,7 +36,8 @@ class PaletteContrastTest {
         assertContrast(DarkOutline, DarkSurfaceOverlay, 1.1f)
         assertContrast(DarkTextPrimary, DarkSurfaceOverlay, 4.5f)
         assertContrast(DarkPrimaryVariant, DarkSurfaceOverlay, 4.5f)
-        assertContrast(DarkOnErrorContainer, DarkSurfaceOverlay, 3f)
+        assertContrast(DarkError, DarkSurfaceOverlay, 4.5f)
+        assertContrast(DarkOnErrorContainer, DarkSurfaceOverlay, 4.5f)
     }
 
     @Test fun smallSupportingTextStaysReadableOnItsSurfaces() {
@@ -45,11 +47,11 @@ class PaletteContrastTest {
         assertContrast(DarkTextSecondary, DarkSurface, 6.5f)
         for (background in listOf(LightBackground, LightSurface, LightSurfaceHigh)) {
             assertContrast(LightTextSecondary, background, 4.5f)
-            assertContrast(LightTextTertiary, background, 3.0f)
+            assertContrast(LightTextTertiary, background, 4.5f)
         }
-        for (background in listOf(DarkBackground, DarkSurface, DarkSurfaceHigh)) {
+        for (background in listOf(DarkBackground, DarkSurface, DarkSurfaceHigh, DarkSurfaceOverlay)) {
             assertContrast(DarkTextSecondary, background, 4.5f)
-            assertContrast(DarkTextTertiary, background, 3.0f)
+            assertContrast(DarkTextTertiary, background, 4.5f)
         }
     }
 
@@ -65,6 +67,21 @@ class PaletteContrastTest {
         assertContrast(LightWarning, LightSurface, 4.5f)
         assertContrast(DarkPrimaryVariant, DarkSurface, 4.5f)
         assertContrast(DarkWarning, DarkSurface, 4.5f)
+    }
+
+    @Test fun statusBadgesAndReadmeAlertsMeetContrastInLightAndDark() {
+        for (status in listOf(
+            StatusActiveLight, StatusModerateLight, StatusLowLight, StatusAbandonedLight, StatusArchivedLight,
+            StatusActiveDark, StatusModerateDark, StatusLowDark, StatusAbandonedDark, StatusArchivedDark,
+        )) {
+            assertContrast(status.badgeText, status.badgeContainer, 4.5f)
+        }
+        for (fg in listOf(LightInfo, LightSuccess, LightWarning, LightError, LightPrimaryVariant)) {
+            assertContrast(fg, LightSurfaceHigh, 4.5f)
+        }
+        for (fg in listOf(DarkInfo, DarkSuccess, DarkWarning, DarkError, DarkPrimaryVariant)) {
+            assertContrast(fg, DarkSurfaceHigh, 4.5f)
+        }
     }
 
     private fun assertContrast(a: Color, b: Color, minimum: Float) {

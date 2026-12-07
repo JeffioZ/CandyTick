@@ -591,10 +591,10 @@ internal fun StoreCheckDetailsSheet(
                         state.enabledStores.forEach { id ->
                             val name = StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } ?: id
                             val failed = isIncomplete && id in state.failedStores
-                            val chipBg = if (failed) {
-                                semantic.errorContainer
-                            } else {
-                                scheme.surfaceContainer
+                            val chipBg = when {
+                                failed -> semantic.errorContainer
+                                io.candy.tick.ui.theme.LocalDarkTheme.current -> scheme.surfaceContainerHigh
+                                else -> scheme.surfaceContainer
                             }
                             val dotColor = when {
                                 failed -> semantic.error

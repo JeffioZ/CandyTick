@@ -60,13 +60,13 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 | | `OnPrimaryContainer` | `#1A3E99` | `#C7DAFF` | `PrimaryContainer` 上的文字与图标 |
 | **文字** | `TextPrimary` | `#111622` | `#EEF1F6` | 标题、正文主内容（在 L1 上 ≥ 13:1） |
 | | `TextSecondary` | `#4E586B` | `#A4AEBF` | 副标题、摘要、说明文本（在 L1 上 ≥ 6.5:1） |
-| | `TextTertiary` | `#748096` | `#7A8496` | 时间戳、次级元数据、占位提示（在 L1 上 ≥ 4.5:1 常规小字 / ≥ 3:1 辅助符） |
+| | `TextTertiary` | `#616D82` | `#8993A6` | 时间戳、次级元数据、占位提示（全表面常规小字 ≥ 4.5:1） |
 | | `TextDisabled` | `#A6B0C2` | `#4E5666` | 禁用态文字与图标 |
 | **描边** | `HairlineOutline` (`outline`) | `#DCE2EC` | `#2D3340` | 卡片外框、输入框未聚焦描边、胶囊边框（统一 `0.5dp`） |
 | | `DividerLine` (`dividerLine`) | `#E6EBF2` | `#252B36` | 卡片内部分割线、顶栏滚动态底边线（统一 `0.5dp`） |
 | | `WindowDimming` | `#520B0F19` (32%) | `#8A05070B` (54%) | 底部弹层与对话框背景遮罩 |
 | **语义色** | `Success` / `Container` | `#137A55` / `#E5F5EE` | `#4DD19D` / `#142F25` | 已安装最新、下载完成、签名通过、同步成功（深色活跃徽章柔和调优：底 `#172B26`、字 `#63D1A7`、圆点 `#4DD19D`） |
-| | `Warning` / `Container` | `#A15C07` / `#FDF3E3` | `#F0B44C` / `#332713` | 限流提醒、预发布版本（Pre-release）、缓存过期降级、移动网络确认（深色偶有徽章：底 `#2D2518`、字 `#E8B55B`） |
+| | `Warning` / `Container` | `#965405` / `#FDF3E3` | `#F0B44C` / `#332713` | 限流提醒、预发布版本（Pre-release）、缓存过期降级、移动网络确认（深色偶有徽章：底 `#2D2518`、字 `#E8B55B`） |
 | | `Error` / `Container` | `#C42B37` / `#FCEBEC` | `#F57680` / `#3B1B20` | 请求失败、签名冲突、删除警示、错误反馈胶囊（深色停更徽章：底 `#331D22`、字 `#F59BA2`） |
 | | `Info` / `Container` | `#1D5FA7` / `#E7F1FC` | `#69B2FF` / `#172B42` | 有新版本/新动态提示、系统信息说明；`BranchChip` 统一为无描边等高软胶囊（非默认分支取 `primaryContainer` + `onPrimaryContainer`） |
 

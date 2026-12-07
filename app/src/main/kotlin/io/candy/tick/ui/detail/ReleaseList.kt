@@ -742,7 +742,7 @@ private fun ReleaseBadgePill(
     val scheme = MiuixTheme.colorScheme
     val semantic = LocalCandySemanticColors.current
     val (bgColor, fgColor, borderCol) = when (kind) {
-        ReleaseBadgeKind.LATEST -> Triple(scheme.primaryContainer, scheme.primaryVariant, scheme.primaryVariant.copy(alpha = 0.28f))
+        ReleaseBadgeKind.LATEST -> Triple(scheme.primaryContainer, scheme.onPrimaryContainer, scheme.primary.copy(alpha = 0.24f))
         ReleaseBadgeKind.PRERELEASE -> Triple(semantic.warningContainer, semantic.warning, semantic.warning.copy(alpha = 0.28f))
         ReleaseBadgeKind.INSTALLED -> Triple(semantic.successContainer, semantic.success, null)
     }
@@ -1030,7 +1030,7 @@ private fun AssetRow(
             val motion = rememberMotionEnabled()
             val radioTint by animateColorAsState(
                 targetValue = if (selected) scheme.primaryVariant
-                else scheme.onBackgroundVariant.copy(alpha = 0.45f),
+                else scheme.onSurfaceContainerVariant,
                 animationSpec = if (motion) tween(Motion.MICRO) else androidx.compose.animation.core.snap(),
                 label = "radioTint",
             )

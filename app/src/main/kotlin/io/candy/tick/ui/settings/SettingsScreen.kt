@@ -595,7 +595,7 @@ fun SettingsScreen(
                 } else {
                     stringResource(R.string.app_name)
                 }
-                val footerColor = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.75f)
+                val footerColor = MiuixTheme.colorScheme.onSurfaceContainerVariant
                 androidx.compose.foundation.layout.Row(
                     modifier = Modifier
                         .fillMaxWidth()

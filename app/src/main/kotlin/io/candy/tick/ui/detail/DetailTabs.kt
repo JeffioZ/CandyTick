@@ -70,8 +70,9 @@ internal fun DetailTabs(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val trackColor = scheme.surfaceContainerHigh
-    val thumbColor = scheme.surface
+    val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
+    val trackColor = if (dark) scheme.surfaceContainer else scheme.surfaceContainerHigh
+    val thumbColor = if (dark) scheme.surfaceContainerHighest else scheme.surface
     val borderColor = scheme.outline
     BoxWithConstraints(
         modifier
