@@ -251,7 +251,7 @@ private fun DiscoverCategoryPage(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .wrapContentHeight()
-                    .padding(vertical = 16.dp),
+                    .padding(top = 16.dp, bottom = 16.dp + extraBottomPadding),
             )
             "empty" -> StatusPage(
                 icon = ImageVector.vectorResource(R.drawable.ic_search),
@@ -263,7 +263,7 @@ private fun DiscoverCategoryPage(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .wrapContentHeight()
-                    .padding(vertical = 16.dp),
+                    .padding(top = 16.dp, bottom = 16.dp + extraBottomPadding),
             )
             else -> {
                 LazyColumn(
@@ -522,7 +522,7 @@ private fun DiscoverHeaderBar(
                 val source = remember { MutableInteractionSource() }
                 val press = remember { Animatable(0f) }
                 var focused by remember { mutableStateOf(false) }
-                LaunchedEffect(source) { collectPressTint(source, press) { focused = it } }
+                LaunchedEffect(source, motionEnabled) { collectPressTint(source, press, animated = motionEnabled) { focused = it } }
                 val (labelRes, iconRes) = when (cat) {
                     DiscoverCategory.ANDROID -> R.string.add_discover_cat_android to R.drawable.ic_package
                     DiscoverCategory.NEW_APPS -> R.string.add_discover_cat_new_apps to R.drawable.ic_star

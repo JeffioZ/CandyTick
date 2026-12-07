@@ -94,6 +94,7 @@ jobs:
           # 逐行比较，兼容新旧 apksigner 输出格式（≤36: "Signer #1 certificate …"；
           # 37+: "V2 Signer: certificate …"——按 Signer 前缀精确匹配会把 37+ 匹配成空串误杀）。
           # 指纹本身公开（就在发布的 APK 里），输出实际值便于定位
+          set -o pipefail
           certs=$("$apksigner" verify --print-certs "$apk" |
             sed -nE 's/^.*certificate SHA-256 digest: *([0-9a-f]+)$/\1/p')
           echo "signer digests: [${certs//$'\n'/, }]"

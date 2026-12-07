@@ -266,7 +266,9 @@ class SettingsViewModel(
                     }
                 }
             } finally {
-                rateLimitLoading.value = false
+                if (rateLimitJob === coroutineContext[Job]) {
+                    rateLimitLoading.value = false
+                }
             }
         }
     }
@@ -299,6 +301,7 @@ class SettingsViewModel(
         val trimmedKey = apiKey.trim()
         return when (val res = translator.verifyConfig(trimmedUrl, trimmedModel, trimmedKey)) {
             Translator.VerifyResult.Valid -> {
+                val previousConfig = repository.state.value.settings.translationConfig
                 val configSaved = persistSettings { s ->
                     s.copy(
                         translationConfig = s.translationConfig.copy(
@@ -310,7 +313,10 @@ class SettingsViewModel(
                 }
                 if (!configSaved) return TranslationSaveResult.SaveFailed
                 val keySaved = withContext(Dispatchers.IO) { translationKeyStore.write(trimmedKey) }
-                if (!keySaved) return TranslationSaveResult.SaveFailed
+                if (!keySaved) {
+                    persistSettings { s -> s.copy(translationConfig = previousConfig) }
+                    return TranslationSaveResult.SaveFailed
+                }
                 translator.clearMemoryCache()
                 TranslationSaveResult.Saved
             }

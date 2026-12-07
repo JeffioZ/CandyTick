@@ -491,9 +491,8 @@ internal object SamsungProtocol {
                         } else {
                             token.toIntOrNull()
                         }
-                        number?.takeIf { codePoint -> codePoint in 0..0xffff }
-                            ?.toChar()
-                            ?.toString()
+                        number?.takeIf { codePoint -> Character.isValidCodePoint(codePoint) }
+                            ?.let { codePoint -> String(Character.toChars(codePoint)) }
                             ?: match.value
                     }
                 }

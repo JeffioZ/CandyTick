@@ -21,7 +21,7 @@ CandyTick 是一款专注 Android 原生移动端体验的**仓库版本追踪�
 ## Positioning
 
 - **轻量本地优先：** 零账号注册，订阅列表与状态存于本机，支持 JSON 备份导出/导入；敏感凭证（GitHub Token、自有翻译 API 密钥）仅通过本机加密存储且不参与导出。
-- **双轨更新能力：** 同时打通 GitHub 仓库（支持后续多托管源 `SourceProvider` 扩展）与 11+ 家 Android 应用商店更新检查协议，自动比对版本与校验签名。
+- **双轨更新能力：** 同时打通 GitHub 仓库（支持后续多托管源 `SourceProvider` 扩展）与 13 家 Android 应用商店更新检查协议，自动比对版本与校验签名。
 - **专注阅读与效率：** 详情页保留完整硬件加速 WebView 以高保真呈现复杂 README 文档，同时通过原生 Compose 列表提供高效的提交记录、发布说明与商店更新操作流。
 
 ## Operating Context
@@ -36,7 +36,7 @@ CandyTick 是一款专注 Android 原生移动端体验的**仓库版本追踪�
 ## Capabilities and Constraints
 
 - **核心路由与导航结构（Navigation 3 `AppNavHost` + `HomeShellScreen`）：**
-  - `HomeShellScreen` 承载底部导航栏（首页 / 本机应用更新 / 设置）；当本机应用更新总开关关闭或无启用商店源时，自动隐藏「本机应用更新」Tab。
+  - `HomeShellScreen` 承载底部导航栏（订阅 / 商店 / 发现，设置入口位于顶栏右上角）；当本机应用更新总开关关闭时，自动隐藏「商店」Tab。
   - `RouteHome`（首页订阅列表 + 商店更新汇总入口 + 排序/多关键词搜索/置顶/滑删撤销）
   - `RouteAdd`（URL/仓库名/关键词搜索 + 热门发现与随机推荐）
   - `RouteDetail` / `RoutePreview`（仓库详情与未订阅预览：README / Releases / Commits 三 Tab）
@@ -46,7 +46,7 @@ CandyTick 是一款专注 Android 原生移动端体验的**仓库版本追踪�
   - `RouteOpenSourceLicenses`（开源许可声明）
 - **持续扩展边界（不可写死或删减）：**
   - `SourceProvider`（当前默认 `PROVIDER_GITHUB`，预留多代码托管平台扩展）。
-  - `StoreCatalog` 与 `StoreSource` 协议层（当前接入 11+ 家商店，支持持续增减商店源与优先级编排）。
+  - `StoreCatalog` 与 `StoreSource` 协议层（当前接入 13 家商店，支持持续增减商店源与优先级编排）。
   - 应用内中英文热切换（不 `recreate` Activity）、三套可切换桌面图标（`LauncherSystem` / `LauncherLight` / `LauncherDark`）、自更新链路（`SelfUpdater` + `UpdateSheet`）。
 - **硬性技术约束：**
   - 详情页 README Tab **必须保留硬件加速 `WebView`**（严禁切换软件渲染以防 OOM/白屏，也不替换为原生 Markdown 渲染库）。

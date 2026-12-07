@@ -3,17 +3,17 @@ package io.candy.tick.ui.common
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import io.candy.tick.R
 
 /**
@@ -42,7 +42,6 @@ fun copyTextWithFeedback(
 /**
  * 为纯展示文本附加长按复制能力（无额外点击波纹，不干扰外层纵向滚动）。
  */
-@OptIn(ExperimentalFoundationApi::class)
 fun Modifier.longPressCopy(
     label: String,
     value: String,
@@ -51,12 +50,17 @@ fun Modifier.longPressCopy(
     if (!enabled || value.isBlank()) return@composed this
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val interactionSource = remember { MutableInteractionSource() }
-    this.combinedClickable(
-        interactionSource = interactionSource,
-        indication = null,
-        onClick = {},
-        onLongClickLabel = stringResource(R.string.action_copy_item, label),
-        onLongClick = { copyTextWithFeedback(context, haptic, label, value) },
-    )
+    val actionLabel = stringResource(R.string.action_copy_item, label)
+    this
+        .pointerInput(label, value) {
+            detectTapGestures(
+                onLongPress = { copyTextWithFeedback(context, haptic, label, value) },
+            )
+        }
+        .semantics {
+            onLongClick(label = actionLabel) {
+                copyTextWithFeedback(context, haptic, label, value)
+                true
+            }
+        }
 }

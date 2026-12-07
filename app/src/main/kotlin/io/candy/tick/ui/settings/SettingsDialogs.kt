@@ -146,8 +146,9 @@ internal fun CacheCleanupSheet(
                     state.cleaning -> stringResource(R.string.settings_cache_cleaning)
                     else -> null
                 },
-                enabled = hasCache,
+                enabled = hasCache && !state.cleaning && !state.scanning,
                 onClick = {
+                    if (state.cleaning || state.scanning) return@PrimaryButton
                     scope.launch {
                         val freed = onClean()
                         io.candy.tick.ui.common.Feedback.show(
@@ -471,10 +472,13 @@ private fun ActionSourceCard(
         }
         Text(
             text = title,
-            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+            style = MiuixTheme.textStyles.body2.copy(
+                fontWeight = FontWeight.Medium,
+                lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
+            ),
             color = scheme.onSurface,
             textAlign = TextAlign.Center,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }

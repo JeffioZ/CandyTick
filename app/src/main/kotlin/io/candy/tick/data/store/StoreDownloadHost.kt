@@ -535,11 +535,12 @@ class StoreDownloadHost(
         (details.splits.isEmpty() || installManager.canRequestInstalls())
 
     @Synchronized
-    fun cancel(packageName: String) {
-        val job = jobs.remove(packageName) ?: return
+    fun cancel(packageName: String): Boolean {
+        val job = jobs.remove(packageName) ?: return false
         jobGens.remove(packageName)
         job.cancel()
         _states.update { it - packageName }
+        return true
     }
 
     fun clearFailure(packageName: String) {
@@ -787,6 +788,7 @@ class StoreDownloadHost(
                 val code = when {
                     detail != null -> "$stage:$detail"
                     err != null -> "$stage:${err.errorCode}"
+                    e is StoreResponseException -> "$stage:API ${e.code}"
                     else -> "$stage:${e::class.simpleName ?: "ERR"}"
                 }
                 val failure = if (detail?.startsWith("MI:CTL(") == true) StoreDownloadFailure.STORE_RESTRICTED else StoreDownloadFailure.NETWORK

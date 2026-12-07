@@ -28,6 +28,10 @@ class OppoStore : StoreSource {
     private val instanceId: String = UUID.randomUUID().toString()
     private val cachedUrls = ConcurrentHashMap<String, Pair<Long, String>>()
 
+    override fun clearMemoryCache() {
+        cachedUrls.clear()
+    }
+
     override suspend fun checkUpdates(apps: List<LocalInstalledApp>): Map<String, StoreReleaseInfo> {
         if (apps.isEmpty()) return emptyMap()
         val installedByPkg = apps.associateBy { it.packageName }
@@ -66,7 +70,11 @@ class OppoStore : StoreSource {
             for ((k, v) in headers) builder.header(k, v)
             val spec = StoreHttp.execute(builder.build()) { response ->
                 if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
-                OppoProtocol.parseDownloadFileWrap(response.body.bytes(), release.versionCode)
+                val raw = StoreHttp.readBytesBounded(response)
+                val decoded = if (raw.size >= 2 && raw[0] == 0x1f.toByte() && raw[1] == 0x8b.toByte()) {
+                    StoreHttp.gunzipBounded(raw)
+                } else raw
+                OppoProtocol.parseDownloadFileWrap(decoded, release.versionCode)
             } ?: throw SourceException(SourceError.NotFound)
             if (OppoProtocol.isIncompletePackageUrl(spec.url) || spec.extraParts.any { OppoProtocol.isIncompletePackageUrl(it.url) }) {
                 throw SourceException(SourceError.NotFound)

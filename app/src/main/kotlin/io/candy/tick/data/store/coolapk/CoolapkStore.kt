@@ -23,7 +23,20 @@ class CoolapkStore : StoreSource {
     override val speed: StoreQuerySpeed = StoreQuerySpeed.SLOW_PER_APP
 
     private val deviceCode = CoolapkProtocol.randomDeviceCode()
+    private val cachedHeaders = java.util.concurrent.atomic.AtomicReference<Pair<Long, Map<String, String>>?>(null)
     private val noRedirectClient = StoreHttp.client.newBuilder().followRedirects(false).followSslRedirects(false).build()
+
+    private suspend fun currentHeaders(): Map<String, String> {
+        val nowSec = System.currentTimeMillis() / 1000L
+        cachedHeaders.get()?.let { (sec, headers) ->
+            if (sec == nowSec) return headers
+        }
+        return withContext(Dispatchers.Default) {
+            val fresh = CoolapkProtocol.buildHeaders(deviceCode, nowSec)
+            cachedHeaders.set(nowSec to fresh)
+            fresh
+        }
+    }
 
     override suspend fun checkUpdates(apps: List<LocalInstalledApp>): Map<String, StoreReleaseInfo> = buildMap {
         for (local in apps) {
@@ -38,7 +51,7 @@ class CoolapkStore : StoreSource {
     ): StoreDownloadSpec {
         val fresh = fetchDetail(app.packageName) ?: throw SourceException(SourceError.NotFound)
         if (fresh.versionCode != release.versionCode) throw SourceException(SourceError.NotFound)
-        val headers = withContext(Dispatchers.Default) { CoolapkProtocol.buildHeaders(deviceCode) }
+        val headers = currentHeaders()
         val url = "${CoolapkProtocol.API_BASE}/v6/apk/download".toHttpUrl().newBuilder()
             .addQueryParameter("pn", app.packageName)
             .addQueryParameter("aid", fresh.appId.toString())
@@ -65,7 +78,7 @@ class CoolapkStore : StoreSource {
     }
 
     private suspend fun fetchDetail(packageName: String): StoreReleaseInfo? {
-        val headers = withContext(Dispatchers.Default) { CoolapkProtocol.buildHeaders(deviceCode) }
+        val headers = currentHeaders()
         val url = "${CoolapkProtocol.API_BASE}/v6/apk/detail".toHttpUrl().newBuilder()
             .addQueryParameter("id", packageName)
             .build()

@@ -62,6 +62,7 @@ class ApkDownloader(
                 }
                 val body = response.body
                 val total = body.contentLength().takeIf { it > 0 } ?: expectedSize
+                if (total > expectedSize) checkDiskSpace(dest, total)
                 body.byteStream().use { input ->
                     streamToFile(input, dest, total, ctx, onProgress)
                 }
@@ -80,8 +81,7 @@ class ApkDownloader(
             call.execute().use(read)
         } catch (e: IOException) {
             coroutineContext.ensureActive()
-            val error = if (e is InterruptedIOException) SourceError.Timeout else SourceError.NetworkUnreachable
-            throw SourceException(error, e)
+            rethrowMapped(e)
         } finally {
             handle?.dispose()
         }

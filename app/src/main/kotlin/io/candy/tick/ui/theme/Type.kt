@@ -99,7 +99,7 @@ val CandyTextStyles: TextStyles = defaultTextStyles(
     ),
 )
 
-/** 等宽技术标识样式：版本号、短 SHA、子文档路径、错误码（带 tnum 防数字跳动）。 */
+/** 等宽技术标识样式：短 SHA、文件名、仓库路径、子文档路径、错误码（带 tnum 防数字跳动）。 */
 val MonoTokenStyle = TextStyle(
     fontFamily = FontFamily.Monospace,
     fontSize = 12.5.sp,

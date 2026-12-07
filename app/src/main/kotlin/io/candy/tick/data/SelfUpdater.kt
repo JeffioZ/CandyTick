@@ -481,7 +481,9 @@ class SelfUpdater(
                                 installFailedTag = saved.tag
                                 _state.value = State.Failed(Reason.INSTALL, saved.tag, saved)
                                 val settings = store.state.value.settings
-                                if (settings.notificationsEnabled) Notifications.notifySelfUpdateReady(context.forAppLanguage(settings.language), saved.tag)
+                                if (settings.notificationsEnabled && !isAppVisible()) {
+                                    Notifications.notifySelfUpdateReady(context.forAppLanguage(settings.language), saved.tag)
+                                }
                             }
                             else -> Unit
                         }

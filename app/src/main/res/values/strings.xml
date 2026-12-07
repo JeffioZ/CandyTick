@@ -513,8 +513,6 @@
     <string name="store_settings_other_stores_section">Third-party &amp; open-source stores</string>
     <string name="store_settings_data_note_action">Data info</string>
     <string name="store_settings_data_note_title">Data &amp; privacy</string>
-    <string name="store_settings_hide_home_card">Hide home card when no updates are found</string>
-    <string name="store_settings_hide_home_card_desc">Update checks continue</string>
     <string name="store_sources_multi">%1$s · %2$d sources</string>
     <string name="list_separator">, </string>
     <string name="store_settings_behavior_section">Check settings</string>
@@ -533,8 +531,8 @@
     <string name="store_metered_over_200_desc">Confirm before downloading packages over 200 MB (recommended)</string>
     <string name="store_metered_always_ask">Always</string>
     <string name="store_metered_always_ask_desc">Always confirm before downloading on mobile data</string>
-    <string name="store_settings_master_toggle">Local app updates</string>
-    <string name="store_settings_master_toggle_desc">Hides the Store tab and pauses checks when off</string>
+    <string name="store_settings_master_toggle">Installed app updates</string>
+    <string name="store_settings_master_toggle_desc">Hides the Stores tab and pauses checks when off</string>
     <string name="store_settings_excluded_apps">Excluded apps</string>
     <string name="store_settings_excluded_apps_desc">Excluded from update checks</string>
     <string name="store_settings_excluded_short">%1$d</string>
@@ -584,7 +582,6 @@
     <string name="store_checking_progress">Checking sources (%1$d/%2$d)…</string>
     <string name="store_checking_progress_names">Checking (%1$d/%2$d): %3$s…</string>
     <string name="store_checking_empty_title">Checking for updates…</string>
-    <string name="store_checking_empty_desc">Checking enabled sources for updates…</string>
     <string name="store_empty_updatable_title">No available updates found</string>
     <string name="store_empty_updatable_desc">Only enabled sources were checked</string>
     <string name="store_recheck_now">Check for updates</string>
@@ -647,7 +644,6 @@
     <string name="store_not_checked_yet">No update check yet</string>
     <string name="store_check_retry_hint">Check your connection and make sure CandyTick can read your app list, then try again.</string>
     <string name="store_no_eligible_source">Enabled sources don’t support checking this app</string>
-    <string name="store_update_all">Update all</string>
     <string name="store_batch_started">Updates started</string>
     <string name="store_pin_source">Always use this source</string>
     <string name="store_use_automatic">Use automatic source selection</string>
@@ -703,7 +699,6 @@
         <item quantity="one">%1$d app</item>
         <item quantity="other">%1$d apps</item>
     </plurals>
-    <string name="store_cancel_all_downloads">Cancel all downloads</string>
     <plurals name="store_cancel_all_downloads_toast">
         <item quantity="one">Canceled %1$d download</item>
         <item quantity="other">Canceled %1$d downloads</item>
@@ -713,7 +708,6 @@
         <item quantity="one">Ignored %1$d update</item>
         <item quantity="other">Ignored %1$d updates</item>
     </plurals>
-    <string name="store_unskip_all">Stop ignoring all</string>
     <plurals name="store_unskip_all_toast">
         <item quantity="one">Restored %1$d update</item>
         <item quantity="other">Restored %1$d updates</item>

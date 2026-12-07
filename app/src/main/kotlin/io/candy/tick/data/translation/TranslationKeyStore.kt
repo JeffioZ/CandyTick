@@ -55,12 +55,13 @@ class TranslationKeyStore(private val noBackupDir: File) {
             }
             return deleted
         }
-        var ok = writeEncryptedToDisk(cleaned)
-        if (!ok) {
-            // 若旧 AndroidKeyStore 密钥因系统安全策略失效，删旧别名重建后重试一次
+        var outcome = writeEncryptedToDisk(cleaned)
+        if (outcome == WriteOutcome.CryptoFailure) {
+            // 仅在 AndroidKeyStore 密钥/加密异常时删旧别名重建重试，避免磁盘满等 IO 失败误删既有密钥
             deleteKeyAlias()
-            ok = writeEncryptedToDisk(cleaned)
+            outcome = writeEncryptedToDisk(cleaned)
         }
+        val ok = outcome == WriteOutcome.Success
         if (ok) {
             cachedKey = cleaned
             loaded = true
@@ -104,27 +105,34 @@ class TranslationKeyStore(private val noBackupDir: File) {
         }
     }
 
-    private fun writeEncryptedToDisk(plain: String): Boolean {
+    private enum class WriteOutcome { Success, CryptoFailure, IoFailure }
+
+    private fun writeEncryptedToDisk(plain: String): WriteOutcome {
         var tmp: File? = null
         return try {
-            val key = getOrCreateKey() ?: return false
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, key)
-            val iv = cipher.iv
-            if (iv == null || iv.size != IV_LENGTH) return false
-            val cipherText = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
-            val payload = ByteArray(iv.size + cipherText.size)
-            System.arraycopy(iv, 0, payload, 0, iv.size)
-            System.arraycopy(cipherText, 0, payload, iv.size, cipherText.size)
+            val payload = try {
+                val key = getOrCreateKey() ?: return WriteOutcome.CryptoFailure
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.ENCRYPT_MODE, key)
+                val iv = cipher.iv
+                if (iv == null || iv.size != IV_LENGTH) return WriteOutcome.CryptoFailure
+                val cipherText = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
+                ByteArray(iv.size + cipherText.size).also { out ->
+                    System.arraycopy(iv, 0, out, 0, iv.size)
+                    System.arraycopy(cipherText, 0, out, iv.size, cipherText.size)
+                }
+            } catch (_: Exception) {
+                return WriteOutcome.CryptoFailure
+            }
             file.parentFile?.mkdirs()
             tmp = File(file.parentFile, "$FILE_NAME.${System.nanoTime()}.tmp")
             tmp.writeBytes(payload)
             if (!tmp.renameTo(file)) {
                 file.writeBytes(payload)
             }
-            true
+            WriteOutcome.Success
         } catch (_: Exception) {
-            false
+            WriteOutcome.IoFailure
         } finally {
             tmp?.let { if (it.exists()) runQuietly { it.delete() } }
         }

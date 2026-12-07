@@ -114,7 +114,7 @@ fun CandyCard(
     borderColor: Color = MiuixTheme.colorScheme.outline,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(cornerRadius)
+    val shape = androidx.compose.runtime.remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     Card(
         modifier = modifier.border(BorderStroke(CandyStroke.Hairline, borderColor), shape),
         cornerRadius = cornerRadius,

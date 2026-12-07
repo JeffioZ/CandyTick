@@ -512,6 +512,7 @@ private fun BranchChip(
         modifier
             .clickable(interactionSource = pressSrc, indication = null, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = a11y }
+            .padding(vertical = 4.dp)
             .clip(CircleShape)
             .background(pressBg, CircleShape)
             .padding(start = 8.dp, top = 3.dp, end = 6.dp, bottom = 3.dp)

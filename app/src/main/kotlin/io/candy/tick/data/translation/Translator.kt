@@ -319,10 +319,15 @@ class Translator(
                 lastErr = "E-PARSE"
                 continue
             }
+            var matched = false
             for (i in chunk.indices) {
                 val translated = map[i]?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+                matched = true
                 cache.put(targetLang, cfg.model, chunk[i], translated)
                 result[chunk[i]] = translated
+            }
+            if (!matched) {
+                lastErr = "E-PARSE"
             }
         }
         return BatchResult(result, errorCode = if (result.isEmpty()) lastErr else null)
@@ -431,6 +436,8 @@ class Translator(
                 if (delivered.isNotEmpty()) {
                     anySucceeded = true
                     onChunkTranslated(delivered)
+                } else {
+                    lastErr = "E-PARSE"
                 }
             }
         }
@@ -559,6 +566,10 @@ class Translator(
             }
 
             override fun onResponse(call: Call, response: Response) {
+                if (!cont.isActive) {
+                    response.close()
+                    return
+                }
                 try {
                     val result = response.use(read)
                     if (cont.isActive) cont.resume(result)

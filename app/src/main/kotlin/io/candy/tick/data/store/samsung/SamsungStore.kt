@@ -48,6 +48,10 @@ class SamsungStore(
     )
 
     private val cachedMeta = ConcurrentHashMap<String, CachedMeta>()
+
+    override fun clearMemoryCache() {
+        cachedMeta.clear()
+    }
     private val endpointMutex = Mutex()
     @Volatile
     private var cachedEndpoint: String? = null

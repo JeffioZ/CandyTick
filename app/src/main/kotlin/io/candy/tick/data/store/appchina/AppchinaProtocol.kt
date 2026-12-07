@@ -50,9 +50,16 @@ internal object AppchinaProtocol {
     }
 
     fun parseDetailPage(html: String, fallback: StoreReleaseInfo): StoreReleaseInfo {
-        val url = downloadRegex.find(html)?.groupValues?.get(1)
+        val extractedUrl = downloadRegex.find(html)?.groupValues?.get(1)
             ?.replace("&amp;", "&")
             ?.let(StoreHttp::upgradeToHttps)
+        if (extractedUrl != null) {
+            val detailVer = pkgVerRegex.find(extractedUrl)?.groupValues?.get(1)?.toLongOrNull()
+            if (detailVer != null && detailVer != fallback.versionCode) {
+                return fallback
+            }
+        }
+        val url = extractedUrl
             ?.takeIf { pkgVerRegex.find(it)?.groupValues?.get(1)?.toLongOrNull() == fallback.versionCode }
             ?: fallback.downloadUrl
         val verName = versionMetaRegex.find(html)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }

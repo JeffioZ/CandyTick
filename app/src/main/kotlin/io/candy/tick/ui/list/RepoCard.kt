@@ -160,6 +160,7 @@ internal fun RepoCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clickable(
                             onClickLabel = stringResource(if (expanded) R.string.collapse_details else R.string.expand_details),
                             role = androidx.compose.ui.semantics.Role.Button,
@@ -578,7 +579,7 @@ private fun ExpandedDetails(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                io.candy.tick.ui.common.LoadingDots(dotSize = 5.dp)
+                io.candy.tick.ui.common.LoadingDots(dotSize = 5.dp, contentDescription = null)
                 Text(
                     text = stringResource(R.string.card_refreshing),
                     style = MiuixTheme.textStyles.footnote1,
@@ -623,7 +624,7 @@ private fun ExpandedDetails(
                 modifier = Modifier.height(16.dp), // 与替换后的提交行等高，加载→内容不跳
                 contentAlignment = Alignment.CenterStart,
             ) {
-                io.candy.tick.ui.common.LoadingDots(dotSize = 5.dp)
+                io.candy.tick.ui.common.LoadingDots(dotSize = 5.dp, contentDescription = null)
             }
             else -> {
                 extras?.commits?.take(3)?.forEachIndexed { index, commit ->

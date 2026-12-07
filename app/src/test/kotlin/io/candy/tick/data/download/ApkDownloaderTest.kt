@@ -1,9 +1,20 @@
 package io.candy.tick.data.download
 
+import io.candy.tick.data.SourceError
+import io.candy.tick.data.SourceException
 import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.io.InputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
+import okio.buffer
+import okio.source
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,6 +43,7 @@ class ApkDownloaderTest {
         assertEquals(payload.size.toLong(), written)
         assertArrayEquals(payload, dest.readBytes())
         assertTrue(seen.isNotEmpty())
+        assertTrue(seen.zipWithNext().all { (a, b) -> a <= b })
         assertEquals(1f, seen.last(), 0.0001f)
     }
 
@@ -75,5 +87,36 @@ class ApkDownloaderTest {
         assertEquals(DownloadKey.SelfUpdate, DownloadKey.fromRepoId(null))
         assertEquals(DownloadKey.Repo(42L), DownloadKey.fromRepoId(42L))
         assertEquals(DownloadKey.Store("com.example.app"), DownloadKey.Store("com.example.app"))
+    }
+
+    @Test
+    fun `download maps ENOSPC IOException during streaming to StorageFull`() = runBlocking {
+        val failingStream = object : InputStream() {
+            override fun read(): Int = throw IOException("write failed: ENOSPC (No space left on device)")
+            override fun read(b: ByteArray, off: Int, len: Int): Int =
+                throw IOException("write failed: ENOSPC (No space left on device)")
+        }
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(
+                        failingStream.source().buffer()
+                            .asResponseBody("application/octet-stream".toMediaType(), -1L),
+                    )
+                    .build()
+            }
+            .build()
+        val downloader = ApkDownloader(client)
+        val dest = tempFolder.newFile("enospc.apk")
+        try {
+            downloader.download("https://example.test/app.apk", dest)
+            fail("Expected StorageFull")
+        } catch (e: SourceException) {
+            assertEquals(SourceError.StorageFull, e.error)
+        }
     }
 }

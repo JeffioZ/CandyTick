@@ -23,19 +23,45 @@ class InstalledAppCache(private val appContext: Context) {
     private val mutex = Mutex()
     @Volatile
     private var loadedForSystemFlag: Boolean? = null
+    @Volatile
+    private var lastScanElapsedMs: Long = 0L
 
     suspend fun ensureLoaded(includeSystemApps: Boolean) {
         if (loadedForSystemFlag == includeSystemApps) return
-        refresh(includeSystemApps)
+        mutex.withLock {
+            if (loadedForSystemFlag == includeSystemApps) return
+            refreshLocked(includeSystemApps)
+        }
     }
 
     suspend fun refresh(includeSystemApps: Boolean): InstalledAppScan = mutex.withLock {
+        refreshLocked(includeSystemApps)
+    }
+
+    /** 短时间内（如冷启动双触发）同参数已刚扫过时直接复用最新快照，避免重复全量扫描 PackageManager。 */
+    suspend fun refreshIfStale(includeSystemApps: Boolean, minIntervalMs: Long = 2_000L): InstalledAppScan = mutex.withLock {
+        val current = _scan.value
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (current != null &&
+            loadedForSystemFlag == includeSystemApps &&
+            lastScanElapsedMs > 0L &&
+            now - lastScanElapsedMs < minIntervalMs
+        ) {
+            return@withLock current
+        }
+        refreshLocked(includeSystemApps)
+    }
+
+    private suspend fun refreshLocked(includeSystemApps: Boolean): InstalledAppScan {
         val scanned = withContext(Dispatchers.IO) {
             InstalledAppScanner.scan(appContext, includeSystemApps = includeSystemApps)
         }
         loadedForSystemFlag = includeSystemApps.takeIf { scanned.complete }
+        if (scanned.complete) {
+            lastScanElapsedMs = android.os.SystemClock.elapsedRealtime()
+        }
         _scan.value = scanned
-        scanned
+        return scanned
     }
 }
 

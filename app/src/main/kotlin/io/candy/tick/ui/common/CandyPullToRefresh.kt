@@ -41,14 +41,15 @@ internal fun <T> CandyPullToRefresh(
     content: @Composable () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val latestRefreshing by androidx.compose.runtime.rememberUpdatedState(refreshing)
     // 初始恒为 false：切走再切回页面时若后台仍在刷新，不重播一遍「下拉展开→刷新完成」动画
-    var headerRefreshing by remember(requestState, refreshing) { mutableStateOf(false) }
+    var headerRefreshing by remember(requestState) { mutableStateOf(false) }
     // 最短显示：失败/304 来得快时刷新头一闪而过（loading 反馈要匹配等待、避免闪烁）。
-    var busySince by remember(requestState, refreshing) { mutableLongStateOf(0L) }
-    LaunchedEffect(requestState, refreshing) {
-        var armed = !refreshing(requestState.value)
+    var busySince by remember(requestState) { mutableLongStateOf(0L) }
+    LaunchedEffect(requestState) {
+        var armed = !latestRefreshing(requestState.value)
         requestState.collect {
-            if (refreshing(it)) {
+            if (latestRefreshing(it)) {
                 if (armed && !headerRefreshing) {
                     busySince = android.os.SystemClock.elapsedRealtime()
                     headerRefreshing = true
@@ -79,7 +80,7 @@ internal fun <T> CandyPullToRefresh(
         },
         pullToRefreshState = pullToRefreshState,
         topAppBarScrollBehavior = topAppBarScrollBehavior,
-        contentPadding = PaddingValues(top = topOffset + 2.dp),
+        contentPadding = PaddingValues(top = topOffset + 6.dp),
         color = scheme.primaryVariant, // 薄荷主色：与全应用活动色统一
         refreshTexts = listOf(
             stringResource(R.string.refresh_pull),

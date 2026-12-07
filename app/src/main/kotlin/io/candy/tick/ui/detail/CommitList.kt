@@ -11,15 +11,19 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
@@ -311,11 +315,11 @@ private fun CommitSegmentedRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
+                .padding(start = 14.dp, top = 11.dp, end = 14.dp, bottom = 5.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             // 第一行：提交首行标题（支持一键翻译过渡）
-            val shownTitle = translatedTexts[title] ?: title
+            val shownTitle = translatedTexts[title.trim()] ?: title
             AnimatedContent(
                 targetState = shownTitle,
                 transitionSpec = {
@@ -348,7 +352,7 @@ private fun CommitSegmentedRow(
                     modifier = Modifier.weight(1f),
                 )
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (body != null) {
@@ -360,54 +364,74 @@ private fun CommitSegmentedRow(
                         } else {
                             Modifier.border(CandyStroke.Hairline, scheme.outline, ellipsisShape)
                         }
+                        val ellipsisPress = remember { MutableInteractionSource() }
                         Box(
                             modifier = Modifier
-                                .clip(ellipsisShape)
-                                .background(ellipsisBg, ellipsisShape)
-                                .then(ellipsisBorder)
+                                .heightIn(min = 40.dp)
                                 .clickable(
+                                    interactionSource = ellipsisPress,
+                                    indication = null,
                                     role = Role.Button,
                                     onClickLabel = stringResource(
                                         if (bodyExpanded) R.string.commit_collapse_details else R.string.commit_expand_details,
                                     ),
                                     onClick = onToggleBody,
-                                )
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = "···",
-                                style = MonoTokenStyle.copy(fontWeight = FontWeight.Bold),
-                                color = ellipsisFg,
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(ellipsisShape)
+                                    .background(ellipsisBg, ellipsisShape)
+                                    .then(ellipsisBorder)
+                                    .indication(ellipsisPress, LocalIndication.current)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "···",
+                                    style = MonoTokenStyle.copy(fontWeight = FontWeight.Bold),
+                                    color = ellipsisFg,
+                                )
+                            }
                         }
                     }
                     val shaShape = RoundedCornerShape(CandyRadius.Badge)
-                    Row(
+                    val shaPress = remember { MutableInteractionSource() }
+                    Box(
                         modifier = Modifier
-                            .clip(shaShape)
-                            .background(scheme.surfaceContainerHigh, shaShape)
-                            .border(CandyStroke.Hairline, scheme.outline, shaShape)
+                            .heightIn(min = 40.dp)
                             .clickable(
+                                interactionSource = shaPress,
+                                indication = null,
                                 role = Role.Button,
                                 onClickLabel = stringResource(R.string.action_copy_item, shaLabel),
                                 onClick = { copyTextWithFeedback(context, haptic, shaLabel, commit.sha) },
-                            )
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_clipboard),
-                            contentDescription = null,
-                            tint = scheme.onBackgroundVariant,
-                            modifier = Modifier.size(12.dp),
-                        )
-                        Text(
-                            text = shortSha,
-                            style = MonoTokenStyle,
-                            color = scheme.primaryVariant,
-                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(shaShape)
+                                .background(scheme.surfaceContainerHigh, shaShape)
+                                .border(CandyStroke.Hairline, scheme.outline, shaShape)
+                                .indication(shaPress, LocalIndication.current)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_clipboard),
+                                contentDescription = null,
+                                tint = scheme.onBackgroundVariant,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = shortSha,
+                                style = MonoTokenStyle,
+                                color = scheme.primaryVariant,
+                            )
+                        }
                     }
                 }
             }

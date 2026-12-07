@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,7 +34,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
-import io.candy.tick.ui.theme.MonoTokenStyle
 import io.candy.tick.util.VersionCompare
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -105,7 +105,10 @@ fun VersionStatusLine(remoteTag: String, installed: String?, comparison: Int?, m
     }
     val stackedLines: Pair<String, String>? = if (highlight && local != null) local to "→ $release" else null
     val textStyle = if (highlight) {
-        MonoTokenStyle.copy(fontWeight = FontWeight.Medium)
+        MiuixTheme.textStyles.footnote1.copy(
+            fontWeight = FontWeight.Medium,
+            fontFeatureSettings = "tnum",
+        )
     } else {
         MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum")
     }
@@ -246,30 +249,54 @@ private fun VersionRow(
     onSecondarySurface: Boolean = false,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val versionStyle = MiuixTheme.textStyles.footnote1.copy(
+        fontWeight = FontWeight.Medium,
+        fontFeatureSettings = "tnum",
+    )
     Row(
         modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
-            label,
-            modifier = Modifier.width(labelWidth),
-            softWrap = false,
-            style = MiuixTheme.textStyles.footnote1,
-            color = scheme.onBackgroundVariant,
-        )
-        FlowRow(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
+        if (status == null) {
+            Text(
+                label,
+                modifier = Modifier.width(labelWidth),
+                softWrap = false,
+                style = MiuixTheme.textStyles.footnote1,
+                color = scheme.onBackgroundVariant,
+            )
             Text(
                 text = VersionCompare.displayVersion(version),
-                style = MonoTokenStyle,
+                modifier = Modifier.weight(1f),
+                style = versionStyle,
                 color = scheme.onBackground,
             )
-            if (status != null) {
+        } else {
+            Box(
+                modifier = Modifier
+                    .width(labelWidth)
+                    .heightIn(min = 20.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    label,
+                    softWrap = false,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = scheme.onBackgroundVariant,
+                )
+            }
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = VersionCompare.displayVersion(version),
+                    style = versionStyle,
+                    color = scheme.onBackground,
+                )
                 VersionStatusPill(
                     text = status,
                     tone = statusTone,

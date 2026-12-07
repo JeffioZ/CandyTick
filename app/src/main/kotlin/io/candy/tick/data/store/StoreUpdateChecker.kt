@@ -162,7 +162,8 @@ class StoreUpdateChecker(
         var scopeChanged = false
         val saved = stateStore.updateAndConfirm { cur ->
             val currentPrefs = cur.settings.storePrefs
-            if (prefs.enabledStores.toSet() != currentPrefs.enabledStores.toSet() ||
+            if (!currentPrefs.enabled ||
+                prefs.enabledStores.toSet() != currentPrefs.enabledStores.toSet() ||
                 prefs.includeSystemApps != currentPrefs.includeSystemApps || prefs.excludedPackages != currentPrefs.excludedPackages ||
                 (StoreCatalog.ID_FDROID in ids && prefs.fdroidMirror != currentPrefs.fdroidMirror)
             ) {

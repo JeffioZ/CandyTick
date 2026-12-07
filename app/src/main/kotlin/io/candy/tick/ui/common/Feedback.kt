@@ -372,6 +372,7 @@ fun FeedbackHost() {
                                             SpanStyle(
                                                 fontSize = errorCodeFontSize,
                                                 fontFamily = FontFamily.Monospace,
+                                                fontFeatureSettings = "tnum",
                                                 color = scheme.onSurfaceContainerVariant,
                                             ),
                                         ) {

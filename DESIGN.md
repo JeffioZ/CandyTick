@@ -12,7 +12,7 @@
 ### 1.1 产品定位与扩展边界
 CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应用商店更新聚合工具，具备持续迭代与多源扩展定位。所有 UI 改版必须尊重以下架构边界，**严禁将扩展入口或状态逻辑写死/删减**：
 - **路由与大屏容器（`AppNavHost`）：** 完整保留 8 条 Navigation 3 路由（`RouteHome`、`RouteAdd`、`RouteDetail`、`RoutePreview`、`RouteStoreUpdates`、`RouteStoreSettings`、`RouteSettings`、`RouteOpenSourceLicenses`），维持全局 640dp 内容列居中策略，保证手机、折叠屏与平板自动获得舒适行长。
-- **多源扩展槽位：** 保留 `SourceProvider`（`provider` 字段）与 `StoreCatalog`（11+ 应用商店协议与优先级配置）的 UI 展示与筛选扩展能力。
+- **多源扩展槽位：** 保留 `SourceProvider`（`provider` 字段）与 `StoreCatalog`（13 家应用商店协议与优先级配置）的 UI 展示与筛选扩展能力。
 - **核心交互能力：** 保留中英文热切换（不重建 Activity）、三档桌面图标切换、首页五种排序/置顶/内联搜索/滑删撤销、详情三 Tab（README/Releases/Commits）及 DOM 流式翻译、全局自更新浮层（`UpdateSheet`）与顶层反馈宿主（`FeedbackHost`）。
 
 ### 1.2 WebView 与全应用统一实底体系（铁律）
@@ -234,7 +234,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 | **卡片与表面** | `Card(colors = CardDefaults.defaultColors(...), cornerRadius = 16.dp)`、`Surface`、`HorizontalDivider`、`VerticalDivider` | 默认 `Card` 无边框，统一在应用层 `CandyCard` 封装中叠加 `0.5dp` `outline` 极细描边（深浅主题自适应）以强化实底清晰度 |
 | **浮层与弹窗** | `OverlayBottomSheet` / `WindowBottomSheet`、`OverlayDialog` / `WindowDialog`、`OverlayListPopup` / `WindowListPopup` | **彻底禁用 `GlassBottomSheet` 与 `LayerBackdrop`**；应用层 `CandySheet` 统一基于 `OverlayBottomSheet` 的纯实底 L3 容器（`containerColor = L3` + 顶部 `0.5dp` 描边 + 轻阴影），深色浮层内卡片使用 L1 `#171A20`（`sheetCardColor()`）拉开层次 |
 | **输入与表单** | `TextField`（支持 `String` / `TextFieldValue` / `TextFieldState`）、`SearchBar`、`Switch`、`Checkbox`、`RadioButton`、`Slider` | `miuix` 原生 `TextField` 未聚焦时描边为 `0dp`，保留应用层 `CandyTextField` 封装并读取 `MiuixTheme.colorScheme.outline` 绘制 `0.5dp` 未聚焦描边与 `1.5dp` `Primary` 聚焦描边 |
-| **导航与页签** | `TabRow`、`TabRowWithContour`、`NavigationBar`、`NavigationRail`、`BreadcrumbBar` | 分段 Tab 采用实底轨道（L2）+ 实底滑块（L1/L3 + 轻描边）；`HomeShellScreen` 承载底部导航栏（首页 / 本机应用更新 / 设置） |
+| **导航与页签** | `TabRow`、`TabRowWithContour`、`NavigationBar`、`NavigationRail`、`BreadcrumbBar` | 分段 Tab 采用实底轨道（L2）+ 实底滑块（L1/L3 + 轻描边）；`HomeShellScreen` 承载底部导航栏（订阅 / 商店 / 发现），设置入口位于顶栏右上角 |
 | **按钮与反馈** | `Button`、`TextButton`、`IconButton`、`PullToRefresh`、`LinearProgressIndicator`、`CircularProgressIndicator`、`InfiniteProgressIndicator`、`SnackbarHost` / `Snackbar`、`Badge`、`ScrollBar` | `FeedbackHost` 保留现有独立实现，已收敛为纯实底 L3 + `0.5dp` 描边 + 轻阴影；高亮主色按钮（`PrimaryButton` / `DangerButton` / `StoreSummaryActionPill`）在深色下覆写为 `CandyIndication(Color.Black, 0.14f)` 压暗 |
 | **依赖清理状态** | 仅保留 `miuix-ui` | 已移除 `libs.miuix.glass` 依赖及 `AndroidManifest.xml` 中为 `miuix-blur` 保留的 `tools:overrideLibrary` |
 
@@ -242,7 +242,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 
 ## 7. 页面级设计落点基线
 
-1. **主壳层与首页（`HomeShellScreen` / `ListScreen`）：** 底部导航栏（首页 / 本机应用更新 / 设置；当商店总开关关闭或无启用源时自动隐藏商店 Tab）+ L0 顶栏（配 20dp 羽化）+ 顶部紧凑商店更新聚合卡 + 订阅仓库卡片列表（L1 实底 + `0.5dp` 描边，支持多关键词 AND 搜索）。
+1. **主壳层与首页（`HomeShellScreen` / `ListScreen`）：** 底部导航栏（订阅 / 商店 / 发现；当商店总开关关闭时自动隐藏商店 Tab，设置入口位于顶栏右上角）+ L0 顶栏（配 20dp 羽化）+ 顶部紧凑商店更新聚合卡 + 订阅仓库卡片列表（L1 实底 + `0.5dp` 描边，支持多关键词 AND 搜索）。
 2. **添加与发现（`AddScreen`）：** 顶部高对比实底搜索输入条（含图标样式粘贴按钮）+ 清晰分隔的直达预览与热门发现卡片。
 3. **仓库详情与预览（`DetailScreen`）：** 顶栏 + 仓库信息头（48dp 头像与首页零跳动、`AppLinkRow` L2 轻胶囊）+ 实底分段 Tab（README / Releases / Commits）；README 卡与 `ReadmeWebView` 严格共享 L1 底色零接缝。
 4. **多商店更新与设置（`StoreUpdatesScreen` / `StoreSettingsScreen`）：** 顶部总开关（六大 OEM 新装默认开启并启用本机厂商商店，其他品牌默认关闭）+ 扫描进度条/筛选 Tab + 应用更新卡（48dp 汇总行动胶囊热区与深色压暗反馈）。

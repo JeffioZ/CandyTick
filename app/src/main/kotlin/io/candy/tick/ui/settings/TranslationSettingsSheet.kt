@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -102,16 +103,17 @@ internal fun TranslationSettingsSheet(
     val urlFocus = remember { FocusRequester() }
     val modelFocus = remember { FocusRequester() }
 
-    var providerId by remember { mutableStateOf(config.providerId) }
-    var baseUrl by remember { mutableStateOf(config.baseUrl) }
-    var model by remember { mutableStateOf(config.model) }
-    var customUrlDraft by remember { mutableStateOf("") }
-    var customModelDraft by remember { mutableStateOf("") }
-    var apiKey by remember { mutableStateOf("") }
-    var keyEdited by remember { mutableStateOf(false) }
+    var providerId by rememberSaveable { mutableStateOf(config.providerId) }
+    var baseUrl by rememberSaveable { mutableStateOf(config.baseUrl) }
+    var model by rememberSaveable { mutableStateOf(config.model) }
+    var customUrlDraft by rememberSaveable { mutableStateOf("") }
+    var customModelDraft by rememberSaveable { mutableStateOf("") }
+    var apiKey by rememberSaveable { mutableStateOf("") }
+    var keyEdited by rememberSaveable { mutableStateOf(false) }
+    var loadedForOpen by rememberSaveable { mutableStateOf(false) }
     var loadingKey by remember { mutableStateOf(false) }
     var keyVisible by remember { mutableStateOf(false) }
-    var advancedOpen by remember { mutableStateOf(false) }
+    var advancedOpen by rememberSaveable { mutableStateOf(false) }
     var verifying by remember { mutableStateOf(false) }
     var removingInProgress by remember { mutableStateOf(false) }
     var verifyJob by remember { mutableStateOf<Job?>(null) }
@@ -139,8 +141,14 @@ internal fun TranslationSettingsSheet(
         if (!show) {
             cancelPendingVerify()
             loadingKey = false
+            loadedForOpen = false
             return@LaunchedEffect
         }
+        if (loadedForOpen) {
+            // 配置变更（如旋转/折叠屏展开）后保留用户未保存草稿，不覆盖输入
+            return@LaunchedEffect
+        }
+        loadedForOpen = true
         providerId = config.providerId
         baseUrl = config.baseUrl
         model = config.model

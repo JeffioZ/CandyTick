@@ -53,7 +53,6 @@ import io.candy.tick.data.SelfUpdater
 import io.candy.tick.data.SourceError
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
-import io.candy.tick.ui.theme.MonoTokenStyle
 import io.candy.tick.util.CountFormat
 import io.candy.tick.util.ReleaseNotes
 import io.candy.tick.util.VersionCompare
@@ -190,8 +189,11 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
     val loadedLocal = localChangelog as? SelfUpdater.LocalChangelog.Loaded
     val activeNotes = release?.notes ?: matchedMeta?.notes
     val activePublishedAt = release?.publishedAt ?: matchedMeta?.publishedAt
-    val downloadedFileSize = remember(downloaded?.file) {
-        downloaded?.file?.length()?.takeIf { it > 0L }
+    val downloadedFileSize by androidx.compose.runtime.produceState<Long?>(initialValue = null, downloaded?.file) {
+        val file = downloaded?.file
+        value = if (file == null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            file.length().takeIf { it > 0L }
+        }
     }
     val activeSizeBytes = release?.asset?.size?.takeIf { it > 0L }
         ?: downloadedFileSize
@@ -450,6 +452,7 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
 
                             phase is SelfUpdater.State.Downloading -> DownloadProgress(
                                 progress = phase.progress,
+                                sizeBytes = activeSizeBytes ?: 0L,
                                 trackColor = if (io.candy.tick.ui.theme.LocalDarkTheme.current) {
                                     MiuixTheme.colorScheme.surfaceContainer
                                 } else {
@@ -663,7 +666,10 @@ private fun UpdateVersionBanner(
         ) { tag ->
             Text(
                 text = tag,
-                style = MonoTokenStyle.copy(fontWeight = FontWeight.Bold),
+                style = MiuixTheme.textStyles.footnote1.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum",
+                ),
                 color = scheme.primaryVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

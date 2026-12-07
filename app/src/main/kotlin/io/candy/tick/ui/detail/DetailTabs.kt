@@ -90,32 +90,47 @@ internal fun DetailTabs(
     ) {
         val density = LocalDensity.current
         val measurer = rememberTextMeasurer()
-        val style = MiuixTheme.textStyles.body2
+        val style = MiuixTheme.textStyles.body2.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
         val tabCount = DetailViewModel.DetailTab.entries.size
-        val textSpace = with(density) {
-            (constraints.maxWidth / tabCount - 2 * TabHorizontalPadding.roundToPx()).coerceAtLeast(1)
-        }
-        val iconSpace = with(density) { TabIconWidth.roundToPx() + TabIconGap.roundToPx() }
-        fun fitsWithIcons(vararg labels: String): Boolean =
-            labels.maxOf { measurer.measure(it, style, softWrap = false).size.width } + iconSpace <= textSpace
-
         val readme = stringResource(R.string.detail_readme)
         val releases = stringResource(R.string.detail_releases)
         val commits = stringResource(R.string.detail_commits)
-        val useFullNames = fitsWithIcons(readme, releases, commits)
-        val readmeLabel = readme
-        val releaseLabel = if (useFullNames) releases else stringResource(R.string.detail_releases_short)
-        val commitLabel = if (useFullNames) commits else stringResource(R.string.detail_commits_short)
-        val showIcons = useFullNames || fitsWithIcons(readmeLabel, releaseLabel, commitLabel)
-        val textBounds = Constraints(maxWidth = (if (showIcons) textSpace - iconSpace else textSpace).coerceAtLeast(1))
-        val textHeight = maxOf(
-            measurer.measure(readmeLabel, style, constraints = textBounds).size.height,
-            measurer.measure(releaseLabel, style, constraints = textBounds).size.height,
-            measurer.measure(commitLabel, style, constraints = textBounds).size.height,
-        )
-        val tabHeight = with(density) {
-            maxOf(48.dp, (textHeight + 2 * (TabInset.roundToPx() + TabVerticalPadding.roundToPx())).toDp())
+        val releasesShort = stringResource(R.string.detail_releases_short)
+        val commitsShort = stringResource(R.string.detail_commits_short)
+        val layoutMetrics = androidx.compose.runtime.remember(
+            constraints.maxWidth,
+            style,
+            readme,
+            releases,
+            commits,
+            releasesShort,
+            commitsShort,
+            density,
+        ) {
+            val textSpace = with(density) {
+                (constraints.maxWidth / tabCount - 2 * TabHorizontalPadding.roundToPx()).coerceAtLeast(1)
+            }
+            val iconSpace = with(density) { TabIconWidth.roundToPx() + TabIconGap.roundToPx() }
+            fun fitsWithIcons(vararg labels: String): Boolean =
+                labels.maxOf { measurer.measure(it, style, softWrap = false).size.width } + iconSpace <= textSpace
+
+            val useFull = fitsWithIcons(readme, releases, commits)
+            val rLabel = if (useFull) releases else releasesShort
+            val cLabel = if (useFull) commits else commitsShort
+            val icons = useFull || fitsWithIcons(readme, rLabel, cLabel)
+            val textBounds = Constraints(maxWidth = (if (icons) textSpace - iconSpace else textSpace).coerceAtLeast(1))
+            val textHeight = maxOf(
+                measurer.measure(readme, style, maxLines = 1, constraints = textBounds).size.height,
+                measurer.measure(rLabel, style, maxLines = 1, constraints = textBounds).size.height,
+                measurer.measure(cLabel, style, maxLines = 1, constraints = textBounds).size.height,
+            )
+            val computedHeight = with(density) {
+                maxOf(48.dp, (textHeight + 2 * (TabInset.roundToPx() + TabVerticalPadding.roundToPx())).toDp())
+            }
+            Triple(Triple(readme, rLabel, cLabel), icons, computedHeight)
         }
+        val (labelsTriple, showIcons, tabHeight) = layoutMetrics
+        val (readmeLabel, releaseLabel, commitLabel) = labelsTriple
         Row(
             Modifier.fillMaxWidth()
                 .drawBehind {
@@ -272,6 +287,8 @@ private fun DetailTab(
                 style = MiuixTheme.textStyles.body2.copy(
                     fontWeight = if (isSelected) androidx.compose.ui.text.font.FontWeight.Medium else androidx.compose.ui.text.font.FontWeight.Normal,
                 ),
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
         }

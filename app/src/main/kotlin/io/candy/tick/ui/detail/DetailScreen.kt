@@ -470,27 +470,40 @@ fun DetailScreen(
     val repo = state.repo
     val displayOwner = state.displayOwner
     val displayRepo = state.displayRepo
+    val displayProvider = state.displayProvider
     val hasRepoIdentity = displayOwner != null && displayRepo != null
-    val webUrl = remember(displayOwner, displayRepo) {
-        if (displayOwner != null && displayRepo != null) {
-            "https://github.com/${Uri.encode(displayOwner)}/${Uri.encode(displayRepo)}"
+    val webUrl = remember(displayProvider, displayOwner, displayRepo, state.previewInfo?.htmlUrl) {
+        val explicit = state.previewInfo?.htmlUrl?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+        if (explicit != null) {
+            explicit.trimEnd('/')
+        } else if (displayOwner != null && displayRepo != null) {
+            val host = when (displayProvider.lowercase()) {
+                "gitlab" -> "https://gitlab.com"
+                "codeberg" -> "https://codeberg.org"
+                else -> "https://github.com"
+            }
+            "$host/${Uri.encode(displayOwner)}/${Uri.encode(displayRepo)}"
         } else null
     }
     // ── 一键翻译（BYOK：未配置 API 密钥时隐藏按钮，配置后按需翻译可见内容与 README）──
     val translationSettingsFlow = remember(app) {
         app.container.appStateStore.state
-            .map { it.settings.language to it.settings.translationConfig.model.trim() }
+            .map { st ->
+                val cfg = st.settings.translationConfig
+                st.settings.language to "${cfg.providerId}|${cfg.baseUrl.trim()}|${cfg.model.trim()}"
+            }
             .distinctUntilChanged()
     }
     val initialTranslationSettings = remember(app) {
-        app.container.appStateStore.state.value.settings.let {
-            it.language to it.translationConfig.model.trim()
+        app.container.appStateStore.state.value.settings.let { st ->
+            val cfg = st.translationConfig
+            st.language to "${cfg.providerId}|${cfg.baseUrl.trim()}|${cfg.model.trim()}"
         }
     }
     val translationSettings by translationSettingsFlow.collectAsStateWithLifecycle(
         initialValue = initialTranslationSettings,
     )
-    val (appLanguage, translationModel) = translationSettings
+    val (appLanguage, translationConfigKey) = translationSettings
     val hasTranslationKey by app.container.translator.isConfigured.collectAsStateWithLifecycle()
     val targetLang = remember(appLanguage) {
         app.container.translator.resolveTargetLanguage(appLanguage)
@@ -499,15 +512,15 @@ fun DetailScreen(
     LaunchedEffect(hasTranslationKey) {
         if (!hasTranslationKey) translateEnabled = false
     }
-    LaunchedEffect(translationModel) {
+    LaunchedEffect(translationConfigKey) {
         readmeWebViewHolder.appliedLang = null
     }
     var translating by remember { mutableStateOf(false) }
     var readmeTranslating by remember { mutableStateOf(false) }
     val anyTranslating = translating || readmeTranslating
-    var failedBodies by remember(stateKey, targetLang, translationModel) { mutableStateOf<Set<String>>(emptySet()) }
-    var failedShortTexts by remember(stateKey, targetLang, translationModel) { mutableStateOf<Set<String>>(emptySet()) }
-    var translations by remember(stateKey, targetLang, translationModel) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var failedBodies by remember(stateKey, targetLang, translationConfigKey) { mutableStateOf<Set<String>>(emptySet()) }
+    var failedShortTexts by remember(stateKey, targetLang, translationConfigKey) { mutableStateOf<Set<String>>(emptySet()) }
+    var translations by remember(stateKey, targetLang, translationConfigKey) { mutableStateOf<Map<String, String>>(emptyMap()) }
     val translateFailedMsg = stringResource(R.string.detail_translate_failed)
     val visibleItemKeys by remember(detailListState) {
         derivedStateOf { detailListState.layoutInfo.visibleItemsInfo.map { it.key }.toSet() }
@@ -522,7 +535,7 @@ fun DetailScreen(
         translateEnabled,
         hasTranslationKey,
         targetLang,
-        translationModel,
+        translationConfigKey,
         tab,
         state.displayRepoId ?: stateKey,
     ) {
@@ -650,7 +663,7 @@ fun DetailScreen(
                         isError = true,
                         errorCode = lastErrCode ?: "E-TR",
                     )
-                    if (translations.isEmpty() && !readmeWebViewHolder.hasAppliedDomTranslations) {
+                    if (translations.isEmpty() && !readmeWebViewHolder.hasAppliedDomTranslations && !readmeTranslating) {
                         translateEnabled = false
                     }
                 }
@@ -939,11 +952,13 @@ fun DetailScreen(
                                 // 共用失败横幅（errorContainer 底 + 重试钮，与首页同构）；
                                 // 用户可不刷新只关提示（dismissBanner 由此接线）
                                 if (error == SourceError.BranchUnavailable) {
-                                    io.candy.tick.ui.common.InlineErrorRow(
-                                        message = stringResource(R.string.branch_unavailable),
-                                        onRetry = { vm.setBranch(null) },
-                                        actionLabel = stringResource(R.string.branch_use_default),
-                                    )
+                                    Box(Modifier.padding(top = 10.dp)) {
+                                        io.candy.tick.ui.common.InlineErrorRow(
+                                            message = stringResource(R.string.branch_unavailable),
+                                            onRetry = { vm.setBranch(null) },
+                                            actionLabel = stringResource(R.string.branch_use_default),
+                                        )
+                                    }
                                 } else ErrorBanner(
                                     error = error,
                                     modifier = Modifier.padding(top = 10.dp),
@@ -1037,6 +1052,7 @@ fun DetailScreen(
                             showLoadingPlaceholder = readmePlaceholderReady,
                             translateEnabled = translateEnabled && hasTranslationKey,
                             targetLang = targetLang,
+                            translationConfigKey = translationConfigKey,
                             onRequestTranslateBlocks = { blocks, onChunk ->
                                 val res = app.container.translator.translateHtmlBlocks(blocks, targetLang, onChunk)
                                 if (!res.succeeded && blocks.isNotEmpty()) {
@@ -1045,7 +1061,7 @@ fun DetailScreen(
                                         isError = true,
                                         errorCode = res.errorCode ?: "E-TR",
                                     )
-                                    if (translations.isEmpty() && !readmeWebViewHolder.hasAppliedDomTranslations) {
+                                    if (translations.isEmpty() && !readmeWebViewHolder.hasAppliedDomTranslations && !translating) {
                                         translateEnabled = false
                                     }
                                 }

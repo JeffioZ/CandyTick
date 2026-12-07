@@ -104,33 +104,34 @@ class AddViewModel(
         }
         viewModelScope.launch {
             repository.state.map { it.repos }.distinctUntilChanged().collect { repos ->
-                val current = state.value
                 val subscribed = repos.mapTo(HashSet()) { it.id }
-                val directList = (current.directMatch as? DirectMatchState.Loaded)?.let { listOf(it.info) }.orEmpty()
-                val combinedResults = current.results.repositories + directList
-                val resultPkgs = if (combinedResults.isNotEmpty()) {
-                    combinedResults.linkedPackages(repos)
-                } else current.resultPackages
-                val allDiscoverRepos = current.discover.pages.values.flatMap { it.trending + it.randomPool }
-                val discoverPkgs = if (allDiscoverRepos.isNotEmpty()) {
-                    allDiscoverRepos.linkedPackages(repos)
-                } else current.discoverPackages
-                val updatedPages = current.discover.pages.mapValues { (_, page) ->
-                    val effectivePool = page.randomPool.ifEmpty { page.trending }.filter { it.isMaintainedWithin() }
-                    val allSub = effectivePool.isNotEmpty() && effectivePool.all { it.githubId in subscribed }
-                    if (allSub == page.randomAllSubscribed) page else page.copy(randomAllSubscribed = allSub)
-                }
-                if (subscribed != current.subscribedIds ||
-                    resultPkgs != current.resultPackages ||
-                    discoverPkgs != current.discoverPackages ||
-                    updatedPages != current.discover.pages
-                ) {
-                    _state.update {
-                        it.copy(
+                _state.update { current ->
+                    val directList = (current.directMatch as? DirectMatchState.Loaded)?.let { listOf(it.info) }.orEmpty()
+                    val combinedResults = current.results.repositories + directList
+                    val resultPkgs = if (combinedResults.isNotEmpty()) {
+                        combinedResults.linkedPackages(repos)
+                    } else current.resultPackages
+                    val allDiscoverRepos = current.discover.pages.values.flatMap { it.trending + it.randomPool }
+                    val discoverPkgs = if (allDiscoverRepos.isNotEmpty()) {
+                        allDiscoverRepos.linkedPackages(repos)
+                    } else current.discoverPackages
+                    val updatedPages = current.discover.pages.mapValues { (_, page) ->
+                        val effectivePool = page.randomPool.ifEmpty { page.trending }.filter { it.isMaintainedWithin() }
+                        val allSub = effectivePool.isNotEmpty() && effectivePool.all { it.githubId in subscribed }
+                        if (allSub == page.randomAllSubscribed) page else page.copy(randomAllSubscribed = allSub)
+                    }
+                    if (subscribed == current.subscribedIds &&
+                        resultPkgs == current.resultPackages &&
+                        discoverPkgs == current.discoverPackages &&
+                        updatedPages == current.discover.pages
+                    ) {
+                        current
+                    } else {
+                        current.copy(
                             subscribedIds = subscribed,
                             resultPackages = resultPkgs,
                             discoverPackages = discoverPkgs,
-                            discover = it.discover.copy(pages = updatedPages),
+                            discover = current.discover.copy(pages = updatedPages),
                         )
                     }
                 }

@@ -30,8 +30,8 @@ internal object FdroidProtocol {
     private val indexJson = Json { ignoreUnknownKeys = true; useAlternativeNames = false }
     private val sha256Regex = Regex("^[a-fA-F0-9]{64}$")
 
-    private fun defaultSupportedAbis(): Set<String> =
-        runCatching { android.os.Build.SUPPORTED_ABIS?.toSet() }.getOrNull().orEmpty()
+    private fun defaultSupportedAbis(): List<String> =
+        runCatching { android.os.Build.SUPPORTED_ABIS?.toList() }.getOrNull().orEmpty()
 
     fun repoBaseUrl(storeId: String, mirror: FdroidMirror): String = when {
         storeId == "izzyondroid" -> "https://apt.izzysoft.de/fdroid/repo"
@@ -50,7 +50,7 @@ internal object FdroidProtocol {
         storeId: String,
         repoBase: String,
         installedByPkg: Map<String, LocalInstalledApp>,
-        supportedAbis: Set<String> = defaultSupportedAbis(),
+        supportedAbis: Collection<String> = defaultSupportedAbis(),
         sdkInt: Int = android.os.Build.VERSION.SDK_INT,
         unconfirmed: MutableSet<String> = mutableSetOf(),
     ): Map<String, StoreReleaseInfo> {
@@ -114,7 +114,7 @@ internal object FdroidProtocol {
         storeId: String,
         repoBase: String,
         installedVersionCode: Long,
-        supportedAbis: Set<String> = defaultSupportedAbis(),
+        supportedAbis: Collection<String> = defaultSupportedAbis(),
         sdkInt: Int = android.os.Build.VERSION.SDK_INT,
     ): StoreReleaseInfo? = bestVersion(
         Json.parseToJsonElement(packageJson) as JsonObject, storeId, repoBase, installedVersionCode, supportedAbis, sdkInt,
@@ -125,14 +125,17 @@ internal object FdroidProtocol {
         storeId: String,
         repoBase: String,
         installedVersionCode: Long,
-        supportedAbis: Set<String>,
+        supportedAbis: Collection<String>,
         sdkInt: Int,
         installedSigner: String = "",
         onInvalidVersion: (Long) -> Unit = {},
     ): StoreReleaseInfo? {
         val versions = pkgObj["versions"] as? JsonObject ?: error("Missing F-Droid versions")
         val localSigners = installedSigner.split('+').map { it.trim().lowercase() }.filter(String::isNotBlank).distinct().sorted()
+        val abiPriority = supportedAbis.toList()
+        val abiSet = abiPriority.toSet()
         var best: StoreReleaseInfo? = null
+        var bestAbiRank = Int.MAX_VALUE
         for ((_, vEl) in versions) {
             val vObj = vEl as? JsonObject ?: continue
             val manifest = vObj["manifest"] as? JsonObject ?: continue
@@ -148,7 +151,13 @@ internal object FdroidProtocol {
             val nativeCode = (manifest["nativecode"] as? JsonArray)
                 ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotBlank) }
                 .orEmpty()
-            if (nativeCode.isNotEmpty() && supportedAbis.isNotEmpty() && nativeCode.none { it in supportedAbis }) continue
+            if (nativeCode.isNotEmpty() && abiSet.isNotEmpty() && nativeCode.none { it in abiSet }) continue
+            val abiRank = if (nativeCode.isEmpty() || abiPriority.isEmpty()) {
+                Int.MAX_VALUE
+            } else {
+                nativeCode.minOfOrNull { abi -> abiPriority.indexOf(abi).takeIf { it >= 0 } ?: Int.MAX_VALUE }
+                    ?: Int.MAX_VALUE
+            }
             val file = vObj["file"] as? JsonObject
             val fileName = (file?.get("name") as? JsonPrimitive)?.contentOrNull.orEmpty()
             val sha256 = (file?.get("sha256") as? JsonPrimitive)?.contentOrNull.orEmpty()
@@ -159,14 +168,19 @@ internal object FdroidProtocol {
             val signers = ((manifest["signer"] as? JsonObject)?.get("sha256") as? JsonArray).orEmpty()
                 .map { (it as? JsonPrimitive)?.contentOrNull.orEmpty().trim().lowercase() }
                 .takeIf { list -> list.all(sha256Regex::matches) }.orEmpty().distinct().sorted()
-            // Reproducible builds may publish two differently signed APKs with the same versionCode.
+            // Reproducible builds or multi-ABI APKs may publish multiple APKs with the same versionCode:
+            // prefer matching local signer first, then higher-priority device ABI (e.g., arm64-v8a over armeabi-v7a).
             if (best?.versionCode == code) {
-                if (localSigners.isEmpty() || signers != localSigners || best.signerSha256s == localSigners) continue
+                val bestMatchesSigner = localSigners.isNotEmpty() && best.signerSha256s == localSigners
+                val curMatchesSigner = localSigners.isNotEmpty() && signers == localSigners
+                if (bestMatchesSigner && !curMatchesSigner) continue
+                if (bestMatchesSigner == curMatchesSigner && abiRank >= bestAbiRank) continue
             }
             val size = (file["size"] as? JsonPrimitive)?.longOrNull ?: 0L
             val verName = (manifest["versionName"] as? JsonPrimitive)?.contentOrNull?.ifBlank { code.toString() }
                 ?: code.toString()
             val whatsNew = extractLocalizedText(vObj["whatsNew"] as? JsonObject)
+            bestAbiRank = abiRank
             best = StoreReleaseInfo(
                 storeId = storeId,
                 versionCode = code,

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -46,12 +47,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -144,6 +149,10 @@ internal fun HomeShellScreen(
     }
 
     val motion = rememberMotionEnabled()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var measuredBarHeight by remember { mutableStateOf(BottomNavHeight) }
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val effectiveBottomPadding = if (imeVisible) 0.dp else measuredBarHeight
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = selectedTab,
@@ -167,31 +176,37 @@ internal fun HomeShellScreen(
                         onOpenImport = onOpenImport,
                         onOpenStoreUpdates = { selectedTab = HomeNavTab.STORE },
                         embeddedInBottomNav = true,
-                        extraBottomPadding = BottomNavHeight,
+                        extraBottomPadding = effectiveBottomPadding,
                     )
                     HomeNavTab.STORE -> StoreUpdatesScreen(
                         onBack = null,
                         onOpenStoreSettings = onOpenStoreSettings,
-                        extraBottomPadding = BottomNavHeight,
+                        extraBottomPadding = effectiveBottomPadding,
                     )
                     HomeNavTab.DISCOVER -> AddScreen(
                         onClose = null,
                         onOpenSettings = onOpenSettings,
                         onOpenRepo = onOpenRepoFromDiscover,
                         onOpenDirectPreview = onOpenDirectPreview,
-                        extraBottomPadding = BottomNavHeight,
+                        extraBottomPadding = effectiveBottomPadding,
                     )
                 }
             }
         }
 
-        CandyBottomNavigationBar(
-            selected = selectedTab,
-            showStoreTab = storeEnabled,
-            storeBadgeCount = storeBadgeCount,
-            onSelect = { selectedTab = it },
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
+        if (!imeVisible) {
+            CandyBottomNavigationBar(
+                selected = selectedTab,
+                showStoreTab = storeEnabled,
+                storeBadgeCount = storeBadgeCount,
+                onSelect = { selectedTab = it },
+                onContentHeightChanged = { px ->
+                    val dp = with(density) { px.toDp() }
+                    if (dp > 0.dp) measuredBarHeight = dp
+                },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
     }
 }
 
@@ -201,6 +216,7 @@ private fun CandyBottomNavigationBar(
     showStoreTab: Boolean,
     storeBadgeCount: Int,
     onSelect: (HomeNavTab) -> Unit,
+    onContentHeightChanged: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -221,6 +237,7 @@ private fun CandyBottomNavigationBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = BottomNavHeight)
+                .onSizeChanged { onContentHeightChanged(it.height) }
                 .padding(horizontal = 12.dp, vertical = 4.dp)
                 .selectableGroup(),
             verticalAlignment = Alignment.CenterVertically,
@@ -301,7 +318,7 @@ private fun BottomNavTabItem(
         label = "bottomNavPillAlpha",
     )
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else 1f,
+        targetValue = if (pressed && motion) 0.92f else 1f,
         animationSpec = if (motion) tween(Motion.PRESS) else snap(),
         label = "bottomNavPressScale",
     )
@@ -341,12 +358,14 @@ private fun BottomNavTabItem(
                 )
             }
             if (badgeCount > 0) {
+                val badgeA11y = pluralStringResource(R.plurals.store_home_updatable, badgeCount, badgeCount)
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(end = 2.dp)
                         .clip(CircleShape)
                         .background(scheme.primary)
+                        .semantics(mergeDescendants = true) { contentDescription = badgeA11y }
                         .padding(horizontal = 5.dp, vertical = 1.dp),
                     contentAlignment = Alignment.Center,
                 ) {

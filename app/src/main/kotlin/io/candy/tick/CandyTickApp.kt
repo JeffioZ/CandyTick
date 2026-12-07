@@ -132,6 +132,7 @@ class CandyTickApp : Application() {
                 }
         }
         container.appScope.launch(Dispatchers.IO) {
+            container.appStateStore.awaitLoaded()
             container.installManager.packageInstalled.collect { pkg ->
                 io.candy.tick.ui.common.invalidateAppIconCache(pkg)
                 val prefs = container.appStateStore.state.value.settings.storePrefs
@@ -144,13 +145,16 @@ class CandyTickApp : Application() {
             }
         }
         container.appScope.launch(Dispatchers.IO) {
+            container.appStateStore.awaitLoaded()
             container.installManager.packageRemoved.collect { pkg ->
-                io.candy.tick.ui.common.invalidateAppIconCache(pkg)
-                if (container.storeUpdateChecker.removePackage(pkg)) {
-                    container.existingStoreDownloads()?.onPackageUninstalled(pkg)
+                runQuietly {
+                    io.candy.tick.ui.common.invalidateAppIconCache(pkg)
+                    if (container.storeUpdateChecker.removePackage(pkg)) {
+                        container.existingStoreDownloads()?.onPackageUninstalled(pkg)
+                    }
+                    val prefs = container.appStateStore.state.value.settings.storePrefs
+                    if (prefs.isActive) container.installedAppCache.refresh(prefs.includeSystemApps)
                 }
-                val prefs = container.appStateStore.state.value.settings.storePrefs
-                if (prefs.isActive) container.installedAppCache.refresh(prefs.includeSystemApps)
             }
         }
         container.appScope.launch(Dispatchers.IO) {
@@ -176,7 +180,7 @@ class CandyTickApp : Application() {
                 val prefs = container.appStateStore.state.value.settings.storePrefs
                 if (prefs.isActive) {
                     runQuietly {
-                        val scan = container.installedAppCache.refresh(prefs.includeSystemApps)
+                        val scan = container.installedAppCache.refreshIfStale(prefs.includeSystemApps)
                         container.storeUpdateChecker.reconcileInstalledApps(scan)
                         container.existingStoreDownloads()?.reconcileFiles()
                     }
@@ -198,16 +202,7 @@ class CandyTickApp : Application() {
                             runQuietly {
                                 container.appStateStore.awaitLoaded()
                                 if (visible.value) return@launch
-                                val storeEnabled = container.appStateStore.state.value.settings.storePrefs.isActive
-                                val hasActiveDownload = container.repoDownloadHost.states.value.values
-                                    .any { it is RepoDownloadState.Active } ||
-                                    (storeEnabled && container.storeDownloadHost.states.value.values.any {
-                                        it is io.candy.tick.data.store.StoreTaskState.Downloading ||
-                                            it is io.candy.tick.data.store.StoreTaskState.Verifying ||
-                                            it is io.candy.tick.data.store.StoreTaskState.Installing
-                                    }) ||
-                                    container.selfUpdater.state.value is SelfUpdater.State.Downloading
-                                if (hasActiveDownload) return@launch
+                                if (container.hasActiveDownloads()) return@launch
                                 val desired = container.appStateStore.state.value.settings.appIconMode
                                 AppIconManager.applyIfNeeded(this@CandyTickApp, desired)
                             }

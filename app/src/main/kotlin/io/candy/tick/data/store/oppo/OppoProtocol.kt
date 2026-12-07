@@ -35,6 +35,7 @@ internal object OppoProtocol {
     private const val PKG_VER = "38"
     private const val STAT_APP_CODE = "210"
     private const val HEX_UPPER = "0123456789ABCDEF"
+    private val md5Regex = Regex("^[a-fA-F0-9]{32}$")
 
     private val SECONDARY_KEYS = arrayOf(
         "cab2f5d94d4eea71",
@@ -169,7 +170,7 @@ internal object OppoProtocol {
                 if (installed != null && verCode > installed.versionCode) {
                     val verName = msg.string(8).trim().ifBlank { verCode.toString() }
                     val size = msg.long(10)
-                    val md5 = msg.string(12).trim().lowercase().takeIf { it.length == 32 }.orEmpty()
+                    val md5 = msg.string(12).trim().lowercase().takeIf { md5Regex.matches(it) }.orEmpty()
                     val url = msg.string(22).trim()
                     if (url.isBlank() || isIncompletePackageUrl(url)) return
                     if (verCode <= (out[pkg]?.release?.versionCode ?: 0L)) return
@@ -219,7 +220,7 @@ internal object OppoProtocol {
                     return null
                 }
                 val splitName = file.string(2).trim()
-                val md5 = file.string(5).trim().lowercase().takeIf { it.length == 32 }
+                val md5 = file.string(5).trim().lowercase().takeIf { md5Regex.matches(it) }
                 val size = file.long(10).takeIf { it > 0L } ?: file.long(9)
                 val isBase = file.first(4)?.varint?.let { it == 0L }
                     ?: (splitName.isBlank() || splitName.equals("base", true) || splitName.equals("base.apk", true))

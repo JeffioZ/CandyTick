@@ -271,17 +271,9 @@ fun StoreUpdatesScreen(
     val sheetItem = sheetPackage?.let { pkg -> state.allInstalled.firstOrNull { it.local.packageName == pkg } }
     val singleCheckPackage by vm.singleCheckPackage.collectAsStateWithLifecycle()
 
-    val hasActiveUpdatableTask = remember(state.updatable) {
-        state.updatable.any { row ->
-            val active = row.recommendedTask
-            active is StoreTaskState.Downloading ||
-                active is StoreTaskState.Verifying ||
-                active is StoreTaskState.Installing
-        }
-    }
     val hasSecondaryMoreActions = state.enabledStores.isNotEmpty() &&
         currentTab == StoreFilterTab.UPDATABLE &&
-        (ignorableTargets.isNotEmpty() || hasActiveUpdatableTask)
+        ignorableTargets.isNotEmpty()
 
     Scaffold(
         modifier = Modifier.imePadding(),
@@ -613,7 +605,7 @@ fun StoreUpdatesScreen(
                                     }
                                 }
 
-                                if (pageItems.isEmpty() && (pageTab != StoreFilterTab.UPDATABLE || state.lastCheckComplete == true)) {
+                                if (pageItems.isEmpty() && (pageTab != StoreFilterTab.UPDATABLE || state.lastCheckComplete == true || (!checking && state.lastCheckComplete == false))) {
                                     item(key = "empty_tab") {
                                         val jumpMod = tabJump.pageModifier(page)
                                         val emptyMod = if (motionEnabled && pageTab == StoreFilterTab.ALL_INSTALLED) {
@@ -624,12 +616,23 @@ fun StoreUpdatesScreen(
                                             )
                                         } else jumpMod
                                         when (pageTab) {
-                                            StoreFilterTab.UPDATABLE -> StatusPage(
-                                                icon = ImageVector.vectorResource(R.drawable.ic_check_circle),
-                                                title = stringResource(R.string.store_empty_updatable_title),
-                                                subtitle = stringResource(R.string.store_empty_updatable_desc),
-                                                modifier = jumpMod.fillParentMaxHeight(0.60f).fillMaxWidth(),
-                                            )
+                                            StoreFilterTab.UPDATABLE -> if (state.lastCheckComplete == false && !checking) {
+                                                StatusPage(
+                                                    isError = true,
+                                                    title = stringResource(R.string.store_check_incomplete),
+                                                    subtitle = stringResource(R.string.store_check_retry_hint),
+                                                    actionLabel = stringResource(R.string.retry),
+                                                    onAction = { vm.refresh(showCheckDone) },
+                                                    modifier = jumpMod.fillParentMaxHeight(0.60f).fillMaxWidth(),
+                                                )
+                                            } else {
+                                                StatusPage(
+                                                    icon = ImageVector.vectorResource(R.drawable.ic_check_circle),
+                                                    title = stringResource(R.string.store_empty_updatable_title),
+                                                    subtitle = stringResource(R.string.store_empty_updatable_desc),
+                                                    modifier = jumpMod.fillParentMaxHeight(0.60f).fillMaxWidth(),
+                                                )
+                                            }
                                             StoreFilterTab.ALL_INSTALLED -> if (
                                                 installedFilter == AllInstalledFilter.SYSTEM &&
                                                 !state.includeSystemApps &&

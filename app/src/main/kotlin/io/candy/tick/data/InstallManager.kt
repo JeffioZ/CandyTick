@@ -309,6 +309,8 @@ class InstallManager(private val context: Context, private val scope: CoroutineS
         var uncommittedId: Int? = null
         try {
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            val totalBytes = files.sumOf { it.length() }
+            if (totalBytes > 0L) params.setSize(totalBytes)
             if (silentSelfUpdate && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 params.setAppPackageName(context.packageName)
                 params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)

@@ -133,6 +133,7 @@ internal class ReadmeWebViewHolder {
 
     var lastLoadKey: String? by mutableStateOf(null)
     var lastDocPath: String? = null
+    private var lastThemeHash: Int? = null
     var lastHeightDp: Int by mutableIntStateOf(0)
     var pageReady: Boolean by mutableStateOf(false)
     /** 复挂已有 WebView 时等 Chromium 首帧光栅化就绪（postVisualStateCallback）再撤遮罩，杜绝白屏闪烁 */
@@ -159,13 +160,15 @@ internal class ReadmeWebViewHolder {
         heightCacheKey: String,
         widthDp: Int,
         baseUrl: String,
+        themeHash: Int = 0,
         buildHtml: () -> String,
     ) {
         if (lastLoadKey == loadKey) return
-        // 同路径静默刷新（如缓存命中后后台拉到新版）直接原地替换，不回退骨架避免闪烁
-        val isSilentSameDocUpdate = pageReady && lastDocPath == docPath
+        // 同路径且同主题静默刷新（如缓存命中后后台拉到新版）直接原地替换；切换深浅/动态主题时走遮罩避免旧主题像素短闪
+        val isSilentSameDocUpdate = pageReady && lastDocPath == docPath && lastThemeHash == themeHash
         lastLoadKey = loadKey
         lastDocPath = docPath
+        lastThemeHash = themeHash
         currentHeightCacheKey = heightCacheKey
         lastMeasuredWidthDp = widthDp
         pageFinishedForGen = false
@@ -455,6 +458,7 @@ internal fun LazyListScope.readmeSection(
     showLoadingPlaceholder: Boolean,
     translateEnabled: Boolean,
     targetLang: String,
+    translationConfigKey: String = "",
     onRequestTranslateBlocks: suspend (List<Pair<Int, String>>, suspend (Map<Int, String>) -> Unit) -> Boolean,
     onStopTranslate: () -> Unit,
     onTranslatingChange: (Boolean) -> Unit,
@@ -540,6 +544,7 @@ internal fun LazyListScope.readmeSection(
                     pendingAnchor = state.pendingReadmeAnchor,
                     translateEnabled = translateEnabled,
                     targetLang = targetLang,
+                    translationConfigKey = translationConfigKey,
                     onRequestTranslateBlocks = onRequestTranslateBlocks,
                     onStopTranslate = onStopTranslate,
                     onTranslatingChange = onTranslatingChange,
@@ -669,6 +674,7 @@ private fun ReadmeDocumentCard(
     pendingAnchor: String?,
     translateEnabled: Boolean,
     targetLang: String,
+    translationConfigKey: String = "",
     onRequestTranslateBlocks: suspend (List<Pair<Int, String>>, suspend (Map<Int, String>) -> Unit) -> Boolean,
     onStopTranslate: () -> Unit,
     onTranslatingChange: (Boolean) -> Unit,
@@ -810,7 +816,7 @@ private fun ReadmeDocumentCard(
     }
 
     // 一键翻译开关联动：单协程直接采集 DOM 块并逐段流式翻译回填，关闭时瞬间恢复原文（含中途点停止后的部分译文）
-    LaunchedEffect(domReady, translateEnabled, targetLang, loadKey) {
+    LaunchedEffect(domReady, translateEnabled, targetLang, translationConfigKey, loadKey) {
         val wv = webViewHolder.current() ?: return@LaunchedEffect
         if (!domReady) return@LaunchedEffect
         if (!translateEnabled) {
@@ -1024,6 +1030,7 @@ private fun ReadmeDocumentCard(
                                     heightCacheKey = heightCacheKey,
                                     widthDp = screenWidthDp,
                                     baseUrl = baseUrl,
+                                    themeHash = themeColors.hashCode(),
                                     buildHtml = { ReadmeHtmlBuilder.wrap(document.html, themeColors, uiLabels, document.htmlUrl) },
                                 )
                             },
@@ -1121,7 +1128,8 @@ internal class ReadmeWebView(context: Context) : WebView(context) {
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.x - downX
                 val dy = event.y - downY
-                if (abs(dx) > abs(dy) && abs(dx) > 12f) {
+                val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+                if (abs(dx) > abs(dy) && abs(dx) > touchSlop) {
                     val direction = if (dx < 0) 1 else -1
                     if (canScrollHorizontally(direction)) {
                         parent?.requestDisallowInterceptTouchEvent(true)

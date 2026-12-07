@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,7 +80,6 @@ import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
-import io.candy.tick.ui.theme.MonoTokenStyle
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -277,7 +277,10 @@ private fun StoreInstalledAppActions(
                 )
                 Text(
                     item.local.versionName,
-                    style = MonoTokenStyle.copy(fontWeight = FontWeight.Medium),
+                    style = MiuixTheme.textStyles.footnote1.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontFeatureSettings = "tnum",
+                    ),
                     color = scheme.onSurfaceContainer,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -337,7 +340,9 @@ private fun AnimatedDeleteDownloadedApkRow(
     val haptic = LocalHapticFeedback.current
     // 退场动画期间保留最后一次展示的体积，避免点击删除瞬间按钮硬消失或文案跳变
     var cachedBytes by remember { mutableLongStateOf(bytes) }
-    if (visible && bytes > 0L) cachedBytes = bytes
+    androidx.compose.runtime.SideEffect {
+        if (visible && bytes > 0L) cachedBytes = bytes
+    }
     val displayBytes = if (visible) bytes else cachedBytes
     AnimatedVisibility(
         visible = visible,
@@ -401,9 +406,12 @@ internal fun DeleteDownloadedApkButton(
         )
         Text(
             text = text,
-            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
+            style = MiuixTheme.textStyles.body2.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+            ),
             color = semantic.error,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -435,7 +443,9 @@ internal fun StoreUpdateSheet(
 ) {
     // 退场动画期间保留最后一次展示的应用与图标，防止下滑瞬间内容变空
     var cachedItem by remember { mutableStateOf(item) }
-    if (show && item != null) cachedItem = item
+    androidx.compose.runtime.SideEffect {
+        if (show && item != null) cachedItem = item
+    }
     val current = if (show && item != null) item else cachedItem
     val displayIcon = io.candy.tick.ui.common.rememberAppIcon(current?.local?.packageName)
 
@@ -470,16 +480,25 @@ internal fun StoreUpdateSheet(
             )
             return@CandySheet
         }
-        var selectedStoreId by remember(show, current.local.packageName, current.best?.storeId) {
+        fun resolveInitialStoreId(): String {
             val switchSource = (current.task as? StoreTaskState.Failed)?.reason == StoreDownloadFailure.SIGNATURE_MISMATCH
             val initial = if (switchSource) current.best else current.displayedRelease ?: current.best
-            mutableStateOf(initial?.storeId ?: candidates.firstOrNull()?.storeId.orEmpty())
+            return initial?.storeId ?: candidates.firstOrNull()?.storeId.orEmpty()
+        }
+        var selectedStoreId by remember(current.local.packageName, current.best?.storeId) {
+            mutableStateOf(resolveInitialStoreId())
         }
         val selected = candidates.firstOrNull { it.storeId == selectedStoreId } ?: current.best ?: candidates.first()
         val selectedIsSkipped = current.isVersionSkipped(selected.versionCode)
         val ready = (current.task as? StoreTaskState.ReadyToInstall)?.takeIf { it.matches(selected) }
         val needsReview = ready == null && !current.isConfirmed(selected)
-        var askMeteredConfirm by remember(current.local.packageName, selected, ready, show) { mutableStateOf(false) }
+        var askMeteredConfirm by remember(current.local.packageName, selected, ready) { mutableStateOf(false) }
+        androidx.compose.runtime.LaunchedEffect(show) {
+            if (show) {
+                selectedStoreId = resolveInitialStoreId()
+                askMeteredConfirm = false
+            }
+        }
         val context = LocalContext.current
         val resources = LocalResources.current
         val haptic = LocalHapticFeedback.current
@@ -554,7 +573,10 @@ internal fun StoreUpdateSheet(
                         ) {
                             Text(
                                 text = selected.versionName,
-                                style = MonoTokenStyle.copy(fontWeight = FontWeight.Bold),
+                                style = MiuixTheme.textStyles.footnote1.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum",
+                                ),
                                 color = scheme.primaryVariant,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -569,7 +591,7 @@ internal fun StoreUpdateSheet(
                                     color = scheme.onBackgroundVariant,
                                     maxLines = 1,
                                     softWrap = false,
-                                    modifier = Modifier.padding(top = 2.dp),
+                                    modifier = Modifier.padding(top = 1.dp),
                                 )
                             }
                         }
@@ -587,7 +609,7 @@ internal fun StoreUpdateSheet(
                         }
                         Text(
                             text = currentLine,
-                            style = MiuixTheme.textStyles.footnote1,
+                            style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
                             color = scheme.onSurfaceContainerVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -640,6 +662,7 @@ internal fun StoreUpdateSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .selectableGroup()
                             .clip(sheetInnerShape)
                             .background(sheetCardColor(), sheetInnerShape)
                             .border(CandyStroke.Hairline, sheetDividerColor(), sheetInnerShape),

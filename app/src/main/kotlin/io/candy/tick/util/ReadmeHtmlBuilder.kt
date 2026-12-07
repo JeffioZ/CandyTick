@@ -946,8 +946,8 @@ object ReadmeHtmlBuilder {
                     if (text.length < 2) continue;
                     if (/^[\d\s.,:;!?/\\|()\[\]{}<>+=_*~`"'@#￥$%^&—–-]+$/.test(text)) continue;
                     if (/^https?:\/\/\S+$/i.test(text)) continue;
-                    // 跳过含图片/徽章或任务列表复选框的块级整段替换，防止回填清洗吞掉图标与复选框
-                    if (el.querySelector('img, input')) continue;
+                    // 跳过含图片/徽章、内联 SVG（如 GitHub Alert 图标）或任务列表复选框的块级整段替换，防止回填清洗吞掉图标与复选框
+                    if (el.querySelector('img, input, svg')) continue;
                     savedBlocks.push({ id: savedBlocks.length, el: el, origHtml: el.innerHTML });
                 }
             }

@@ -46,7 +46,10 @@ internal fun commitBodyPreview(message: String): String? {
     if (bodyStart >= message.length) return null
     val body = message.substring(bodyStart).trim()
     if (body.isEmpty()) return null
-    return if (body.length <= BODY_LIMIT) body else body.substring(0, BODY_LIMIT - 1).trimEnd() + "…"
+    if (body.length <= BODY_LIMIT) return body
+    var cut = BODY_LIMIT - 1
+    if (cut > 0 && Character.isHighSurrogate(body[cut - 1])) cut--
+    return body.substring(0, cut).trimEnd() + "…"
 }
 
 internal enum class CommitRowPosition { SINGLE, FIRST, MIDDLE, LAST }

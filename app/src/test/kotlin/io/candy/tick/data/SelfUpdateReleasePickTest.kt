@@ -1,6 +1,12 @@
 package io.candy.tick.data
 
 import io.candy.tick.data.model.ReleaseRecord
+import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -103,5 +109,64 @@ class SelfUpdateReleasePickTest {
         val html = """<p>查看 <a href="https://example.com">文档</a>，示例：<code>&amp;lt;tag&amp;gt;</code>&#x27;s</p>"""
         val md = GitHubApi.atomHtmlToMarkdown(html)
         assertEquals("查看 [文档](https://example.com)，示例：`&lt;tag&gt;`'s", md)
+    }
+
+    @Test
+    fun selfReleasesFromAtomFallsBackToLatestStableHeadWhenAtomHasOnlyPrereleases() = runBlocking {
+        val atomXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <entry>
+                <id>tag:github.com,2008:Repository/1/v0.9.0-beta.10</id>
+                <updated>2026-12-07T11:18:13Z</updated>
+                <link rel="alternate" type="text/html" href="https://github.com/JeffioZ/candytick/releases/tag/v0.9.0-beta.10"/>
+                <title>v0.9.0-beta.10</title>
+                <content type="html">&lt;p&gt;Beta&lt;/p&gt;</content>
+              </entry>
+            </feed>
+        """.trimIndent()
+        val seenRequests = mutableListOf<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                assertNull("Fallback must stay anonymous", req.header("Authorization"))
+                seenRequests += "${req.method} ${req.url.encodedPath}"
+                when {
+                    req.url.encodedPath.endsWith("/releases.atom") -> Response.Builder()
+                        .request(req)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body(atomXml.toResponseBody("application/atom+xml".toMediaType()))
+                        .build()
+                    req.url.encodedPath.endsWith("/releases/latest") -> Response.Builder()
+                        .request(req)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(302)
+                        .message("Found")
+                        .header("Location", "https://github.com/JeffioZ/candytick/releases/tag/v0.8.0")
+                        .body("".toResponseBody("text/plain".toMediaType()))
+                        .build()
+                    else -> error("Unexpected request: ${req.url}")
+                }
+            }
+            .build()
+
+        val api = GitHubApi(tokenProvider = { "ghp_secret_should_not_be_sent" }, baseClient = client)
+
+        // includePrerelease = true: only fetches releases.atom
+        val betaList = api.selfReleasesFromAtom("JeffioZ", "candytick", includePrerelease = true)
+        assertEquals(listOf("v0.9.0-beta.10"), betaList.map { it.tagName })
+        assertEquals(listOf("GET /JeffioZ/candytick/releases.atom"), seenRequests)
+
+        // includePrerelease = false: supplements with HEAD /releases/latest for stable tag
+        seenRequests.clear()
+        val stableList = api.selfReleasesFromAtom("JeffioZ", "candytick", includePrerelease = false)
+        assertEquals(listOf("v0.9.0-beta.10", "v0.8.0"), stableList.map { it.tagName })
+        assertFalse(stableList.last().prerelease)
+        assertEquals(
+            listOf("GET /JeffioZ/candytick/releases.atom", "HEAD /JeffioZ/candytick/releases/latest"),
+            seenRequests,
+        )
     }
 }

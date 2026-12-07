@@ -205,9 +205,10 @@ internal fun StoreTabs(
                             } else ExitTransition.None,
                         ) {
                             var lastCount by remember { mutableIntStateOf(count.coerceAtLeast(1)) }
-                            if (count > 0) lastCount = count
+                            androidx.compose.runtime.SideEffect { if (count > 0) lastCount = count }
+                            val displayCount = if (count > 0) count else lastCount
                             AnimatedContent(
-                                targetState = lastCount,
+                                targetState = displayCount,
                                 transitionSpec = {
                                     if (motion) {
                                         val dir = if (targetState >= initialState) 1 else -1

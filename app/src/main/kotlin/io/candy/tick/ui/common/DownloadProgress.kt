@@ -154,7 +154,7 @@ internal fun DownloadProgress(
                     style = MiuixTheme.textStyles.footnote1,
                     color = scheme.primaryVariant,
                     modifier = Modifier.graphicsLayer {
-                        alpha = pressAlpha
+                        alpha = if (!cancelEnabled) 0.38f else pressAlpha
                         scaleX = pressScale
                         scaleY = pressScale
                     },

@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
             consumeNavIntent(intent)
         } else {
             pendingNavTarget = savedInstanceState.getString(SAVED_NOTIFICATION_TARGET)?.let {
-                Json.decodeFromString<AppRoute>(it)
+                runCatching { Json.decodeFromString<AppRoute>(it) }.getOrNull()
             }
         }
         val container = (application as CandyTickApp).container

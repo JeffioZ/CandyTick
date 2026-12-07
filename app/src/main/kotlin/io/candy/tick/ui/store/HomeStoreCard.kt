@@ -191,7 +191,8 @@ internal fun HomeStoreCard(
                 }
                 val showCountBadge = !shownCheck && count > 0
                 var lastCount by remember { mutableIntStateOf(count.coerceAtLeast(1)) }
-                if (count > 0) lastCount = count
+                SideEffect { if (count > 0) lastCount = count }
+                val displayCount = if (count > 0) count else lastCount
                 AnimatedVisibility(
                     visible = showCountBadge,
                     enter = if (motionEnabled) {
@@ -211,7 +212,7 @@ internal fun HomeStoreCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = lastCount.toString(),
+                            text = displayCount.toString(),
                             style = MiuixTheme.textStyles.footnote2.copy(
                                 fontWeight = FontWeight.SemiBold,
                                 fontFeatureSettings = "tnum",

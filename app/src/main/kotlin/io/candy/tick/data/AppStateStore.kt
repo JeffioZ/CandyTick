@@ -620,18 +620,23 @@ class StateBackupAgent : android.app.backup.BackupAgentHelper() {
         val id = java.util.UUID.randomUUID().toString()
         val staged = File(noBackupFilesDir, "state-$id.restore")
         if (size < 0) throw IOException("Invalid restored state size")
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(android.os.ParcelFileDescriptor.dup(data.fileDescriptor)).use { input ->
-            staged.outputStream().use { output ->
-                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                var remaining = size
-                while (remaining > 0) {
-                    val count = input.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
-                    if (count <= 0) throw java.io.EOFException("Incomplete restored application state")
-                    output.write(buffer, 0, count)
-                    remaining -= count
+        try {
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(android.os.ParcelFileDescriptor.dup(data.fileDescriptor)).use { input ->
+                staged.outputStream().use { output ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var remaining = size
+                    while (remaining > 0) {
+                        val count = input.read(buffer, 0, minOf(remaining, buffer.size.toLong()).toInt())
+                        if (count <= 0) throw java.io.EOFException("Incomplete restored application state")
+                        output.write(buffer, 0, count)
+                        remaining -= count
+                    }
+                    output.fd.sync()
                 }
-                output.fd.sync()
             }
+        } catch (e: Throwable) {
+            staged.delete()
+            throw e
         }
         val marker = android.util.AtomicFile(File(noBackupFilesDir, AppStateStore.RESTORE_MARKER))
         val stream = marker.startWrite()

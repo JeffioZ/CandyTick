@@ -147,14 +147,14 @@ internal fun TranslateTopBarButton(
         ),
         containerColor = translateBg,
         outlined = true,
-        modifier = if (anyTranslating) {
-            Modifier.graphicsLayer { alpha = pulseState?.value ?: 0.55f }
-        } else Modifier,
     ) {
         Icon(
             imageVector = ImageVector.vectorResource(R.drawable.ic_translate),
             contentDescription = null,
             tint = translateTint,
+            modifier = if (anyTranslating) {
+                Modifier.graphicsLayer { alpha = pulseState?.value ?: 0.55f }
+            } else Modifier,
         )
     }
 }

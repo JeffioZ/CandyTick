@@ -372,12 +372,13 @@ internal object XiaomiProtocol {
         }
 
         fun parseHash(hash: String): ExpectedHash? {
-            val algorithm = when (hash.length) {
-                32 -> HashAlgorithm.MD5
-                64 -> HashAlgorithm.SHA256
+            val trimmed = hash.trim()
+            val algorithm = when {
+                trimmed.length == 32 && trimmed.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' } -> HashAlgorithm.MD5
+                trimmed.length == 64 && trimmed.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' } -> HashAlgorithm.SHA256
                 else -> null
             }
-            return algorithm?.let { ExpectedHash(it, hash.lowercase()) }
+            return algorithm?.let { ExpectedHash(it, trimmed.lowercase()) }
         }
 
         fun isAuxArtifact(type: String, apkPath: String): Boolean {

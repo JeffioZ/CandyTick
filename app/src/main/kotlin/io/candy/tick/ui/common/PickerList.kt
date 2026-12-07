@@ -52,7 +52,7 @@ internal fun PickerList(
                     trackPadding = PaddingValues(top = 4.dp, bottom = 12.dp),
                 ),
         ) {
-            if (searchable && scrollSearch) item(key = 0) { searchField() }
+            if (searchable && scrollSearch) item(key = "__picker_search__") { searchField() }
             content()
         }
     }

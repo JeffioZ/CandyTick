@@ -73,7 +73,6 @@ import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.theme.LocalDarkTheme
-import io.candy.tick.ui.theme.MonoTokenStyle
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
@@ -285,20 +284,25 @@ private fun StoreCardStatusPill(
 ) {
     val scheme = MiuixTheme.colorScheme
     Box(
-        modifier = Modifier
-            .heightIn(min = 36.dp)
-            .clip(RoundedCornerShape(CandyRadius.Control))
-            .background(if (accent) scheme.primaryContainer else scheme.surfaceContainerHigh)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.heightIn(min = 48.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = text,
-            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
-            color = if (accent) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
-            maxLines = 1,
-            softWrap = false,
-        )
+        Box(
+            modifier = Modifier
+                .heightIn(min = 36.dp)
+                .clip(RoundedCornerShape(CandyRadius.Control))
+                .background(if (accent) scheme.primaryContainer else scheme.surfaceContainerHigh)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text,
+                style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                color = if (accent) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
@@ -382,7 +386,10 @@ internal fun StoreAppCard(
                         } else storeName
                         Text(
                             text = "${row.local.versionName} → $version",
-                            style = MonoTokenStyle,
+                            style = MiuixTheme.textStyles.footnote1.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum",
+                            ),
                             color = if (needsReview) scheme.onSurfaceContainerVariant else scheme.primaryVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -408,7 +415,7 @@ internal fun StoreAppCard(
                         }
                         Text(
                             text = if (status == null) row.local.versionName else "${row.local.versionName} · $status",
-                            style = MonoTokenStyle,
+                            style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
                             color = scheme.onSurfaceContainerVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

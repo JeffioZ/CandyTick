@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -272,7 +273,9 @@ internal fun HeaderCard(
                     targetState = shownDescription,
                     transitionSpec = {
                         val spec = tween<Float>(if (motion) Motion.PHASE else 0)
-                        (fadeIn(spec) togetherWith fadeOut(spec)).using(SizeTransform(clip = false))
+                        (fadeIn(spec) togetherWith fadeOut(spec)).using(
+                            if (motion) SizeTransform(clip = false) else SizeTransform(clip = false) { _, _ -> snap() },
+                        )
                     },
                     label = "repoDescTranslate",
                 ) { text ->
@@ -314,8 +317,9 @@ internal fun HeaderCard(
                 "install", "download" -> "button"
                 else -> updatePhase
             }
-            val footerDuration = if (rememberMotionEnabled()) Motion.PHASE else 0
-            val actionDuration = if (rememberMotionEnabled()) Motion.PHASE else 0
+            val motionEnabled = rememberMotionEnabled()
+            val footerDuration = if (motionEnabled) Motion.PHASE else 0
+            val actionDuration = footerDuration
             SectionDivider(Modifier.padding(top = 10.dp, bottom = 8.dp))
             AnimatedContent(
                 targetState = isTracked,

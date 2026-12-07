@@ -50,6 +50,11 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -128,7 +133,6 @@ fun StoreSettingsScreen(
     }
     val storeSlice by storeStateSliceFlow.collectAsStateWithLifecycle(initialValue = initialSlice)
     val (prefs, storeState) = storeSlice
-    val storeChecking by appContainer.storeUpdateChecker.checking.collectAsStateWithLifecycle()
     val health = storeState.health
     val scope = rememberCoroutineScope()
     val motionEnabled = rememberMotionEnabled()
@@ -257,6 +261,9 @@ fun StoreSettingsScreen(
                         checked = prefs.enabled,
                         icon = ImageVector.vectorResource(R.drawable.ic_package),
                         onChange = { nextEnabled ->
+                            if (nextEnabled && prefs.enabledStores.isNotEmpty()) {
+                                requestAppListPermissionIfNeeded()
+                            }
                             scope.launch {
                                 stateStore.update { st ->
                                     st.copy(
@@ -541,7 +548,9 @@ fun StoreSettingsScreen(
 
     // 退场动画期间保留最后一次排除列表快照，避免点击「全部恢复」后滑出瞬间闪现空态
     var cachedExcluded by remember { mutableStateOf(prefs.excludedPackages) }
-    if (showExcludedSheet) cachedExcluded = prefs.excludedPackages
+    androidx.compose.runtime.SideEffect {
+        if (showExcludedSheet) cachedExcluded = prefs.excludedPackages
+    }
     val shownExcluded = if (showExcludedSheet) prefs.excludedPackages else cachedExcluded
 
     CandySheet(
@@ -597,37 +606,41 @@ fun StoreSettingsScreen(
                 }
             } else {
                 val listShape = RoundedCornerShape(CandyRadius.Control)
+                val sortedExcluded = remember(shownExcluded, excludedLabels) {
+                    shownExcluded.sortedBy { excludedLabels[it] ?: it }
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 360.dp)
+                        .weight(1f, fill = false)
                         .clip(listShape)
                         .background(sheetCardColor(), listShape)
                         .border(CandyStroke.Hairline, sheetDividerColor(), listShape)
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    val sortedExcluded = shownExcluded.sortedBy { excludedLabels[it] ?: it }
                     sortedExcluded.forEachIndexed { idx, pkg ->
-                        if (idx > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp)
-                                    .height(CandyStroke.Hairline)
-                                    .background(sheetDividerColor()),
+                        androidx.compose.runtime.key(pkg) {
+                            if (idx > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp)
+                                        .height(CandyStroke.Hairline)
+                                        .background(sheetDividerColor()),
+                                )
+                            }
+                            ExcludedAppRow(
+                                packageName = pkg,
+                                displayName = excludedLabels[pkg] ?: pkg,
+                                onRestore = {
+                                    scope.launch {
+                                        stateStore.update { st ->
+                                            st.withStorePreferenceFor(pkg) { p -> p.copy(excludedPackages = p.excludedPackages - pkg) }
+                                        }
+                                    }
+                                },
                             )
                         }
-                        ExcludedAppRow(
-                            packageName = pkg,
-                            displayName = excludedLabels[pkg] ?: pkg,
-                            onRestore = {
-                                scope.launch {
-                                    stateStore.update { st ->
-                                        st.withStorePreferenceFor(pkg) { p -> p.copy(excludedPackages = p.excludedPackages - pkg) }
-                                    }
-                                }
-                            },
-                        )
                     }
                 }
                 if (shownExcluded.size >= 2) {
@@ -767,7 +780,15 @@ private fun StoreToggleRow(
     BasicComponent(
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (desc.implemented) 1f else 0.45f),
+            .alpha(if (desc.implemented) 1f else 0.45f)
+            .then(
+                if (desc.implemented) {
+                    Modifier.semantics(mergeDescendants = true) {
+                        role = Role.Switch
+                        toggleableState = ToggleableState(checked)
+                    }
+                } else Modifier,
+            ),
         title = stringResource(desc.nameRes),
         summary = summary,
         summaryColor = if (autoDisabled) {
@@ -780,7 +801,11 @@ private fun StoreToggleRow(
         onClick = if (desc.implemented) ({ onCheckedChange(!checked) }) else null,
         endActions = {
             if (desc.implemented) {
-                Switch(checked = checked, onCheckedChange = onCheckedChange)
+                Switch(
+                    checked = checked,
+                    onCheckedChange = onCheckedChange,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
             }
         },
     )

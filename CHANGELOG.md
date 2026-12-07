@@ -46,6 +46,8 @@
 - 重构本机应用更新「检查详情」浮层：已启用更新源改为无框响应式双列状态清单（大字体自动单列）并补齐 TalkBack 状态朗读，卡片底行新增「管理更新源」直达入口，概览卡统一成功绿语义色、补齐已扫描应用数摘要与检查中实时进度条，失败或未检查时提供吸底「重新检查 / 立即检查」操作及平滑动效。
 - 优化仓库详情「版本历史」卡片头部：主标题独占首行并统一系统无衬线字体，状态胶囊与发布时间紧凑同排次行，消除长标题孤儿胶囊行、折行缩进及右侧外链图标光学错位。
 - 详情页「版本 / 提交」分段页签新增与首页同源的未读圆点提示（主色新版本 / 中性新提交），标已读后原地平滑缩放淡出且不引起文字位移；同步优化跨页签跳转为错峰淡出淡入（Fade-through）过渡。
+- 优化多处触控与自适应细节：扩展首页卡片展开区、提交列表「展开 / 复制 SHA」与分支胶囊隐形触控热区，底栏高度随系统字体缩放动态适配并在软键盘弹出时自动收起，商店优先级弹窗支持拖拽至视口边缘自动滚动，横屏与大字体下各选择浮层保持可滚动不裁切底部按钮。
+- 强化 F-Droid / IzzyOnDroid 同版本号多 ABI 优选（64 位优先于 32 位）、自更新下载进度体积显示及多处低动效（Reduce Motion）退场一致性。
 
 ### 修复
 
@@ -53,6 +55,9 @@
 - 修复本机应用更新卡片行动按钮在禁用态下缺少视觉区分的问题。
 - 修复发现页骨架卡片高度与真实内容偏差导致的加载跳动，以及随机推荐区骨架切真实卡片时的露空闪烁。
 - 修复首页标题栏同步状态指示在并发商店检查时可能闪断、吞掉完成符或卡在加载态的问题，并优化三点与 ✓/✕ 切换的错峰过渡。
+- 修复磁盘写满（`ENOSPC`）下载失败被误报为网络错误、翻译服务商切换保存非原子性及密钥写入失败误删旧密钥、应用内热切语言后滑删撤销文案残留旧语言的问题。
+- 修复详情页翻译并发自动关闭竞态、切换翻译模型/服务商后 README 不重译、提交标题带前后空白时译文命中失败、翻译 GitHub Alert 吞掉 `<svg>` 图标，以及翻译设置草稿和设置页选择浮层在旋转屏幕后丢失的问题。
+- 修复本机应用更新「可更新」页签离线检查失败后下方空白无重试入口、状态切换卡片高度下沉、更新弹窗退场闪回默认源、打开商店总开关未主动请求应用列表权限，以及 OPPO/小米异常哈希校验与三星 Emoji 更新日志实体解码问题。
 
 ### English summary
 
@@ -63,6 +68,8 @@
 - Fixed inverted dark-mode segmented tab elevation on Detail and Store Updates screens, and added disabled styling to store card action buttons.
 - Added home-aligned unread indicator dots to Detail Releases/Commits tabs with zero-shift scale/fade clearing, and refined non-adjacent pager tab jumps to a smooth fade-through transition.
 - Aligned Discover skeleton cards to exact real-card metrics (eliminating layout jump) with seamless cross-dissolve, and fixed home title sync indicator race conditions and busy-to-done overlap.
+- Polished touch targets, dynamic bottom-bar height with IME auto-hide, drag-to-reorder edge auto-scrolling, landscape/large-font sheet scrolling, F-Droid equal-version ABI priority, and Reduce Motion consistency.
+- Fixed `ENOSPC` storage-full download error misclassification, atomic translation config/key saving, hot language switch undo toast wording, Detail translation race/re-translate/SVG/whitespace bugs, Store Updates offline empty-error state, sheet exit flicker, and OPPO/Xiaomi/Samsung protocol edge cases.
 
 ## [0.9.0-beta.10] - 2026-12-07
 
@@ -93,7 +100,7 @@
 
 ### 新增
 
-- 全新「矿物钴蓝（Mineral Cobalt）」视觉系统、L0–L3 统一实底色阶层级与新版自适应桌面图标，并新增首页底部三标签导航栏（首页 / 本机应用更新 / 设置）。
+- 全新「矿物钴蓝（Mineral Cobalt）」视觉系统、L0–L3 统一实底色阶层级与新版自适应桌面图标，并新增底部三标签导航栏（订阅 / 商店 / 发现，设置入口保留在顶栏右上角）。
 - 本机应用更新新增总开关：六大主流 OEM 机型新装默认开启并启用本机厂商商店，其他品牌默认关闭并自动隐藏对应底部标签。
 - 首页搜索支持多关键词空格分词 AND 匹配，便于快速筛选订阅仓库。
 
@@ -110,7 +117,7 @@
 
 ### English summary
 
-- Introduced the new Mineral Cobalt visual system with solid L0–L3 surface hierarchy, updated adaptive launcher icons, and a 3-tab bottom navigation bar (Home / Store Updates / Settings).
+- Introduced the new Mineral Cobalt visual system with solid L0–L3 surface hierarchy, updated adaptive launcher icons, and a 3-tab bottom navigation bar (Repos / Stores / Discover, with Settings in the top-right app bar).
 - Added a master toggle for Store Updates (enabled by default with the native OEM store on major OEM devices, disabled with the tab hidden on other devices) and multi-keyword AND search on the home screen.
 - Unified top bar feathering, card/header spacing, bottom sheets, visual pickers, dark-mode badge/branch pairing, press feedback, download/cancel transitions, expanded card refresh ticker, and store priority drag-to-reorder sheet; changed the default background sync interval to every 12 hours.
 - Fixed pull-to-refresh re-triggering across tab switches, multi-commit date group rounded borders, GitHub token rate-limit refresh edge cases, and removed the hardcoded Xiaomi `oaId` bucket pin.

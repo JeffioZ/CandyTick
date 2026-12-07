@@ -15,6 +15,10 @@ class PaletteContrastTest {
         assertContrast(DarkWarning, DarkWarningContainer, 4.5f)
         assertContrast(LightError, LightErrorContainer, 4.5f)
         assertContrast(DarkError, DarkErrorContainer, 4.5f)
+        assertContrast(LightSuccess, LightSuccessContainer, 4.5f)
+        assertContrast(DarkSuccess, DarkSuccessContainer, 4.5f)
+        assertContrast(LightInfo, LightInfoContainer, 4.5f)
+        assertContrast(DarkInfo, DarkInfoContainer, 4.5f)
     }
 
     @Test fun lightFeedbackTextActionsAndStatusIconsStayReadable() {

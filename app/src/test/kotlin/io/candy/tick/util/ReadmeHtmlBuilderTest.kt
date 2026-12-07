@@ -25,8 +25,9 @@ class ReadmeHtmlBuilderTest {
     fun `wraps body with CSP, dark color-scheme, theme CSS and JS bridges`() {
         val html = ReadmeHtmlBuilder.wrap("<h1 id=\"user-content-hello\">Hello</h1>", sampleTheme(isDark = true))
         assertTrue(html.contains("Content-Security-Policy"))
-        assertTrue(html.contains("script-src 'nonce-"))
-        assertTrue(html.contains("<script nonce=\""))
+        val cspNonce = Regex("script-src 'nonce-([a-f0-9]+)'").find(html)?.groupValues?.get(1)
+        val scriptNonce = Regex("""<script nonce="([a-f0-9]+)">""").find(html)?.groupValues?.get(1)
+        assertTrue(!cspNonce.isNullOrEmpty() && cspNonce == scriptNonce)
         assertTrue(html.contains("""<meta name="color-scheme" content="dark">"""))
         assertTrue(html.contains("#gh-light-mode-only"))
         assertTrue(html.contains(ReadmeHtmlBuilder.JS_BRIDGE_NAME))

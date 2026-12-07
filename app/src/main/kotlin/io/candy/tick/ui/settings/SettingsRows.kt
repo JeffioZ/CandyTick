@@ -175,7 +175,7 @@ internal fun SettingRow(
                         statusTextTransition(
                             motion = motionEnabled,
                             sizeTransform = SizeTransform(clip = false) { _, _ ->
-                                tween(Motion.MICRO, easing = Motion.Decelerate)
+                                if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
                             },
                         )
                     },

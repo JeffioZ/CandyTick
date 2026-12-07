@@ -50,10 +50,17 @@ fun MeteredDownloadConfirmSheet(
 ) {
     val context = LocalContext.current
     val scheme = MiuixTheme.colorScheme
-    // 退场动画期间保留最后一次展示的体积，避免关闭瞬间正文闪跳
+    // 退场动画期间保留最后一次展示的体积与批量标识，避免关闭瞬间正文闪跳
     var cachedSizeBytes by remember { mutableStateOf(sizeBytes) }
-    if (show) cachedSizeBytes = sizeBytes
+    var cachedIsBatch by remember { mutableStateOf(isBatch) }
+    androidx.compose.runtime.SideEffect {
+        if (show) {
+            cachedSizeBytes = sizeBytes
+            cachedIsBatch = isBatch
+        }
+    }
     val displayBytes = if (show) sizeBytes else cachedSizeBytes
+    val displayIsBatch = if (show) isBatch else cachedIsBatch
     CandySheet(
         show = show,
         title = stringResource(R.string.store_metered_confirm_title),
@@ -61,7 +68,7 @@ fun MeteredDownloadConfirmSheet(
     ) {
         val bytes = displayBytes ?: 0L
         val msg = when {
-            bytes > 0L && isBatch -> stringResource(R.string.store_metered_confirm_all, Formatter.formatShortFileSize(context, bytes))
+            bytes > 0L && displayIsBatch -> stringResource(R.string.store_metered_confirm_all, Formatter.formatShortFileSize(context, bytes))
             bytes > 0L -> stringResource(R.string.store_metered_confirm, Formatter.formatShortFileSize(context, bytes))
             else -> stringResource(R.string.store_metered_confirm_unknown)
         }

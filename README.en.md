@@ -87,7 +87,7 @@ Translation is off by default. Only after you configure your own OpenAI-compatib
 ## 🚀 Get Started
 
 1. Download the APK from [Releases](https://github.com/JeffioZ/CandyTick/releases/latest) and install it.
-2. Tap **+** at the top right of the home screen. Paste a GitHub repository URL (such as `JeffioZ/CandyTick`), enter a name, or search by keyword.
+2. Switch to the **Discover** tab at the bottom (or tap the add button on the empty home screen), then paste a GitHub repository URL (such as `JeffioZ/CandyTick`), enter a name, or search by keyword.
 3. Check the repository in the preview and tap **Add repository**.
 
 Want updates for a specific app? Add its GitHub repository — CandyTick links apps with matching names and lets you know when a new version lands.

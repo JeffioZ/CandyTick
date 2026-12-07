@@ -287,17 +287,15 @@ fun ListScreen(
         showSearch = false
     }
     androidx.activity.compose.BackHandler(enabled = showSearch, onBack = ::closeSearch)
-    val removedNamedMsg = stringResource(R.string.removed_named)
-    val undoLabel = stringResource(R.string.undo)
-
     LaunchedEffect(Unit) {
         vm.events.collect { event ->
             when (event) {
                 is ListViewModel.Event.Removed -> io.candy.tick.ui.common.Feedback.show(
                     // 带仓库名：连续删除时每次替换肉眼可见——通用文案在连删场景
                     // 看起来像同一条胶囊卡住没走（真机反馈）
-                    text = removedNamedMsg.format(event.repo.noteName ?: event.repo.repo),
-                    actionLabel = undoLabel,
+                    // 动态读 resources，避免应用内热切换语言后沿用旧语言捕获值
+                    text = resources.getString(R.string.removed_named, event.repo.noteName ?: event.repo.repo),
+                    actionLabel = resources.getString(R.string.undo),
                     onAction = { vm.restore(event.repo, event.snapshot) },
                     retainOnConfigurationChange = true,
                     // 滑删撤销是唯一救回手段：默认 4.5s 偏短，破坏性撤销放宽到 7s
@@ -580,7 +578,7 @@ fun ListScreen(
                                     subtitle = stringResource(R.string.search_no_results_hint),
                                     actionLabel = stringResource(R.string.search_clear),
                                     onAction = clearSearch.takeIf { showSearch },
-                                    modifier = viewport.padding(top = contentTopPad),
+                                    modifier = viewport.padding(top = contentTopPad, bottom = extraBottomPadding),
                                 )
                             } else {
                                 val viewportHeight = maxHeight

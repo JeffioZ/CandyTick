@@ -33,6 +33,10 @@ class HuaweiStore : StoreSource {
     private var cachedSign: String = ""
     private val cachedUrls = ConcurrentHashMap<String, Pair<Long, String>>()
 
+    override fun clearMemoryCache() {
+        cachedUrls.clear()
+    }
+
     override suspend fun checkUpdates(apps: List<LocalInstalledApp>): Map<String, StoreReleaseInfo> {
         if (apps.isEmpty()) return emptyMap()
         val installedByPkg = apps.associateBy { it.packageName }

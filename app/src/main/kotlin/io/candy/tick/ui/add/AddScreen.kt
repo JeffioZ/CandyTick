@@ -309,13 +309,13 @@ private fun SearchContent(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .wrapContentHeight()
-                    .padding(vertical = 16.dp),
+                    .padding(top = 16.dp, bottom = 16.dp + extraBottomPadding),
             )
             is AddViewModel.DirectMatchState.Loaded -> Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(bottom = 32.dp),
+                    .padding(bottom = 32.dp + extraBottomPadding),
             ) {
                 RepoResultCard(
                     info = direct.info,
@@ -344,7 +344,7 @@ private fun SearchContent(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .wrapContentHeight()
-                .padding(vertical = 16.dp),
+                .padding(top = 16.dp, bottom = 16.dp + extraBottomPadding),
         )
         resultsScroll != null -> {
             val motion = rememberMotionEnabled()
@@ -389,7 +389,7 @@ private fun SearchContent(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .wrapContentHeight()
-                .padding(vertical = 16.dp),
+                .padding(top = 16.dp, bottom = 16.dp + extraBottomPadding),
         )
         state.parseError -> Unit
         else -> AddDiscoverSection(

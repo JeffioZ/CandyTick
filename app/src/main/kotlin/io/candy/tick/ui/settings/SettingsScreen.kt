@@ -14,12 +14,15 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -105,11 +108,11 @@ fun SettingsScreen(
     )
     val motionEnabled = rememberMotionEnabled()
     val clipboard = remember(context) { context.getSystemService(ClipboardManager::class.java) }
-    var showFrequencySheet by remember { mutableStateOf(false) }
-    var showThemeSheet by remember { mutableStateOf(false) }
-    var showIconSheet by remember { mutableStateOf(false) }
-    var showLanguageSheet by remember { mutableStateOf(false) }
-    var showMeteredSheet by remember { mutableStateOf(false) }
+    var showFrequencySheet by rememberSaveable { mutableStateOf(false) }
+    var showThemeSheet by rememberSaveable { mutableStateOf(false) }
+    var showIconSheet by rememberSaveable { mutableStateOf(false) }
+    var showLanguageSheet by rememberSaveable { mutableStateOf(false) }
+    var showMeteredSheet by rememberSaveable { mutableStateOf(false) }
     var showTokenDialog by rememberSaveable { mutableStateOf(false) }
     var tokenVisible by rememberSaveable { mutableStateOf(false) }
 
@@ -140,7 +143,7 @@ fun SettingsScreen(
     var showImportDialog by rememberSaveable { mutableStateOf(false) }
     var showCrashLogDialog by rememberSaveable { mutableStateOf(false) }
     var crashLogSizeBytes by rememberSaveable { mutableLongStateOf(0L) }
-    var showCacheCleanup by remember { mutableStateOf(false) }
+    var showCacheCleanup by rememberSaveable { mutableStateOf(false) }
     var showTranslationSheet by rememberSaveable { mutableStateOf(false) }
     val hasTranslationKey by app.container.translator.isConfigured.collectAsStateWithLifecycle()
     // 空态「导入已有订阅」直达：等页面滑入转场落稳（entrySettled）再拉起浮层，
@@ -677,18 +680,24 @@ fun SettingsScreen(
             Triple(MeteredDownloadPolicy.OVER_200MB, R.string.store_metered_over_200, R.string.store_metered_over_200_desc),
             Triple(MeteredDownloadPolicy.ALWAYS_ASK, R.string.store_metered_always_ask, R.string.store_metered_always_ask_desc),
         )
-        for ((policy, labelRes, descRes) in options) {
-            OptionRow(
-                label = stringResource(labelRes),
-                summary = stringResource(descRes),
-                selected = state.settings.storePrefs.meteredDownloadPolicy == policy,
-                onClick = {
-                    showMeteredSheet = false
-                    vm.setMeteredDownloadPolicy(policy)
-                },
-            )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+        ) {
+            for ((policy, labelRes, descRes) in options) {
+                OptionRow(
+                    label = stringResource(labelRes),
+                    summary = stringResource(descRes),
+                    selected = state.settings.storePrefs.meteredDownloadPolicy == policy,
+                    onClick = {
+                        showMeteredSheet = false
+                        vm.setMeteredDownloadPolicy(policy)
+                    },
+                )
+            }
+            Spacer(Modifier.size(16.dp))
         }
-        Spacer(Modifier.size(16.dp))
     }
 
     // 导出去向选择浮层（本地文件 / 剪贴板 / 分享给其他应用）：与导入浮层对称
@@ -917,8 +926,9 @@ private fun VersionUpdateDotLabel(
         )
         top.yukonga.miuix.kmp.basic.Text(
             text = tag,
-            style = io.candy.tick.ui.theme.MonoTokenStyle.copy(
+            style = MiuixTheme.textStyles.footnote1.copy(
                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
             ),
             color = textColor,
             maxLines = 1,

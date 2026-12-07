@@ -781,7 +781,8 @@ class RepoRepository(
                 // 补不到 date；一次 1 配额，date 落库后恢复 条件请求
                 val tipEtag = if (old?.lastCommitDate == null) null else old.commitsEtag
                 try {
-                    val tip = provider(tracked.provider).commitTipForSync(tracked.owner, tracked.repo, tipBranch, tipEtag)
+                    val latestRepo = store.state.value.repos.firstOrNull { it.id == id } ?: tracked
+                    val tip = provider(latestRepo.provider).commitTipForSync(latestRepo.owner, latestRepo.repo, tipBranch, tipEtag)
                     store.update { s ->
                         val cur = s.snapshots[id] ?: return@update s
                         val currentRepo = s.repos.firstOrNull { it.id == id } ?: return@update s

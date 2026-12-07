@@ -63,7 +63,7 @@ internal object StoreHttp {
         var total = 0
         while (true) {
             val read = input.read(buf)
-            if (read <= 0) break
+            if (read < 0) break
             total += read
             if (total > maxBytes) {
                 throw SourceException(SourceError.NetworkUnreachable, detailCode = "BODY_TOO_LARGE")
@@ -188,10 +188,13 @@ internal object StoreHttp {
         runQuietly { Log.w("StoreHttp", msg) }
     }
 
-    fun upgradeToHttps(raw: String): String = when {
-        raw.startsWith("https://", ignoreCase = true) -> raw
-        raw.startsWith("http://", ignoreCase = true) -> "https://" + raw.substring(7)
-        raw.startsWith("//") -> "https:$raw"
-        else -> ""
+    fun upgradeToHttps(raw: String): String {
+        val trimmed = raw.trim()
+        return when {
+            trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+            trimmed.startsWith("http://", ignoreCase = true) -> "https://" + trimmed.substring(7)
+            trimmed.startsWith("//") -> "https:$trimmed"
+            else -> ""
+        }
     }
 }

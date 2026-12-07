@@ -490,8 +490,6 @@
     <string name="store_settings_other_stores_section">第三方与开源商店</string>
     <string name="store_settings_data_note_action">数据说明</string>
     <string name="store_settings_data_note_title">数据与隐私说明</string>
-    <string name="store_settings_hide_home_card">无更新时隐藏首页卡片</string>
-    <string name="store_settings_hide_home_card_desc">隐藏后仍会检查更新</string>
     <string name="store_sources_multi">%1$s 等 %2$d 个来源</string>
     <string name="list_separator">、</string>
     <string name="store_settings_behavior_section">检查设置</string>
@@ -559,7 +557,6 @@
     <string name="store_checking_progress">正在检查（%1$d/%2$d）…</string>
     <string name="store_checking_progress_names">正在检查（%1$d/%2$d）：%3$s…</string>
     <string name="store_checking_empty_title">正在检查更新…</string>
-    <string name="store_checking_empty_desc">正在检查已启用的更新源，请稍候…</string>
     <string name="store_empty_updatable_title">未发现可用更新</string>
     <string name="store_empty_updatable_desc">检查范围仅包括已启用的更新源</string>
     <string name="store_recheck_now">检查更新</string>
@@ -621,7 +618,6 @@
     <string name="store_not_checked_yet">尚未检查更新</string>
     <string name="store_check_retry_hint">请检查网络连接，并确认 CandyTick 有权读取应用列表后重试。</string>
     <string name="store_no_eligible_source">当前更新源不支持检查此应用</string>
-    <string name="store_update_all">全部更新</string>
     <string name="store_batch_started">已开始更新</string>
     <string name="store_pin_source">始终使用此来源</string>
     <string name="store_use_automatic">恢复自动选择来源</string>
@@ -674,7 +670,6 @@
     <plurals name="store_batch_count">
         <item quantity="other">共 %1$d 个应用</item>
     </plurals>
-    <string name="store_cancel_all_downloads">取消全部下载</string>
     <plurals name="store_cancel_all_downloads_toast">
         <item quantity="other">已取消 %1$d 个下载</item>
     </plurals>
@@ -682,7 +677,6 @@
     <plurals name="store_skip_all_toast">
         <item quantity="other">已忽略 %1$d 个更新</item>
     </plurals>
-    <string name="store_unskip_all">全部取消忽略</string>
     <plurals name="store_unskip_all_toast">
         <item quantity="other">已取消忽略 %1$d 个更新</item>
     </plurals>
@@ -754,7 +748,7 @@
     <string name="add_paste_action">粘贴</string>
     <string name="add_clipboard_empty">剪贴板为空</string>
     <string name="settings_sources_and_services">数据源与服务</string>
-    <string name="store_update_all_count">全部更新 (%1$d)</string>
+    <string name="store_update_all_count">全部更新（%1$d）</string>
     <string name="store_cancel_all_short">全部取消</string>
     <string name="store_unskip_all_short">全部恢复</string>
     <string name="store_priority_move_up">上移</string>

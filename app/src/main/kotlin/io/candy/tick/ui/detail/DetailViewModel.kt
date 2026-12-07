@@ -267,7 +267,7 @@ class DetailViewModel(
             _state.value = shown.copy(
                 repo = tracked,
                 previewInfo = next.previewInfo,
-                snapshot = if (tracked != null) store.snapshots[tracked.id] else next.snapshot,
+                snapshot = if (tracked != null) store.snapshots[tracked.id] ?: shown.snapshot else next.snapshot,
                 manualRefresh = false, snapshotLoading = next.snapshotLoading, banner = next.banner,
                 sourceGone = next.sourceGone,
                 readme = if (applyPullReadme) next.readme else shown.readme,

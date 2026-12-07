@@ -226,7 +226,11 @@ private fun ButtonBusyContent(
         contentAlignment = Alignment.Center,
         transitionSpec = {
             val spec = tween<Float>(if (motion) Motion.MICRO else 0)
-            fadeIn(spec) togetherWith fadeOut(spec)
+            (fadeIn(spec) togetherWith fadeOut(spec)).using(
+                androidx.compose.animation.SizeTransform(clip = false) { _, _ ->
+                    if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
+                },
+            )
         },
         label = label,
     ) { (currentBusy, currentIcon, currentText) ->

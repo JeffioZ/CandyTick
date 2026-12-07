@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -85,7 +87,7 @@ internal fun StorePrioritySheet(
     val moveDownLabel = stringResource(R.string.store_priority_move_down)
     val resetToast = stringResource(R.string.store_priority_reset_toast)
 
-    val items = remember { mutableStateListOf<String>() }
+    val items = remember { mutableStateListOf<String>().apply { addAll(enabledStores) } }
     val defaultOrder = remember(enabledStores) { StoreCatalog.sortByDefaultPriority(enabledStores) }
     val canReset = isCustomized || (items.isNotEmpty() && items.toList() != defaultOrder)
     var draggingId by remember { mutableStateOf<String?>(null) }
@@ -119,14 +121,58 @@ internal fun StorePrioritySheet(
             )
             val listShape = RoundedCornerShape(CandyRadius.Control)
             val dragRowShape = RoundedCornerShape(CandyRadius.Inner)
+            val scrollState = rememberScrollState()
+            var viewportHeightPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+            val autoScrollZonePx = with(density) { 48.dp.toPx() }
+            val autoScrollStepPx = with(density) { 8.dp.toPx() }
+
+            LaunchedEffect(draggingId) {
+                val activeId = draggingId ?: return@LaunchedEffect
+                while (draggingId == activeId) {
+                    kotlinx.coroutines.delay(16L)
+                    if (viewportHeightPx <= 0 || scrollState.maxValue <= 0) continue
+                    val curIdx = items.indexOf(activeId)
+                    if (curIdx < 0) continue
+                    val centerInViewport = curIdx * rowHeightPx + rowHeightPx / 2f + dragOffsetY - scrollState.value
+                    val delta = when {
+                        centerInViewport < autoScrollZonePx && scrollState.value > 0 -> -autoScrollStepPx
+                        centerInViewport > viewportHeightPx - autoScrollZonePx && scrollState.value < scrollState.maxValue -> autoScrollStepPx
+                        else -> 0f
+                    }
+                    if (delta != 0f) {
+                        val before = scrollState.value
+                        val target = (before + delta.toInt()).coerceIn(0, scrollState.maxValue)
+                        scrollState.scrollTo(target)
+                        val scrolled = (scrollState.value - before).toFloat()
+                        if (scrolled != 0f) {
+                            dragOffsetY += scrolled
+                            var idxNow = curIdx
+                            while (dragOffsetY > rowHeightPx * 0.55f && idxNow < items.lastIndex) {
+                                items.add(idxNow + 1, items.removeAt(idxNow))
+                                idxNow++
+                                dragOffsetY -= rowHeightPx
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            while (dragOffsetY < -rowHeightPx * 0.55f && idxNow > 0) {
+                                items.add(idxNow - 1, items.removeAt(idxNow))
+                                idxNow--
+                                dragOffsetY += rowHeightPx
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        }
+                    }
+                }
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 380.dp)
+                    .weight(1f, fill = false)
+                    .onSizeChanged { viewportHeightPx = it.height }
                     .clip(listShape)
                     .background(sheetCardColor(), listShape)
                     .border(CandyStroke.Hairline, sheetDividerColor(), listShape)
-                    .verticalScroll(rememberScrollState(), enabled = draggingId == null),
+                    .verticalScroll(scrollState, enabled = draggingId == null),
             ) {
                 items.forEachIndexed { idx, storeId ->
                     // 必须以 storeId 为 key：换位时保留同一 pointerInput 实例，防止拖动手势中途被取消卡住
@@ -171,7 +217,7 @@ internal fun StorePrioritySheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(scaledRowHeight)
-                                .semantics {
+                                .semantics(mergeDescendants = true) {
                                     val actions = buildList {
                                         if (idx > 0) {
                                             add(
@@ -215,9 +261,10 @@ internal fun StorePrioritySheet(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(24.dp)
+                                    .sizeIn(minWidth = 24.dp, minHeight = 24.dp)
                                     .clip(RoundedCornerShape(CandyRadius.Badge))
-                                    .background(badgeBg),
+                                    .background(badgeBg)
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -227,6 +274,8 @@ internal fun StorePrioritySheet(
                                         fontFeatureSettings = "tnum",
                                     ),
                                     color = badgeFg,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                             Text(
@@ -274,12 +323,14 @@ internal fun StorePrioritySheet(
                                             onDragEnd = {
                                                 draggingId = null
                                                 dragOffsetY = 0f
-                                                latestCommitOrder(items.toList())
+                                                val nextOrder = items.toList()
+                                                if (nextOrder != enabledStores) latestCommitOrder(nextOrder)
                                             },
                                             onDragCancel = {
                                                 draggingId = null
                                                 dragOffsetY = 0f
-                                                latestCommitOrder(items.toList())
+                                                val nextOrder = items.toList()
+                                                if (nextOrder != enabledStores) latestCommitOrder(nextOrder)
                                             },
                                         )
                                     },

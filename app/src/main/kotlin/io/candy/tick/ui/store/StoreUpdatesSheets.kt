@@ -118,7 +118,7 @@ internal fun StoreMoreSheet(
         ignorableCount = ignorableCount,
     )
     var cachedSnapshot by remember { mutableStateOf(liveSnapshot) }
-    if (show) cachedSnapshot = liveSnapshot
+    androidx.compose.runtime.SideEffect { if (show) cachedSnapshot = liveSnapshot }
     val snap = if (show) liveSnapshot else cachedSnapshot
 
     val showSkipAll = snap.hasEnabledStores && snap.activeTab == StoreFilterTab.UPDATABLE && snap.ignorableCount > 0
@@ -241,7 +241,7 @@ internal fun StoreCheckSummaryCard(
     }
     val titleMode = if (available > 0) "available" else staticTitle.orEmpty()
     var lastAvailable by remember { mutableIntStateOf(available.coerceAtLeast(1)) }
-    if (available > 0) lastAvailable = available
+    androidx.compose.runtime.SideEffect { if (available > 0) lastAvailable = available }
     val subtitle = when {
         checking -> storeCheckProgressLabel(displayedProgress)
         available > 0 && pending > 0 -> pluralStringResource(R.plurals.store_pending_candidate_count, pending, pending)
@@ -251,7 +251,11 @@ internal fun StoreCheckSummaryCard(
         state.lastCheckedAt != null -> stringResource(R.string.store_last_checked, relTimeString(state.lastCheckedAt))
         else -> stringResource(R.string.store_check_start_hint)
     }
-    PressableCard(onClick = onDetails, modifier = Modifier.fillMaxWidth()) {
+    PressableCard(
+        onClick = onDetails,
+        onClickLabel = stringResource(R.string.store_check_details),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Box(Modifier.fillMaxWidth()) {
             val motion = rememberMotionEnabled()
             val titleStyle = MiuixTheme.textStyles.body2.copy(fontFeatureSettings = "tnum")
@@ -393,7 +397,7 @@ internal fun StoreCheckSummaryCard(
                         ) {
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_info),
-                                contentDescription = stringResource(R.string.store_check_details),
+                                contentDescription = null,
                                 tint = scheme.onSurfaceContainerVariant,
                             )
                         }
@@ -401,10 +405,12 @@ internal fun StoreCheckSummaryCard(
                 }
             }
             val activeProgress = displayedProgress?.takeIf { checking && it.total > 0 }
+            val currentProgressRatio = activeProgress?.let { (it.completed.toFloat() / it.total).coerceIn(0f, 1f) }
             var lastProgressRatio by remember { mutableFloatStateOf(0f) }
-            if (activeProgress != null) {
-                lastProgressRatio = (activeProgress.completed.toFloat() / activeProgress.total).coerceIn(0f, 1f)
+            androidx.compose.runtime.SideEffect {
+                if (currentProgressRatio != null) lastProgressRatio = currentProgressRatio
             }
+            val displayProgressRatio = currentProgressRatio ?: lastProgressRatio
             androidx.compose.animation.AnimatedVisibility(
                 visible = activeProgress != null,
                 enter = if (motion) fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) else EnterTransition.None,
@@ -416,7 +422,7 @@ internal fun StoreCheckSummaryCard(
                 label = "storeCheckBarVisibility",
             ) {
                 val ratio by animateFloatAsState(
-                    targetValue = lastProgressRatio,
+                    targetValue = displayProgressRatio,
                     animationSpec = if (motion) tween(Motion.PROGRESS, easing = LinearEasing) else snap(),
                     label = "storeCheckBar",
                 )
@@ -467,9 +473,10 @@ internal fun StoreCheckDetailsSheet(
 
     val liveProgress by progressFlow.collectAsStateWithLifecycle()
     val activeProgress = liveProgress?.takeIf { checking && it.total > 0 }
+    val currentDetailProgressRatio = activeProgress?.let { (it.completed.toFloat() / it.total).coerceIn(0f, 1f) }
     var lastProgressRatio by remember { mutableFloatStateOf(0f) }
-    if (activeProgress != null) {
-        lastProgressRatio = (activeProgress.completed.toFloat() / activeProgress.total).coerceIn(0f, 1f)
+    androidx.compose.runtime.SideEffect {
+        if (currentDetailProgressRatio != null) lastProgressRatio = currentDetailProgressRatio
     }
 
     val isIncomplete = !checking && state.lastCheckComplete == false
@@ -532,16 +539,20 @@ internal fun StoreCheckDetailsSheet(
         if (!checking) checkingFromSheet = false
     }
     var lastRecheckIsIncomplete by remember(show) { mutableStateOf(isIncomplete) }
-    if (isIncomplete) {
-        lastRecheckIsIncomplete = true
-    } else if (!checking && state.lastCheckComplete == null) {
-        lastRecheckIsIncomplete = false
+    androidx.compose.runtime.SideEffect {
+        if (isIncomplete) {
+            lastRecheckIsIncomplete = true
+        } else if (!checking && state.lastCheckComplete == null) {
+            lastRecheckIsIncomplete = false
+        }
     }
     val showRecheckAction = isIncomplete || (!checking && state.lastCheckComplete == null) || (checking && checkingFromSheet)
 
     var cachedBytes by remember { mutableLongStateOf(state.downloadedCacheBytes) }
-    if (state.downloadedCount > 0 && state.downloadedCacheBytes > 0L) {
-        cachedBytes = state.downloadedCacheBytes
+    androidx.compose.runtime.SideEffect {
+        if (state.downloadedCount > 0 && state.downloadedCacheBytes > 0L) {
+            cachedBytes = state.downloadedCacheBytes
+        }
     }
     val displayBytes = if (state.downloadedCount > 0) state.downloadedCacheBytes else cachedBytes
 

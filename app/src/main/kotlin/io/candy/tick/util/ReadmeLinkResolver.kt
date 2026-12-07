@@ -103,7 +103,8 @@ object ReadmeLinkResolver {
                 val repoPrefix = "/$owner/$repo"
                 if (trimmed.equals(repoPrefix, ignoreCase = true) ||
                     trimmed.startsWith("$repoPrefix/", ignoreCase = true) ||
-                    trimmed.startsWith("$repoPrefix#", ignoreCase = true)
+                    trimmed.startsWith("$repoPrefix#", ignoreCase = true) ||
+                    trimmed.startsWith("$repoPrefix?", ignoreCase = true)
                 ) {
                     "https://github.com$trimmed".toHttpUrlOrNull()
                 } else {

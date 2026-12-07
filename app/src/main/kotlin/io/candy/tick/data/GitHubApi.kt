@@ -396,9 +396,9 @@ class GitHubApi(
         if (!parsed.isHttps || !parsed.host.equals("raw.githubusercontent.com", ignoreCase = true) || parsed.port != 443) {
             return null
         }
-        val req = Request.Builder().url(parsed).apply { addToken() }.build()
         var response: Response? = null
         return try {
+            val req = Request.Builder().url(parsed).apply { addToken() }.build()
             response = client.newCall(req).execute()
             // 非 2xx（含 Token 失效 401/403）直接关闭连接并回退交由 WebView 匿名加载，避免误伤公开仓图片
             if (response.code !in 200..299) {
@@ -677,6 +677,14 @@ class GitHubApi(
         if (incoming.authenticated != hasToken) return
         while (true) {
             val prev = _rateLimit.value
+            if (prev != null &&
+                prev.authenticated == incoming.authenticated &&
+                prev.resetAt != null &&
+                incoming.resetAt != null &&
+                incoming.resetAt.epochSecond < prev.resetAt.epochSecond - 60L
+            ) {
+                return
+            }
             val sameReset = prev?.resetAt == incoming.resetAt || (
                 prev?.resetAt != null && incoming.resetAt != null &&
                     kotlin.math.abs(prev.resetAt.epochSecond - incoming.resetAt.epochSecond) <= 60L
@@ -792,8 +800,7 @@ class GitHubApi(
             }
         } catch (e: IOException) {
             kotlin.coroutines.coroutineContext.ensureActive()
-            val error = if (e is InterruptedIOException) SourceError.Timeout else SourceError.NetworkUnreachable
-            throw SourceException(error, e)
+            rethrowMapped(e)
         } finally {
             handle?.dispose()
         }

@@ -107,13 +107,19 @@ class TranslatorTest {
             val cache = TranslationCache(dir)
             cache.put("zh-CN", "deepseek-chat", "Release notes", "更新日志")
             val translator = Translator(
-                configProvider = { TranslationConfig(model = "  deepseek-chat  ") },
+                configProvider = {
+                    TranslationConfig(
+                        baseUrl = "https://api.deepseek.com/v1",
+                        model = "  deepseek-chat  ",
+                    )
+                },
+                apiKeyProvider = { "sk-test" },
                 cacheDir = dir,
             )
-            // 先预热内存缓存（通过同目录重新读入）
-            assertEquals("更新日志", cache.get("zh-CN", "deepseek-chat", "Release notes"))
-            // 未入 translator 内存时返回 null，且不会因为空格抛异常
-            assertNull(translator.getCached("Release notes", "zh-CN"))
+            // 通过 translateBatch 命中同目录磁盘缓存并预热内存（不发网络请求），验证前后空格 trim 一致性
+            val batch = translator.translateBatch(listOf("Release notes"), "zh-CN")
+            assertEquals("更新日志", batch.translations["Release notes"])
+            assertEquals("更新日志", translator.getCached("Release notes", "zh-CN"))
             val emptyModelTranslator = Translator(
                 configProvider = { TranslationConfig(model = "   ") },
                 cacheDir = dir,

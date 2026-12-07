@@ -114,7 +114,7 @@ class FdroidStore(
                             val maxIndexBytes = 256L * 1024 * 1024
                             while (true) {
                                 val read = input.read(buf)
-                                if (read <= 0) break
+                                if (read < 0) break
                                 written += read
                                 if (written > maxIndexBytes) {
                                     throw SourceException(SourceError.NetworkUnreachable, detailCode = "INDEX_TOO_LARGE")

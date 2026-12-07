@@ -84,7 +84,7 @@ class AppContainer(
 
     val apkDownloader: ApkDownloader by lazy { ApkDownloader(ApkDownloader.defaultClient(httpClient)) }
 
-    val selfUpdater: SelfUpdater by lazy {
+    private val selfUpdaterLazy = lazy {
         SelfUpdater(
             context = context,
             githubApi = githubApi,
@@ -94,6 +94,8 @@ class AppContainer(
             isAppVisible = isAppVisible,
         ).also { it.observeInstallResults() } // 自更新安装失败此前无人消费（详情页专属订阅）
     }
+
+    val selfUpdater: SelfUpdater by selfUpdaterLazy
 
     val syncScheduler: SyncScheduler by lazy { SyncScheduler(context) }
     val cacheManager: CacheManager by lazy {
@@ -153,7 +155,7 @@ class AppContainer(
     }
 
     /** 仓库 APK 下载宿主（App 级）：离开详情页不中断下载，重进页面按 repoId 重绑进度 */
-    val repoDownloadHost: RepoDownloadHost by lazy {
+    private val repoDownloadsLazy = lazy {
         RepoDownloadHost(
             scope = appScope,
             repository = repoRepository,
@@ -163,6 +165,8 @@ class AppContainer(
             isAppVisible = isAppVisible,
         )
     }
+
+    val repoDownloadHost: RepoDownloadHost by repoDownloadsLazy
 
     /** 已适配的应用商店数据源集合（单点注册） */
     private val storeSourcesLazy = lazy {
@@ -232,4 +236,28 @@ class AppContainer(
     /** Lifecycle and cleanup callbacks only need the host when it has active or persisted work. */
     fun existingStoreDownloads(): StoreDownloadHost? =
         if (storeDownloads.isInitialized() || appStateStore.state.value.storeState.downloaded.isNotEmpty()) storeDownloadHost else null
+
+    /** 检查是否有活跃下载/校验/安装任务，仅探测已初始化的宿主，避免退后台时提前实例化未使用模块。 */
+    fun hasActiveDownloads(): Boolean {
+        if (repoDownloadsLazy.isInitialized() &&
+            repoDownloadHost.states.value.values.any { it is io.candy.tick.data.RepoDownloadState.Active }
+        ) {
+            return true
+        }
+        if (storeDownloads.isInitialized() &&
+            storeDownloadHost.states.value.values.any {
+                it is io.candy.tick.data.store.StoreTaskState.Downloading ||
+                    it is io.candy.tick.data.store.StoreTaskState.Verifying ||
+                    it is io.candy.tick.data.store.StoreTaskState.Installing
+            }
+        ) {
+            return true
+        }
+        if (selfUpdaterLazy.isInitialized() &&
+            selfUpdater.state.value is SelfUpdater.State.Downloading
+        ) {
+            return true
+        }
+        return false
+    }
 }

@@ -87,7 +87,7 @@ CandyTick 无需注册，订阅保存在手机本地。匿名调用 GitHub API �
 ## 🚀 快速上手
 
 1. 从 [Releases](https://github.com/JeffioZ/CandyTick/releases/latest) 下载 APK 并安装。
-2. 点首页右上角的 **＋**，粘贴 GitHub 仓库链接（如 `JeffioZ/CandyTick`），或输入仓库名、按关键词搜索。
+2. 切到底部 **发现** 页（或点首页空态中的添加按钮），粘贴 GitHub 仓库链接（如 `JeffioZ/CandyTick`），或输入仓库名、按关键词搜索。
 3. 确认预览中的仓库信息，点 **添加仓库**。
 
 想跟进某个应用的更新？添加它的 GitHub 仓库，CandyTick 会自动关联同名应用，有新版时提醒你。

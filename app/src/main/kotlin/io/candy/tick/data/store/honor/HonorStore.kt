@@ -29,6 +29,10 @@ class HonorStore : StoreSource {
     private val instanceId: String = UUID.randomUUID().toString()
     private val cachedUpdateCandidates = ConcurrentHashMap<String, Pair<Long, List<HonorProtocol.DetailApkCandidate>>>()
 
+    override fun clearMemoryCache() {
+        cachedUpdateCandidates.clear()
+    }
+
     override suspend fun checkUpdates(apps: List<LocalInstalledApp>): Map<String, StoreReleaseInfo> {
         if (apps.isEmpty()) return emptyMap()
         val installedByPkg = apps.associateBy { it.packageName }

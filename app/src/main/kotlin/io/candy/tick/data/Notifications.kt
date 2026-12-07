@@ -83,6 +83,7 @@ object Notifications {
 
     private fun openRepoRelease(context: Context, repoId: Long, tag: String): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             // PendingIntent 的身份不含 extras。同仓不同版本各用独立 action，点击旧通知时仍指向旧版。
             .setAction("io.candy.tick.NOTIFY_REPO.$repoId.$tag")
             .putExtra(EXTRA_NAV_REPO, repoId)
@@ -159,7 +160,9 @@ object Notifications {
     fun notifyRepoUpdatesSummary(context: Context, count: Int) {
         if (count < 1 || !canNotify(context)) return
         ensureChannels(context)
-        val intent = Intent(context, MainActivity::class.java).setAction(ACTION_NAV_HOME)
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .setAction(ACTION_NAV_HOME)
         val pending = PendingIntent.getActivity(
             context,
             SUMMARY_ID,
@@ -190,6 +193,7 @@ object Notifications {
         if (!canNotify(context)) return
         ensureChannels(context)
         val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(EXTRA_NAV_SETTINGS, true)
         val pending = PendingIntent.getActivity(
             context,
@@ -320,6 +324,7 @@ object Notifications {
         val entries = Bundle().apply { versions.forEach { (pkg, version) -> putLong(pkg, version) } }
         ensureChannels(context)
         val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .setAction("io.candy.tick.NOTIFY_STORE_UPDATES")
             .putExtra(EXTRA_NAV_STORE_UPDATES, true)
         val pending = PendingIntent.getActivity(

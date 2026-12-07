@@ -846,6 +846,7 @@ private fun OtherAssetsToggleRow(
                 interactionSource = pressSrc,
                 indication = null,
                 role = Role.Button,
+                onClickLabel = stringResource(if (expanded) R.string.collapse_details else R.string.expand_details),
                 onClick = onClick,
             )
             .heightIn(min = 48.dp)
@@ -1020,6 +1021,8 @@ private fun AssetRow(
                 text = CountFormat.formatBytes(size),
                 style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
                 color = scheme.onBackgroundVariant,
+                maxLines = 1,
+                softWrap = false,
             )
         }
         if (recommended) {
@@ -1034,6 +1037,8 @@ private fun AssetRow(
                     text = stringResource(R.string.asset_recommended),
                     color = scheme.onPrimaryContainer,
                     style = MiuixTheme.textStyles.footnote2,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
