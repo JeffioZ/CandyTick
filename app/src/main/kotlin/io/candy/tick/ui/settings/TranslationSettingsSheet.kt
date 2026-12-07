@@ -248,6 +248,19 @@ internal fun TranslationSettingsSheet(
         }
     }
 
+    val feedbackHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var lastHapticFeedback by remember { mutableStateOf(statusFeedback) }
+    LaunchedEffect(statusFeedback) {
+        val fb = statusFeedback
+        if (fb == lastHapticFeedback) return@LaunchedEffect
+        lastHapticFeedback = fb
+        if (fb == null) return@LaunchedEffect
+        feedbackHaptic.performHapticFeedback(
+            if (fb.first) androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm
+            else androidx.compose.ui.hapticfeedback.HapticFeedbackType.Reject,
+        )
+    }
+
     CandySheet(
         show = show,
         title = stringResource(R.string.settings_translation_row),
@@ -262,7 +275,7 @@ internal fun TranslationSettingsSheet(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(top = 6.dp, bottom = 18.dp),
+                .padding(top = 6.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // 顶部功能与安全简述（对齐 GitHub 令牌语气）
@@ -544,12 +557,10 @@ internal fun TranslationSettingsSheet(
                 Text(
                     text = footerParts.joinToString(" · "),
                     style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
-                    color = scheme.onBackgroundVariant,
+                    color = scheme.onSurfaceContainerVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
-            } else {
-                Spacer(Modifier.height(2.dp))
             }
         }
     }

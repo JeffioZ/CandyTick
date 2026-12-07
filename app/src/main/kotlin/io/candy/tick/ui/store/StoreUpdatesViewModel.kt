@@ -132,13 +132,11 @@ class StoreUpdatesViewModel(
 ) : AndroidViewModel(app) {
 
     private val refreshingFlow = MutableStateFlow(false)
-    // 下拉刷新头收起后立即释放滚动拦截，后续检查进度由更新状态卡展示。
-    private val _pullRefreshing = MutableStateFlow(false)
-    val pullRefreshing: StateFlow<Boolean> = _pullRefreshing.asStateFlow()
-
     /** 独立暴露检查进度流，避免每完成一家商店就重算整个百行应用列表并触发整页重组。 */
     val checkProgress: StateFlow<StoreCheckProgress?> = checker.progress
     val checking: StateFlow<Boolean> = checker.checking
+    /** 与 refresh() 主线程同步更新，供下拉刷新头同步回读，避免 uiState 异步合流导致刷新头先收起再重弹。 */
+    val refreshing: StateFlow<Boolean> = refreshingFlow.asStateFlow()
     private val _singleCheckPackage = MutableStateFlow<String?>(null)
     val singleCheckPackage: StateFlow<String?> = _singleCheckPackage.asStateFlow()
 
@@ -179,16 +177,6 @@ class StoreUpdatesViewModel(
             val state = stateStore.state.value
             val prefs = state.settings.storePrefs
             if (state.storeState.lastCheckComplete != null) installedCache.ensureLoaded(prefs.includeSystemApps)
-        }
-    }
-
-    fun onPullRefresh(onComplete: ((StoreCheckSummary) -> Unit)? = null) {
-        refresh(onComplete)
-        if (_pullRefreshing.compareAndSet(false, true)) {
-            viewModelScope.launch {
-                delay(80L)
-                _pullRefreshing.value = false
-            }
         }
     }
 

@@ -149,7 +149,7 @@ internal fun StoreTabs(
                             role = Role.Tab,
                         ) {
                             if (!isSelected) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                 onSelect(tab)
                             }
                         }

@@ -105,7 +105,7 @@ fun OpenSourceLicensesScreen(
                 start = CandySpacing.ScreenHorizontal,
                 end = CandySpacing.ScreenHorizontal,
                 top = padding.calculateTopPadding(),
-                bottom = padding.calculateBottomPadding(),
+                bottom = padding.calculateBottomPadding() + 32.dp,
             ),
         ) {
             item(key = "self") {
@@ -144,8 +144,6 @@ fun OpenSourceLicensesScreen(
                     }
                 }
             }
-
-            item(key = "footer") { Spacer(Modifier.size(32.dp)) }
         }
     }
 
@@ -258,7 +256,7 @@ private fun LicenseDetailSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(top = 6.dp, bottom = 18.dp),
+                .padding(top = 6.dp, bottom = 16.dp),
         ) {
             val reservedChrome = 168.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
             val maxBodyHeight = minOf(340.dp, (maxHeight - reservedChrome).coerceAtLeast(104.dp))

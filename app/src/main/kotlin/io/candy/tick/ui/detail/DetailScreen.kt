@@ -12,6 +12,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -778,7 +779,7 @@ fun DetailScreen(
                                 PressIconButton(
                                     onClick = {
                                         if (!showPreviewAdd) return@PressIconButton
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                         vm.addToSubscriptions()
                                     },
                                     enabled = !state.addingSubscription,
@@ -800,10 +801,13 @@ fun DetailScreen(
                                     anyTranslating = anyTranslating,
                                     motion = motion,
                                     onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        val nextEnabled = !translateEnabled
+                                        haptic.performHapticFeedback(
+                                            if (nextEnabled) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff,
+                                        )
                                         failedBodies = emptySet()
                                         failedShortTexts = emptySet()
-                                        translateEnabled = !translateEnabled
+                                        translateEnabled = nextEnabled
                                     },
                                 )
                             }
@@ -851,6 +855,7 @@ fun DetailScreen(
             }
             return@Scaffold
         }
+        val bottomPad = padding.calculateBottomPadding()
         io.candy.tick.ui.common.CandyPullToRefresh(
             requestState = vm.state,
             refreshing = { it.refreshing },
@@ -863,31 +868,56 @@ fun DetailScreen(
             topOffset = 0.dp,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = topPad, bottom = padding.calculateBottomPadding()),
+                .padding(top = topPad),
         ) {
+            val density = LocalDensity.current
             val tabsStuck by remember {
-                derivedStateOf { detailListState.firstVisibleItemIndex >= HISTORY_TABS_INDEX }
+                derivedStateOf {
+                    val idx = detailListState.firstVisibleItemIndex
+                    idx > HISTORY_TABS_INDEX || (idx == HISTORY_TABS_INDEX &&
+                        (detailListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == HISTORY_TABS_INDEX }?.offset ?: 0) <= 0)
+                }
             }
-            val stickyFeatherOffset = if (tabsStuck) with(LocalDensity.current) { stickyTabsHeightPx.toDp() } else 0.dp
-            LazyColumn(
-                state = detailListState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .topEdgeFeather(
-                        progress = {
-                            if (pullState.refreshState != RefreshState.Idle) 0f
-                            else topFeatherProgress(detailListState)
-                        },
-                        topOffset = stickyFeatherOffset,
-                    )
-                    .candyScrollBar(
-                        state = detailListState,
-                        trackPadding = PaddingValues(top = 0.dp, bottom = 32.dp),
-                    ),
-                // 顶部由外层容器承接 topPad，保证 stickyHeader 像素级贴合实底顶栏下沿（不被顶栏遮挡）
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(if (commitsTab) 0.dp else HistoryItemSpacing),
-            ) {
+            val tabsTopPadding by animateDpAsState(
+                targetValue = if (state.banner != null || tabsStuck) 4.dp else 8.dp,
+                animationSpec = if (motion) tween(Motion.PANEL) else snap(),
+                label = "tabsTop",
+            )
+            val stickyFeatherOffset = if (tabsStuck) with(density) { stickyTabsHeightPx.toDp() } else 0.dp
+            val onSelectTab: (DetailViewModel.DetailTab) -> Unit = { selected ->
+                interacted = true
+                savedTab = selected
+                vm.setTab(selected)
+                browsing = true
+                packageTag = null
+                // 若页签已吸顶，切页时复位到吸顶栏起始位置，避免带着旧页深处索引越界跳闪
+                if (detailListState.firstVisibleItemIndex > HISTORY_TABS_INDEX ||
+                    (detailListState.firstVisibleItemIndex == HISTORY_TABS_INDEX &&
+                        detailListState.firstVisibleItemScrollOffset > 0)
+                ) {
+                    scope.launch { detailListState.scrollToItem(HISTORY_TABS_INDEX) }
+                }
+            }
+            Box(Modifier.fillMaxSize()) {
+                LazyColumn(
+                    state = detailListState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .topEdgeFeather(
+                            progress = {
+                                if (pullState.refreshState != RefreshState.Idle) 0f
+                                else topFeatherProgress(detailListState)
+                            },
+                            topOffset = stickyFeatherOffset,
+                        )
+                        .candyScrollBar(
+                            state = detailListState,
+                            trackPadding = PaddingValues(top = stickyFeatherOffset, bottom = 32.dp + bottomPad),
+                        ),
+                    // 顶部由外层容器承接 topPad，保证吸顶页签像素级贴合实底顶栏下沿（不被顶栏遮挡）
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 32.dp + bottomPad),
+                    verticalArrangement = Arrangement.spacedBy(if (commitsTab) 0.dp else HistoryItemSpacing),
+                ) {
                 item {
                     // 头卡组（头卡 + 错误横幅）：banner 隐藏时 0 高度收在组内
                     androidx.compose.foundation.layout.Column(
@@ -922,7 +952,7 @@ fun DetailScreen(
                             onInstallUpdate = { repo?.downloadedApk?.let { vm.installDownloaded(it, fromHeader = true) } },
                             onCancelDownload = vm::cancelDownload,
                             onAddSubscription = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                 vm.addToSubscriptions()
                             },
                             translatedDescription = if (translateEnabled) {
@@ -970,43 +1000,32 @@ fun DetailScreen(
                         }
                     }
                 }
-                stickyHeader(key = HISTORY_TABS_KEY) {
-                    val tabsTopPadding by animateDpAsState(
-                        targetValue = if (state.banner != null || tabsStuck) 4.dp else 8.dp,
-                        animationSpec = if (motion) tween(Motion.PANEL) else snap(),
-                        label = "tabsTop",
-                    )
-                    androidx.compose.foundation.layout.Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(scheme.background)
-                            .onSizeChanged { stickyTabsHeightPx = it.height },
-                    ) {
-                        DetailTabs(
-                            selected = tab,
-                            position = tabPosition,
-                            unreadRelease = !activity?.unreadReleaseTags.isNullOrEmpty(),
-                            unreadCommit = !activity?.unreadCommitShas.isNullOrEmpty(),
-                            onSelect = { selected ->
-                                interacted = true
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                savedTab = selected
-                                vm.setTab(selected)
-                                browsing = true
-                                packageTag = null
-                                // 若页签已吸顶，切页时复位到吸顶栏起始位置，避免带着旧页深处索引越界跳闪
-                                if (detailListState.firstVisibleItemIndex > HISTORY_TABS_INDEX ||
-                                    (detailListState.firstVisibleItemIndex == HISTORY_TABS_INDEX &&
-                                        detailListState.firstVisibleItemScrollOffset > 0)
-                                ) {
-                                    scope.launch { detailListState.scrollToItem(HISTORY_TABS_INDEX) }
-                                }
-                            },
-                            modifier = Modifier.padding(
-                                top = tabsTopPadding,
-                                bottom = 8.dp,
-                            ),
+                item(key = HISTORY_TABS_KEY) {
+                    if (tabsStuck) {
+                        Spacer(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(if (stickyTabsHeightPx > 0) with(density) { stickyTabsHeightPx.toDp() } else 60.dp),
                         )
+                    } else {
+                        androidx.compose.foundation.layout.Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(scheme.background)
+                                .onSizeChanged { stickyTabsHeightPx = it.height },
+                        ) {
+                            DetailTabs(
+                                selected = tab,
+                                position = tabPosition,
+                                unreadRelease = !activity?.unreadReleaseTags.isNullOrEmpty(),
+                                unreadCommit = !activity?.unreadCommitShas.isNullOrEmpty(),
+                                onSelect = onSelectTab,
+                                modifier = Modifier.padding(
+                                    top = tabsTopPadding,
+                                    bottom = 8.dp,
+                                ),
+                            )
+                        }
                     }
                 }
                 if (lookupTag != null) {
@@ -1200,6 +1219,32 @@ fun DetailScreen(
                             translatedTexts = activeTranslations,
                             translateEnabled = translateEnabled,
                             failedBodies = failedBodies,
+                        )
+                    }
+                }
+                }
+                if (tabsStuck) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .background(scheme.background)
+                            .pointerInput(Unit) {
+                                detectTapGestures { }
+                            }
+                            .padding(horizontal = 16.dp)
+                            .onSizeChanged { stickyTabsHeightPx = it.height },
+                    ) {
+                        DetailTabs(
+                            selected = tab,
+                            position = tabPosition,
+                            unreadRelease = !activity?.unreadReleaseTags.isNullOrEmpty(),
+                            unreadCommit = !activity?.unreadCommitShas.isNullOrEmpty(),
+                            onSelect = onSelectTab,
+                            modifier = Modifier.padding(
+                                top = tabsTopPadding,
+                                bottom = 8.dp,
+                            ),
                         )
                     }
                 }

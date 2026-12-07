@@ -187,10 +187,11 @@ fun AddScreen(
             }
         },
     ) { padding ->
+        val bottomPad = padding.calculateBottomPadding()
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(top = padding.calculateTopPadding())
                 .padding(top = 6.dp)
                 .padding(horizontal = CandySpacing.ScreenHorizontal),
             verticalArrangement = Arrangement.spacedBy(CandySpacing.Md),
@@ -263,7 +264,7 @@ fun AddScreen(
                         if (discoverScroll === releasing) discoverScroll = null
                     },
                     iconRevision = iconRevision,
-                    extraBottomPadding = extraBottomPadding,
+                    extraBottomPadding = extraBottomPadding + bottomPad,
                     onRetry = vm::submit,
                     onRetryDirect = vm::retryDirectMatch,
                     onSelectDiscoverCategory = vm::selectDiscoverCategory,

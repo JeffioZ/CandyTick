@@ -479,7 +479,7 @@ fun StoreSettingsScreen(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 18.dp),
+                .padding(top = 4.dp, bottom = 16.dp),
         ) {
             val noteShape = RoundedCornerShape(CandyRadius.Control)
             Box(
@@ -562,7 +562,7 @@ fun StoreSettingsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 18.dp),
+                .padding(top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (shownExcluded.isEmpty()) {

@@ -74,7 +74,7 @@ internal fun SortSheet(
                 .heightIn(max = LocalWindowInfo.current.containerDpSize.height * 0.7f)
                 .verticalScroll(scroll)
                 .padding(horizontal = 8.dp)
-                .padding(top = 4.dp, bottom = 18.dp),
+                .padding(top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             sortOptions.forEach { (mode, title) ->
@@ -133,7 +133,7 @@ internal fun SortSheet(
             Text(
                 text = stringResource(R.string.sort_direction_hint),
                 style = MiuixTheme.textStyles.footnote1,
-                color = scheme.onBackgroundVariant,
+                color = scheme.onSurfaceContainerVariant,
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp, start = 8.dp, end = 8.dp),
                 textAlign = TextAlign.Center,
             )

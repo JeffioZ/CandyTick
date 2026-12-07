@@ -99,7 +99,7 @@ internal fun CacheCleanupSheet(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 18.dp),
+                .padding(top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(
@@ -289,7 +289,7 @@ internal fun ActionGridSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(top = 8.dp, bottom = 18.dp),
+                .padding(top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -310,7 +310,7 @@ internal fun ActionGridSheet(
             if (!footnote.isNullOrBlank()) {
                 Text(
                     text = footnote,
-                    style = MiuixTheme.textStyles.footnote1,
+                    style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
                     color = MiuixTheme.colorScheme.onSurfaceContainerVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
@@ -526,7 +526,7 @@ internal fun TokenDialog(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 18.dp),
+                .padding(top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // 账号与 API 额度卡：未填展示匿名额度，已填展示 @用户名 + 认证额度，免费接口实时刷新
@@ -602,6 +602,22 @@ internal fun TokenDialog(
                 state.tokenTest == SettingsViewModel.TokenTest.REMOVED -> true to R.string.token_removed
                 tokenError != null -> false to tokenError
                 else -> null
+            }
+            val tokenHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+            var lastHapticTest by remember { mutableStateOf(state.tokenTest) }
+            androidx.compose.runtime.LaunchedEffect(state.tokenTest) {
+                if (state.tokenTest == lastHapticTest) return@LaunchedEffect
+                lastHapticTest = state.tokenTest
+                when (state.tokenTest) {
+                    SettingsViewModel.TokenTest.VALID,
+                    SettingsViewModel.TokenTest.REMOVED,
+                    -> tokenHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+                    SettingsViewModel.TokenTest.INVALID,
+                    SettingsViewModel.TokenTest.NETWORK,
+                    SettingsViewModel.TokenTest.SAVE_FAILED,
+                    -> tokenHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Reject)
+                    else -> Unit
+                }
             }
             // 满宽主按钮：验证或移除成功后原地切「完成」一键关闭，重新编辑输入框自动复位
             Column {

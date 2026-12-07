@@ -320,11 +320,15 @@ private fun StoreInstalledAppActions(
                 onClick = onDeleteDownloaded,
             )
         }
+        val haptic = LocalHapticFeedback.current
         StoreSheetLinkRow(
             actions = listOf(
                 stringResource(R.string.store_open_in_store) to onOpenInSystemMarket,
                 stringResource(R.string.store_open_app_info) to onOpenSystemInfo,
-                stringResource(R.string.store_exclude_app) to onExcludeApp,
+                stringResource(R.string.store_exclude_app) to {
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                    onExcludeApp()
+                },
             ),
         )
     }
@@ -513,7 +517,9 @@ internal fun StoreUpdateSheet(
         val selectedSig = signatureOf(selected)
         fun togglePin(storeId: String, storeName: String) {
             val isPinned = storeId == pinnedStoreId
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            haptic.performHapticFeedback(
+                if (isPinned) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn,
+            )
             onPinSource(if (isPinned) null else storeId)
             Feedback.show(
                 if (isPinned) resources.getString(R.string.store_unpin_source_toast)
@@ -840,10 +846,12 @@ internal fun StoreUpdateSheet(
 
             val skipLabel = stringResource(if (selectedIsSkipped) R.string.store_unskip_version else R.string.store_skip_version)
             val skipAction: () -> Unit = {
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                 if (selectedIsSkipped) onUnskipVersion() else onSkipVersion(selected.versionCode)
                 onDismiss()
             }
             val excludeAction: () -> Unit = {
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                 onExcludeApp()
                 onDismiss()
             }

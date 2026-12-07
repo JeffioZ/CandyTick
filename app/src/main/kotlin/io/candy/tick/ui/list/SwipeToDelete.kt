@@ -140,7 +140,7 @@ fun SwipeToDelete(
                         offsetX = (offsetX + delta).coerceIn(-limit, limit)
                         val crossed = abs(offsetX) > size.width * 0.42f
                         if (crossed && !overThreshold) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                         }
                         overThreshold = crossed
                     },

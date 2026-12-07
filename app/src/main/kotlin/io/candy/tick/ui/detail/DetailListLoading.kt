@@ -247,7 +247,7 @@ internal fun LazyItemScope.HistoryFooter(
             when (visiblePhase) {
                 HistoryFooterState.Idle -> Unit
                 HistoryFooterState.Paging -> Box(
-                    Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     contentAlignment = Alignment.Center,
                 ) { LoadingDots(dotSize = 5.dp) }
                 HistoryFooterState.Retrying -> Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
@@ -271,10 +271,10 @@ internal fun LazyItemScope.HistoryFooter(
                 )
                 HistoryFooterState.Changed -> top.yukonga.miuix.kmp.basic.Text(
                     text = stringResource(R.string.detail_history_changed),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(top = 24.dp, start = 16.dp, end = 16.dp),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onBackgroundVariant,
+                    color = MiuixTheme.colorScheme.onSurfaceContainerVariant,
                 )
                 HistoryFooterState.End -> FooterText(
                     if (commits) R.plurals.footer_commits else R.plurals.footer_releases,

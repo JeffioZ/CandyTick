@@ -19,10 +19,10 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,9 +47,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -93,6 +96,9 @@ internal fun InstalledFilterBar(
     val scheme = MiuixTheme.colorScheme
     val motion = rememberMotionEnabled()
     val haptic = LocalHapticFeedback.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val entries = buildList {
         add(Triple(AllInstalledFilter.ALL, stringResource(R.string.store_filter_all), allCount))
         add(Triple(AllInstalledFilter.USER, stringResource(R.string.store_filter_user), userCount))
@@ -101,80 +107,149 @@ internal fun InstalledFilterBar(
             add(Triple(AllInstalledFilter.HEADLESS, stringResource(R.string.store_filter_headless), headlessCount))
         }
     }
-    Row(
+    // 筛选条横滑到边界后吃掉剩余水平位移与惯性，绝不冒泡给外层 HorizontalPager 导致误切页签（保留纵向给 LazyColumn）
+    val blockPagerSwipe = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: androidx.compose.ui.geometry.Offset,
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset = androidx.compose.ui.geometry.Offset(available.x, 0f)
+
+            override suspend fun onPostFling(
+                consumed: androidx.compose.ui.unit.Velocity,
+                available: androidx.compose.ui.unit.Velocity,
+            ): androidx.compose.ui.unit.Velocity = androidx.compose.ui.unit.Velocity(available.x, 0f)
+        }
+    }
+    val edgeBg = scheme.background
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        entries.forEach { (filter, label, count) ->
-            val isSelected = filter == selected
-            val source = remember(filter) { MutableInteractionSource() }
-            val press = remember(filter) { Animatable(0f) }
-            LaunchedEffect(source) { collectPressTint(source, press) {} }
-            val bg by animateColorAsState(
-                targetValue = if (isSelected) scheme.primaryContainer else scheme.surfaceContainerHigh,
-                animationSpec = if (motion) tween(Motion.MICRO) else snap(),
-                label = "filterChipBg",
-            )
-            val fg by animateColorAsState(
-                targetValue = if (isSelected) scheme.onPrimaryContainer else scheme.onBackgroundVariant,
-                animationSpec = if (motion) tween(Motion.MICRO) else snap(),
-                label = "filterChipFg",
-            )
-            val shape = RoundedCornerShape(CandyRadius.Control)
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .selectable(
-                        selected = isSelected,
-                        interactionSource = source,
-                        indication = null,
-                        role = androidx.compose.ui.semantics.Role.Tab,
-                        onClick = {
-                            if (!isSelected) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onSelect(filter)
-                            }
-                        },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .graphicsLayer {
-                            val amount = press.value
-                            val s = if (motion) 1f - 0.035f * amount else 1f
-                            scaleX = s
-                            scaleY = s
-                            alpha = if (motion) 1f else 1f - 0.12f * amount
-                        }
-                        .clip(shape)
-                        .background(bg)
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Text(
-                        text = label,
-                        style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
-                        color = fg,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                    if (count > 0) {
-                        Text(
-                            text = count.toString(),
-                            style = MiuixTheme.textStyles.footnote2.copy(
-                                fontWeight = FontWeight.Medium,
-                                fontFeatureSettings = "tnum",
+            .nestedScroll(blockPagerSwipe)
+            .drawWithContent {
+                drawContent()
+                val fadePx = 20.dp.toPx().coerceAtMost(size.width / 3f)
+                if (fadePx > 0f) {
+                    if (listState.canScrollBackward) {
+                        drawRect(
+                            brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                colors = listOf(edgeBg, edgeBg.copy(alpha = 0f)),
+                                startX = 0f,
+                                endX = fadePx,
                             ),
-                            color = if (isSelected) fg else scheme.onSurfaceContainerVariant,
+                            topLeft = androidx.compose.ui.geometry.Offset.Zero,
+                            size = androidx.compose.ui.geometry.Size(fadePx, size.height),
+                        )
+                    }
+                    if (listState.canScrollForward) {
+                        drawRect(
+                            brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                colors = listOf(edgeBg.copy(alpha = 0f), edgeBg),
+                                startX = size.width - fadePx,
+                                endX = size.width,
+                            ),
+                            topLeft = androidx.compose.ui.geometry.Offset(size.width - fadePx, 0f),
+                            size = androidx.compose.ui.geometry.Size(fadePx, size.height),
+                        )
+                    }
+                }
+            },
+    ) {
+        androidx.compose.foundation.lazy.LazyRow(
+            state = listState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items(entries.size, key = { entries[it].first.name }) { idx ->
+                val (filter, label, count) = entries[idx]
+                val isSelected = filter == selected
+                val source = remember(filter) { MutableInteractionSource() }
+                val press = remember(filter) { Animatable(0f) }
+                LaunchedEffect(source) { collectPressTint(source, press) {} }
+                val bg by animateColorAsState(
+                    targetValue = if (isSelected) scheme.primaryContainer else scheme.surfaceContainerHigh,
+                    animationSpec = if (motion) tween(Motion.MICRO) else snap(),
+                    label = "filterChipBg",
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (isSelected) scheme.onPrimaryContainer else scheme.onBackgroundVariant,
+                    animationSpec = if (motion) tween(Motion.MICRO) else snap(),
+                    label = "filterChipFg",
+                )
+                val shape = RoundedCornerShape(CandyRadius.Control)
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .selectable(
+                            selected = isSelected,
+                            interactionSource = source,
+                            indication = null,
+                            role = androidx.compose.ui.semantics.Role.Tab,
+                            onClick = {
+                                if (!isSelected) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                    onSelect(filter)
+                                    val info = listState.layoutInfo
+                                    val item = info.visibleItemsInfo.firstOrNull { it.index == idx }
+                                    val safeEdgePx = with(density) { 20.dp.roundToPx() }
+                                    val delta = when {
+                                        item == null -> null
+                                        item.offset < info.viewportStartOffset + safeEdgePx ->
+                                            (item.offset - (info.viewportStartOffset + safeEdgePx)).toFloat()
+                                        item.offset + item.size > info.viewportEndOffset - safeEdgePx ->
+                                            (item.offset + item.size - (info.viewportEndOffset - safeEdgePx)).toFloat()
+                                        else -> 0f
+                                    }
+                                    scope.launch {
+                                        if (delta == null) {
+                                            if (motion) listState.animateScrollToItem(idx) else listState.scrollToItem(idx)
+                                        } else if (delta != 0f) {
+                                            if (motion) listState.animateScrollBy(delta) else listState.scrollBy(delta)
+                                        }
+                                    }
+                                }
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .graphicsLayer {
+                                val amount = press.value
+                                val s = if (motion) 1f - 0.035f * amount else 1f
+                                scaleX = s
+                                scaleY = s
+                                alpha = if (motion) 1f else 1f - 0.12f * amount
+                            }
+                            .clip(shape)
+                            .background(bg)
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                            color = fg,
                             maxLines = 1,
                             softWrap = false,
                         )
+                        if (count > 0) {
+                            Text(
+                                text = count.toString(),
+                                style = MiuixTheme.textStyles.footnote2.copy(
+                                    fontWeight = FontWeight.Medium,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = if (isSelected) fg else scheme.onSurfaceContainerVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
             }

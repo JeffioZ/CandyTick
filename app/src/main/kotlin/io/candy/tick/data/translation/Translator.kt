@@ -153,7 +153,8 @@ class Translator(
         "zh" -> "zh-CN"
         "en" -> "en"
         else -> {
-            val sys = Locale.getDefault().language.lowercase(Locale.ROOT)
+            val sys = (runCatching { android.content.res.Resources.getSystem().configuration.locales[0] }.getOrNull()
+                ?: Locale.getDefault()).language.lowercase(Locale.ROOT)
             if (sys == "zh") "zh-CN" else sys.ifBlank { "en" }
         }
     }

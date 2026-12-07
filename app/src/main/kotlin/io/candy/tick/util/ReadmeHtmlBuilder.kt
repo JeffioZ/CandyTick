@@ -51,7 +51,7 @@ object ReadmeHtmlBuilder {
             append("};\n")
         }
         return buildString(bodyHtml.length + 4096) {
-            append("<!DOCTYPE html>\n<html lang=\"und\">\n<head>\n")
+            append("<!DOCTYPE html>\n<html lang=\"und\" data-theme=\"").append(colorScheme).append("\">\n<head>\n")
             append("<meta charset=\"utf-8\">\n")
             append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\">\n")
             append("<meta name=\"color-scheme\" content=\"").append(colorScheme).append("\">\n")
@@ -65,6 +65,28 @@ object ReadmeHtmlBuilder {
             append(BRIDGE_SCRIPT)
             append("\n</script>\n</body>\n</html>")
         }
+    }
+
+    /** 纯主题切换时生成轻量 JS 原地更新 `:root` CSS 变量与 color-scheme，避免重载整页丢失 DOM 译文。 */
+    fun buildThemeUpdateJs(t: ReadmeThemeColors): String {
+        val colorScheme = if (t.isDark) "dark" else "light"
+        return """(function(){var s=document.documentElement.style;""" +
+            """s.setProperty('--fg',${jsStringLiteral(t.textHex)});""" +
+            """s.setProperty('--fg-muted',${jsStringLiteral(t.mutedTextHex)});""" +
+            """s.setProperty('--link',${jsStringLiteral(t.linkHex)});""" +
+            """s.setProperty('--surface',${jsStringLiteral(t.surfaceHex)});""" +
+            """s.setProperty('--surface-subtle',${jsStringLiteral(t.subtleSurfaceHex)});""" +
+            """s.setProperty('--border',${jsStringLiteral(t.borderHex)});""" +
+            """s.setProperty('--accent',${jsStringLiteral(t.accentHex)});""" +
+            """s.setProperty('--alert-note',${jsStringLiteral(t.noteHex)});""" +
+            """s.setProperty('--alert-tip',${jsStringLiteral(t.tipHex)});""" +
+            """s.setProperty('--alert-important',${jsStringLiteral(t.importantHex)});""" +
+            """s.setProperty('--alert-warning',${jsStringLiteral(t.warningHex)});""" +
+            """s.setProperty('--alert-caution',${jsStringLiteral(t.cautionHex)});""" +
+            """var m=document.querySelector('meta[name="color-scheme"]');if(m)m.content='$colorScheme';""" +
+            """document.documentElement.dataset.theme='$colorScheme';""" +
+            """if(window.__candyUi)window.__candyUi.isDark=${t.isDark};""" +
+            """})();"""
     }
 
     private fun jsStringLiteral(value: String): String = buildString(value.length + 2) {
@@ -371,11 +393,10 @@ object ReadmeHtmlBuilder {
         .markdown-alert-warning .markdown-alert-title { color: var(--alert-warning); }
         .markdown-alert-caution { border-left-color: var(--alert-caution); }
         .markdown-alert-caution .markdown-alert-title { color: var(--alert-caution); }
-        ${if (t.isDark) """
-        img[src$="#gh-light-mode-only"], img[src*="#gh-light-mode-only"] { display: none !important; }
-        """ else """
-        img[src$="#gh-dark-mode-only"], img[src*="#gh-dark-mode-only"] { display: none !important; }
-        """}
+        :root[data-theme="dark"] img[src$="#gh-light-mode-only"],
+        :root[data-theme="dark"] img[src*="#gh-light-mode-only"] { display: none !important; }
+        :root[data-theme="light"] img[src$="#gh-dark-mode-only"],
+        :root[data-theme="light"] img[src*="#gh-dark-mode-only"] { display: none !important; }
     """.trimIndent()
 
     private val BRIDGE_SCRIPT = """

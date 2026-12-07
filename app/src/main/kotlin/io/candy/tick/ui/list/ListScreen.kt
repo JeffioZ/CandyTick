@@ -411,7 +411,7 @@ fun ListScreen(
                                 io.candy.tick.ui.common.PressIconButton(
                                     onClick = {
                                         if (canCollapse) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                             vm.collapseAll()
                                         }
                                     },
@@ -554,13 +554,12 @@ fun ListScreen(
             },
         ) { padding ->
             val topPad = padding.calculateTopPadding()
+            val bottomPad = padding.calculateBottomPadding()
             var searchBarHeightPx by remember { mutableIntStateOf(0) }
             val searchBarHeight = with(LocalDensity.current) { searchBarHeightPx.toDp() }
             val contentTopPad = topPad + searchBarHeight
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = padding.calculateBottomPadding()),
+                modifier = Modifier.fillMaxSize(),
             ) {
                 // 内容切换（空态 ⇄ 列表）：始终延伸至屏顶（y=0），通过 contentTopPad 平滑为搜索框让位，
                 // 避免收起搜索时列表视口瞬跳一个顶栏高度导致羽化 ↔ 模糊两段式割裂。
@@ -578,7 +577,7 @@ fun ListScreen(
                                     subtitle = stringResource(R.string.search_no_results_hint),
                                     actionLabel = stringResource(R.string.search_clear),
                                     onAction = clearSearch.takeIf { showSearch },
-                                    modifier = viewport.padding(top = contentTopPad, bottom = extraBottomPadding),
+                                    modifier = viewport.padding(top = contentTopPad, bottom = bottomPad + extraBottomPadding),
                                 )
                             } else {
                                 val viewportHeight = maxHeight
@@ -602,7 +601,7 @@ fun ListScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .heightIn(min = (viewportHeight - cardReserve).coerceAtLeast(0.dp))
-                                            .padding(bottom = extraBottomPadding),
+                                            .padding(bottom = bottomPad + extraBottomPadding),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         EmptyState(
@@ -645,7 +644,7 @@ fun ListScreen(
                                 .fillMaxSize()
                                 .candyScrollBar(
                                     state = listState,
-                                    trackPadding = PaddingValues(top = listTopPad, bottom = 32.dp + extraBottomPadding),
+                                    trackPadding = PaddingValues(top = listTopPad, bottom = 32.dp + bottomPad + extraBottomPadding),
                                 )
                                 .layoutBounds(readViewport.bounds),
                             contentPadding = PaddingValues(
@@ -654,7 +653,7 @@ fun ListScreen(
                                 // 4 + spacedBy(10) = 14：第 0 项为常驻横幅槽（隐藏时 0dp），
                                 // 无横幅时与首张卡片总顶隙保持 14dp，横幅出入场零瞬跳
                                 top = listTopPad,
-                                bottom = 32.dp + extraBottomPadding,
+                                bottom = 32.dp + bottomPad + extraBottomPadding,
                             ),
                             verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
                         ) {

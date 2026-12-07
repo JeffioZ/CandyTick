@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.core.graphics.createBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -284,7 +286,16 @@ internal fun RepoIdentityHeader(
     copyableTitle: Boolean = false,
     avatar: @Composable () -> Unit,
 ) {
-    val titleDuration = if (animateTitle && rememberMotionEnabled()) Motion.PHASE else 0
+    val motionEnabled = rememberMotionEnabled()
+    val titleDuration = if (animateTitle && motionEnabled) Motion.PHASE else 0
+    val pinProgress = androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (pinned) 1f else 0f,
+        animationSpec = if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else snap(),
+        label = "repoPinIcon",
+    )
+    val showPin by remember(pinned) {
+        androidx.compose.runtime.derivedStateOf { pinned || pinProgress.value > 0.01f }
+    }
     val density = LocalDensity.current
     val pinTint = MiuixTheme.colorScheme.onSurfaceContainerVariant
     val pinInlineContent = remember(pinTint, density) {
@@ -297,7 +308,16 @@ internal fun RepoIdentityHeader(
                 ),
             ) {
                 Box(
-                    modifier = Modifier.fillMaxSize().padding(start = 4.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 4.dp)
+                        .graphicsLayer {
+                            val p = pinProgress.value
+                            alpha = p
+                            val s = 0.75f + 0.25f * p
+                            scaleX = s
+                            scaleY = s
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -326,7 +346,7 @@ internal fun RepoIdentityHeader(
                             value = "$owner/$repo",
                             enabled = copyableTitle,
                         )
-                        if (pinned) {
+                        if (showPin) {
                             val pinnedText = remember(value) {
                                 buildAnnotatedString {
                                     append(value)

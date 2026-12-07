@@ -25,9 +25,10 @@ fun copyTextWithFeedback(
     haptic: HapticFeedback,
     label: String,
     value: String,
+    hapticType: HapticFeedbackType? = HapticFeedbackType.Confirm,
 ) {
     if (value.isBlank()) return
-    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+    if (hapticType != null) haptic.performHapticFeedback(hapticType)
     val copied = runCatching {
         val clipboard = checkNotNull(context.getSystemService(ClipboardManager::class.java))
         clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
@@ -54,12 +55,12 @@ fun Modifier.longPressCopy(
     this
         .pointerInput(label, value) {
             detectTapGestures(
-                onLongPress = { copyTextWithFeedback(context, haptic, label, value) },
+                onLongPress = { copyTextWithFeedback(context, haptic, label, value, HapticFeedbackType.LongPress) },
             )
         }
         .semantics {
             onLongClick(label = actionLabel) {
-                copyTextWithFeedback(context, haptic, label, value)
+                copyTextWithFeedback(context, haptic, label, value, HapticFeedbackType.LongPress)
                 true
             }
         }

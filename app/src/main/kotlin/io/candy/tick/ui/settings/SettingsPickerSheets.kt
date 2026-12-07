@@ -80,7 +80,7 @@ internal fun AppIconPickerSheet(
                     .height(IntrinsicSize.Max)
                     .selectableGroup()
                     .padding(horizontal = 20.dp)
-                    .padding(top = 0.dp, bottom = 14.dp),
+                    .padding(top = 0.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 VisualPickerOption(
@@ -113,11 +113,13 @@ internal fun ThemeModePickerSheet(
     selected: io.candy.tick.data.model.ThemeMode,
     onSelect: (io.candy.tick.data.model.ThemeMode) -> Unit,
     onDismiss: () -> Unit,
+    onDismissFinished: (() -> Unit)? = null,
 ) {
     io.candy.tick.ui.common.CandySheet(
         show = show,
         title = stringResource(R.string.settings_theme_mode),
         onDismissRequest = onDismiss,
+        onDismissFinished = onDismissFinished,
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             Row(
@@ -126,7 +128,7 @@ internal fun ThemeModePickerSheet(
                     .height(IntrinsicSize.Max)
                     .selectableGroup()
                     .padding(horizontal = 20.dp)
-                    .padding(top = 0.dp, bottom = 14.dp),
+                    .padding(top = 0.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 VisualPickerOption(
@@ -181,7 +183,7 @@ internal fun SyncFrequencyPickerSheet(
                 .verticalScroll(rememberScrollState())
                 .selectableGroup()
                 .padding(horizontal = 20.dp)
-                .padding(top = 0.dp, bottom = 14.dp),
+                .padding(top = 0.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             rows.forEach { pair ->
@@ -261,11 +263,13 @@ internal fun LanguagePickerSheet(
     selected: String,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
+    onDismissFinished: (() -> Unit)? = null,
 ) {
     io.candy.tick.ui.common.CandySheet(
         show = show,
         title = stringResource(R.string.settings_language),
         onDismissRequest = onDismiss,
+        onDismissFinished = onDismissFinished,
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             Row(
@@ -274,7 +278,7 @@ internal fun LanguagePickerSheet(
                     .height(IntrinsicSize.Max)
                     .selectableGroup()
                     .padding(horizontal = 20.dp)
-                    .padding(top = 0.dp, bottom = 14.dp),
+                    .padding(top = 0.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 VisualPickerOption(

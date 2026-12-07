@@ -134,6 +134,7 @@ internal class ReadmeWebViewHolder {
     var lastLoadKey: String? by mutableStateOf(null)
     var lastDocPath: String? = null
     private var lastThemeHash: Int? = null
+    private var pendingTheme: ReadmeThemeColors? = null
     var lastHeightDp: Int by mutableIntStateOf(0)
     var pageReady: Boolean by mutableStateOf(false)
     /** 复挂已有 WebView 时等 Chromium 首帧光栅化就绪（postVisualStateCallback）再撤遮罩，杜绝白屏闪烁 */
@@ -169,6 +170,7 @@ internal class ReadmeWebViewHolder {
         lastLoadKey = loadKey
         lastDocPath = docPath
         lastThemeHash = themeHash
+        pendingTheme = null
         currentHeightCacheKey = heightCacheKey
         lastMeasuredWidthDp = widthDp
         pageFinishedForGen = false
@@ -194,11 +196,32 @@ internal class ReadmeWebViewHolder {
             if (!disposed && expectedGen == loadGen) {
                 if (!pageReady) pageReady = true
                 if (domReadyGen != expectedGen) domReadyGen = expectedGen
+                flushPendingTheme(webView)
             }
         }
         pendingSafetyRunnable = safety
         mainHandler.postDelayed(safety, 1500L)
         wv.loadDataWithBaseURL(baseUrl, buildHtml(), "text/html", "UTF-8", null)
+    }
+
+    private fun flushPendingTheme(wv: WebView?) {
+        val pending = pendingTheme ?: return
+        if (disposed || !pageReady || wv == null) return
+        pendingTheme = null
+        lastThemeHash = pending.hashCode()
+        wv.evaluateJavascript(ReadmeHtmlBuilder.buildThemeUpdateJs(pending), null)
+    }
+
+    fun syncThemeIfNeeded(wv: ReadmeWebView, theme: ReadmeThemeColors) {
+        val hash = theme.hashCode()
+        if (lastThemeHash == hash && pendingTheme == null) return
+        if (pageReady && !disposed) {
+            lastThemeHash = hash
+            pendingTheme = null
+            wv.evaluateJavascript(ReadmeHtmlBuilder.buildThemeUpdateJs(theme), null)
+        } else {
+            pendingTheme = theme
+        }
     }
 
     fun syncSurfaceBackground(wv: ReadmeWebView, surfaceArgb: Int) {
@@ -297,12 +320,14 @@ internal class ReadmeWebViewHolder {
                             if (!pageFinishedForGen && preseededHeightDp > 0 && nextH < preseededHeightDp) {
                                 if (!pageReady) pageReady = true
                                 if (domReadyGen != expectedGen) domReadyGen = expectedGen
+                                flushPendingTheme(webView)
                                 return@post
                             }
                             lastHeightDp = nextH
                             currentHeightCacheKey?.let { readmeHeightCache.put(it, nextH) }
                             if (!pageReady) pageReady = true
                             if (domReadyGen != expectedGen) domReadyGen = expectedGen
+                            flushPendingTheme(webView)
                         }
                     },
                     onScroll = { y ->
@@ -357,6 +382,7 @@ internal class ReadmeWebViewHolder {
                             }
                             if (!pageReady) pageReady = true
                             if (domReadyGen != expectedGen) domReadyGen = expectedGen
+                            flushPendingTheme(view)
                         }
                     }
                     pendingFinishRunnable = runnable
@@ -719,10 +745,10 @@ private fun ReadmeDocumentCard(
     val baseUrl = remember(owner, repo, document?.branch, document?.path) {
         document?.let { ReadmeLinkResolver.baseUrlFor(owner, repo, it.branch, it.path) }
     }
-    // 确定性 loadKey（绝不对含随机 CSP nonce 的 wrappedHtml 求哈希），保证跨 Tab 切换 0ms 复用且保留已翻译状态
-    val loadKey = remember(baseUrl, document?.html, document?.htmlUrl, themeColors, uiLabels) {
+    // 确定性 loadKey（不含主题哈希与随机 CSP nonce）：跨 Tab 切换 0ms 复用，纯换主题走 JS 原地更新 CSS 变量不丢译文、不击穿高度缓存
+    val loadKey = remember(baseUrl, document?.html, document?.htmlUrl, uiLabels) {
         if (baseUrl != null && document != null) {
-            "$baseUrl|${document.html.hashCode()}|${document.html.length}|${document.htmlUrl.hashCode()}|${themeColors.hashCode()}|${uiLabels.hashCode()}"
+            "$baseUrl|${document.html.hashCode()}|${document.html.length}|${document.htmlUrl.hashCode()}|${uiLabels.hashCode()}"
         } else null
     }
     val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
@@ -1033,6 +1059,7 @@ private fun ReadmeDocumentCard(
                                     themeHash = themeColors.hashCode(),
                                     buildHtml = { ReadmeHtmlBuilder.wrap(document.html, themeColors, uiLabels, document.htmlUrl) },
                                 )
+                                webViewHolder.syncThemeIfNeeded(wv, themeColors)
                             },
                         )
                     }

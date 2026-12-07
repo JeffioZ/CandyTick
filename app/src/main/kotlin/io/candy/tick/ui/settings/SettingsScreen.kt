@@ -326,12 +326,31 @@ fun SettingsScreen(
                 )
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                     RowDivider()
+                    val dynamicMotion = io.candy.tick.ui.common.rememberMotionEnabled()
+                    var visualDynamic by remember(state.settings.dynamicColor) {
+                        mutableStateOf(state.settings.dynamicColor)
+                    }
+                    var dynamicJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+                    val latestDynamic by androidx.compose.runtime.rememberUpdatedState(state.settings.dynamicColor)
+                    androidx.compose.runtime.DisposableEffect(Unit) {
+                        onDispose {
+                            dynamicJob?.cancel()
+                            if (visualDynamic != latestDynamic) vm.setDynamicColor(visualDynamic)
+                        }
+                    }
                     SwitchRow(
                         title = stringResource(R.string.settings_dynamic_color),
                         summary = stringResource(R.string.settings_dynamic_color_summary),
-                        checked = state.settings.dynamicColor,
+                        checked = visualDynamic,
                         icon = ImageVector.vectorResource(R.drawable.ic_theme),
-                        onChange = vm::setDynamicColor,
+                        onChange = { next ->
+                            visualDynamic = next
+                            dynamicJob?.cancel()
+                            dynamicJob = scope.launch {
+                                if (dynamicMotion) kotlinx.coroutines.delay(120L)
+                                vm.setDynamicColor(next)
+                            }
+                        },
                     )
                 }
             }
@@ -636,14 +655,33 @@ fun SettingsScreen(
         onDismiss = { showFrequencySheet = false },
     )
 
+    var pendingThemeMode by remember { mutableStateOf<ThemeMode?>(null) }
+    val latestThemeMode by androidx.compose.runtime.rememberUpdatedState(state.settings.themeMode)
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            pendingThemeMode?.let { mode ->
+                pendingThemeMode = null
+                if (mode != latestThemeMode) vm.setThemeMode(mode)
+            }
+        }
+    }
     ThemeModePickerSheet(
         show = showThemeSheet,
-        selected = state.settings.themeMode,
+        selected = pendingThemeMode ?: state.settings.themeMode,
         onSelect = { mode ->
+            pendingThemeMode = mode.takeIf { it != state.settings.themeMode }
             showThemeSheet = false
-            if (mode != state.settings.themeMode) vm.setThemeMode(mode)
         },
-        onDismiss = { showThemeSheet = false },
+        onDismiss = {
+            pendingThemeMode = null
+            showThemeSheet = false
+        },
+        onDismissFinished = {
+            pendingThemeMode?.let { mode ->
+                pendingThemeMode = null
+                if (mode != state.settings.themeMode) vm.setThemeMode(mode)
+            }
+        },
     )
 
     AppIconPickerSheet(
@@ -659,14 +697,33 @@ fun SettingsScreen(
         onDismiss = { showIconSheet = false },
     )
 
+    var pendingLanguage by remember { mutableStateOf<String?>(null) }
+    val latestLanguage by androidx.compose.runtime.rememberUpdatedState(state.settings.language)
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose {
+            pendingLanguage?.let { lang ->
+                pendingLanguage = null
+                if (lang != latestLanguage) vm.setLanguage(lang)
+            }
+        }
+    }
     LanguagePickerSheet(
         show = showLanguageSheet,
-        selected = state.settings.language,
+        selected = pendingLanguage ?: state.settings.language,
         onSelect = { lang ->
+            pendingLanguage = lang.takeIf { it != state.settings.language }
             showLanguageSheet = false
-            if (lang != state.settings.language) vm.setLanguage(lang)
         },
-        onDismiss = { showLanguageSheet = false },
+        onDismiss = {
+            pendingLanguage = null
+            showLanguageSheet = false
+        },
+        onDismissFinished = {
+            pendingLanguage?.let { lang ->
+                pendingLanguage = null
+                if (lang != state.settings.language) vm.setLanguage(lang)
+            }
+        },
     )
 
     CandySheet(
@@ -701,6 +758,7 @@ fun SettingsScreen(
     }
 
     // 导出去向选择浮层（本地文件 / 剪贴板 / 分享给其他应用）：与导入浮层对称
+    val exportHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     ExportDestinationDialog(
         show = showExportDialog,
         onToFile = {
@@ -731,6 +789,7 @@ fun SettingsScreen(
                     return@launch
                 }
                 if (runCatching { clipboard.setPrimaryClip(ClipData.newPlainText(null, text)) }.isSuccess) {
+                    exportHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
                     Feedback.show(resources.getString(R.string.toast_copied))
                 } else {
                     Feedback.show(resources.getString(R.string.export_save_failed), isError = true, errorCode = "E-EXPORT")
@@ -837,6 +896,7 @@ fun SettingsScreen(
                     return@launch
                 }
                 if (runCatching { clipboard.setPrimaryClip(ClipData.newPlainText(null, content)) }.isSuccess) {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
                     Feedback.show(resources.getString(R.string.toast_copied))
                 } else {
                     Feedback.show(resources.getString(R.string.crash_log_save_failed), isError = true, errorCode = "E-CRASH")

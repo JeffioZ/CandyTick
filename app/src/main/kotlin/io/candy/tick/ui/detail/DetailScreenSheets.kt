@@ -65,7 +65,7 @@ internal fun ReadmeDownloadSheet(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
-                    .padding(top = 4.dp, bottom = 18.dp),
+                    .padding(top = 4.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 top.yukonga.miuix.kmp.basic.Text(
@@ -190,7 +190,7 @@ internal fun DetailMoreActionsSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(top = if (repoPath != null) 0.dp else 8.dp, bottom = 18.dp),
+                .padding(top = if (repoPath != null) 0.dp else 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (repoPath != null) {
@@ -226,6 +226,7 @@ internal fun DetailMoreActionsSheet(
                         },
                     )
                     DetailSheetDivider(dividerColor)
+                    val copyHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                     DetailSheetActionRow(
                         icon = R.drawable.ic_link,
                         title = copyLabel,
@@ -238,6 +239,7 @@ internal fun DetailMoreActionsSheet(
                                 val clipboard = checkNotNull(context.getSystemService(ClipboardManager::class.java))
                                 clipboard.setPrimaryClip(ClipData.newPlainText(copyLabel, webUrl))
                             }.onSuccess {
+                                copyHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
                                 Feedback.show(resources.getString(R.string.toast_copied))
                             }.onFailure {
                                 Feedback.show(resources.getString(R.string.copy_repo_link_failed), isError = true, errorCode = "E-CLIP")

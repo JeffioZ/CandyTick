@@ -305,7 +305,8 @@ private fun CommitSegmentedRow(
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.open_in_browser),
                 onLongClickLabel = stringResource(R.string.action_copy_item, shaLabel),
-                onLongClick = { copyTextWithFeedback(context, haptic, shaLabel, commit.sha) },
+                // combinedClickable 已内置长按 LongPress 触觉，此处不再二次触发避免双震
+                onLongClick = { copyTextWithFeedback(context, haptic, shaLabel, commit.sha, hapticType = null) },
                 onClick = { links.openUri("$htmlBase/commit/${commit.sha}") },
             ),
     ) {

@@ -151,13 +151,13 @@ internal fun StorePrioritySheet(
                                 items.add(idxNow + 1, items.removeAt(idxNow))
                                 idxNow++
                                 dragOffsetY -= rowHeightPx
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                             }
                             while (dragOffsetY < -rowHeightPx * 0.55f && idxNow > 0) {
                                 items.add(idxNow - 1, items.removeAt(idxNow))
                                 idxNow--
                                 dragOffsetY += rowHeightPx
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                             }
                         }
                     }
@@ -308,13 +308,13 @@ internal fun StorePrioritySheet(
                                                     items.add(curIdx + 1, items.removeAt(curIdx))
                                                     curIdx++
                                                     dragOffsetY -= rowHeightPx
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                                                 }
                                                 while (dragOffsetY < -rowHeightPx * 0.55f && curIdx > 0) {
                                                     items.add(curIdx - 1, items.removeAt(curIdx))
                                                     curIdx--
                                                     dragOffsetY += rowHeightPx
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                                                 }
                                                 val minY = -curIdx * rowHeightPx - edgeSlackPx
                                                 val maxY = (items.lastIndex - curIdx) * rowHeightPx + edgeSlackPx
@@ -324,7 +324,10 @@ internal fun StorePrioritySheet(
                                                 draggingId = null
                                                 dragOffsetY = 0f
                                                 val nextOrder = items.toList()
-                                                if (nextOrder != enabledStores) latestCommitOrder(nextOrder)
+                                                if (nextOrder != enabledStores) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                                                    latestCommitOrder(nextOrder)
+                                                }
                                             },
                                             onDragCancel = {
                                                 draggingId = null
@@ -348,7 +351,7 @@ internal fun StorePrioritySheet(
                 text = stringResource(R.string.store_priority_reset_default),
                 enabled = canReset && draggingId == null,
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                     items.clear()
                     items.addAll(defaultOrder)
                     onResetDefault(defaultOrder)

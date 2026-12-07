@@ -227,7 +227,6 @@ fun StoreUpdatesScreen(
         }
     }
     BackHandler(enabled = searchActive, onBack = ::closeSearch)
-    val pullState = rememberPullToRefreshState()
 
     val userAppCount = remember(state.allInstalled) { state.allInstalled.count { !it.local.isSystemApp } }
     val systemAppCount = remember(state.allInstalled) { state.allInstalled.count { it.local.isSystemApp } }
@@ -416,10 +415,11 @@ fun StoreUpdatesScreen(
             }
         } else {
             val topPad = padding.calculateTopPadding()
+            val bottomPad = padding.calculateBottomPadding()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = topPad, bottom = padding.calculateBottomPadding()),
+                    .padding(top = topPad),
             ) {
                     StoreTabs(
                         selected = StoreFilterTab.entries[tabJump.selectedPage],
@@ -471,43 +471,43 @@ fun StoreUpdatesScreen(
                             }
                         }
                     }
-                    CandyPullToRefresh(
-                        requestState = vm.pullRefreshing,
-                        refreshing = { it },
-                        onRefresh = { if (!checking) vm.onPullRefresh(showCheckDone) },
-                        pullToRefreshState = pullState,
-                        topAppBarScrollBehavior = null,
-                        topOffset = 0.dp,
+                    HorizontalPager(
+                        state = pagerState,
+                        beyondViewportPageCount = 1,
                         modifier = Modifier.weight(1f).fillMaxWidth(),
-                    ) {
-                        HorizontalPager(
-                            state = pagerState,
-                            beyondViewportPageCount = 1,
-                            modifier = Modifier.fillMaxSize(),
-                        ) { page ->
-                            val pageTab = StoreFilterTab.entries[page]
-                            val pageListState = listStates[page]
-                            val pageItems = when (pageTab) {
-                                StoreFilterTab.UPDATABLE -> state.updatable
-                                StoreFilterTab.ALL_INSTALLED -> filteredAllInstalled
-                                StoreFilterTab.SKIPPED -> state.skipped
-                            }
+                    ) { page ->
+                        val pageTab = StoreFilterTab.entries[page]
+                        val pageListState = listStates[page]
+                        val pageItems = when (pageTab) {
+                            StoreFilterTab.UPDATABLE -> state.updatable
+                            StoreFilterTab.ALL_INSTALLED -> filteredAllInstalled
+                            StoreFilterTab.SKIPPED -> state.skipped
+                        }
+                        val allowPullRefresh = pageTab == StoreFilterTab.UPDATABLE ||
+                            (pageTab == StoreFilterTab.ALL_INSTALLED && !searchActive)
+                        val pagePullState = if (allowPullRefresh) rememberPullToRefreshState() else null
+                        val pageListContent: @Composable () -> Unit = {
                             LazyColumn(
                                 state = pageListState,
                                 contentPadding = PaddingValues(
                                     start = 16.dp,
                                     end = 16.dp,
                                     top = 4.dp,
-                                    bottom = 32.dp + extraBottomPadding,
+                                    bottom = 32.dp + bottomPad + extraBottomPadding,
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .candyScrollBar(
                                         state = pageListState,
-                                        trackPadding = PaddingValues(top = 4.dp, bottom = 32.dp + extraBottomPadding),
+                                        trackPadding = PaddingValues(top = 4.dp, bottom = 32.dp + bottomPad + extraBottomPadding),
                                     )
-                                    .topEdgeFeather(progress = { topFeatherProgress(pageListState) }),
+                                    .topEdgeFeather(
+                                        progress = {
+                                            if (pagePullState != null && pagePullState.refreshState != top.yukonga.miuix.kmp.basic.RefreshState.Idle) 0f
+                                            else topFeatherProgress(pageListState)
+                                        },
+                                    ),
                             ) {
                                 item(key = "check_summary") {
                                     val semantic = LocalCandySemanticColors.current
@@ -698,8 +698,9 @@ fun StoreUpdatesScreen(
                                         StoreAppCard(
                                             row = if (task == row.task) row else row.copy(task = task),
                                             onCardClick = { sheetPackage = row.local.packageName },
+                                            // PressableCard 的 combinedClickable 已内置长按 LongPress 触觉，此处不二次触发
                                             onCardLongClick = {
-                                                copyTextWithFeedback(context, haptic, copyPkgLabel, row.local.packageName)
+                                                copyTextWithFeedback(context, haptic, copyPkgLabel, row.local.packageName, hapticType = null)
                                             },
                                             onQuickUpdate = {
                                                 val release = row.best
@@ -727,6 +728,25 @@ fun StoreUpdatesScreen(
                                     }
                                 }
                             }
+                        }
+                        val movablePageList = remember(page) {
+                            androidx.compose.runtime.movableContentOf<@Composable () -> Unit> { content -> content() }
+                        }
+                        if (pagePullState != null) {
+                            CandyPullToRefresh(
+                                requestState = vm.refreshing,
+                                refreshing = { it },
+                                onRefresh = { if (!checking) vm.refresh(showCheckDone) },
+                                pullToRefreshState = pagePullState,
+                                topAppBarScrollBehavior = null,
+                                topOffset = 0.dp,
+                                observeExternalRefresh = pagerState.currentPage == page,
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                movablePageList(pageListContent)
+                            }
+                        } else {
+                            movablePageList(pageListContent)
                         }
                     }
                 }

@@ -38,10 +38,12 @@ internal fun <T> CandyPullToRefresh(
     topAppBarScrollBehavior: ScrollBehavior?,
     modifier: Modifier = Modifier,
     topOffset: androidx.compose.ui.unit.Dp = 0.dp,
+    observeExternalRefresh: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
     val latestRefreshing by androidx.compose.runtime.rememberUpdatedState(refreshing)
+    val latestObserveExternal by androidx.compose.runtime.rememberUpdatedState(observeExternalRefresh)
     // 初始恒为 false：切走再切回页面时若后台仍在刷新，不重播一遍「下拉展开→刷新完成」动画
     var headerRefreshing by remember(requestState) { mutableStateOf(false) }
     // 最短显示：失败/304 来得快时刷新头一闪而过（loading 反馈要匹配等待、避免闪烁）。
@@ -50,7 +52,7 @@ internal fun <T> CandyPullToRefresh(
         var armed = !latestRefreshing(requestState.value)
         requestState.collect {
             if (latestRefreshing(it)) {
-                if (armed && !headerRefreshing) {
+                if (armed && latestObserveExternal && !headerRefreshing) {
                     busySince = android.os.SystemClock.elapsedRealtime()
                     headerRefreshing = true
                 }
@@ -60,7 +62,7 @@ internal fun <T> CandyPullToRefresh(
                     val elapsed = android.os.SystemClock.elapsedRealtime() - busySince
                     if (elapsed < MIN_REFRESHING_SHOWN_MS) delay(MIN_REFRESHING_SHOWN_MS - elapsed)
                     // 保底期间可能又起一轮新刷新：只有确实空闲才收起
-                    if (!refreshing(requestState.value)) headerRefreshing = false
+                    if (!latestRefreshing(requestState.value)) headerRefreshing = false
                 }
             }
         }

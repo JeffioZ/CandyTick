@@ -249,7 +249,7 @@ private fun CandyBottomNavigationBar(
                 badgeCount = 0,
                 onClick = {
                     if (selected != HomeNavTab.REPOS) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         onSelect(HomeNavTab.REPOS)
                     }
                 },
@@ -263,7 +263,7 @@ private fun CandyBottomNavigationBar(
                     badgeCount = storeBadgeCount,
                     onClick = {
                         if (selected != HomeNavTab.STORE) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             onSelect(HomeNavTab.STORE)
                         }
                     },
@@ -277,7 +277,7 @@ private fun CandyBottomNavigationBar(
                 badgeCount = 0,
                 onClick = {
                     if (selected != HomeNavTab.DISCOVER) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         onSelect(HomeNavTab.DISCOVER)
                     }
                 },

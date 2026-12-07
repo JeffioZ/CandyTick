@@ -44,12 +44,12 @@ internal fun PickerList(
         if (searchable && !scrollSearch) searchField()
         LazyColumn(
             state = state,
-            contentPadding = PaddingValues(bottom = 12.dp),
+            contentPadding = PaddingValues(bottom = 16.dp),
             modifier = Modifier
                 .weight(1f, fill = false)
                 .candyScrollBar(
                     state = state,
-                    trackPadding = PaddingValues(top = 4.dp, bottom = 12.dp),
+                    trackPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
                 ),
         ) {
             if (searchable && scrollSearch) item(key = "__picker_search__") { searchField() }

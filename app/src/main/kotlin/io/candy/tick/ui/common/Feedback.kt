@@ -399,7 +399,7 @@ fun FeedbackHost() {
                                     modifier = Modifier
                                         .clickable(interactionSource = press, indication = null, role = Role.Button) {
                                             if (Feedback.dismiss(current)) {
-                                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
                                                 current.onAction?.invoke()
                                             }
                                         }

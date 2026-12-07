@@ -80,7 +80,14 @@ class AppContainer(
         )
     }
 
-    val installManager: InstallManager by lazy { InstallManager(context, appScope, isAppVisible) }
+    val installManager: InstallManager by lazy {
+        InstallManager(
+            context = context,
+            scope = appScope,
+            isAppVisible = isAppVisible,
+            languageProvider = { appStateStore.state.value.settings.language },
+        )
+    }
 
     val apkDownloader: ApkDownloader by lazy { ApkDownloader(ApkDownloader.defaultClient(httpClient)) }
 

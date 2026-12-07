@@ -544,7 +544,7 @@ private fun DiscoverHeaderBar(
                             role = Role.Tab,
                         ) {
                             if (!isSelected) {
-                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
                                 onSelectCategory(cat)
                             }
                         }

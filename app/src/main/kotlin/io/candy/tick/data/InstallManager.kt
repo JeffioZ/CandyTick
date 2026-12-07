@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import io.candy.tick.R
 import io.candy.tick.data.download.DownloadKey
 import io.candy.tick.util.ApkPicker
+import io.candy.tick.util.forAppLanguage
 import io.candy.tick.util.openAppSettings
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -30,7 +31,14 @@ import kotlinx.coroutines.flow.SharedFlow
  * PackageInstaller 封装：仓库手动安装 + 自身更新共用。
  * 安装结果经广播回传，以 SharedFlow 暴露给 UI / Worker。
  */
-class InstallManager(private val context: Context, private val scope: CoroutineScope, private val isAppVisible: () -> Boolean = { true }) {
+class InstallManager(
+    private val context: Context,
+    private val scope: CoroutineScope,
+    private val isAppVisible: () -> Boolean = { true },
+    private val languageProvider: () -> String = { "" },
+) {
+    private fun localizedString(@androidx.annotation.StringRes resId: Int): String =
+        context.forAppLanguage(languageProvider()).getString(resId)
 
     sealed interface InstallResult {
         data object Success : InstallResult
@@ -192,7 +200,7 @@ class InstallManager(private val context: Context, private val scope: CoroutineS
                 submitFiles(listOf(file), key, false, beforeCommit = { true }) { results.tryEmit(Event(key, it)) }
             }
         } else {
-            val reason = context.getString(io.candy.tick.R.string.bundle_installer_required)
+            val reason = localizedString(io.candy.tick.R.string.bundle_installer_required)
             results.tryEmit(Event(key, InstallResult.Failed(reason, signatureMismatch = false)))
         }
     }
@@ -238,7 +246,7 @@ class InstallManager(private val context: Context, private val scope: CoroutineS
             if (singleResult != null) return singleResult
             if (!isApk) {
                 return InstallResult.Failed(
-                    message = context.getString(R.string.bundle_installer_required),
+                    message = localizedString(R.string.bundle_installer_required),
                     signatureMismatch = false,
                     missingBundleInstaller = true,
                 )
@@ -299,7 +307,7 @@ class InstallManager(private val context: Context, private val scope: CoroutineS
                 val result = if (key is DownloadKey.Store || openInstallPermissionSettings()) {
                     InstallResult.NeedsInstallPermission
                 } else {
-                    InstallResult.Failed(context.getString(R.string.system_settings_unavailable), false)
+                    InstallResult.Failed(localizedString(R.string.system_settings_unavailable), false)
                 }
                 onFailure(result)
             }

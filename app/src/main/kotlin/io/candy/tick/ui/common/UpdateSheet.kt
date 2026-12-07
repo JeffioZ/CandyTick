@@ -275,7 +275,7 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 14.dp),
+                .padding(top = 4.dp, bottom = 12.dp),
         ) {
             val motionEnabled = rememberMotionEnabled()
             // 首帧即锁定内容槽高度，避免 OverlayBottomSheet 打开期间高度突变引发首次收起卡顿；
