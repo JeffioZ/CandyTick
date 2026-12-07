@@ -7,7 +7,7 @@
     <!-- 深色开屏：L0 炭墨底色（#0F1115），与首帧像素级无缝衔接 -->
     <style name="Theme.CandyTick.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/candy_splash_bg_dark</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_fg</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
         <item name="postSplashScreenTheme">@style/Theme.CandyTick</item>
     </style>
 </resources>

@@ -197,14 +197,14 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 - **Android Adaptive Icon 规格：**
   - 画布固定 `108×108dp`（`viewportWidth="108"`, `viewportHeight="108"`）。
   - 系统裁剪视口 `72×72dp`；**核心图形严格控制在居中 `66dp` 直径安全圆内**（半径 `≤ 33dp`，距画布边 `≥ 21dp`），确保在圆形、方圆（Squircle）、圆角矩形、水滴等所有 OEM 桌面遮罩下均无裁切。
-  - **三层完整配置：** `<background>`（柔和垂直微渐变 + 居中 `(54, 54)` 径向光晕）、`<foreground>`（矢量图形，深色核 `#FFB5CEFF`）、`<monochrome>`（纯白剪影用于 Android 13+ 桌面主题图标），并配套 `mipmap-mdpi` 至 `mipmap-xxxhdpi` 5 套超采样兼容位图。
-- **三档可切换桌面图标兼容：** 保留 `AndroidManifest.xml` 中 `LauncherSystem`（跟随系统深浅）、`LauncherLight`（浅色瓷白底 + 钴蓝符号）、`LauncherDark`（深色炭墨底 + 浅钴符号）三个 `activity-alias` 入口。
+  - **三层完整配置：** `<background>`（浅色瓷白轻羽 `#FFFFFF → #F6F8FB` 去灰雾；深色炭墨 `#1A2130 → #0E131D` + 局部 6% `r=34` 钴蓝微托光）、`<foreground>`（亮钴清芯微渐变前景 + `Y +1.8dp` 超轻羽化微浮投影：浅色 5 层同色系峰值 ~8.3%、深色 4 层深墨接触影峰值 ~16.5%）、`<monochrome>`（纯白剪影用于 Android 13+ 桌面主题图标），并配套 `mipmap-mdpi` 至 `mipmap-xxxhdpi` 超采样兼容位图（`mipmap-xxxhdpi` 提升至 `384×384` 并覆盖浅/深三套，减轻高分屏主题引擎兜底采样发糊）。
+- **三档可切换桌面图标兼容：** 保留 `AndroidManifest.xml` 中 `LauncherSystem`（跟随系统深浅）、`LauncherLight`（浅色瓷白底 + 亮钴清芯）、`LauncherDark`（深色炭墨底 + 冰蓝清芯）三个 `activity-alias` 入口。
 
 ### 6.2 启动屏衔接（SplashScreen）
 - 依托 `androidx.core:core-splashscreen:1.2.0`（`Theme.CandyTick.Splash`）。
 - `windowSplashScreenBackground` 严格等于对应模式的 **L0 `Background`**（浅色 `#F4F6F9`、深色 `#0F1115`），与首帧 Compose 首页底色像素级一致，彻底消除冷启动闪白或底色跳变。
-- `windowSplashScreenAnimatedIcon` 使用符合 66dp 安全区的品牌前景矢量。
-- 退场动画：简洁的 `240ms` 整屏淡出 + 图标微缩放（`1.0 → 1.08`，克制不夸张），低动效模式下立即 `provider.remove()`。
+- `windowSplashScreenAnimatedIcon` 使用独立静态实色矢量 `@drawable/ic_splash_logo`（浅/深色分套，与桌面图标前景同源带轻羽微浮投影，避免与系统启动缩放产生动效冲突）。
+- 退场动画：真冷启动执行 `200ms` 整屏同步平滑淡出 + 图标微呼吸缩放（`1.0 → 1.04`，`AccelerateDecelerateInterpolator`）；后台被杀冷重建（`savedInstanceState != null`）与低动效模式下直接 `provider.remove()` 零延迟直达，并安全判空 `iconView` 兼容 OEM 空开屏场景。
 
 ### 6.3 Edge-to-Edge 安全边距与软键盘避让（Insets）
 - **单点消费原则：** 避免双层叠加 `statusBarsPadding()` 或 `navigationBarsPadding()` 导致大黑边/大白边。

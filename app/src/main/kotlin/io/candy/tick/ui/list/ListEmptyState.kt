@@ -125,7 +125,6 @@ private fun CadenceEchoMark(accent: Color) {
             CandyBrandMark(
                 size = 34.dp,
                 ringColor = scheme.primary,
-                coreColor = scheme.primaryVariant,
             )
         }
     }

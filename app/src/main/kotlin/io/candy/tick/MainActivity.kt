@@ -79,27 +79,29 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
-        // 开屏退场动效（对齐 DESIGN.md §6.2）：240ms 整屏淡出 + 图标 1.0→1.08 微缩放，
-        // 底色与 L0 Background 同值（浅色 #F4F6F9 / 深色 #0F1115）实现首帧无缝衔接；
-        // 系统「动画时长缩放=0」时直接 provider.remove()，零额外帧延迟。
+        // 开屏退场动效（对齐 DESIGN.md §6.2）：
+        // - 真冷启动：200ms 整屏同步平滑淡出 + 图标 1.0→1.04 微呼吸缩放，底色与 L0 同值无缝衔接；
+        // - 后台被杀重建（savedInstanceState != null）或系统「动画时长缩放=0」：直接 provider.remove()，零额外延迟；
+        // - 安全读取 iconView，兼容部分 OEM 通知/快捷方式空开屏场景避免异常。
+        val isRestoredLaunch = savedInstanceState != null
         splashScreen.setOnExitAnimationListener { provider ->
             val motionEnabled = android.provider.Settings.Global.getFloat(
                 contentResolver,
                 android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
                 1f,
             ) != 0f
-            if (!motionEnabled) {
+            if (isRestoredLaunch || !motionEnabled) {
                 provider.remove()
                 return@setOnExitAnimationListener
             }
-            val duration = 240L
-            val interpolator = android.view.animation.DecelerateInterpolator()
-            provider.iconView.animate()
-                .scaleX(1.08f)
-                .scaleY(1.08f)
-                .setDuration(duration)
-                .setInterpolator(interpolator)
-                .start()
+            val duration = 200L
+            val interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+            runCatching { provider.iconView }.getOrNull()?.animate()
+                ?.scaleX(1.04f)
+                ?.scaleY(1.04f)
+                ?.setDuration(duration)
+                ?.setInterpolator(interpolator)
+                ?.start()
             provider.view.animate()
                 .alpha(0f)
                 .setDuration(duration)

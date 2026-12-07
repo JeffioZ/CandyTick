@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 浅色开屏品牌标（瓷白轻羽 + 亮钴清芯）：纯静态实色矢量，与整体退场缓出衔接自然无冲突 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 5层同色系超轻羽化微浮投影（Y +1.8dp，与桌面图标一致） -->
+    <group android:translateY="1.8">
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M75.29,51.01 A21.5,21.5 0 1,1 56.99,32.71"
+            android:strokeColor="#032558D4"
+            android:strokeLineCap="round"
+            android:strokeWidth="12.0" />
+        <path
+            android:fillColor="#032558D4"
+            android:pathData="M54,54 m-12.2,0 a12.2,12.2 0 1,1 24.4,0 a12.2,12.2 0 1,1 -24.4,0" />
+        <path
+            android:fillColor="#032558D4"
+            android:pathData="M69.20,38.80 m-6.4,0 a6.4,6.4 0 1,1 12.8,0 a6.4,6.4 0 1,1 -12.8,0" />
+
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M75.29,51.01 A21.5,21.5 0 1,1 56.99,32.71"
+            android:strokeColor="#042558D4"
+            android:strokeLineCap="round"
+            android:strokeWidth="10.2" />
+        <path
+            android:fillColor="#042558D4"
+            android:pathData="M54,54 m-11.2,0 a11.2,11.2 0 1,1 22.4,0 a11.2,11.2 0 1,1 -22.4,0" />
+        <path
+            android:fillColor="#042558D4"
+            android:pathData="M69.20,38.80 m-5.7,0 a5.7,5.7 0 1,1 11.4,0 a5.7,5.7 0 1,1 -11.4,0" />
+
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M75.29,51.01 A21.5,21.5 0 1,1 56.99,32.71"
+            android:strokeColor="#052558D4"
+            android:strokeLineCap="round"
+            android:strokeWidth="8.6" />
+        <path
+            android:fillColor="#052558D4"
+            android:pathData="M54,54 m-10.3,0 a10.3,10.3 0 1,1 20.6,0 a10.3,10.3 0 1,1 -20.6,0" />
+        <path
+            android:fillColor="#052558D4"
+            android:pathData="M69.20,38.80 m-5.0,0 a5.0,5.0 0 1,1 10.0,0 a5.0,5.0 0 1,1 -10.0,0" />
+
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M75.29,51.01 A21.5,21.5 0 1,1 56.99,32.71"
+            android:strokeColor="#061F4BB8"
+            android:strokeLineCap="round"
+            android:strokeWidth="7.2" />
+        <path
+            android:fillColor="#061F4BB8"
+            android:pathData="M54,54 m-9.5,0 a9.5,9.5 0 1,1 19.0,0 a9.5,9.5 0 1,1 -19.0,0" />
+        <path
+            android:fillColor="#061F4BB8"
+            android:pathData="M69.20,38.80 m-4.4,0 a4.4,4.4 0 1,1 8.8,0 a4.4,4.4 0 1,1 -8.8,0" />
+
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M75.29,51.01 A21.5,21.5 0 1,1 56.99,32.71"
+            android:strokeColor="#051A3E99"
+            android:strokeLineCap="round"
+            android:strokeWidth="6.0" />
+        <path
+            android:fillColor="#051A3E99"
+            android:pathData="M54,54 m-8.9,0 a8.9,8.9 0 1,1 17.8,0 a8.9,8.9 0 1,1 -17.8,0" />
+        <path
+            android:fillColor="#051A3E99"
+            android:pathData="M69.20,38.80 m-4.0,0 a4.0,4.0 0 1,1 8.0,0 a4.0,4.0 0 1,1 -8.0,0" />
+    </group>
+
+    <!-- 286° 开口精密刻度环 -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M75.29,51.01 A21.5,21.5 0 1,1 56.99,32.71"
+        android:strokeColor="#FF2659D6"
+        android:strokeLineCap="round"
+        android:strokeWidth="5.6" />
+
+    <!-- 中心亮钴清芯 -->
+    <path
+        android:fillColor="#FF3C75F2"
+        android:pathData="M54,54 m-8.6,0 a8.6,8.6 0 1,1 17.2,0 a8.6,8.6 0 1,1 -17.2,0" />
+
+    <!-- 1:30 节拍刻度点 -->
+    <path
+        android:fillColor="#FF2B60E0"
+        android:pathData="M69.20,38.80 m-3.8,0 a3.8,3.8 0 1,1 7.6,0 a3.8,3.8 0 1,1 -7.6,0" />
+</vector>
