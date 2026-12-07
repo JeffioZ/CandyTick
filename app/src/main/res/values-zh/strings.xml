@@ -647,7 +647,16 @@
     <string name="store_signature_incompatible_status">签名不兼容</string>
     <string name="store_action_recheck_single">复查此应用</string>
     <string name="store_last_full_check">上次完整检查 %1$s</string>
+    <plurals name="store_last_full_check_scanned">
+        <item quantity="other">上次检查 %1$s · 已扫描 %2$d 个应用</item>
+    </plurals>
     <string name="store_check_enabled_sources_title">已启用更新源</string>
+    <string name="store_check_manage_sources">管理更新源</string>
+    <string name="store_check_action_recheck">重新检查</string>
+    <string name="store_check_action_start">立即检查</string>
+    <string name="store_source_state_ok">检查成功</string>
+    <string name="store_source_state_failed">检查失败</string>
+    <string name="store_source_state_idle">未检查</string>
     <string name="store_reading_apps">正在读取本机应用</string>
     <string name="store_sources_timed_out">检查 %1$s 超时，请稍后重试。</string>
     <string name="store_sources_unreachable">无法连接 %1$s，请检查网络后重试。</string>

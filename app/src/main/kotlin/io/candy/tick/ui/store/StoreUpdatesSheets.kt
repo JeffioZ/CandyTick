@@ -20,16 +20,18 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -55,6 +57,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,12 +74,14 @@ import io.candy.tick.ui.common.PressableCard
 import io.candy.tick.ui.common.refreshRotation
 import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.common.rememberMotionEnabled
+import io.candy.tick.ui.common.rememberRowPressTint
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.common.statusTextTransition
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
+import kotlinx.coroutines.flow.StateFlow
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -441,6 +448,9 @@ internal fun StoreCheckDetailsSheet(
     show: Boolean,
     state: StoreUpdatesUiState,
     checking: Boolean,
+    progressFlow: StateFlow<StoreCheckProgress?>,
+    onRetryCheck: () -> Unit,
+    onManageSources: () -> Unit,
     onClearDownloaded: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -452,35 +462,82 @@ internal fun StoreCheckDetailsSheet(
     val cardShape = RoundedCornerShape(CandyRadius.Control)
     val cardBg = sheetCardColor()
     val dividerColor = sheetDividerColor()
+    val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    val maxScrollHeight = (screenHeightDp.dp * 0.54f).coerceIn(160.dp, 460.dp)
+
+    val liveProgress by progressFlow.collectAsStateWithLifecycle()
+    val activeProgress = liveProgress?.takeIf { checking && it.total > 0 }
+    var lastProgressRatio by remember { mutableFloatStateOf(0f) }
+    if (activeProgress != null) {
+        lastProgressRatio = (activeProgress.completed.toFloat() / activeProgress.total).coerceIn(0f, 1f)
+    }
 
     val isIncomplete = !checking && state.lastCheckComplete == false
     val isComplete = !checking && state.lastCheckComplete == true
-    val statusIcon = when {
-        checking -> R.drawable.ic_refresh
-        isComplete -> R.drawable.ic_check_circle
+    val statusPhase = when {
+        checking -> 0
+        isIncomplete -> 1
+        isComplete -> 2
+        else -> 3
+    }
+    val statusIcon = when (statusPhase) {
+        0 -> R.drawable.ic_refresh
+        2 -> R.drawable.ic_check_circle
         else -> R.drawable.ic_info
     }
-    val statusBadgeBg = when {
-        isIncomplete -> semantic.errorContainer
-        checking || isComplete -> scheme.primaryContainer
+    val targetBadgeBg = when (statusPhase) {
+        0 -> scheme.primaryContainer
+        1 -> semantic.errorContainer
+        2 -> semantic.successContainer
         else -> scheme.surfaceContainerHigh
     }
-    val statusIconTint = when {
-        isIncomplete -> semantic.error
-        checking || isComplete -> scheme.onPrimaryContainer
+    val targetIconTint = when (statusPhase) {
+        0 -> scheme.onPrimaryContainer
+        1 -> semantic.error
+        2 -> semantic.success
         else -> scheme.onSurfaceContainerVariant
     }
-    val statusTitle = when {
-        checking -> stringResource(R.string.store_checking_empty_title)
-        isIncomplete -> stringResource(R.string.store_check_incomplete)
-        isComplete -> stringResource(R.string.store_check_complete)
+    val statusBadgeBg by androidx.compose.animation.animateColorAsState(
+        targetValue = targetBadgeBg,
+        animationSpec = if (motion) tween(Motion.PHASE) else snap(),
+        label = "storeCheckBadgeBg",
+    )
+    val statusIconTint by androidx.compose.animation.animateColorAsState(
+        targetValue = targetIconTint,
+        animationSpec = if (motion) tween(Motion.PHASE) else snap(),
+        label = "storeCheckIconTint",
+    )
+    val statusTitle = when (statusPhase) {
+        0 -> stringResource(R.string.store_checking_empty_title)
+        1 -> stringResource(R.string.store_check_incomplete)
+        2 -> stringResource(R.string.store_check_complete)
         else -> stringResource(R.string.store_not_checked_yet)
     }
     val statusSubtitle = when {
-        checking -> stringResource(R.string.store_checking_empty_desc)
+        checking -> storeCheckProgressLabel(liveProgress)
+        state.lastCheckedAt != null && state.allInstalled.isNotEmpty() -> pluralStringResource(
+            R.plurals.store_last_full_check_scanned,
+            state.allInstalled.size,
+            relTimeString(state.lastCheckedAt),
+            state.allInstalled.size,
+        )
         state.lastCheckedAt != null -> stringResource(R.string.store_last_full_check, relTimeString(state.lastCheckedAt))
         else -> stringResource(R.string.store_check_start_hint)
     }
+
+    // 在浮层内点「重新检查」进入检查态时，保留按钮过渡到 busy 态直至检查结束再平滑收起；
+    // 通过 LaunchedEffect(checking) 监听真实状态切换，避免点击后首帧 checking 仍为 false 时被误清
+    var checkingFromSheet by remember(show) { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(checking) {
+        if (!checking) checkingFromSheet = false
+    }
+    var lastRecheckIsIncomplete by remember(show) { mutableStateOf(isIncomplete) }
+    if (isIncomplete) {
+        lastRecheckIsIncomplete = true
+    } else if (!checking && state.lastCheckComplete == null) {
+        lastRecheckIsIncomplete = false
+    }
+    val showRecheckAction = isIncomplete || (!checking && state.lastCheckComplete == null) || (checking && checkingFromSheet)
 
     var cachedBytes by remember { mutableLongStateOf(state.downloadedCacheBytes) }
     if (state.downloadedCount > 0 && state.downloadedCacheBytes > 0L) {
@@ -492,143 +549,266 @@ internal fun StoreCheckDetailsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 480.dp)
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
                 .padding(top = 4.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 1. 检查状态概览卡
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(cardShape)
-                    .background(cardBg, cardShape)
-                    .border(CandyStroke.Hairline, dividerColor, cardShape),
+                    .heightIn(max = maxScrollHeight)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(statusBadgeBg),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(statusIcon),
-                            contentDescription = null,
-                            tint = statusIconTint,
-                            modifier = Modifier
-                                .size(20.dp)
-                                .then(if (checking) Modifier.refreshRotation(true) else Modifier),
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = statusTitle,
-                            style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.SemiBold),
-                            color = scheme.onSurfaceContainer,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = statusSubtitle,
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = scheme.onSurfaceContainerVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (isIncomplete && state.failedStores.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp)
-                            .height(CandyStroke.Hairline)
-                            .background(dividerColor),
-                    )
-                    Text(
-                        text = stringResource(R.string.store_check_retry_hint),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = scheme.onSurfaceContainerVariant,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    )
-                }
-            }
-
-            // 2. 已启用来源与异常明细卡
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "${stringResource(R.string.store_check_enabled_sources_title)} · ${state.enabledStores.size}",
-                    style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
-                    color = scheme.onSurfaceContainerVariant,
-                    modifier = Modifier.padding(start = 4.dp),
-                )
-                Column(
+                // 1. 检查状态概览卡（与主卡共享动效语言与实时进度条）
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(cardShape)
                         .background(cardBg, cardShape)
                         .border(CandyStroke.Hairline, dividerColor, cardShape),
                 ) {
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        state.enabledStores.forEach { id ->
-                            val name = StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } ?: id
-                            val failed = isIncomplete && id in state.failedStores
-                            val chipBg = when {
-                                failed -> semantic.errorContainer
-                                io.candy.tick.ui.theme.LocalDarkTheme.current -> scheme.surfaceContainerHigh
-                                else -> scheme.surfaceContainer
-                            }
-                            val dotColor = when {
-                                failed -> semantic.error
-                                isComplete || (isIncomplete && !failed) -> semantic.success
-                                else -> scheme.onSurfaceContainerVariant.copy(alpha = 0.45f)
-                            }
-                            val textColor = if (failed) semantic.onErrorContainer else scheme.onSurfaceContainer
-                            Row(
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
                                 modifier = Modifier
+                                    .size(38.dp)
                                     .clip(RoundedCornerShape(CandyRadius.Inner))
-                                    .background(chipBg)
-                                    .border(CandyStroke.Hairline, if (failed) semantic.error.copy(alpha = 0.25f) else dividerColor, RoundedCornerShape(CandyRadius.Inner))
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    .background(statusBadgeBg),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(dotColor),
-                                )
-                                Text(
-                                    text = name,
-                                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
-                                    color = textColor,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
+                                AnimatedContent(
+                                    targetState = statusPhase to statusIcon,
+                                    contentKey = { it.first },
+                                    transitionSpec = {
+                                        val spec = tween<Float>(if (motion) Motion.MICRO else 0)
+                                        fadeIn(spec) togetherWith fadeOut(spec)
+                                    },
+                                    label = "storeCheckStatusIcon",
+                                ) { (phase, iconRes) ->
+                                    Icon(
+                                        imageVector = ImageVector.vectorResource(iconRes),
+                                        contentDescription = null,
+                                        tint = statusIconTint,
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .then(if (phase == 0) Modifier.refreshRotation(true) else Modifier),
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                AnimatedContent(
+                                    targetState = statusPhase to statusTitle,
+                                    contentKey = { it.first },
+                                    transitionSpec = { statusTextTransition(motion) },
+                                    label = "storeCheckStatusTitle",
+                                ) { (_, shownTitle) ->
+                                    Text(
+                                        text = shownTitle,
+                                        style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.SemiBold),
+                                        color = scheme.onSurfaceContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                AnimatedContent(
+                                    targetState = statusPhase to statusSubtitle,
+                                    contentKey = { it.first },
+                                    transitionSpec = { statusTextTransition(motion) },
+                                    label = "storeCheckStatusSubtitle",
+                                ) { (_, shownSubtitle) ->
+                                    Text(
+                                        text = shownSubtitle,
+                                        style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
+                                        color = scheme.onSurfaceContainerVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
+                        if (isIncomplete && state.failedStores.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp)
+                                    .height(CandyStroke.Hairline)
+                                    .background(dividerColor),
+                            )
+                            Text(
+                                text = stringResource(R.string.store_check_retry_hint),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = scheme.onSurfaceContainerVariant,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            )
+                        }
                     }
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = activeProgress != null,
+                        enter = if (motion) fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) else EnterTransition.None,
+                        exit = if (motion) fadeOut(tween(Motion.MICRO)) else ExitTransition.None,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 14.dp, bottom = 3.dp),
+                        label = "storeCheckSheetBarVisibility",
+                    ) {
+                        val ratio by animateFloatAsState(
+                            targetValue = lastProgressRatio,
+                            animationSpec = if (motion) tween(Motion.PROGRESS, easing = LinearEasing) else snap(),
+                            label = "storeCheckSheetBar",
+                        )
+                        LinearProgressIndicator(
+                            progress = ratio,
+                            modifier = Modifier.fillMaxWidth().height(2.dp),
+                        )
+                    }
+                }
 
-                    if (isIncomplete && state.failedStores.isNotEmpty()) {
+                // 2. 已启用来源与异常明细卡
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "${stringResource(R.string.store_check_enabled_sources_title)} · ${state.enabledStores.size}",
+                        style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
+                        color = scheme.onSurfaceContainerVariant,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(cardShape)
+                            .background(cardBg, cardShape)
+                            .border(CandyStroke.Hairline, dividerColor, cardShape),
+                    ) {
+                        val stateOkLabel = stringResource(R.string.store_source_state_ok)
+                        val stateFailedLabel = stringResource(R.string.store_source_state_failed)
+                        val stateIdleLabel = stringResource(R.string.store_source_state_idle)
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                        ) {
+                            val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                            val columns = when {
+                                maxWidth >= 480.dp && fontScale < 1.25f -> 3
+                                fontScale >= 1.25f || maxWidth < 280.dp || state.enabledStores.size <= 1 -> 1
+                                else -> 2
+                            }
+                            val rows = state.enabledStores.chunked(columns)
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                rows.forEach { rowIds ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        rowIds.forEach { id ->
+                                            val name = StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } ?: id
+                                            val failed = isIncomplete && id in state.failedStores
+                                            val dotColor = when {
+                                                failed -> semantic.error
+                                                isComplete || (isIncomplete && !failed) -> semantic.success
+                                                else -> scheme.onSurfaceContainerVariant
+                                            }
+                                            val textColor = if (failed) semantic.error else scheme.onSurfaceContainer
+                                            val stateLabel = when {
+                                                failed -> stateFailedLabel
+                                                isComplete || (isIncomplete && !failed) -> stateOkLabel
+                                                else -> stateIdleLabel
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .padding(vertical = 2.dp)
+                                                    .semantics(mergeDescendants = true) {
+                                                        stateDescription = stateLabel
+                                                    },
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(6.dp)
+                                                        .clip(CircleShape)
+                                                        .background(dotColor),
+                                                )
+                                                Text(
+                                                    text = name,
+                                                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                                                    color = textColor,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                        repeat(columns - rowIds.size) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (isIncomplete && state.failedStores.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp)
+                                    .height(CandyStroke.Hairline)
+                                    .background(dividerColor),
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                state.failedStores.forEach { (id, reason) ->
+                                    val name = StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } ?: id
+                                    val message = when (reason) {
+                                        "E-TIME" -> stringResource(R.string.store_sources_timed_out, name)
+                                        "E-NET" -> stringResource(R.string.store_sources_unreachable, name)
+                                        "E-DATA" -> stringResource(R.string.store_sources_unreadable, name)
+                                        else -> {
+                                            val base = stringResource(R.string.store_failed_sources, name)
+                                            if (reason?.startsWith("HTTP ") == true || reason?.startsWith("API ") == true) {
+                                                Feedback.withErrorCode(base, reason)
+                                            } else base
+                                        }
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.Top,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(top = 6.dp)
+                                                .size(5.dp)
+                                                .clip(CircleShape)
+                                                .background(semantic.error),
+                                        )
+                                        Text(
+                                            text = message,
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = scheme.onSurfaceContainerVariant,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -636,50 +816,66 @@ internal fun StoreCheckDetailsSheet(
                                 .height(CandyStroke.Hairline)
                                 .background(dividerColor),
                         )
-                        Column(
+                        val (managePress, manageBg) = rememberRowPressTint(surface = cardBg)
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                .heightIn(min = 48.dp)
+                                .background(manageBg)
+                                .clickable(
+                                    interactionSource = managePress,
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClick = onManageSources,
+                                )
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            state.failedStores.forEach { (id, reason) ->
-                                val name = StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } ?: id
-                                val message = when (reason) {
-                                    "E-TIME" -> stringResource(R.string.store_sources_timed_out, name)
-                                    "E-NET" -> stringResource(R.string.store_sources_unreachable, name)
-                                    "E-DATA" -> stringResource(R.string.store_sources_unreadable, name)
-                                    else -> {
-                                        val base = stringResource(R.string.store_failed_sources, name)
-                                        if (reason?.startsWith("HTTP ") == true || reason?.startsWith("API ") == true) {
-                                            Feedback.withErrorCode(base, reason)
-                                        } else base
-                                    }
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.Top,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(top = 6.dp)
-                                            .size(5.dp)
-                                            .clip(CircleShape)
-                                            .background(semantic.error),
-                                    )
-                                    Text(
-                                        text = message,
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = scheme.onSurfaceContainerVariant,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
+                            Text(
+                                text = stringResource(R.string.store_check_manage_sources),
+                                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                                color = scheme.primaryVariant,
+                            )
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_right),
+                                contentDescription = null,
+                                tint = scheme.onSurfaceContainerVariant,
+                                modifier = Modifier.size(14.dp),
+                            )
                         }
                     }
                 }
             }
 
-            // 3. 已下载安装包清理卡（按需展开/平滑收起）
+            // 3. 吸底按需行动区：异常/未检查时提供「重新检查」，有缓存安装包时提供清理
+            // 顶部 12dp 间距放进 AnimatedVisibility 内部，随 expand/shrink 一并丝滑收放，避免末帧跳变
+            AnimatedVisibility(
+                visible = showRecheckAction,
+                enter = if (motion) {
+                    expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
+                } else EnterTransition.None,
+                exit = if (motion) {
+                    shrinkVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeOut(tween(Motion.MICRO))
+                } else ExitTransition.None,
+                label = "storeCheckRecheckAction",
+            ) {
+                Box(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    io.candy.tick.ui.common.PrimaryButton(
+                        text = stringResource(
+                            if (lastRecheckIsIncomplete) R.string.store_check_action_recheck else R.string.store_check_action_start,
+                        ),
+                        busyText = if (checking) stringResource(R.string.store_checking_empty_title) else null,
+                        leadingIcon = R.drawable.ic_refresh,
+                        onClick = {
+                            checkingFromSheet = true
+                            onRetryCheck()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
             AnimatedVisibility(
                 visible = state.downloadedCount > 0,
                 enter = if (motion) {
@@ -698,14 +894,16 @@ internal fun StoreCheckDetailsSheet(
                 } else {
                     stringResource(R.string.store_clear_cached_apks)
                 }
-                DeleteDownloadedApkButton(
-                    bytes = displayBytes,
-                    label = clearLabel,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onClearDownloaded()
-                    },
-                )
+                Box(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    DeleteDownloadedApkButton(
+                        bytes = displayBytes,
+                        label = clearLabel,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onClearDownloaded()
+                        },
+                    )
+                }
             }
         }
     }

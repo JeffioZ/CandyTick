@@ -674,7 +674,17 @@
     <string name="store_signature_incompatible_status">Incompatible signature</string>
     <string name="store_action_recheck_single">Recheck this app</string>
     <string name="store_last_full_check">Last complete check %1$s</string>
+    <plurals name="store_last_full_check_scanned">
+        <item quantity="one">Checked %1$s · %2$d app scanned</item>
+        <item quantity="other">Checked %1$s · %2$d apps scanned</item>
+    </plurals>
     <string name="store_check_enabled_sources_title">Enabled sources</string>
+    <string name="store_check_manage_sources">Manage sources</string>
+    <string name="store_check_action_recheck">Check again</string>
+    <string name="store_check_action_start">Check now</string>
+    <string name="store_source_state_ok">Checked</string>
+    <string name="store_source_state_failed">Failed</string>
+    <string name="store_source_state_idle">Not checked</string>
     <string name="store_reading_apps">Reading installed apps</string>
     <string name="store_sources_timed_out">The update check for %1$s timed out. Try again later.</string>
     <string name="store_sources_unreachable">Could not reach %1$s. Check your connection and try again.</string>

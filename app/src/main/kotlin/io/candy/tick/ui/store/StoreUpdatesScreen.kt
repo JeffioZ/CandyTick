@@ -814,6 +814,12 @@ fun StoreUpdatesScreen(
         show = showCheckDetails && state.enabledStores.isNotEmpty(),
         state = state,
         checking = checking,
+        progressFlow = vm.checkProgress,
+        onRetryCheck = { vm.refresh(showCheckDone) },
+        onManageSources = {
+            showCheckDetails = false
+            onOpenStoreSettings()
+        },
         onClearDownloaded = {
             vm.clearAllDownloaded { freed ->
                 if (freed > 0L) {

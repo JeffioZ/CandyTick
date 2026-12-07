@@ -22,6 +22,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,9 +36,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,17 +49,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.Placeholder
-import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
@@ -621,34 +614,50 @@ private fun ReleaseHeader(
         }
     }
 
+    val titleStyle: TextStyle = MiuixTheme.textStyles.headline2.copy(
+        fontWeight = FontWeight.Bold,
+        fontFeatureSettings = "tnum",
+        color = scheme.onBackground,
+    )
+    val badgeTextStyle = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.SemiBold)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .longPressCopy(versionLabel, release.tagName)
-            .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = 16.dp, end = 0.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Column(
             modifier = Modifier
                 .weight(1f)
                 .padding(top = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            ReleaseInlineTitleWithBadges(
-                title = customName ?: release.tagName,
-                isMonoTitle = customName == null,
-                badges = badges,
+            Text(
+                text = customName ?: release.tagName,
+                style = titleStyle,
             )
-            if (published != null) {
-                Text(
-                    text = published,
-                    style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
-                    color = scheme.onBackgroundVariant,
-                )
+            if (badges.isNotEmpty() || published != null) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    badges.forEach { badge ->
+                        ReleaseBadgePill(badge.label, badge.kind, badgeTextStyle)
+                    }
+                    if (published != null) {
+                        Text(
+                            text = published,
+                            style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
+                            color = scheme.onBackgroundVariant,
+                        )
+                    }
+                }
             }
         }
-        // 右上角外链图标（标准 PressIconButton：48dp 热区 + 40dp 按压圆）
+        // 右上角外链图标（标准 PressIconButton：48dp 热区 + 40dp 按压圆；end=0dp 使 16dp 图标右缘落在标准 16dp 边距线上）
         io.candy.tick.ui.common.PressIconButton(
             onClick = onOpenOnGitHub,
             contentDescription = stringResource(R.string.release_open_on_github),
@@ -662,75 +671,6 @@ private fun ReleaseHeader(
             )
         }
     }
-}
-
-/** 标题与语义胶囊行内混排：多行标题折行后胶囊紧贴最后一行末尾，并通过 TextMeasurer 适配大字号缩放。 */
-@Composable
-private fun ReleaseInlineTitleWithBadges(
-    title: String,
-    isMonoTitle: Boolean,
-    badges: List<ReleaseBadgeSpec>,
-) {
-    val scheme = MiuixTheme.colorScheme
-    val titleStyle: TextStyle = if (isMonoTitle) {
-        MonoTokenStyle.copy(
-            fontSize = MiuixTheme.textStyles.headline2.fontSize,
-            lineHeight = MiuixTheme.textStyles.headline2.lineHeight,
-            fontWeight = FontWeight.Bold,
-            color = scheme.onBackground,
-        )
-    } else {
-        MiuixTheme.textStyles.headline2.copy(
-            fontWeight = FontWeight.Bold,
-            color = scheme.onBackground,
-        )
-    }
-    if (badges.isEmpty()) {
-        Text(text = title, style = titleStyle)
-        return
-    }
-    val density = LocalDensity.current
-    val measurer = rememberTextMeasurer()
-    val badgeTextStyle = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.SemiBold)
-    val badgeHPaddingPx = with(density) { 8.dp.roundToPx() }
-    val badgeStartGapPx = with(density) { 6.dp.roundToPx() }
-    val badgeVPaddingPx = with(density) { 2.dp.roundToPx() }
-    val minBadgeHeightPx = with(density) { 20.dp.roundToPx() }
-
-    val annotated = remember(title, badges) {
-        buildAnnotatedString {
-            append(title)
-            badges.forEach { badge ->
-                appendInlineContent(badge.id, " [${badge.label}]")
-            }
-        }
-    }
-    val inlineContent = remember(badges, badgeTextStyle, density) {
-        badges.associate { badge ->
-            val measured = measurer.measure(badge.label, style = badgeTextStyle, maxLines = 1, softWrap = false)
-            val totalWidthSp = with(density) { (badgeStartGapPx + measured.size.width + badgeHPaddingPx * 2 + 2).toSp() }
-            val totalHeightSp = with(density) { maxOf(minBadgeHeightPx, measured.size.height + badgeVPaddingPx * 2).toSp() }
-            badge.id to InlineTextContent(
-                placeholder = Placeholder(
-                    width = totalWidthSp,
-                    height = totalHeightSp,
-                    placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
-                ),
-            ) {
-                Box(
-                    modifier = Modifier.padding(start = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    ReleaseBadgePill(badge.label, badge.kind, badgeTextStyle)
-                }
-            }
-        }
-    }
-    BasicText(
-        text = annotated,
-        style = titleStyle,
-        inlineContent = inlineContent,
-    )
 }
 
 @Composable
@@ -750,7 +690,7 @@ private fun ReleaseBadgePill(
         modifier = Modifier
             .background(bgColor, CircleShape)
             .then(if (borderCol != null) Modifier.border(CandyStroke.Hairline, borderCol, CircleShape) else Modifier)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = 7.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
