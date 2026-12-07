@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[0.9.0-beta.11]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.11
 [0.9.0-beta.10]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.10
 [0.9.0-beta.9]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.9
 [0.9.0-beta.8]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.8
@@ -37,7 +38,7 @@
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
 
-## [Unreleased]
+## [0.9.0-beta.11] - 2026-12-08
 
 ### 优化
 
@@ -45,9 +46,12 @@
 - 全面校准浅色、深色与动态取色（Monet）下的次级文字、页脚、未选单选环、底部导航及徽章对比度，并为 README 内联 Mermaid 饼图补充深浅双套色板与标准 WCAG 文字对比度计算。
 - 重构本机应用更新「检查详情」浮层：已启用更新源改为无框响应式双列状态清单（大字体自动单列）并补齐 TalkBack 状态朗读，卡片底行新增「管理更新源」直达入口，概览卡统一成功绿语义色、补齐已扫描应用数摘要与检查中实时进度条，失败或未检查时提供吸底「重新检查 / 立即检查」操作及平滑动效。
 - 优化仓库详情「版本历史」卡片头部：主标题独占首行并统一系统无衬线字体，状态胶囊与发布时间紧凑同排次行，消除长标题孤儿胶囊行、折行缩进及右侧外链图标光学错位。
+- 全应用版本号展示（详情页版本对比、首页展开态、商店卡片与更新弹层、自更新横幅、设置页更新徽标）统一为系统无衬线 + 等宽数字（`tnum`）与垂直居中对齐，等宽字体仅保留给短 SHA、文件名与仓库路径；同步收口全站下拉刷新顶部间距、提交页 `[···]` / `[📋 SHA]` 按压裁切与首页卡片置顶图钉图标柔和淡入缩放动效。
 - 详情页「版本 / 提交」分段页签新增与首页同源的未读圆点提示（主色新版本 / 中性新提交），标已读后原地平滑缩放淡出且不引起文字位移；同步优化跨页签跳转为错峰淡出淡入（Fade-through）过渡。
-- 优化多处触控与自适应细节：扩展首页卡片展开区、提交列表「展开 / 复制 SHA」与分支胶囊隐形触控热区，底栏高度随系统字体缩放动态适配并在软键盘弹出时自动收起，商店优先级弹窗支持拖拽至视口边缘自动滚动，横屏与大字体下各选择浮层保持可滚动不裁切底部按钮。
-- 强化 F-Droid / IzzyOnDroid 同版本号多 ABI 优选（64 位优先于 32 位）、自更新下载进度体积显示及多处低动效（Reduce Motion）退场一致性。
+- 升级全应用 5 档语义触觉反馈（分段页签/筛选胶囊 `SegmentTick`、拖拽换位 `SegmentFrequentTick` 与落位 `GestureEnd`、横滑越阈 `GestureThresholdActivate`、二态开关 `ToggleOn/Off`、复制/轻操作 `Confirm` 与表单校验失败 `Reject`），并补齐剪贴板复制与删除下载包等缺失触觉。
+- 优化设置页语言、深浅模式与动态取色切换过渡：选择浮层退场完成后再生效、动态取色等滑块落位再切色板、仅在实际视觉状态变化时以零重组绘制期纯色轻纱柔和过渡；冷启动状态栏与窗口底色提前对齐已选深浅模式；README 切换主题改为 0ms 原地 CSS 变量换肤（含 GitHub `#gh-dark/light-mode-only` 双版图片翻转），保留已翻译 DOM 且不击穿高度缓存。
+- 优化多处触控、布局与自适应细节：扩展首页卡片展开区、提交列表「展开 / 复制 SHA」与分支胶囊隐形触控热区，底栏高度随系统字体缩放动态适配并在软键盘弹出时自动收起，商店优先级弹窗支持拖拽至视口边缘自动滚动，横屏与大字体下各选择浮层保持可滚动不裁切底部按钮；统一独立路由页底部导航栏 Edge-to-Edge 滚动、弹层 4dp 网格底部留白与弱化注脚色阶；强化 F-Droid / IzzyOnDroid 同版本号多 ABI 优选（64 位优先于 32 位）与低动效一致性。
+- 全量润色英文界面文案（36 处地道表达、弯撇号缩写、标点与术语一致性优化）。
 
 ### 修复
 
@@ -55,6 +59,10 @@
 - 修复本机应用更新卡片行动按钮在禁用态下缺少视觉区分的问题。
 - 修复发现页骨架卡片高度与真实内容偏差导致的加载跳动，以及随机推荐区骨架切真实卡片时的露空闪烁。
 - 修复首页标题栏同步状态指示在并发商店检查时可能闪断、吞掉完成符或卡在加载态的问题，并优化三点与 ✓/✕ 切换的错峰过渡。
+- 修复详情页 README / 版本 / 提交滑到底部继续上拉触发弹性拉伸时，吸顶页签栏上移并与固定顶缘羽化遮罩错位穿模的问题，以及越过吸顶边界时的 10dp 微跳。
+- 修复商店页下拉刷新跨页签残留、异步合流导致的「先消失又重弹」与「刷新完成 / 正在检查」状态打架问题；将下拉刷新收敛至「可更新」与非搜索态「已安装」页签（移除「已忽略」下拉），并在开关搜索时保持列表与筛选条滚位不重置。
+- 修复商店「已安装」页签筛选条横滑被外层 `HorizontalPager` 抢占切页、右侧边缘硬裁切的问题：阻断横向手势冒泡、补齐左右动态渐隐羽化与边缘芯片按需滚入视口。
+- 修复长按提交卡片与商店卡片复制时的双重震动、`InstallManager` 在应用内独立语言下报错串用系统语言、首页空态与搜索无结果态遗漏底部导航栏避让，以及 README 首屏未加载完时切主题被静默吞掉的问题。
 - 修复磁盘写满（`ENOSPC`）下载失败被误报为网络错误、翻译服务商切换保存非原子性及密钥写入失败误删旧密钥、应用内热切语言后滑删撤销文案残留旧语言的问题。
 - 修复详情页翻译并发自动关闭竞态、切换翻译模型/服务商后 README 不重译、提交标题带前后空白时译文命中失败、翻译 GitHub Alert 吞掉 `<svg>` 图标，以及翻译设置草稿和设置页选择浮层在旋转屏幕后丢失的问题。
 - 修复本机应用更新「可更新」页签离线检查失败后下方空白无重试入口、状态切换卡片高度下沉、更新弹窗退场闪回默认源、打开商店总开关未主动请求应用列表权限，以及 OPPO/小米异常哈希校验与三星 Emoji 更新日志实体解码问题。
@@ -63,13 +71,13 @@
 
 - Added an anonymous `releases.atom` (and `/releases/latest` for stable) fallback for self-update checks when GitHub API rate limits (403/429) are hit without a token.
 - Calibrated light, dark, and Monet dynamic color contrast across supporting text, footers, unselected radios, bottom navigation, and badges, and added light/dark Mermaid pie palettes with WCAG sRGB text contrast.
-- Redesigned the Store Updates "Check details" sheet with a borderless responsive 2-column source list (auto single-column at large font sizes, with TalkBack state labels), an in-card "Manage sources" row, scanned-app summary, live check progress, success-green completion state, and pinned recheck actions.
-- Unified Release card titles to the sans-serif headline style on line 1 with badges and relative time grouped cleanly on line 2, fixing orphan badge rows, wrap indentation, and trailing icon alignment.
-- Fixed inverted dark-mode segmented tab elevation on Detail and Store Updates screens, and added disabled styling to store card action buttons.
+- Redesigned the Store Updates "Check summary" sheet with a borderless responsive 2-column source list (auto single-column at large font sizes, with TalkBack state labels), an in-card "Manage sources" row, scanned-app summary, live check progress, success-green completion state, and pinned recheck actions.
+- Unified Release card titles and all version strings across Detail, Home, Store cards/sheets, self-update banner, and Settings to system sans-serif + `tnum` (reserving monospace for SHAs, filenames, and repo paths), aligned pull-to-refresh top spacing, clipped commit `[···]`/`[SHA]` press ripples, and added smooth fade/scale animation for home pin icons.
 - Added home-aligned unread indicator dots to Detail Releases/Commits tabs with zero-shift scale/fade clearing, and refined non-adjacent pager tab jumps to a smooth fade-through transition.
-- Aligned Discover skeleton cards to exact real-card metrics (eliminating layout jump) with seamless cross-dissolve, and fixed home title sync indicator race conditions and busy-to-done overlap.
-- Polished touch targets, dynamic bottom-bar height with IME auto-hide, drag-to-reorder edge auto-scrolling, landscape/large-font sheet scrolling, F-Droid equal-version ABI priority, and Reduce Motion consistency.
-- Fixed `ENOSPC` storage-full download error misclassification, atomic translation config/key saving, hot language switch undo toast wording, Detail translation race/re-translate/SVG/whitespace bugs, Store Updates offline empty-error state, sheet exit flicker, and OPPO/Xiaomi/Samsung protocol edge cases.
+- Upgraded app-wide haptics to 5 semantic tiers (`SegmentTick`, `SegmentFrequentTick`/`GestureEnd`, `GestureThresholdActivate`, `ToggleOn`/`ToggleOff`, `Confirm`/`Reject`), eliminated long-press copy double-vibrations, and filled missing copy/delete feedback.
+- Refined language, theme, and dynamic color switching (deferred to sheet exit / switch glide with a zero-recomposition draw-phase veil and cold-start bar sync), and upgraded README WebView to 0ms in-place CSS variable re-theming (including `#gh-dark/light-mode-only` image switching) that preserves DOM translations.
+- Fixed Detail screen sticky tabs shifting/clipping against the top edge feather during bottom overscroll (and the 10dp sticky boundary jump), fixed Store pull-to-refresh cross-tab bleed and async bounce race (scoped to Updates & non-search Installed with state preserved on search toggle), and isolated `InstalledFilterBar` horizontal scroll from `HorizontalPager` with dynamic edge fades and on-demand chip reveal.
+- Unified Edge-to-Edge bottom insets across standalone screens, aligned sheet bottom padding to the 4dp grid and footnote hierarchy, polished 36 English UI strings, and fixed `InstallManager` locale leakage, home empty-state bottom insets, `ENOSPC` misclassification, atomic translation saving, Detail translation edge cases, and OPPO/Xiaomi/Samsung protocol issues.
 
 ## [0.9.0-beta.10] - 2026-12-07
 
