@@ -198,13 +198,27 @@ class SelfUpdater(
             _localChangelog.value = LocalChangelog.Loading
         }
         try {
+            var fallbackRateLimit: SourceError? = null
             val etag = if (cachedReleases != null) releasesEtag else null
-            val releases = when (val page = githubApi.selfReleases(APP_OWNER, APP_REPO, etag = etag)) {
-                GitHubApi.SelfReleasesResult.NotModified -> cachedReleases.orEmpty()
-                is GitHubApi.SelfReleasesResult.Page -> {
-                    releasesEtag = page.etag
-                    cachedReleases = page.releases
-                    page.releases
+            val releases = try {
+                when (val page = githubApi.selfReleases(APP_OWNER, APP_REPO, etag = etag)) {
+                    GitHubApi.SelfReleasesResult.NotModified -> cachedReleases.orEmpty()
+                    is GitHubApi.SelfReleasesResult.Page -> {
+                        releasesEtag = page.etag
+                        cachedReleases = page.releases
+                        page.releases
+                    }
+                }
+            } catch (e: SourceException) {
+                if (e.error !is SourceError.RateLimited) throw e
+                // 限流时走零 Token 的 releases.atom / releases/latest 兜底，不覆盖 API 的 ETag 与列表缓存
+                try {
+                    githubApi.selfReleasesFromAtom(APP_OWNER, APP_REPO, includePrerelease = includePrerelease)
+                        .also { fallbackRateLimit = e.error }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    throw e
                 }
             }
             val installed = localVersionName()
@@ -218,7 +232,8 @@ class SelfUpdater(
                     _localChangelog.value !is LocalChangelog.Loaded &&
                     _localChangelog.value !is LocalChangelog.Empty
                 ) {
-                    fetchLocalChangelogByTag(installed)
+                    fallbackRateLimit?.let { LocalChangelog.Failed(it) }
+                        ?: fetchLocalChangelogByTag(installed)
                 } else null
                 // 后台只查正式版：未发现更新的正式版时，保留已查到的手动测试版或已下载安装包不覆写
                 if (silentBackground && (previous is State.Downloaded || (previous is State.NewVersion && previous.isPrerelease))) {
