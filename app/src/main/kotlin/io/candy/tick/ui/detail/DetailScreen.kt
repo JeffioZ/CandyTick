@@ -970,6 +970,8 @@ fun DetailScreen(
                         DetailTabs(
                             selected = tab,
                             position = tabPosition,
+                            unreadRelease = !activity?.unreadReleaseTags.isNullOrEmpty(),
+                            unreadCommit = !activity?.unreadCommitShas.isNullOrEmpty(),
                             onSelect = { selected ->
                                 interacted = true
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

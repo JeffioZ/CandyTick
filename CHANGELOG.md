@@ -37,6 +37,33 @@
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
 
+## [Unreleased]
+
+### 优化
+
+- 自身更新检查在未配置令牌且触发 GitHub API 限流（403/429）时，自动匿名回退至公开 `releases.atom`（及正式版 `/releases/latest`）获取最新版本与更新说明，无需配置令牌即可继续检查与安装更新。
+- 全面校准浅色、深色与动态取色（Monet）下的次级文字、页脚、未选单选环、底部导航及徽章对比度，并为 README 内联 Mermaid 饼图补充深浅双套色板与标准 WCAG 文字对比度计算。
+- 重构本机应用更新「检查详情」浮层：已启用更新源改为无框响应式双列状态清单（大字体自动单列）并补齐 TalkBack 状态朗读，卡片底行新增「管理更新源」直达入口，概览卡统一成功绿语义色、补齐已扫描应用数摘要与检查中实时进度条，失败或未检查时提供吸底「重新检查 / 立即检查」操作及平滑动效。
+- 优化仓库详情「版本历史」卡片头部：主标题独占首行并统一系统无衬线字体，状态胶囊与发布时间紧凑同排次行，消除长标题孤儿胶囊行、折行缩进及右侧外链图标光学错位。
+- 详情页「版本 / 提交」分段页签新增与首页同源的未读圆点提示（主色新版本 / 中性新提交），标已读后原地平滑缩放淡出且不引起文字位移；同步优化跨页签跳转为错峰淡出淡入（Fade-through）过渡。
+
+### 修复
+
+- 修复深色模式下详情页与本机应用更新页分段 Tab 滑块层级倒置的问题。
+- 修复本机应用更新卡片行动按钮在禁用态下缺少视觉区分的问题。
+- 修复发现页骨架卡片高度与真实内容偏差导致的加载跳动，以及随机推荐区骨架切真实卡片时的露空闪烁。
+- 修复首页标题栏同步状态指示在并发商店检查时可能闪断、吞掉完成符或卡在加载态的问题，并优化三点与 ✓/✕ 切换的错峰过渡。
+
+### English summary
+
+- Added an anonymous `releases.atom` (and `/releases/latest` for stable) fallback for self-update checks when GitHub API rate limits (403/429) are hit without a token.
+- Calibrated light, dark, and Monet dynamic color contrast across supporting text, footers, unselected radios, bottom navigation, and badges, and added light/dark Mermaid pie palettes with WCAG sRGB text contrast.
+- Redesigned the Store Updates "Check details" sheet with a borderless responsive 2-column source list (auto single-column at large font sizes, with TalkBack state labels), an in-card "Manage sources" row, scanned-app summary, live check progress, success-green completion state, and pinned recheck actions.
+- Unified Release card titles to the sans-serif headline style on line 1 with badges and relative time grouped cleanly on line 2, fixing orphan badge rows, wrap indentation, and trailing icon alignment.
+- Fixed inverted dark-mode segmented tab elevation on Detail and Store Updates screens, and added disabled styling to store card action buttons.
+- Added home-aligned unread indicator dots to Detail Releases/Commits tabs with zero-shift scale/fade clearing, and refined non-adjacent pager tab jumps to a smooth fade-through transition.
+- Aligned Discover skeleton cards to exact real-card metrics (eliminating layout jump) with seamless cross-dissolve, and fixed home title sync indicator race conditions and busy-to-done overlap.
+
 ## [0.9.0-beta.10] - 2026-12-07
 
 ### 新增

@@ -274,6 +274,7 @@ internal fun RepoIdentityHeader(
     title: String = repo,
     stars: Int? = null,
     titleMaxLines: Int = 1,
+    authorMaxLines: Int = Int.MAX_VALUE,
     pinned: Boolean = false,
     branch: String? = null,
     isNonDefaultBranch: Boolean = false,
@@ -386,12 +387,16 @@ internal fun RepoIdentityHeader(
                     onBranchClick = onBranchClick,
                 )
             } else {
-                val displayAuthor = remember(author) {
-                    // Android may move a whole slug past punctuation. Offer breaks between its parts.
-                    buildString {
-                        for (ch in author.text) {
-                            append(ch)
-                            if (ch == '-' || ch == '_' || ch == '.') append('\u200B')
+                val displayAuthor = remember(author, authorMaxLines) {
+                    if (authorMaxLines == 1) {
+                        author.text
+                    } else {
+                        // Android may move a whole slug past punctuation. Offer breaks between its parts.
+                        buildString {
+                            for (ch in author.text) {
+                                append(ch)
+                                if (ch == '-' || ch == '_' || ch == '.') append('\u200B')
+                            }
                         }
                     }
                 }
@@ -399,6 +404,9 @@ internal fun RepoIdentityHeader(
                     text = displayAuthor,
                     style = MonoTokenStyle.copy(lineBreak = LineBreak.Simple),
                     color = MiuixTheme.colorScheme.onBackgroundVariant,
+                    maxLines = authorMaxLines,
+                    softWrap = authorMaxLines != 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clearAndSetSemantics { text = author },
                 )
             }

@@ -9,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -94,6 +94,7 @@ import io.candy.tick.ui.theme.CandyCard
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandySpacing
 import io.candy.tick.ui.theme.CandyStroke
+import io.candy.tick.ui.theme.MonoTokenStyle
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -236,7 +237,10 @@ private fun DiscoverCategoryPage(
     ) { phase ->
         when (phase) {
             "grace" -> Box(Modifier.fillMaxSize())
-            "skeleton" -> DiscoverSkeletonList(motionEnabled = motion)
+            "skeleton" -> DiscoverSkeletonList(
+                motionEnabled = motion,
+                extraBottomPadding = extraBottomPadding,
+            )
             "error" -> StatusPage(
                 isError = true,
                 title = stringResource(R.string.add_discover_load_failed),
@@ -310,13 +314,19 @@ private fun DiscoverCategoryPage(
                         AnimatedContent(
                             targetState = Triple(showRandomSkeleton, shuffleGeneration, pageState.randomPicks),
                             transitionSpec = {
-                                if (!motion) {
-                                    EnterTransition.None togetherWith ExitTransition.None
-                                } else {
-                                    (fadeIn(tween(phaseDuration, delayMillis = fadeOutDuration)) togetherWith
-                                        fadeOut(tween(fadeOutDuration)))
-                                        .using(SizeTransform(clip = false))
+                                val spec = when {
+                                    !motion -> EnterTransition.None togetherWith ExitTransition.None
+                                    // 骨架变真实卡片：真实卡立即淡入覆盖，底层骨架延迟退场，避免中间露空
+                                    initialState.first && !targetState.first -> {
+                                        fadeIn(tween(microDuration, easing = Motion.Decelerate)) togetherWith
+                                            fadeOut(tween(microDuration, delayMillis = microDuration / 2))
+                                    }
+                                    else -> {
+                                        fadeIn(tween(phaseDuration, delayMillis = fadeOutDuration)) togetherWith
+                                            fadeOut(tween(fadeOutDuration))
+                                    }
                                 }
+                                spec.using(SizeTransform(clip = false))
                             },
                             label = "randomPicks",
                         ) { (skeleton, _, picks) ->
@@ -324,7 +334,12 @@ private fun DiscoverCategoryPage(
                                 skeleton -> {
                                     val pulseState = rememberSkeletonPulseState(motion)
                                     val baseColor = skeletonBaseColor()
+                                    val loadingLabel = stringResource(R.string.loading)
                                     LazyRow(
+                                        modifier = Modifier.clearAndSetSemantics {
+                                            contentDescription = loadingLabel
+                                            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                                        },
                                         horizontalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
                                     ) {
                                         items(2) {
@@ -594,7 +609,10 @@ private fun AllSubscribedPlaceholder() {
 }
 
 @Composable
-private fun DiscoverSkeletonList(motionEnabled: Boolean) {
+private fun DiscoverSkeletonList(
+    motionEnabled: Boolean,
+    extraBottomPadding: Dp = 0.dp,
+) {
     val pulseState = rememberSkeletonPulseState(motionEnabled)
     val baseColor = skeletonBaseColor()
     val loadingLabel = stringResource(R.string.loading)
@@ -606,7 +624,7 @@ private fun DiscoverSkeletonList(motionEnabled: Boolean) {
                 progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
             }
             .verticalScroll(rememberScrollState())
-            .padding(top = 8.dp, bottom = 32.dp),
+            .padding(top = 8.dp, bottom = 32.dp + extraBottomPadding),
         verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
     ) {
         // 复用真实标题行，随机推荐同步使用 232dp 横向滑卡骨架，消除加载前后布局形态跳变
@@ -633,26 +651,105 @@ private fun DiscoverSkeletonCard(
     modifier: Modifier = Modifier.fillMaxWidth(),
 ) {
     val staticAlpha = skeletonStaticAlpha()
+    // 复用与 RepoResultCard 完全同源的布局与透明 Text 测量，确保在任意字体/字号缩放下尺寸与真实卡片 0 像素误差
     CandyCard(modifier = modifier) {
-        Canvas(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .height(94.dp),
+                .clearAndSetSemantics {}
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            val color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha)
-            val barR = CornerRadius(8.dp.toPx())
-            val iconR = CornerRadius(12.dp.toPx())
-            val avatarSize = 48.dp.toPx()
-            drawRoundRect(color, Offset.Zero, Size(avatarSize, avatarSize), iconR)
-            val textX = avatarSize + 12.dp.toPx()
-            val textMaxW = (size.width - textX).coerceAtLeast(0f)
-            drawRoundRect(color, Offset(textX, 6.dp.toPx()), Size(textMaxW * 0.55f, 14.dp.toPx()), barR)
-            drawRoundRect(color, Offset(textX, 26.dp.toPx()), Size(textMaxW * 0.32f, 12.dp.toPx()), barR)
-
-            val bodyTop = avatarSize + 6.dp.toPx()
-            drawRoundRect(color, Offset(0f, bodyTop + 2.dp.toPx()), Size(size.width * 0.92f, 12.dp.toPx()), barR)
-            drawRoundRect(color, Offset(0f, bodyTop + 22.dp.toPx()), Size(size.width * 0.64f, 12.dp.toPx()), barR)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .drawBehind {
+                            drawRoundRect(
+                                color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha),
+                                cornerRadius = CornerRadius(12.dp.toPx()),
+                            )
+                        },
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    SkeletonLineSlot(
+                        style = MiuixTheme.textStyles.title4,
+                        widthFraction = 0.55f,
+                        barHeightFraction = 0.64f,
+                        baseColor = baseColor,
+                        pulseState = pulseState,
+                        staticAlpha = staticAlpha,
+                    )
+                    SkeletonLineSlot(
+                        style = MonoTokenStyle,
+                        widthFraction = 0.32f,
+                        barHeightFraction = 0.64f,
+                        baseColor = baseColor,
+                        pulseState = pulseState,
+                        staticAlpha = staticAlpha,
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        val color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha)
+                        val barR = CornerRadius(8.dp.toPx())
+                        val lineH = size.height / 2f
+                        val barH = lineH * 0.60f
+                        val padY = (lineH - barH) / 2f
+                        drawRoundRect(color, Offset(0f, padY), Size(size.width * 0.92f, barH), barR)
+                        drawRoundRect(color, Offset(0f, lineH + padY), Size(size.width * 0.64f, barH), barR)
+                    },
+            ) {
+                Text(
+                    text = "",
+                    style = MiuixTheme.textStyles.body2,
+                    color = Color.Transparent,
+                    minLines = 2,
+                    maxLines = 2,
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun SkeletonLineSlot(
+    style: androidx.compose.ui.text.TextStyle,
+    widthFraction: Float,
+    barHeightFraction: Float,
+    baseColor: Color,
+    pulseState: State<Float>?,
+    staticAlpha: Float,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val barH = size.height * barHeightFraction
+                drawRoundRect(
+                    color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha),
+                    topLeft = Offset(0f, (size.height - barH) / 2f),
+                    size = Size(size.width * widthFraction, barH),
+                    cornerRadius = CornerRadius(8.dp.toPx()),
+                )
+            },
+    ) {
+        Text(
+            text = " ",
+            style = style,
+            color = Color.Transparent,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }

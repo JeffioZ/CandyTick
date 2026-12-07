@@ -1,12 +1,19 @@
 package io.candy.tick.ui.common
 
 import android.os.SystemClock
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -169,18 +177,26 @@ fun SyncDots(
     var revealedRun by remember { mutableStateOf<SyncStatus.Running?>(null) }
     var shownAt by remember { mutableLongStateOf(0L) }
     val result = if (running == null) done else null
-    LaunchedEffect(running, result, extraBusy) {
+    val latestExtraBusy by rememberUpdatedState(extraBusy)
+    // 仅在仓库同步与 2 秒结果停留均已结束后响应 extraBusy，既不打断三点/✓✕，也能在衔接商店检查后正常收尾
+    val repoActive = running != null || (result != null && result.run === revealedRun)
+    val idleExtraBusy = extraBusy && !repoActive
+    LaunchedEffect(running, result, idleExtraBusy) {
         if (running != null) {
-            if (visual is SyncDotVisual.ExtraRunning) {
-                revealedRun = running
-                visual = SyncDotVisual.RepoRunning(running)
-            } else {
-                visual = SyncDotVisual.Idle
-                revealedRun = null
-                delay(BusyRevealDelayMillis)
-                revealedRun = running
-                shownAt = SystemClock.uptimeMillis()
-                visual = SyncDotVisual.RepoRunning(running)
+            when (val current = visual) {
+                is SyncDotVisual.RepoRunning if current.run === running -> Unit
+                is SyncDotVisual.ExtraRunning -> {
+                    revealedRun = running
+                    visual = SyncDotVisual.RepoRunning(running)
+                }
+                else -> {
+                    visual = SyncDotVisual.Idle
+                    revealedRun = null
+                    delay(BusyRevealDelayMillis)
+                    revealedRun = running
+                    shownAt = SystemClock.uptimeMillis()
+                    visual = SyncDotVisual.RepoRunning(running)
+                }
             }
         } else {
             if (visual is SyncDotVisual.RepoRunning) waitForMinimumDisplay(shownAt)
@@ -191,13 +207,13 @@ fun SyncDots(
                 // Toast 已接棒播报更新/失败结果，标题图标统一停留 2s 即可利落退场
                 delay(2_000L)
                 revealedRun = null
-                if (extraBusy) {
+                if (latestExtraBusy) {
                     shownAt = SystemClock.uptimeMillis()
                     visual = SyncDotVisual.ExtraRunning
                 } else {
                     visual = SyncDotVisual.Idle
                 }
-            } else if (extraBusy) {
+            } else if (idleExtraBusy) {
                 if (visual !is SyncDotVisual.ExtraRunning) {
                     visual = SyncDotVisual.Idle
                     delay(BusyRevealDelayMillis)
@@ -230,11 +246,34 @@ fun SyncDots(
         is SyncDotVisual.RepoDone -> SyncDotGlyph.Done(current.done)
     }
     Box(modifier = modifier, contentAlignment = Alignment.CenterStart) {
-        // One semantic node describes the target while both glyphs are drawn during the fade.
-        Crossfade(
+        // One semantic node describes the target while both glyphs are drawn during the transition.
+        AnimatedContent(
             targetState = glyph,
             modifier = Modifier.size(18.dp).statusSemantics(label, busy = isBusy),
-            animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
+            transitionSpec = {
+                val spec = when {
+                    !motionEnabled -> EnterTransition.None togetherWith ExitTransition.None
+                    // 三点 → ✓/✕：三点先快退，结果图标错峰微缩淡入，避免同位重影发糊
+                    initialState is SyncDotGlyph.Busy && targetState is SyncDotGlyph.Done -> {
+                        val enterDelay = 60
+                        (fadeIn(tween(Motion.MICRO, delayMillis = enterDelay, easing = Motion.Decelerate)) +
+                            scaleIn(
+                                tween(Motion.MICRO, delayMillis = enterDelay, easing = Motion.Decelerate),
+                                initialScale = 0.78f,
+                            )) togetherWith fadeOut(tween(Motion.PRESS))
+                    }
+                    // ✓/✕ → 三点（衔接商店检查）：结果图标先快退，三点错峰淡入不重叠
+                    initialState is SyncDotGlyph.Done && targetState is SyncDotGlyph.Busy -> {
+                        fadeIn(tween(Motion.MICRO, delayMillis = 60, easing = Motion.Decelerate)) togetherWith
+                            fadeOut(tween(Motion.PRESS))
+                    }
+                    else -> {
+                        fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith
+                            fadeOut(tween(Motion.MICRO))
+                    }
+                }
+                spec.using(SizeTransform(clip = false))
+            },
             label = "syncStatus",
         ) { status ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

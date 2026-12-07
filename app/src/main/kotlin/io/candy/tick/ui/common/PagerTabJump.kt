@@ -28,8 +28,8 @@ import kotlinx.coroutines.withContext
 /**
  * HorizontalPager 跨页签切换控制器：
  * - 相邻页签切换（distance <= 1）走正常 `animateScrollToPage`；
- * - 跨中间页签切换（distance > 1）直接落位目标页，避免中间页一闪而过，
- *   同时保持顶栏滑块平滑过渡、目标页轻淡入并同向微移 12dp；
+ * - 跨中间页签切换（distance > 1）走错峰淡出淡入（Fade-through）：顶栏滑块立即平滑滑动，
+ *   旧页先快退淡出、隐身切换至目标页后再轻淡入并同向微移 12dp 落位，避免硬切闪烁或中间页一闪而过；
  * - 用户手指拖拽介入时立即中止跨页动画并归位。
  */
 @Stable
@@ -40,6 +40,7 @@ internal class PagerTabJumpController(
 ) {
     private var jumping by mutableStateOf(false)
     private var jumpTargetPage by mutableIntStateOf(pagerState.currentPage)
+    private var animatedPage by mutableIntStateOf(pagerState.currentPage)
     private val jumpPosition = Animatable(pagerState.currentPage.toFloat())
     private val pageAlpha = Animatable(1f)
     private val pageShift = Animatable(0f)
@@ -66,12 +67,14 @@ internal class PagerTabJumpController(
         if (!jumping && targetIndex == pagerState.currentPage && abs(pagerState.currentPageOffsetFraction) < 0.01f) return
         val wasJumping = jumping
         val startPos = tabPosition.value
-        val distance = abs(targetIndex - pagerState.currentPage)
+        val startPage = pagerState.currentPage
+        val distance = abs(targetIndex - startPage)
         val token = ++jumpToken
         jumpJob?.cancel()
         if (!animated) {
             jumping = false
             jumpTargetPage = targetIndex
+            animatedPage = targetIndex
             jumpJob = scope.launch {
                 pageAlpha.snapTo(1f)
                 pageShift.snapTo(0f)
@@ -84,13 +87,26 @@ internal class PagerTabJumpController(
                 jumping = true
                 try {
                     jumpPosition.snapTo(startPos)
-                    pageAlpha.snapTo(0.55f)
+                    val thumbSpec = tween<Float>(Motion.PANEL, easing = Motion.Decelerate)
+                    val slideThumb = launch { jumpPosition.animateTo(targetIndex.toFloat(), thumbSpec) }
+
+                    // 阶段 1：旧页快速淡出（70ms），避免硬切消失
+                    val exitMs = 70
+                    val enterMs = Motion.PANEL - exitMs
+                    animatedPage = startPage
+                    if (pageAlpha.value > 0.01f) {
+                        pageAlpha.animateTo(0f, tween(exitMs))
+                    } else {
+                        pageAlpha.snapTo(0f)
+                    }
+
+                    // 阶段 2：在透明态静默落位目标页，再从 0 淡入并轻移 12dp 与滑块同拍落定
+                    animatedPage = targetIndex
                     pageShift.snapTo(dir)
                     pagerState.scrollToPage(targetIndex)
-                    val spec = tween<Float>(Motion.PANEL, easing = Motion.Decelerate)
-                    val slideThumb = launch { jumpPosition.animateTo(targetIndex.toFloat(), spec) }
-                    val fadePage = launch { pageAlpha.animateTo(1f, tween(Motion.MICRO, easing = Motion.Decelerate)) }
-                    val shiftPage = launch { pageShift.animateTo(0f, spec) }
+                    val enterSpec = tween<Float>(enterMs, easing = Motion.Decelerate)
+                    val fadePage = launch { pageAlpha.animateTo(1f, enterSpec) }
+                    val shiftPage = launch { pageShift.animateTo(0f, enterSpec) }
                     slideThumb.join()
                     fadePage.join()
                     shiftPage.join()
@@ -107,6 +123,7 @@ internal class PagerTabJumpController(
         } else {
             jumping = false
             jumpTargetPage = targetIndex
+            animatedPage = targetIndex
             jumpJob = scope.launch {
                 pagerState.animateScrollToPage(
                     page = targetIndex,
@@ -126,9 +143,13 @@ internal class PagerTabJumpController(
     }
 
     fun pageModifier(page: Int): Modifier = Modifier.graphicsLayer {
-        if (jumping && page == jumpTargetPage) {
-            alpha = pageAlpha.value
-            translationX = 8.dp.toPx() * pageShift.value
+        if (jumping) {
+            if (page == animatedPage) {
+                alpha = pageAlpha.value
+                translationX = 12.dp.toPx() * pageShift.value
+            } else {
+                alpha = 0f
+            }
         }
     }
 }

@@ -430,6 +430,7 @@ internal fun RepoResultCard(
                 owner = info.owner,
                 repo = info.repo,
                 stars = info.stars,
+                authorMaxLines = 1,
                 badge = if (subscribed || rank != null) {
                     {
                         Row(
