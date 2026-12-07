@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[0.9.0-beta.10]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.10
 [0.9.0-beta.9]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.9
 [0.9.0-beta.8]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.8
 [0.9.0-beta.7]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.7
@@ -35,6 +36,31 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [0.9.0-beta.10] - 2026-12-07
+
+### 新增
+
+- 「商店设置 → 调整更新源优先级」新增「恢复默认顺序」按钮，手动拖回默认顺序时也会自动复位默认标记。
+
+### 优化
+
+- 精修浅/深/跟随系统三套自适应桌面图标、品牌标识与应用冷启动退场过渡动画。
+- 统一本机应用更新卡片的紧凑操作按钮规格，并锁定汇总卡、浮层下载源行与详情页关联应用行的高度，消除切页签、点击安装与切换下载源时的跳动。
+- 统一全站状态文案错峰淡入淡出过渡（消除「上次检查 ↔ 正在检查」叠字重影与进度条硬切），并为商店下载解析补齐单一高度页脚与 350ms 宽限期防闪现。
+- 优化跨页签跳转、刷新图标惯性停转、深浅色骨架屏呼吸亮度、浮层底部提示避让，以及发现页随机推荐卡片等高与防闪烁表现。
+
+### 修复
+
+- 修复 README 相对/根路径链接解析、内联 Mermaid 饼图 SVG 渲染、WebView 复挂遮罩与 JS 桥 URL 协议校验问题。
+- 修复清理缓存时 WebView 与可重建缓存文件未能一次清净的问题，以及冷启动自更新浮层重复检查的问题。
+- 修复点击安装时顶栏「更多 / 设置」图标提前跳变与预览页顶栏添加按钮硬切的问题。
+
+### English summary
+
+- Added a "Reset to default order" action in store priority settings (with automatic reset when dragged back to default).
+- Refined adaptive launcher icons, brand marks, and splash exit transitions, plus README link/Mermaid rendering and single-pass cache cleanup.
+- Stabilized heights and unified compact action buttons, staggered status text transitions, and download-resolving grace periods across Store Updates, Home, Detail, and Settings.
 
 ## [0.9.0-beta.9] - 2026-12-07
 
