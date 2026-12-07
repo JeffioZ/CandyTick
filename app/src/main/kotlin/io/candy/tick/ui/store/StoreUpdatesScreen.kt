@@ -271,9 +271,17 @@ fun StoreUpdatesScreen(
     val sheetItem = sheetPackage?.let { pkg -> state.allInstalled.firstOrNull { it.local.packageName == pkg } }
     val singleCheckPackage by vm.singleCheckPackage.collectAsStateWithLifecycle()
 
+    val hasActiveUpdatableTask = remember(state.updatable) {
+        state.updatable.any { row ->
+            val active = row.recommendedTask
+            active is StoreTaskState.Downloading ||
+                active is StoreTaskState.Verifying ||
+                active is StoreTaskState.Installing
+        }
+    }
     val hasSecondaryMoreActions = state.enabledStores.isNotEmpty() &&
         currentTab == StoreFilterTab.UPDATABLE &&
-        ignorableTargets.isNotEmpty()
+        (ignorableTargets.isNotEmpty() || hasActiveUpdatableTask)
 
     Scaffold(
         modifier = Modifier.imePadding(),
@@ -338,28 +346,34 @@ fun StoreUpdatesScreen(
                         )
                     }
                 }
-                if (hasSecondaryMoreActions) {
-                    PressIconButton(
-                        onClick = { showMoreSheet = true },
-                        contentDescription = stringResource(R.string.store_more_actions),
-                        containerColor = Color.Unspecified,
-                        outlined = true,
-                    ) {
+                PressIconButton(
+                    onClick = {
+                        if (hasSecondaryMoreActions) showMoreSheet = true else onOpenStoreSettings()
+                    },
+                    contentDescription = stringResource(
+                        if (hasSecondaryMoreActions) R.string.store_more_actions else R.string.store_more_settings,
+                    ),
+                    containerColor = Color.Unspecified,
+                    outlined = true,
+                ) {
+                    AnimatedContent(
+                        targetState = hasSecondaryMoreActions,
+                        transitionSpec = {
+                            if (motionEnabled) {
+                                (
+                                    fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2)) +
+                                        scaleIn(tween(Motion.PHASE, easing = Motion.Decelerate), initialScale = 0.78f) togetherWith
+                                        fadeOut(tween(Motion.PRESS)) +
+                                        scaleOut(tween(Motion.PRESS), targetScale = 0.78f)
+                                    ).using(SizeTransform(clip = false))
+                            } else {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            }
+                        },
+                        label = "storeMoreSettingsToggle",
+                    ) { showMore ->
                         Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_more),
-                            contentDescription = null,
-                            tint = scheme.onBackground,
-                        )
-                    }
-                } else {
-                    PressIconButton(
-                        onClick = onOpenStoreSettings,
-                        contentDescription = stringResource(R.string.store_more_settings),
-                        containerColor = Color.Unspecified,
-                        outlined = true,
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_settings),
+                            imageVector = ImageVector.vectorResource(if (showMore) R.drawable.ic_more else R.drawable.ic_settings),
                             contentDescription = null,
                             tint = scheme.onBackground,
                         )
@@ -505,15 +519,16 @@ fun StoreUpdatesScreen(
                             ) {
                                 item(key = "check_summary") {
                                     val semantic = LocalCandySemanticColors.current
-                                    val summaryAction: (@Composable () -> Unit)? = when {
+                                    val summaryActionEntry: Pair<String, (@Composable (Boolean) -> Unit)?> = when {
                                         downloadingPackages.isNotEmpty() &&
                                             (pageTab == StoreFilterTab.UPDATABLE || pageTab == StoreFilterTab.ALL_INSTALLED) -> {
-                                            {
+                                            "cancel_all" to { actionEnabled ->
                                                 StoreSummaryActionPill(
                                                     text = stringResource(R.string.store_cancel_all_short),
                                                     containerColor = semantic.errorContainer,
                                                     contentColor = semantic.error,
                                                     borderColor = semantic.error.copy(alpha = 0.28f),
+                                                    enabled = actionEnabled,
                                                     onClick = {
                                                         val canceled = vm.cancelAllDownloads(downloadingPackages)
                                                         if (canceled > 0) {
@@ -530,13 +545,14 @@ fun StoreUpdatesScreen(
                                             }
                                         }
                                         pageTab == StoreFilterTab.UPDATABLE && batch.count > 0 -> {
-                                            {
+                                            "update_all" to { actionEnabled ->
                                                 StoreSummaryActionPill(
                                                     text = stringResource(R.string.store_update_all_count, batch.count),
                                                     containerColor = scheme.primary,
                                                     contentColor = scheme.onPrimary,
                                                     tabularDigits = true,
                                                     darkHighLuminance = true,
+                                                    enabled = actionEnabled,
                                                     onClick = {
                                                         if (batch.downloads.isNotEmpty() && vm.shouldPromptMetered(batch.estimatedBytes ?: 0L)) {
                                                             pendingBatch = batch
@@ -548,12 +564,13 @@ fun StoreUpdatesScreen(
                                             }
                                         }
                                         pageTab == StoreFilterTab.SKIPPED && state.skipped.isNotEmpty() -> {
-                                            {
+                                            "unskip_all" to { actionEnabled ->
                                                 StoreSummaryActionPill(
                                                     text = stringResource(R.string.store_unskip_all_short),
                                                     containerColor = scheme.primaryContainer,
                                                     contentColor = scheme.onPrimaryContainer,
                                                     borderColor = scheme.primary.copy(alpha = 0.28f),
+                                                    enabled = actionEnabled,
                                                     onClick = {
                                                         val pkgs = state.skipped.map { it.local.packageName }
                                                         val prev = vm.unskipAll(pkgs)
@@ -568,14 +585,15 @@ fun StoreUpdatesScreen(
                                                 )
                                             }
                                         }
-                                        else -> null
+                                        else -> "info" to null
                                     }
                                     StoreCheckSummaryCard(
                                         state = state,
                                         checking = checking,
                                         progressFlow = vm.checkProgress,
                                         onDetails = { showCheckDetails = true },
-                                        trailingAction = summaryAction,
+                                        trailingActionKey = summaryActionEntry.first,
+                                        trailingAction = summaryActionEntry.second,
                                     )
                                 }
 
@@ -852,6 +870,7 @@ private fun StoreSummaryActionPill(
     borderColor: Color? = null,
     tabularDigits: Boolean = false,
     darkHighLuminance: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val pressSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -865,6 +884,7 @@ private fun StoreSummaryActionPill(
         modifier = Modifier
             .heightIn(min = 48.dp)
             .clickable(
+                enabled = enabled,
                 interactionSource = pressSrc,
                 indication = null,
                 role = Role.Button,

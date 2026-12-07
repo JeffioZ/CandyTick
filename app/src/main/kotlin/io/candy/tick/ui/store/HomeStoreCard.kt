@@ -1,12 +1,15 @@
 package io.candy.tick.ui.store
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,6 +50,7 @@ import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PressableCard
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.rememberMinDwellBusy
+import io.candy.tick.ui.common.statusTextTransition
 import io.candy.tick.ui.theme.CandyRadius
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -162,21 +167,43 @@ internal fun HomeStoreCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        if (shownCheck) LoadingDots(contentDescription = null)
-                        Text(
-                            text = shownStatus,
-                            style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
-                            color = if (shownEmphasis) scheme.primaryVariant else scheme.onSurfaceContainerVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    AnimatedContent(
+                        targetState = Triple(shownCheck, shownStatus, shownEmphasis),
+                        contentKey = { (isChecking, text, _) -> isChecking to text },
+                        transitionSpec = { statusTextTransition(motionEnabled) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = "homeStoreCardStatus",
+                    ) { (isChecking, text, isEmphasized) ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            if (isChecking) LoadingDots(contentDescription = null)
+                            Text(
+                                text = text,
+                                style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
+                                color = if (isEmphasized) scheme.primaryVariant else scheme.onSurfaceContainerVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
-                if (!shownCheck && count > 0) {
+                val showCountBadge = !shownCheck && count > 0
+                var lastCount by remember { mutableIntStateOf(count.coerceAtLeast(1)) }
+                if (count > 0) lastCount = count
+                AnimatedVisibility(
+                    visible = showCountBadge,
+                    enter = if (motionEnabled) {
+                        expandHorizontally(tween(Motion.PRESS), expandFrom = Alignment.End, clip = false) +
+                            fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS, easing = Motion.Decelerate))
+                    } else EnterTransition.None,
+                    exit = if (motionEnabled) {
+                        fadeOut(tween(Motion.PRESS)) +
+                            shrinkHorizontally(tween(Motion.PRESS, delayMillis = Motion.PRESS), shrinkTowards = Alignment.End, clip = false)
+                    } else ExitTransition.None,
+                    label = "homeStoreCountBadge",
+                ) {
                     Box(
                         modifier = Modifier
                             .background(scheme.primaryContainer, CircleShape)
@@ -184,7 +211,7 @@ internal fun HomeStoreCard(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = count.toString(),
+                            text = lastCount.toString(),
                             style = MiuixTheme.textStyles.footnote2.copy(
                                 fontWeight = FontWeight.SemiBold,
                                 fontFeatureSettings = "tnum",

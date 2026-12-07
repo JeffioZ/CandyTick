@@ -538,7 +538,8 @@ internal fun StoreUpdateSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -681,7 +682,8 @@ internal fun StoreUpdateSheet(
                                     ) {
                                         selectedStoreId = cand.storeId
                                     }
-                                    .padding(start = 14.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                                    .padding(start = 14.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
+                                    .heightIn(min = 48.dp),
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(

@@ -143,14 +143,10 @@ internal fun SheetScrollToTopTitle(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (animateText) {
-                val enterDur = if (animated) Motion.PHASE else 0
-                val exitDur = if (animated) Motion.MICRO else 0
                 AnimatedContent(
                     targetState = text,
                     contentAlignment = Alignment.Center,
-                    transitionSpec = {
-                        (fadeIn(tween(enterDur)) togetherWith fadeOut(tween(exitDur))).using(null)
-                    },
+                    transitionSpec = { statusTextTransition(animated) },
                     label = "sheetScrollToTopTitle",
                 ) { titleText(it) }
             } else {

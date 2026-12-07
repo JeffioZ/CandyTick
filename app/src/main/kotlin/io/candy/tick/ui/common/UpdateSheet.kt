@@ -644,8 +644,6 @@ private fun UpdateVersionBanner(
     motionEnabled: Boolean,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val enterDur = if (motionEnabled) Motion.PHASE else 0
-    val exitDur = if (motionEnabled) Motion.MICRO else 0
     val bannerShape = RoundedCornerShape(CandyRadius.Control)
     Row(
         modifier = Modifier
@@ -659,9 +657,7 @@ private fun UpdateVersionBanner(
     ) {
         AnimatedContent(
             targetState = data.tag,
-            transitionSpec = {
-                (fadeIn(tween(enterDur)) togetherWith fadeOut(tween(exitDur))).using(null)
-            },
+            transitionSpec = { statusTextTransition(motionEnabled) },
             modifier = Modifier.weight(1f),
             label = "updateBannerTag",
         ) { tag ->
@@ -677,9 +673,7 @@ private fun UpdateVersionBanner(
         AnimatedContent(
             targetState = data.meta,
             contentAlignment = Alignment.CenterEnd,
-            transitionSpec = {
-                (fadeIn(tween(enterDur)) togetherWith fadeOut(tween(exitDur))).using(null)
-            },
+            transitionSpec = { statusTextTransition(motionEnabled) },
             label = "updateBannerMeta",
         ) { meta ->
             if (meta.isNotEmpty()) {

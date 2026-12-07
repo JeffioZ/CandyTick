@@ -13,6 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +71,7 @@ import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
+import io.candy.tick.ui.common.statusTextTransition
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
@@ -209,7 +212,8 @@ internal fun StoreCheckSummaryCard(
     checking: Boolean,
     progressFlow: kotlinx.coroutines.flow.StateFlow<StoreCheckProgress?>,
     onDetails: () -> Unit,
-    trailingAction: (@Composable () -> Unit)? = null,
+    trailingActionKey: Any = "info",
+    trailingAction: (@Composable (enabled: Boolean) -> Unit)? = null,
 ) {
     val progress by progressFlow.collectAsStateWithLifecycle()
     val scheme = MiuixTheme.colorScheme
@@ -245,7 +249,10 @@ internal fun StoreCheckSummaryCard(
             val motion = rememberMotionEnabled()
             val titleStyle = MiuixTheme.textStyles.body2.copy(fontFeatureSettings = "tnum")
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -253,13 +260,7 @@ internal fun StoreCheckSummaryCard(
                     AnimatedContent(
                         targetState = titleMode,
                         modifier = Modifier.fillMaxWidth(),
-                        transitionSpec = {
-                            if (motion) {
-                                (fadeIn(tween(Motion.MICRO)) togetherWith fadeOut(tween(Motion.PRESS))).using(null)
-                            } else {
-                                (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                            }
-                        },
+                        transitionSpec = { statusTextTransition(motion) },
                         label = "storeSummaryTitle",
                     ) { shownMode ->
                         if (shownMode == "available") {
@@ -342,17 +343,12 @@ internal fun StoreCheckSummaryCard(
                         }
                     }
                     AnimatedContent(
-                        targetState = subtitle,
+                        targetState = checking to subtitle,
+                        contentKey = { (isChecking, text) -> if (isChecking) "checking" else text },
                         modifier = Modifier.fillMaxWidth(),
-                        transitionSpec = {
-                            if (motion) {
-                                (fadeIn(tween(Motion.MICRO)) togetherWith fadeOut(tween(Motion.PRESS))).using(null)
-                            } else {
-                                (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                            }
-                        },
+                        transitionSpec = { statusTextTransition(motion) },
                         label = "storeSummarySubtitle",
-                    ) { shownSubtitle ->
+                    ) { (_, shownSubtitle) ->
                         Text(
                             shownSubtitle,
                             modifier = Modifier.fillMaxWidth(),
@@ -363,28 +359,64 @@ internal fun StoreCheckSummaryCard(
                         )
                     }
                 }
-                if (trailingAction != null) {
-                    trailingAction()
-                } else {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_info),
-                        contentDescription = stringResource(R.string.store_check_details),
-                        tint = scheme.onSurfaceContainerVariant,
-                    )
+                AnimatedContent(
+                    targetState = trailingActionKey to trailingAction,
+                    contentKey = { it.first },
+                    contentAlignment = Alignment.CenterEnd,
+                    transitionSpec = {
+                        if (motion) {
+                            (
+                                fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2)) +
+                                    scaleIn(tween(Motion.PHASE, easing = Motion.Decelerate), initialScale = 0.92f) togetherWith
+                                    fadeOut(tween(Motion.PRESS))
+                                ).using(SizeTransform(clip = false) { _, _ -> tween(Motion.PHASE, easing = Motion.Decelerate) })
+                        } else {
+                            (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                        }
+                    },
+                    label = "storeSummaryTrailing",
+                ) { (shownKey, action) ->
+                    val isCurrent = shownKey == trailingActionKey
+                    if (action != null) {
+                        action(isCurrent)
+                    } else {
+                        Box(
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_info),
+                                contentDescription = stringResource(R.string.store_check_details),
+                                tint = scheme.onSurfaceContainerVariant,
+                            )
+                        }
+                    }
                 }
             }
-            if (checking && displayedProgress != null && displayedProgress.total > 0) {
+            val activeProgress = displayedProgress?.takeIf { checking && it.total > 0 }
+            var lastProgressRatio by remember { mutableFloatStateOf(0f) }
+            if (activeProgress != null) {
+                lastProgressRatio = (activeProgress.completed.toFloat() / activeProgress.total).coerceIn(0f, 1f)
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = activeProgress != null,
+                enter = if (motion) fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) else EnterTransition.None,
+                exit = if (motion) fadeOut(tween(Motion.MICRO)) else ExitTransition.None,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 3.dp),
+                label = "storeCheckBarVisibility",
+            ) {
                 val ratio by animateFloatAsState(
-                    targetValue = (displayedProgress.completed.toFloat() / displayedProgress.total).coerceIn(0f, 1f),
+                    targetValue = lastProgressRatio,
                     animationSpec = if (motion) tween(Motion.PROGRESS, easing = LinearEasing) else snap(),
                     label = "storeCheckBar",
                 )
-                Box(Modifier.matchParentSize().padding(horizontal = 14.dp, vertical = 5.dp)) {
-                    LinearProgressIndicator(
-                        progress = ratio,
-                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp),
-                    )
-                }
+                LinearProgressIndicator(
+                    progress = ratio,
+                    modifier = Modifier.fillMaxWidth().height(2.dp),
+                )
             }
         }
     }

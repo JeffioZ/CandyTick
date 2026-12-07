@@ -15,10 +15,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -34,9 +36,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import io.candy.tick.ui.common.rememberAppIcon
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,16 +61,18 @@ import io.candy.tick.data.errorCode
 import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.data.store.StoreDownloadFailure
 import io.candy.tick.data.store.StoreTaskState
+import io.candy.tick.ui.common.CandyIndication
 import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PressableCard
-import io.candy.tick.ui.common.PrimaryButton
-import io.candy.tick.ui.common.SecondaryButton
 import io.candy.tick.ui.common.collectPressTint
 import io.candy.tick.ui.common.downloadActionTransition
 import io.candy.tick.ui.common.rememberMotionEnabled
+import io.candy.tick.ui.common.statusTextTransition
 import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
+import io.candy.tick.ui.theme.LocalDarkTheme
 import io.candy.tick.ui.theme.MonoTokenStyle
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
@@ -201,7 +207,71 @@ private sealed interface StoreCardRightAction {
 }
 
 private enum class StoreCardFooterPhase {
-    RESOLVING, PROGRESS, WARNING_32BIT, FAILED, NONE,
+    PROGRESS, WARNING_32BIT, FAILED, NONE,
+}
+
+private enum class StoreCardActionTone { PRIMARY, TONAL, SECONDARY }
+
+/** 卡片内紧凑行动按钮：外层补足 48×48dp 触控热区，内层统一 36dp 视觉高与 12dp 圆角。 */
+@Composable
+private fun StoreCardActionButton(
+    text: String,
+    tone: StoreCardActionTone,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val dark = LocalDarkTheme.current
+    val shape = RoundedCornerShape(CandyRadius.Control)
+    val pressSrc = remember { MutableInteractionSource() }
+    val bg = when (tone) {
+        StoreCardActionTone.PRIMARY -> scheme.primary
+        StoreCardActionTone.TONAL -> scheme.primaryContainer
+        StoreCardActionTone.SECONDARY -> scheme.secondary
+    }
+    val fg = when (tone) {
+        StoreCardActionTone.PRIMARY -> scheme.onPrimary
+        StoreCardActionTone.TONAL -> scheme.onPrimaryContainer
+        StoreCardActionTone.SECONDARY -> scheme.onSecondary
+    }
+    val borderColor = if (tone == StoreCardActionTone.TONAL) scheme.primary.copy(alpha = 0.28f) else null
+    val indication = if (tone == StoreCardActionTone.PRIMARY && dark) {
+        remember { CandyIndication(color = Color.Black, maxAlpha = 0.14f) }
+    } else {
+        LocalIndication.current
+    }
+    Box(
+        modifier = Modifier
+            .widthIn(min = 48.dp)
+            .heightIn(min = 48.dp)
+            .clickable(
+                enabled = enabled,
+                interactionSource = pressSrc,
+                indication = null,
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .heightIn(min = 36.dp)
+                .clip(shape)
+                .background(bg, shape)
+                .then(if (borderColor != null) Modifier.border(CandyStroke.Hairline, borderColor, shape) else Modifier)
+                .indication(pressSrc, indication)
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = text,
+                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
+                color = fg,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
 }
 
 @Composable
@@ -266,7 +336,7 @@ internal fun StoreAppCard(
         }
     }
     val footerPhase = when (task) {
-        is StoreTaskState.Downloading -> if (task.resolving) StoreCardFooterPhase.RESOLVING else StoreCardFooterPhase.PROGRESS
+        is StoreTaskState.Downloading -> StoreCardFooterPhase.PROGRESS
         is StoreTaskState.ReadyToInstall -> if (task.is32BitWarning) StoreCardFooterPhase.WARNING_32BIT else StoreCardFooterPhase.NONE
         is StoreTaskState.Failed -> StoreCardFooterPhase.FAILED
         else -> StoreCardFooterPhase.NONE
@@ -359,8 +429,10 @@ internal fun StoreAppCard(
                 ) { shown ->
                     val isCurrent = shown.phaseKey == rightAction.phaseKey
                     when (shown) {
-                        StoreCardRightAction.Downloading -> SecondaryButton(
+                        StoreCardRightAction.Downloading -> StoreCardActionButton(
                             text = stringResource(R.string.cancel),
+                            tone = StoreCardActionTone.SECONDARY,
+                            enabled = isCurrent,
                             onClick = { if (isCurrent) onCancel() },
                         )
                         StoreCardRightAction.Verifying -> StoreCardStatusPill(
@@ -371,19 +443,23 @@ internal fun StoreAppCard(
                             text = stringResource(R.string.store_installing),
                             accent = true,
                         )
-                        is StoreCardRightAction.Ready -> PrimaryButton(
+                        is StoreCardRightAction.Ready -> StoreCardActionButton(
                             text = stringResource(R.string.store_install_now),
+                            tone = StoreCardActionTone.PRIMARY,
+                            enabled = isCurrent,
                             onClick = { if (isCurrent) onInstallReady(shown.ready) },
                         )
-                        is StoreCardRightAction.Failed -> SecondaryButton(
+                        is StoreCardRightAction.Failed -> StoreCardActionButton(
                             text = when {
                                 shown.reason == StoreDownloadFailure.STORE_RESTRICTED -> stringResource(R.string.store_open_in_store)
                                 shown.canSwitchSource -> stringResource(R.string.store_switch_source)
                                 shown.reason == StoreDownloadFailure.SIGNATURE_MISMATCH -> stringResource(R.string.store_dismiss_error)
                                 else -> stringResource(R.string.retry)
                             },
+                            tone = StoreCardActionTone.SECONDARY,
+                            enabled = isCurrent,
                             onClick = {
-                                if (!isCurrent) return@SecondaryButton
+                                if (!isCurrent) return@StoreCardActionButton
                                 when {
                                     shown.reason == StoreDownloadFailure.STORE_RESTRICTED -> onOpenInMarket(shown.storeId)
                                     shown.reason == StoreDownloadFailure.SIGNATURE_MISMATCH && !shown.canSwitchSource -> onDismissError()
@@ -392,44 +468,23 @@ internal fun StoreAppCard(
                                 }
                             },
                         )
-                        StoreCardRightAction.Skipped -> SecondaryButton(
+                        StoreCardRightAction.Skipped -> StoreCardActionButton(
                             text = stringResource(R.string.store_unskip),
+                            tone = StoreCardActionTone.SECONDARY,
+                            enabled = isCurrent,
                             onClick = { if (isCurrent) onUnskip() },
                         )
-                        is StoreCardRightAction.Update -> if (shown.pendingRecheck) {
-                            SecondaryButton(
-                                text = stringResource(R.string.store_action_recheck_single),
-                                onClick = { if (isCurrent) onCardClick() },
-                            )
-                        } else {
-                            val shape = RoundedCornerShape(CandyRadius.Control)
-                            Box(
-                                modifier = Modifier
-                                    .heightIn(min = 38.dp)
-                                    .clip(shape)
-                                    .background(scheme.primaryContainer, shape)
-                                    .border(
-                                        io.candy.tick.ui.theme.CandyStroke.Hairline,
-                                        scheme.primary.copy(alpha = 0.28f),
-                                        shape,
-                                    )
-                                    .clickable(
-                                        enabled = isCurrent,
-                                        role = androidx.compose.ui.semantics.Role.Button,
-                                        onClick = { if (isCurrent) onQuickUpdate() },
-                                    )
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.store_action_update),
-                                    style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
-                                    color = scheme.onPrimaryContainer,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                        }
+                        is StoreCardRightAction.Update -> StoreCardActionButton(
+                            text = stringResource(
+                                if (shown.pendingRecheck) R.string.store_action_recheck_single else R.string.store_action_update,
+                            ),
+                            tone = if (shown.pendingRecheck) StoreCardActionTone.SECONDARY else StoreCardActionTone.TONAL,
+                            enabled = isCurrent,
+                            onClick = {
+                                if (!isCurrent) return@StoreCardActionButton
+                                if (shown.pendingRecheck) onCardClick() else onQuickUpdate()
+                            },
+                        )
                         StoreCardRightAction.None -> Unit
                     }
                 }
@@ -446,21 +501,11 @@ internal fun StoreAppCard(
                 label = "storeCardFooter",
             ) { (phase, footerTask) ->
                 when (phase) {
-                    StoreCardFooterPhase.RESOLVING -> Column(Modifier.fillMaxWidth()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(R.string.store_resolving_download),
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = scheme.onSurfaceContainerVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                     StoreCardFooterPhase.PROGRESS -> {
                         val dl = footerTask as? StoreTaskState.Downloading ?: return@AnimatedContent
                         Column(Modifier.fillMaxWidth()) {
                             Spacer(Modifier.height(10.dp))
-                            val fraction = dl.fraction
+                            val fraction = if (dl.resolving) null else dl.fraction
                             if (fraction != null) {
                                 val smoothProgress by animateFloatAsState(
                                     targetValue = fraction.coerceIn(0f, 1f),
@@ -471,12 +516,40 @@ internal fun StoreAppCard(
                             } else {
                                 LinearProgressIndicator(progress = null, modifier = Modifier.fillMaxWidth())
                             }
-                            if (dl.totalBytes > 0L) {
-                                Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(4.dp))
+                            val resolving = dl.resolving
+                            var showResolvingHint by remember { mutableStateOf(false) }
+                            LaunchedEffect(resolving) {
+                                if (resolving) {
+                                    kotlinx.coroutines.delay(350L)
+                                    showResolvingHint = true
+                                } else {
+                                    showResolvingHint = false
+                                }
+                            }
+                            val progressMode = when {
+                                resolving && showResolvingHint -> "resolving"
+                                !resolving && dl.totalBytes > 0L -> "bytes"
+                                else -> "starting"
+                            }
+                            val progressLabel = when (progressMode) {
+                                "resolving" -> stringResource(R.string.store_resolving_download)
+                                "bytes" -> "${Formatter.formatShortFileSize(context, dl.bytesRead)} / ${Formatter.formatShortFileSize(context, dl.totalBytes)}"
+                                else -> stringResource(R.string.download_in_progress)
+                            }
+                            AnimatedContent(
+                                targetState = progressMode to progressLabel,
+                                contentKey = { (mode, _) -> mode },
+                                transitionSpec = { statusTextTransition(motion) },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = "storeCardProgressLabel",
+                            ) { (_, label) ->
                                 Text(
-                                    text = "${Formatter.formatShortFileSize(context, dl.bytesRead)} / ${Formatter.formatShortFileSize(context, dl.totalBytes)}",
+                                    text = label,
                                     style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
                                     color = scheme.onSurfaceContainerVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }

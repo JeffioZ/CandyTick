@@ -746,9 +746,25 @@ fun DetailScreen(
                                 )
                             }
                             // 预览态且头卡已滚出视口时，在顶栏浮现快捷「添加订阅」按钮，无需滚回顶部
-                            if (state.isPreview && hasRepoIdentity && showTopTitle) {
+                            val showPreviewAdd = state.isPreview && hasRepoIdentity && showTopTitle
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = showPreviewAdd,
+                                enter = if (motion) {
+                                    androidx.compose.animation.expandHorizontally(
+                                        tween(Motion.PRESS), expandFrom = Alignment.Start, clip = false,
+                                    ) + fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS))
+                                } else androidx.compose.animation.EnterTransition.None,
+                                exit = if (motion) {
+                                    fadeOut(tween(Motion.MICRO)) +
+                                        androidx.compose.animation.shrinkHorizontally(
+                                            tween(Motion.PRESS, delayMillis = Motion.MICRO),
+                                            shrinkTowards = Alignment.Start, clip = false,
+                                        )
+                                } else androidx.compose.animation.ExitTransition.None,
+                            ) {
                                 PressIconButton(
                                     onClick = {
+                                        if (!showPreviewAdd) return@PressIconButton
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         vm.addToSubscriptions()
                                     },

@@ -781,4 +781,6 @@
     <string name="store_unskip_all_short">Restore all</string>
     <string name="store_priority_move_up">Move up</string>
     <string name="store_priority_move_down">Move down</string>
+    <string name="store_priority_reset_default">Reset to default order</string>
+    <string name="store_priority_reset_toast">Restored default priority</string>
 </resources>

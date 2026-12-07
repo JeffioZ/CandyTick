@@ -1,15 +1,9 @@
 package io.candy.tick.ui.settings
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.data.model.SyncFrequency
 import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.common.statusTextTransition
 import io.candy.tick.ui.theme.CandyCard
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
@@ -177,20 +172,12 @@ internal fun SettingRow(
                     targetState = endKey,
                     contentAlignment = Alignment.CenterEnd,
                     transitionSpec = {
-                        if (motionEnabled) {
-                            (
-                                fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith
-                                    fadeOut(tween(Motion.PRESS))
-                                ).using(
-                                SizeTransform(clip = false) { _, _ ->
-                                    tween(Motion.MICRO, easing = Motion.Decelerate)
-                                },
-                            )
-                        } else {
-                            (EnterTransition.None togetherWith ExitTransition.None).using(
-                                SizeTransform(clip = false) { _, _ -> snap() },
-                            )
-                        }
+                        statusTextTransition(
+                            motion = motionEnabled,
+                            sizeTransform = SizeTransform(clip = false) { _, _ ->
+                                tween(Motion.MICRO, easing = Motion.Decelerate)
+                            },
+                        )
                     },
                     label = "settingRowEnd",
                 ) { key ->

@@ -49,6 +49,8 @@ import androidx.compose.ui.zIndex
 import io.candy.tick.R
 import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.ui.common.CandySheet
+import io.candy.tick.ui.common.Feedback
+import io.candy.tick.ui.common.SecondaryButton
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.theme.CandyRadius
@@ -67,8 +69,10 @@ private val PriorityRowHeight = 52.dp
 internal fun StorePrioritySheet(
     show: Boolean,
     enabledStores: List<String>,
+    isCustomized: Boolean,
     onDismiss: () -> Unit,
     onCommitOrder: (List<String>) -> Unit,
+    onResetDefault: (List<String>) -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
@@ -79,8 +83,11 @@ internal fun StorePrioritySheet(
     val motion = io.candy.tick.ui.common.rememberMotionEnabled()
     val moveUpLabel = stringResource(R.string.store_priority_move_up)
     val moveDownLabel = stringResource(R.string.store_priority_move_down)
+    val resetToast = stringResource(R.string.store_priority_reset_toast)
 
     val items = remember { mutableStateListOf<String>() }
+    val defaultOrder = remember(enabledStores) { StoreCatalog.sortByDefaultPriority(enabledStores) }
+    val canReset = isCustomized || (items.isNotEmpty() && items.toList() != defaultOrder)
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     val latestCommitOrder by rememberUpdatedState(onCommitOrder)
@@ -286,6 +293,18 @@ internal fun StorePrioritySheet(
                     }
                 }
             }
+            SecondaryButton(
+                text = stringResource(R.string.store_priority_reset_default),
+                enabled = canReset && draggingId == null,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    items.clear()
+                    items.addAll(defaultOrder)
+                    onResetDefault(defaultOrder)
+                    Feedback.show(resetToast)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

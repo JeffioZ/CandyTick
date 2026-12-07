@@ -86,6 +86,26 @@ internal fun <S> AnimatedContentTransitionScope<S>.downloadActionTransition(
     )
 }
 
+/**
+ * 同位状态文案错峰切换（Fade-through）：
+ * 旧文案先以 PRESS(80ms) 快退，新文案错峰 PRESS/2(40ms) 后以 MICRO(150ms, Decelerate) 淡入，
+ * 避免新旧汉字在同位重叠产生重影，且默认不触发容器尺寸抖动；关闭系统动画时立即硬切。
+ */
+internal fun <S> AnimatedContentTransitionScope<S>.statusTextTransition(
+    motion: Boolean,
+    sizeTransform: SizeTransform? = null,
+): ContentTransform {
+    if (!motion) {
+        return (EnterTransition.None togetherWith ExitTransition.None).using(
+            sizeTransform?.let { SizeTransform(clip = it.clip) { _, _ -> snap() } },
+        )
+    }
+    return (
+        fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2, easing = Motion.Decelerate)) togetherWith
+            fadeOut(tween(Motion.PRESS))
+        ).using(sizeTransform)
+}
+
 private val LocalMotionEnabled = compositionLocalOf { true }
 
 /** Share one observer across the application, including when the setting changes at runtime. */

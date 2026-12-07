@@ -429,15 +429,31 @@ fun StoreSettingsScreen(
     StorePrioritySheet(
         show = showPrioritySheet,
         enabledStores = prefs.enabledStores,
+        isCustomized = prefs.priorityCustomized,
         onDismiss = { showPrioritySheet = false },
         onCommitOrder = { nextOrder ->
+            val isDefault = nextOrder == StoreCatalog.sortByDefaultPriority(nextOrder)
             scope.launch {
                 stateStore.update { st ->
                     st.copy(
                         settings = st.settings.copy(
                             storePrefs = st.settings.storePrefs.copy(
                                 enabledStores = nextOrder,
-                                priorityCustomized = true,
+                                priorityCustomized = !isDefault,
+                            ),
+                        ),
+                    )
+                }
+            }
+        },
+        onResetDefault = { defaultOrder ->
+            scope.launch {
+                stateStore.update { st ->
+                    st.copy(
+                        settings = st.settings.copy(
+                            storePrefs = st.settings.storePrefs.copy(
+                                enabledStores = defaultOrder,
+                                priorityCustomized = false,
                             ),
                         ),
                     )
