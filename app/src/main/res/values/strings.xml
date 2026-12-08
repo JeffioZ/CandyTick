@@ -308,8 +308,11 @@
     <!-- 通知 -->
     <string name="notif_channel_release">Repository releases</string>
     <string name="notif_channel_repo_download">Downloaded packages</string>
+    <string name="notif_channel_repo_download_desc">Notifies you when a repository package finishes downloading in the background.</string>
     <string name="notif_repo_download_ready">Package for %1$s downloaded. Tap to view.</string>
     <string name="notif_channel_release_desc">Notifies you when a subscribed repository releases a new APK.</string>
+    <string name="notif_channel_store">Installed app updates</string>
+    <string name="notif_channel_store_desc">Notifies you when an enabled app store finds updates for installed apps.</string>
     <string name="notif_channel_update">CandyTick updates</string>
     <string name="notif_channel_update_desc">Notifies you when a CandyTick update is ready to install.</string>
     <string name="notif_new_release">New release: %1$s</string>
@@ -395,6 +398,7 @@
     <string name="settings_perm_install_unknown">App installation permission</string>
     <string name="settings_perm_install_summary">Allow installing unknown apps</string>
     <string name="settings_perm_notifications">Notification permission</string>
+    <string name="settings_perm_notifications_missing">Update notifications are on, but system permission is off. Tap to enable.</string>
     <string name="perm_granted">Granted</string>
     <string name="perm_not_granted">Not granted</string>
     <string name="system_settings_unavailable">Couldn’t open system settings</string>

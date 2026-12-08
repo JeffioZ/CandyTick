@@ -304,22 +304,20 @@ fun ListScreen(
         }
     }
 
-    // 通知权限上下文请求：开关默认开但权限从不主动请求——用户以为会收到更新提醒，
-    // 实际被系统静默丢弃（此前唯一入口在设置页某行）。有订阅才问（空态首启没有
-    // 「需要通知」的语境，此刻弹权限 = 过早打扰）；进程内问一次，被拒不纠缠
+    // 通知权限上下文请求：有通知来源时才问（空态首启不过早打扰）；持久化标记保证仅自动问一次，
+    // 被拒后不再于每次冷启动重复弹窗，用户可随时在设置页主动开启。
     val notifPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
     ) { }
-    var notifPermAsked by androidx.compose.runtime.saveable.rememberSaveable {
-        androidx.compose.runtime.mutableStateOf(false)
-    }
     val hasNotificationSources by vm.hasNotificationSources.collectAsStateWithLifecycle(initialValue = false)
     LaunchedEffect(hasNotificationSources) {
         if (!hasNotificationSources) return@LaunchedEffect
-        if (!notifPermAsked && android.os.Build.VERSION.SDK_INT >= 33 &&
-            !io.candy.tick.data.Notifications.canNotify(app)
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            !io.candy.tick.data.Notifications.canNotify(app) &&
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                io.candy.tick.data.Notifications.consumeInitialPermissionPrompt(app)
+            }
         ) {
-            notifPermAsked = true
             notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
     }

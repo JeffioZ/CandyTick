@@ -111,7 +111,7 @@ class UpdateDownloadJobService : JobService() {
         }
         if (!updater.installAutomatically(downloaded)) {
             val current = container.appStateStore.state.value.settings
-            if (current.notificationsEnabled && updater.state.value == downloaded) {
+            if (current.notificationsEnabled && !container.isAppVisible() && updater.state.value == downloaded) {
                 Notifications.notifySelfUpdateReady(applicationContext.forAppLanguage(current.language), downloaded.tag)
             }
         }

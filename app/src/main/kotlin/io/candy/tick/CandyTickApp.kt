@@ -169,6 +169,20 @@ class CandyTickApp : Application() {
                 }
             }
         }
+        // 关闭「更新通知」总开关时立即撤下仓库更新与自更新残留通知（下载完成与商店汇总已由各自监听即时处理）
+        container.appScope.launch(Dispatchers.IO) {
+            container.appStateStore.awaitLoaded()
+            container.appStateStore.state
+                .map { it.settings.notificationsEnabled }
+                .distinctUntilChanged()
+                .filter { !it }
+                .collect {
+                    runQuietly {
+                        Notifications.reconcileRepoNotifications(this@CandyTickApp, container.appStateStore.state.value)
+                        Notifications.cancelSelfUpdateReady(this@CandyTickApp)
+                    }
+                }
+        }
         // 「每次打开应用」同步：前后台切换计数，0→1 即回到前台（冷/热启动都覆盖）
         container.appScope.launch(Dispatchers.IO) {
             container.appStateStore.awaitLoaded()

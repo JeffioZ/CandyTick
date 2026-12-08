@@ -128,6 +128,11 @@ fun SettingsScreen(
     // 权限状态：进入页面 / 从系统设置返回（ON_RESUME）时刷新
     var installPermGranted by remember { mutableStateOf(app.container.installManager.canRequestInstalls()) }
     var notifGranted by remember { mutableStateOf(Notifications.canNotify(app)) }
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        notifGranted = Notifications.canNotify(app)
+    }
     // 崩溃日志存在性走状态（ON_RESUME 在 IO 线程刷新），避免主线程查磁盘
     var crashLogPresent by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -492,13 +497,29 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_notifications),
                     checked = state.settings.notificationsEnabled,
                     icon = ImageVector.vectorResource(R.drawable.ic_bell),
-                    onChange = vm::setNotifications,
+                    onChange = { enabled ->
+                        vm.setNotifications(enabled)
+                        if (enabled && !notifGranted && android.os.Build.VERSION.SDK_INT >= 33 &&
+                            androidx.core.content.ContextCompat.checkSelfPermission(
+                                app,
+                                android.Manifest.permission.POST_NOTIFICATIONS,
+                            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                        ) {
+                            scope.launch(Dispatchers.IO) { Notifications.markPermissionPrompted(app) }
+                            notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },
                 )
                 RowDivider()
-                // 通知权限 = 通知开关的先决条件：组尾附加（开关主体在前，不打断节奏）
+                // 通知权限 = 通知开关的先决条件：开启更新通知但缺系统权限时给语义提示，点按直达系统通知设置
+                val notifPermissionMissing = state.settings.notificationsEnabled && !notifGranted
                 SettingRow(
                     icon = ImageVector.vectorResource(R.drawable.ic_shield),
+                    iconTone = if (notifPermissionMissing) SettingIconTone.WARNING else SettingIconTone.NEUTRAL,
                     title = stringResource(R.string.settings_perm_notifications),
+                    summary = if (notifPermissionMissing) {
+                        stringResource(R.string.settings_perm_notifications_missing)
+                    } else null,
                     value = permText(notifGranted),
                     onClick = {
                         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)

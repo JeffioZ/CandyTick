@@ -140,7 +140,7 @@ class SyncJobService : JobService() {
         // 2) 新版本检测：ETag 条件请求（304 无需响应正文）；拉取失败保旧 tag——此前瞬时失败
         // 写 null 会漏报一条通知 + 清掉「可更新」标识；方向判定：本机已装 ≥ tag 不算新版
         val newReleaseRepos = ConcurrentHashMap.newKeySet<Long>()
-        val notifiedReleaseRepos = ConcurrentHashMap.newKeySet<Long>()
+        val notifiedReleaseRepos = ConcurrentHashMap<Long, Notifications.PostedRepoNotice>()
         val refreshedReleases = ConcurrentHashMap<Long, RepoReleaseCheck>()
         state.repos.forEachSyncRepo { tracked ->
             val releaseCheck = container.repoRepository.beginReleaseCheck(tracked.addedAt)
@@ -165,10 +165,11 @@ class SyncJobService : JobService() {
                         newReleaseRepos.add(tracked.id)
                         // 未关联本地 App 的仓库仅保留应用内红点，不推送系统更新通知
                         if (subscribed.linkedPackage != null && current.settings.notificationsEnabled) {
-                            notifiedReleaseRepos.add(tracked.id)
+                            val repoName = subscribed.noteName ?: "${subscribed.owner}/${subscribed.repo}"
+                            notifiedReleaseRepos[tracked.id] = Notifications.PostedRepoNotice(tracked.id, repoName, latestTag)
                             Notifications.notifyRepoNewVersion(
                                 context = applicationContext.forAppLanguage(current.settings.language),
-                                repoName = subscribed.noteName ?: "${subscribed.owner}/${subscribed.repo}",
+                                repoName = repoName,
                                 tag = latestTag,
                                 repoId = tracked.id,
                                 silent = container.isAppVisible(),
@@ -188,14 +189,14 @@ class SyncJobService : JobService() {
                 else -> Unit
             }
         }
-        // 组摘要：本轮 ≥2 个仓库发版通知时折叠为一组（点摘要回首页，子通知各自直达详情）
-        val notificationSettings = container.appStateStore.state.value.settings
-        if (notifiedReleaseRepos.size >= 2 && notificationSettings.notificationsEnabled) {
-            Notifications.notifyRepoUpdatesSummary(applicationContext.forAppLanguage(notificationSettings.language), notifiedReleaseRepos.size)
-        }
-        // 通知对账：装完新版的仓库撤下过期通知（纯本地判定，autoCancel 只在点击时生效）
+        // 通知对账 + 组摘要：统一由 reconcileRepoNotifications 计算真实活跃数（合并本轮刚发与跨轮残留），
+        // 避免先按本轮数量发一次再被覆盖的闪烁，同时撤下已装新版的过期通知
         try {
-            Notifications.reconcileRepoNotifications(applicationContext, container.appStateStore.state.value)
+            Notifications.reconcileRepoNotifications(
+                applicationContext,
+                container.appStateStore.state.value,
+                newlyPosted = notifiedReleaseRepos.values.toList(),
+            )
         } catch (_: Exception) {
         }
 
