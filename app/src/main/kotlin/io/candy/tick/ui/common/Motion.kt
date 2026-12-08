@@ -36,7 +36,7 @@ import top.yukonga.miuix.kmp.anim.DecelerateEasing
  * - 导航转场（AppNavHost.navSpec）：覆盖式全滑入——新页 100% 不透明滑入 + 旧页 25%
  *   视差、无 fade，这才是系统 Activity 的真实形态（交叉淡化时代「镜像 Activity」的
  *   说法并不成立）；predictive 返回另用线性曲线（手势 seek 要求位移与手指一致）；
- * - LoadingDots 900ms / EchoPing 2400ms：装饰循环（受 rememberMotionEnabled 降级保护）。
+ * - LoadingDots 900ms / EchoPing 2600ms：装饰循环（受 rememberMotionEnabled 降级保护）。
  */
 object Motion {
     /** 按压染色档 */

@@ -219,7 +219,7 @@ fun FeedbackHost() {
         if (m == null) {
             visible = false
             // 退出动画结束后释放引用：onAction 闭包持有 VM/快照，不能留到进程结束
-            delay(Motion.PANEL.toLong() + 100)
+            delay(Motion.MICRO.toLong() + 100)
             if (Feedback.current.value == null) {
                 shown = null
                 // 被逐出的撤销类消息：槽已空且仍在窗口内，重新上屏（显示窗口重算，可撤销性以 createdAt 为准）
@@ -277,8 +277,8 @@ fun FeedbackHost() {
                     scaleIn(tween(Motion.PANEL, easing = Motion.Decelerate), initialScale = 0.96f)
             } else EnterTransition.None,
             exit = if (motionEnabled) {
-                fadeOut(tween(Motion.PANEL)) +
-                    scaleOut(tween(Motion.PANEL), targetScale = 0.96f)
+                fadeOut(tween(Motion.MICRO)) +
+                    scaleOut(tween(Motion.MICRO, easing = Motion.Decelerate), targetScale = 0.96f)
             } else ExitTransition.None,
         ) {
             shown?.let { m ->

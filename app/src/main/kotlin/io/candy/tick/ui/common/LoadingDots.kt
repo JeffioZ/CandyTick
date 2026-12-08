@@ -272,7 +272,7 @@ fun SyncDots(
                             fadeOut(tween(Motion.MICRO))
                     }
                 }
-                spec.using(SizeTransform(clip = false))
+                spec.using(null)
             },
             label = "syncStatus",
         ) { status ->

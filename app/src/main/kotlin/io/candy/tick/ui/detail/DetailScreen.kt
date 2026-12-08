@@ -250,9 +250,9 @@ fun DetailScreen(
     // The selected plate and all incoming rows follow one clock. A fetch, scroll or page entry
     // doesn't trigger it, idle rows need no offset layer, and centered empty/error states stay still.
     val tabContentModifier = if (motion && tabMoving && !tabEmpty) {
-        Modifier.offset {
+        Modifier.graphicsLayer {
             val shiftFraction = ((targetPosition - tabPosition.value) / tabJumpSpan).coerceIn(-1f, 1f)
-            IntOffset((8.dp.toPx() * shiftFraction).roundToInt(), 0)
+            translationX = 8.dp.toPx() * shiftFraction
         }
     } else Modifier
     // The download notification can outlive the in-memory release page or the remote release itself.
@@ -715,7 +715,9 @@ fun DetailScreen(
                             }
                             val topTitleProgress by animateFloatAsState(
                                 targetValue = if (showTopTitle) 1f else 0f,
-                                animationSpec = if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap(),
+                                animationSpec = if (motion) {
+                                    tween(if (showTopTitle) Motion.PHASE else Motion.MICRO, easing = Motion.Decelerate)
+                                } else snap(),
                                 label = "detailTopTitle",
                             )
                             Box(
@@ -873,8 +875,8 @@ fun DetailScreen(
                 }
             }
             val tabsTopPadding by animateDpAsState(
-                targetValue = if (state.banner != null || tabsStuck) 4.dp else 8.dp,
-                animationSpec = if (motion) tween(Motion.PANEL) else snap(),
+                targetValue = if (state.banner != null) 4.dp else 8.dp,
+                animationSpec = if (motion) tween(Motion.PANEL, easing = Motion.Decelerate) else snap(),
                 label = "tabsTop",
             )
             val stickyFeatherOffset = if (tabsStuck) with(density) { stickyTabsHeightPx.toDp() } else 0.dp
@@ -1082,6 +1084,15 @@ fun DetailScreen(
                             onStopTranslate = { translateEnabled = false },
                             onTranslatingChange = { readmeTranslating = it },
                             onLinkClick = { action ->
+                                fun scrollToList(index: Int, scrollOffset: Int = 0) {
+                                    scope.launch {
+                                        if (motion) {
+                                            detailListState.animateScrollToItem(index, scrollOffset)
+                                        } else {
+                                            detailListState.scrollToItem(index, scrollOffset)
+                                        }
+                                    }
+                                }
                                 when (action) {
                                     is io.candy.tick.util.ReadmeLinkAction.Anchor -> {
                                         vm.triggerReadmeAnchor(action.slug)
@@ -1089,7 +1100,7 @@ fun DetailScreen(
                                     is io.candy.tick.util.ReadmeLinkAction.InRepoMarkdown -> {
                                         vm.openReadmeFile(action.path, action.ref, action.anchor)
                                         if (action.anchor == null) {
-                                            scope.launch { detailListState.animateScrollToItem(HISTORY_TABS_INDEX) }
+                                            scrollToList(HISTORY_TABS_INDEX)
                                         }
                                     }
                                     is io.candy.tick.util.ReadmeLinkAction.InRepoReleases -> {
@@ -1108,7 +1119,11 @@ fun DetailScreen(
                                                             }
                                                     }
                                                     if (ready?.first == DetailViewModel.DetailTab.RELEASES && ready.second > targetIndex) {
-                                                        detailListState.animateScrollToItem(targetIndex)
+                                                        if (motion) {
+                                                            detailListState.animateScrollToItem(targetIndex)
+                                                        } else {
+                                                            detailListState.scrollToItem(targetIndex)
+                                                        }
                                                     }
                                                 }
                                                 val idx = releases.indexOfFirst { it.tagName == targetTag }
@@ -1122,14 +1137,14 @@ fun DetailScreen(
                                                 }
                                             }
                                         } else {
-                                            scope.launch { detailListState.animateScrollToItem(HISTORY_TABS_INDEX) }
+                                            scrollToList(HISTORY_TABS_INDEX)
                                         }
                                     }
                                     io.candy.tick.util.ReadmeLinkAction.InRepoCommits -> {
                                         interacted = true
                                         savedTab = DetailViewModel.DetailTab.COMMITS
                                         vm.setTab(DetailViewModel.DetailTab.COMMITS)
-                                        scope.launch { detailListState.animateScrollToItem(HISTORY_TABS_INDEX) }
+                                        scrollToList(HISTORY_TABS_INDEX)
                                     }
                                     is io.candy.tick.util.ReadmeLinkAction.DirectPackageDownload -> {
                                         pendingReadmeDownload = action
@@ -1141,10 +1156,18 @@ fun DetailScreen(
                             },
                             onScrollToWebOffsetPx = { webOffsetPx ->
                                 scope.launch {
-                                    detailListState.animateScrollToItem(
-                                        HISTORY_TABS_INDEX + 1,
-                                        scrollOffset = (webOffsetPx - stickyTabsHeightPx).coerceAtLeast(0),
-                                    )
+                                    val offset = (webOffsetPx - stickyTabsHeightPx).coerceAtLeast(0)
+                                    if (motion) {
+                                        detailListState.animateScrollToItem(
+                                            HISTORY_TABS_INDEX + 1,
+                                            scrollOffset = offset,
+                                        )
+                                    } else {
+                                        detailListState.scrollToItem(
+                                            HISTORY_TABS_INDEX + 1,
+                                            scrollOffset = offset,
+                                        )
+                                    }
                                 }
                             },
                             onAnchorConsumed = vm::consumePendingReadmeAnchor,

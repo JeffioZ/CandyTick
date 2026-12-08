@@ -194,7 +194,15 @@ private fun DiscoverCategoryPage(
 ) {
     val scope = rememberCoroutineScope()
     val shuffleRotation = remember(category) { Animatable(0f) }
+    var shuffleJob by remember(category) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var shuffleGeneration by remember(category) { mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(motion, category) {
+        if (!motion) {
+            shuffleJob?.cancel()
+            shuffleJob = null
+            shuffleRotation.snapTo(0f)
+        }
+    }
 
     val awaitingInitialLoad = pageState.trending.isEmpty() && pageState.error == null &&
         (pageState.loading || !pageState.loaded)
@@ -208,7 +216,7 @@ private fun DiscoverCategoryPage(
     }
     val phaseDuration = if (motion) Motion.PHASE else 0
     val microDuration = if (motion) Motion.MICRO else 0
-    val fadeOutDuration = if (motion) 70 else 0
+    val fadeOutDuration = if (motion) Motion.PRESS else 0
 
     AnimatedContent(
         targetState = contentPhase,
@@ -220,17 +228,21 @@ private fun DiscoverCategoryPage(
                 initialState == "grace" -> {
                     fadeIn(tween(microDuration, easing = Motion.Decelerate)) togetherWith ExitTransition.None
                 }
-                // 骨架变真实数据：真实内容立即柔和淡入覆盖，底层骨架延迟退场，避免中间露出空白底色
+                // 骨架变真实数据：真实内容立即柔和淡入覆盖，底层骨架快速退场，避免矮卡露底残影
                 initialState == "skeleton" && targetState == "loaded" -> {
                     fadeIn(tween(microDuration, easing = Motion.Decelerate)) togetherWith
-                        fadeOut(tween(microDuration, delayMillis = microDuration / 2))
+                        fadeOut(tween(fadeOutDuration))
                 }
                 else -> {
-                    fadeIn(tween(phaseDuration, delayMillis = fadeOutDuration)) togetherWith
+                    fadeIn(tween(phaseDuration, delayMillis = fadeOutDuration, easing = Motion.Decelerate)) togetherWith
                         fadeOut(tween(fadeOutDuration))
                 }
             }
-            spec.using(SizeTransform(clip = false))
+            spec.using(
+                SizeTransform(clip = false) { _, _ ->
+                    if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
+                },
+            )
         },
         label = "discoverPagePhase",
         modifier = Modifier.fillMaxSize(),
@@ -287,12 +299,13 @@ private fun DiscoverCategoryPage(
                     item(key = "discover-random-header") {
                         RandomHeaderRow(
                             shuffleEnabled = !pageState.randomLoading,
-                            rotationDegrees = shuffleRotation.value,
+                            rotationDegrees = { shuffleRotation.value },
                             onShuffle = {
                                 shuffleGeneration++
                                 onShuffle()
                                 if (motion) {
-                                    scope.launch {
+                                    shuffleJob?.cancel()
+                                    shuffleJob = scope.launch {
                                         // 与全应用刷新图标（850ms/圈 顺时针 + RefreshCoastOut 缓出）角速度和手感完全对齐
                                         val start = ((shuffleRotation.value % 180f) + 180f) % 180f
                                         val target = if (start > 0.5f) 360f else 180f
@@ -316,17 +329,21 @@ private fun DiscoverCategoryPage(
                             transitionSpec = {
                                 val spec = when {
                                     !motion -> EnterTransition.None togetherWith ExitTransition.None
-                                    // 骨架变真实卡片：真实卡立即淡入覆盖，底层骨架延迟退场，避免中间露空
+                                    // 骨架变真实卡片：真实卡立即淡入覆盖，底层骨架快速退场，避免矮卡露底残影
                                     initialState.first && !targetState.first -> {
                                         fadeIn(tween(microDuration, easing = Motion.Decelerate)) togetherWith
-                                            fadeOut(tween(microDuration, delayMillis = microDuration / 2))
+                                            fadeOut(tween(fadeOutDuration))
                                     }
                                     else -> {
-                                        fadeIn(tween(phaseDuration, delayMillis = fadeOutDuration)) togetherWith
+                                        fadeIn(tween(phaseDuration, delayMillis = fadeOutDuration, easing = Motion.Decelerate)) togetherWith
                                             fadeOut(tween(fadeOutDuration))
                                     }
                                 }
-                                spec.using(SizeTransform(clip = false))
+                                spec.using(
+                                    SizeTransform(clip = false) { _, _ ->
+                                        if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
+                                    },
+                                )
                             },
                             label = "randomPicks",
                         ) { (skeleton, _, picks) ->
@@ -398,7 +415,7 @@ private fun DiscoverCategoryPage(
 @Composable
 private fun RandomHeaderRow(
     shuffleEnabled: Boolean,
-    rotationDegrees: Float = 0f,
+    rotationDegrees: () -> Float = { 0f },
     onShuffle: () -> Unit = {},
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -431,7 +448,7 @@ private fun RandomHeaderRow(
                 tint = actionColor,
                 modifier = Modifier
                     .size(14.dp)
-                    .graphicsLayer { rotationZ = rotationDegrees },
+                    .graphicsLayer { rotationZ = rotationDegrees() },
             )
             Text(
                 text = stringResource(R.string.add_discover_shuffle),

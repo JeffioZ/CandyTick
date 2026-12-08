@@ -287,7 +287,6 @@ internal fun RepoIdentityHeader(
     avatar: @Composable () -> Unit,
 ) {
     val motionEnabled = rememberMotionEnabled()
-    val titleDuration = if (animateTitle && motionEnabled) Motion.PHASE else 0
     val pinProgress = androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (pinned) 1f else 0f,
         animationSpec = if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else snap(),
@@ -383,8 +382,12 @@ internal fun RepoIdentityHeader(
                             contentAlignment = Alignment.CenterStart,
                             modifier = Modifier.weight(1f, fill = false),
                             transitionSpec = {
-                                (fadeIn(tween(titleDuration)) togetherWith fadeOut(tween(titleDuration / 2)))
-                                    .using(SizeTransform(clip = false) { _, _ -> tween(titleDuration, easing = Motion.Decelerate) })
+                                statusTextTransition(
+                                    motion = motionEnabled,
+                                    sizeTransform = SizeTransform(clip = false) { _, _ ->
+                                        if (motionEnabled) tween(Motion.PHASE, easing = Motion.Decelerate) else snap()
+                                    },
+                                )
                             },
                             label = "repoHeaderTitle",
                         ) { headerTitle(it) }
@@ -556,8 +559,12 @@ private fun BranchChip(
                 targetState = branch,
                 modifier = Modifier.weight(1f, fill = false),
                 transitionSpec = {
-                    (fadeIn(tween(duration)) togetherWith fadeOut(tween(duration)))
-                        .using(SizeTransform(clip = false) { _, _ -> tween(duration, easing = Motion.Decelerate) })
+                    statusTextTransition(
+                        motion = motion,
+                        sizeTransform = SizeTransform(clip = false) { _, _ ->
+                            if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap()
+                        },
+                    )
                 },
                 label = "branchChipText",
             ) { name ->

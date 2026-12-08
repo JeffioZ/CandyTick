@@ -34,18 +34,26 @@ import top.yukonga.miuix.kmp.interfaces.HoldDownInteraction
 class CandyIndication(
     private val color: Color,
     private val maxAlpha: Float = PRESS_TINT_LIGHT,
+    private val animated: Boolean = true,
 ) : IndicationNodeFactory {
-    override fun create(interactionSource: InteractionSource): DelegatableNode = Node(interactionSource, color, maxAlpha)
+    override fun create(interactionSource: InteractionSource): DelegatableNode =
+        Node(interactionSource, color, maxAlpha, animated)
 
-    override fun hashCode(): Int = 31 * color.hashCode() + maxAlpha.hashCode()
+    override fun hashCode(): Int {
+        var result = color.hashCode()
+        result = 31 * result + maxAlpha.hashCode()
+        result = 31 * result + animated.hashCode()
+        return result
+    }
 
     override fun equals(other: Any?): Boolean =
-        other is CandyIndication && other.color == color && other.maxAlpha == maxAlpha
+        other is CandyIndication && other.color == color && other.maxAlpha == maxAlpha && other.animated == animated
 
     private class Node(
         private val source: InteractionSource,
         private val color: Color,
         private val maxAlpha: Float,
+        private val animated: Boolean,
     ) : Modifier.Node(),
         DrawModifierNode {
         private var amount = Animatable(0f)
@@ -53,7 +61,7 @@ class CandyIndication(
 
         override fun onAttach() {
             coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                collectPressTint(HoldAsPress(source), amount) { focused = it }
+                collectPressTint(HoldAsPress(source), amount, animated = animated) { focused = it }
             }
         }
 

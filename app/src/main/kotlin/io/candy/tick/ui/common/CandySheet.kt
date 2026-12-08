@@ -163,13 +163,14 @@ internal fun Modifier.topEdgeFeather(
 ): Modifier {
     val bg = MiuixTheme.colorScheme.background
     val motionEnabled = rememberMotionEnabled()
-    val gate by animateFloatAsState(
+    val gateState = animateFloatAsState(
         targetValue = if (enabled) 1f else 0f,
         animationSpec = if (motionEnabled) tween(Motion.PANEL) else snap(),
         label = "topEdgeFeatherGate",
     )
     return this.drawWithContent {
         drawContent()
+        val gate = gateState.value
         if (gate <= 0.001f) return@drawWithContent
         val strength = progress().coerceIn(0f, 1f) * gate
         if (strength <= 0.001f) return@drawWithContent

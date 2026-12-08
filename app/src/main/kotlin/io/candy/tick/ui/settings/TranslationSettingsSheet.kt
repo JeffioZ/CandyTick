@@ -300,12 +300,25 @@ internal fun TranslationSettingsSheet(
                 val pillShape = RoundedCornerShape(CandyRadius.Pill)
                 for (preset in TranslationPresets.all) {
                     val selected = providerId == preset.id
-                    val bg = if (selected) scheme.primary else chipCardColor
-                    val fg = if (selected) scheme.onPrimary else scheme.onSurface
-                    val borderMod = if (selected) {
-                        Modifier
+                    val bg by androidx.compose.animation.animateColorAsState(
+                        targetValue = if (selected) scheme.primary else chipCardColor,
+                        animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),
+                        label = "transPresetBg",
+                    )
+                    val fg by androidx.compose.animation.animateColorAsState(
+                        targetValue = if (selected) scheme.onPrimary else scheme.onSurface,
+                        animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),
+                        label = "transPresetFg",
+                    )
+                    val borderColor by androidx.compose.animation.animateColorAsState(
+                        targetValue = if (selected) chipDividerColor.copy(alpha = 0f) else chipDividerColor,
+                        animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),
+                        label = "transPresetBorder",
+                    )
+                    val borderMod = if (borderColor.alpha > 0.001f) {
+                        Modifier.border(CandyStroke.Hairline, borderColor, pillShape)
                     } else {
-                        Modifier.border(CandyStroke.Hairline, chipDividerColor, pillShape)
+                        Modifier
                     }
                     val pillPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                     Box(
@@ -393,9 +406,11 @@ internal fun TranslationSettingsSheet(
 
             // 折叠的高级项：Base URL 与模型名称（选预设时自动填好并默认收起，自定义时展开）
             Column(modifier = Modifier.fillMaxWidth()) {
-                val chevronRotation by animateFloatAsState(
+                val chevronRotation = animateFloatAsState(
                     targetValue = if (advancedOpen) 180f else 0f,
-                    animationSpec = tween(if (motion) Motion.PANEL else 0),
+                    animationSpec = if (motion) {
+                        tween(if (advancedOpen) Motion.PANEL else Motion.PHASE, easing = Motion.Decelerate)
+                    } else androidx.compose.animation.core.snap(),
                     label = "transAdvancedChevron",
                 )
                 val expandStateDesc = stringResource(
@@ -430,13 +445,17 @@ internal fun TranslationSettingsSheet(
                         tint = scheme.onBackgroundVariant,
                         modifier = Modifier
                             .size(16.dp)
-                            .graphicsLayer { rotationZ = chevronRotation },
+                            .graphicsLayer { rotationZ = chevronRotation.value },
                     )
                 }
                 AnimatedVisibility(
                     visible = advancedOpen,
-                    enter = if (motion) expandVertically(tween(Motion.PANEL)) + fadeIn(tween(Motion.PANEL)) else androidx.compose.animation.EnterTransition.None,
-                    exit = if (motion) shrinkVertically(tween(Motion.PHASE)) + fadeOut(tween(Motion.PHASE)) else androidx.compose.animation.ExitTransition.None,
+                    enter = if (motion) {
+                        expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
+                    } else androidx.compose.animation.EnterTransition.None,
+                    exit = if (motion) {
+                        shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
+                    } else androidx.compose.animation.ExitTransition.None,
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -502,8 +521,12 @@ internal fun TranslationSettingsSheet(
             // 校验反馈提示（对齐 TokenDialog：成功带勾图标，失败走 InlineErrorRow）
             AnimatedVisibility(
                 visible = statusFeedback != null,
-                enter = if (motion) expandVertically(tween(Motion.PANEL)) + fadeIn(tween(Motion.PANEL)) else androidx.compose.animation.EnterTransition.None,
-                exit = if (motion) shrinkVertically(tween(Motion.PHASE)) + fadeOut(tween(Motion.PHASE)) else androidx.compose.animation.ExitTransition.None,
+                enter = if (motion) {
+                    expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
+                } else androidx.compose.animation.EnterTransition.None,
+                exit = if (motion) {
+                    shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
+                } else androidx.compose.animation.ExitTransition.None,
             ) {
                 var lastFb by remember { mutableStateOf(statusFeedback) }
                 if (statusFeedback != null) lastFb = statusFeedback
@@ -559,14 +582,29 @@ internal fun TranslationSettingsSheet(
                     add(stringResource(R.string.translation_tokens_format, formatTokenCount(config.totalTokens)))
                 }
             }
-            if (footerParts.isNotEmpty()) {
-                Text(
-                    text = footerParts.joinToString(" · "),
-                    style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
-                    color = scheme.onSurfaceContainerVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            var lastFooterText by remember { mutableStateOf<String?>(null) }
+            val footerText = footerParts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+            androidx.compose.runtime.SideEffect {
+                if (footerText != null) lastFooterText = footerText
+            }
+            AnimatedVisibility(
+                visible = footerText != null,
+                enter = if (motion) {
+                    expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
+                } else androidx.compose.animation.EnterTransition.None,
+                exit = if (motion) {
+                    shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
+                } else androidx.compose.animation.ExitTransition.None,
+            ) {
+                lastFooterText?.let { text ->
+                    Text(
+                        text = text,
+                        style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
+                        color = scheme.onSurfaceContainerVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }

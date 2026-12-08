@@ -81,9 +81,9 @@ internal fun DownloadProgress(
             } else maxPercent
             val labelStyle = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum")
             val motionEnabled = rememberMotionEnabled()
-            val bar by animateFloatAsState(
+            val barState = animateFloatAsState(
                 targetValue = progress,
-                animationSpec = tween(if (motionEnabled) Motion.PROGRESS else 0, easing = LinearEasing),
+                animationSpec = if (motionEnabled) tween(Motion.PROGRESS, easing = LinearEasing) else androidx.compose.animation.core.snap(),
                 label = "downloadProgress",
             )
             Row(
@@ -91,7 +91,7 @@ internal fun DownloadProgress(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 LinearProgressIndicator(
-                    progress = { bar },
+                    progress = { barState.value },
                     colors = if (trackColor != null) {
                         ProgressIndicatorDefaults.progressIndicatorColors(backgroundColor = trackColor)
                     } else {

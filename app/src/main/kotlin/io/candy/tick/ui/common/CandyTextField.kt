@@ -1,6 +1,7 @@
 package io.candy.tick.ui.common
 
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -104,16 +105,22 @@ fun CandyTextField(
     val focused by source.collectIsFocusedAsState()
     val borderColor = MiuixTheme.colorScheme.outline
     val motionEnabled = rememberMotionEnabled()
-    val borderWidth by animateDpAsState(
-        targetValue = if (focused) 0.dp else io.candy.tick.ui.theme.CandyStroke.Hairline,
-        animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
-        label = "fieldBorder",
+    val borderAlpha = animateFloatAsState(
+        targetValue = if (focused) 0f else 1f,
+        animationSpec = if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else snap(),
+        label = "fieldBorderAlpha",
     )
     TextField(
         state = state,
         modifier = modifier
             .fillMaxWidth()
-            .fieldBorder(borderWidth, borderColor, TextFieldDefaults.CornerRadius, isSquircleEnabled()),
+            .fieldBorder(
+                width = io.candy.tick.ui.theme.CandyStroke.Hairline,
+                color = borderColor,
+                alpha = { borderAlpha.value },
+                cornerRadius = TextFieldDefaults.CornerRadius,
+                squircle = isSquircleEnabled(),
+            ),
         label = label,
         insideMargin = insideMargin,
         inputTransformation = inputTransformation,
@@ -137,6 +144,7 @@ private object EmptyKeyboardActionScope : KeyboardActionScope {
 private fun Modifier.fieldBorder(
     width: Dp,
     color: Color,
+    alpha: () -> Float,
     cornerRadius: Dp,
     squircle: Boolean,
 ): Modifier = this.drawWithCache {
@@ -157,6 +165,11 @@ private fun Modifier.fieldBorder(
     }
     onDrawWithContent {
         drawContent()
-        if (path != null) translate(widthPx / 2f, widthPx / 2f) { drawPath(path, color, style = Stroke(widthPx)) }
+        val a = alpha()
+        if (path != null && a > 0.001f) {
+            translate(widthPx / 2f, widthPx / 2f) {
+                drawPath(path, color.copy(alpha = color.alpha * a), style = Stroke(widthPx))
+            }
+        }
     }
 }

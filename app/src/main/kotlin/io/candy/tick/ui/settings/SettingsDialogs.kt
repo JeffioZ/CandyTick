@@ -1,5 +1,7 @@
 package io.candy.tick.ui.settings
 
+import io.candy.tick.ui.common.statusTextTransition
+
 import io.candy.tick.util.runQuietly
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
@@ -38,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -80,19 +83,7 @@ internal fun CacheCleanupSheet(
         onDismissRequest = { if (!state.cleaning) onDismiss() },
     ) {
         val scheme = MiuixTheme.colorScheme
-        val motionEnabled = rememberMotionEnabled()
         val hasCache = !state.scanning && state.totalBytes > 0L
-        val neutralBadgeBg = scheme.surfaceContainerHigh
-        val badgeBg by androidx.compose.animation.animateColorAsState(
-            targetValue = if (hasCache) scheme.primaryContainer else neutralBadgeBg,
-            animationSpec = tween(if (motionEnabled) Motion.PHASE else 0),
-            label = "cacheSummaryBadgeBg",
-        )
-        val badgeTint by androidx.compose.animation.animateColorAsState(
-            targetValue = if (hasCache) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
-            animationSpec = tween(if (motionEnabled) Motion.PHASE else 0),
-            label = "cacheSummaryBadgeTint",
-        )
         val cardBg = io.candy.tick.ui.common.sheetCardColor()
         val cardShape = RoundedCornerShape(CandyRadius.Control)
         Column(
@@ -115,9 +106,6 @@ internal fun CacheCleanupSheet(
                     subtitle = stringResource(R.string.settings_cache_apk_note),
                     bytes = state.apkBytes,
                     scanning = state.scanning,
-                    badgeBg = badgeBg,
-                    badgeTint = badgeTint,
-                    neutralBadgeBg = neutralBadgeBg,
                 )
                 io.candy.tick.ui.common.SectionDivider()
                 CacheCategoryRow(
@@ -126,9 +114,6 @@ internal fun CacheCleanupSheet(
                     subtitle = stringResource(R.string.settings_cache_other_note),
                     bytes = state.otherBytes,
                     scanning = state.scanning,
-                    badgeBg = badgeBg,
-                    badgeTint = badgeTint,
-                    neutralBadgeBg = neutralBadgeBg,
                 )
             }
             val action = stringResource(R.string.settings_cache_clean_action)
@@ -170,12 +155,20 @@ private fun CacheCategoryRow(
     subtitle: String,
     bytes: Long,
     scanning: Boolean,
-    badgeBg: androidx.compose.ui.graphics.Color,
-    badgeTint: androidx.compose.ui.graphics.Color,
-    neutralBadgeBg: androidx.compose.ui.graphics.Color,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val motionEnabled = rememberMotionEnabled()
     val hasItems = !scanning && bytes > 0L
+    val badgeBg by androidx.compose.animation.animateColorAsState(
+        targetValue = if (hasItems) scheme.primaryContainer else scheme.surfaceContainerHigh,
+        animationSpec = if (motionEnabled) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
+        label = "cacheRowBadgeBg",
+    )
+    val badgeTint by androidx.compose.animation.animateColorAsState(
+        targetValue = if (hasItems) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
+        animationSpec = if (motionEnabled) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
+        label = "cacheRowBadgeTint",
+    )
     val sizeText = when {
         scanning -> "—"
         bytes == 0L -> stringResource(R.string.settings_cache_none)
@@ -192,13 +185,13 @@ private fun CacheCategoryRow(
             modifier = Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(11.dp))
-                .background(if (hasItems) badgeBg else neutralBadgeBg),
+                .background(badgeBg),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = ImageVector.vectorResource(iconRes),
                 contentDescription = null,
-                tint = if (hasItems) badgeTint else scheme.onSurfaceContainerVariant,
+                tint = badgeTint,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -221,25 +214,16 @@ private fun CacheCategoryRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        val motionEnabled = rememberMotionEnabled()
         AnimatedContent(
             targetState = sizeText to hasItems,
             contentAlignment = Alignment.CenterEnd,
             transitionSpec = {
-                if (motionEnabled) {
-                    (
-                        fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith
-                            fadeOut(tween(Motion.PRESS))
-                        ).using(
-                        SizeTransform(clip = false) { _, _ ->
-                            tween(Motion.MICRO, easing = Motion.Decelerate)
-                        },
-                    )
-                } else {
-                    (androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None).using(
-                        SizeTransform(clip = false) { _, _ -> androidx.compose.animation.core.snap() },
-                    )
-                }
+                statusTextTransition(
+                    motion = motionEnabled,
+                    sizeTransform = SizeTransform(clip = false) { _, _ ->
+                        if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
+                    },
+                )
             },
             label = "cacheCategorySize",
         ) { (shownText, shownHasItems) ->
@@ -812,13 +796,12 @@ private fun TokenRateLimitCard(
             targetState = rateLimit != null,
             modifier = Modifier.padding(end = 14.dp),
             transitionSpec = {
-                if (motionEnabled) {
-                    val spec = tween<Float>(Motion.PHASE)
-                    (fadeIn(spec) togetherWith fadeOut(spec)).using(SizeTransform(clip = false))
-                } else {
-                    (androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None)
-                        .using(SizeTransform(clip = false) { _, _ -> androidx.compose.animation.core.snap() })
-                }
+                statusTextTransition(
+                    motion = motionEnabled,
+                    sizeTransform = SizeTransform(clip = false) { _, _ ->
+                        if (motionEnabled) tween(Motion.PHASE, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
+                    },
+                )
             },
             label = "tokenRateLimitBody",
         ) { hasData ->
@@ -827,7 +810,7 @@ private fun TokenRateLimitCard(
                 val targetFraction = if (info.limit > 0) {
                     (info.remaining.toFloat() / info.limit.toFloat()).coerceIn(0f, 1f)
                 } else 0f
-                val animatedFraction by animateFloatAsState(
+                val animatedFraction = animateFloatAsState(
                     targetValue = targetFraction,
                     animationSpec = if (motionEnabled) {
                         tween(Motion.PROGRESS, easing = androidx.compose.animation.core.LinearEasing)
@@ -840,26 +823,29 @@ private fun TokenRateLimitCard(
                     } else {
                         scheme.primary
                     },
-                    animationSpec = tween(if (motionEnabled) Motion.PHASE else 0),
+                    animationSpec = if (motionEnabled) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
                     label = "rateLimitBarColor",
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // 纯明度对比轨道（不依赖色相，色弱友好）+ 6dp 清晰高度
+                    // 纯明度对比轨道（不依赖色相，色弱友好）+ 6dp 清晰高度，绘制期读动画进度零重组
                     androidx.compose.foundation.layout.Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(6.dp)
                             .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(scheme.onSurfaceContainer.copy(alpha = 0.16f)),
-                    ) {
-                        androidx.compose.foundation.layout.Box(
-                            modifier = Modifier
-                                .fillMaxWidth(animatedFraction)
-                                .fillMaxHeight()
-                                .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(barColor),
-                        )
-                    }
+                            .background(scheme.onSurfaceContainer.copy(alpha = 0.16f))
+                            .drawBehind {
+                                val w = size.width * animatedFraction.value.coerceIn(0f, 1f)
+                                if (w > 0f) {
+                                    val r = size.height / 2f
+                                    drawRoundRect(
+                                        color = barColor,
+                                        size = androidx.compose.ui.geometry.Size(w, size.height),
+                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                                    )
+                                }
+                            },
+                    )
                     Text(
                         text = stringResource(
                             R.string.token_quota_detail,

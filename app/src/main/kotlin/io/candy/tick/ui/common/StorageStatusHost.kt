@@ -84,10 +84,14 @@ internal fun StorageStatusHost(store: AppStateStore, content: @Composable () -> 
     Column(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.background)) {
         AnimatedVisibility(
             visible = showBanner,
-            enter = expandVertically(tween(if (motionEnabled) Motion.PANEL else 0), expandFrom = Alignment.Top) +
-                fadeIn(tween(if (motionEnabled) Motion.MICRO else 0)),
-            exit = shrinkVertically(tween(if (motionEnabled) Motion.PANEL else 0), shrinkTowards = Alignment.Top) +
-                fadeOut(tween(if (motionEnabled) Motion.MICRO else 0)),
+            enter = if (motionEnabled) {
+                expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate), expandFrom = Alignment.Top) +
+                    fadeIn(tween(Motion.MICRO))
+            } else androidx.compose.animation.EnterTransition.None,
+            exit = if (motionEnabled) {
+                shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate), shrinkTowards = Alignment.Top) +
+                    fadeOut(tween(Motion.PRESS))
+            } else androidx.compose.animation.ExitTransition.None,
         ) {
             Box(
                 Modifier.fillMaxWidth()

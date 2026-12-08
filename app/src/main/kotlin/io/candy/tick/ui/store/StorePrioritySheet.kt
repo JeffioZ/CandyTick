@@ -1,5 +1,7 @@
 package io.candy.tick.ui.store
 
+import kotlinx.coroutines.launch
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -93,6 +95,8 @@ internal fun StorePrioritySheet(
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragOffsetY by remember { mutableFloatStateOf(0f) }
     val latestCommitOrder by rememberUpdatedState(onCommitOrder)
+    val latestEnabledStores by rememberUpdatedState(enabledStores)
+    val latestMotion by rememberUpdatedState(motion)
 
     LaunchedEffect(show, enabledStores) {
         if (show && draggingId == null) {
@@ -122,21 +126,33 @@ internal fun StorePrioritySheet(
             val listShape = RoundedCornerShape(CandyRadius.Control)
             val dragRowShape = RoundedCornerShape(CandyRadius.Inner)
             val scrollState = rememberScrollState()
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
             var viewportHeightPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
             val autoScrollZonePx = with(density) { 48.dp.toPx() }
-            val autoScrollStepPx = with(density) { 8.dp.toPx() }
+            val autoScrollSpeedPxPerSec = with(density) { 480.dp.toPx() }
+            var settlingId by remember { mutableStateOf<String?>(null) }
+            val settleOffset = remember { androidx.compose.animation.core.Animatable(0f) }
+            var settleJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
             LaunchedEffect(draggingId) {
                 val activeId = draggingId ?: return@LaunchedEffect
+                var lastNanos = 0L
                 while (draggingId == activeId) {
-                    kotlinx.coroutines.delay(16L)
+                    val frameNanos = androidx.compose.runtime.withFrameNanos { it }
+                    if (lastNanos == 0L) {
+                        lastNanos = frameNanos
+                        continue
+                    }
+                    val dt = ((frameNanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                    lastNanos = frameNanos
                     if (viewportHeightPx <= 0 || scrollState.maxValue <= 0) continue
                     val curIdx = items.indexOf(activeId)
                     if (curIdx < 0) continue
                     val centerInViewport = curIdx * rowHeightPx + rowHeightPx / 2f + dragOffsetY - scrollState.value
+                    val step = autoScrollSpeedPxPerSec * dt
                     val delta = when {
-                        centerInViewport < autoScrollZonePx && scrollState.value > 0 -> -autoScrollStepPx
-                        centerInViewport > viewportHeightPx - autoScrollZonePx && scrollState.value < scrollState.maxValue -> autoScrollStepPx
+                        centerInViewport < autoScrollZonePx && scrollState.value > 0 -> -step
+                        centerInViewport > viewportHeightPx - autoScrollZonePx && scrollState.value < scrollState.maxValue -> step
                         else -> 0f
                     }
                     if (delta != 0f) {
@@ -178,36 +194,43 @@ internal fun StorePrioritySheet(
                     // 必须以 storeId 为 key：换位时保留同一 pointerInput 实例，防止拖动手势中途被取消卡住
                     key(storeId) {
                         val isDragging = draggingId == storeId
+                        val isSettling = settlingId == storeId
                         val prevIsDragging = idx > 0 && items.getOrNull(idx - 1) == draggingId
                         val desc = StoreCatalog.descriptorOf(storeId)
                         val label = desc?.let { stringResource(it.nameRes) } ?: storeId
-                        val animDur = if (motion) io.candy.tick.ui.common.Motion.MICRO else 0
+                        val colorSpec = if (motion) tween<androidx.compose.ui.graphics.Color>(io.candy.tick.ui.common.Motion.MICRO) else androidx.compose.animation.core.snap()
                         val rowBg by animateColorAsState(
                             targetValue = if (isDragging) scheme.primaryContainer else scheme.primaryContainer.copy(alpha = 0f),
-                            animationSpec = tween(animDur),
+                            animationSpec = colorSpec,
                             label = "priorityRowBg",
                         )
                         val rowBorder by animateColorAsState(
                             targetValue = if (isDragging) scheme.primary.copy(alpha = 0.30f) else scheme.primary.copy(alpha = 0f),
-                            animationSpec = tween(animDur),
+                            animationSpec = colorSpec,
                             label = "priorityRowBorder",
                         )
                         val badgeBg by animateColorAsState(
                             targetValue = if (isDragging) scheme.primary else scheme.primaryContainer,
-                            animationSpec = tween(animDur),
+                            animationSpec = colorSpec,
                             label = "priorityBadgeBg",
                         )
                         val badgeFg by animateColorAsState(
                             targetValue = if (isDragging) scheme.onPrimary else scheme.onPrimaryContainer,
-                            animationSpec = tween(animDur),
+                            animationSpec = colorSpec,
                             label = "priorityBadgeFg",
                         )
-                        if (idx > 0 && !isDragging && !prevIsDragging) {
+                        val handleTint by animateColorAsState(
+                            targetValue = if (isDragging) scheme.primaryVariant else scheme.onSurfaceContainerVariant,
+                            animationSpec = colorSpec,
+                            label = "priorityHandleTint",
+                        )
+                        if (idx > 0) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 14.dp)
                                     .height(CandyStroke.Hairline)
+                                    .graphicsLayer { alpha = if (isDragging || prevIsDragging) 0f else 1f }
                                     .background(sheetDividerColor()),
                             )
                         }
@@ -248,16 +271,24 @@ internal fun StorePrioritySheet(
                                         customActions = actions
                                     }
                                 }
-                                .zIndex(if (isDragging) 1f else 0f)
+                                .zIndex(if (isDragging || isSettling) 1f else 0f)
                                 .graphicsLayer {
-                                    if (isDragging) {
-                                        translationY = dragOffsetY
+                                    translationY = when {
+                                        isDragging -> dragOffsetY
+                                        isSettling -> settleOffset.value
+                                        else -> 0f
                                     }
                                 }
+                                // 高亮块向内微缩 4dp×1dp，避免左右及首尾边框与外层容器 0.5dp 描边重合被覆盖
+                                .padding(horizontal = 4.dp, vertical = 1.dp)
                                 .clip(dragRowShape)
                                 .background(rowBg, dragRowShape)
-                                .border(CandyStroke.Hairline, rowBorder, dragRowShape)
-                                .padding(start = 14.dp, end = 4.dp),
+                                .then(
+                                    if (rowBorder.alpha > 0.001f) {
+                                        Modifier.border(CandyStroke.Hairline, rowBorder, dragRowShape)
+                                    } else Modifier,
+                                )
+                                .padding(start = 10.dp, end = 0.dp),
                         ) {
                             Box(
                                 modifier = Modifier
@@ -292,8 +323,45 @@ internal fun StorePrioritySheet(
                                 modifier = Modifier
                                     .size(48.dp)
                                     .pointerInput(Unit) {
+                                        fun finishDrag() {
+                                            val releaseOffset = dragOffsetY
+                                            val nextOrder = items.toList()
+                                            if (latestMotion && kotlin.math.abs(releaseOffset) > 0.5f) {
+                                                settleJob?.cancel()
+                                                settlingId = storeId
+                                                settleJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                                                    try {
+                                                        settleOffset.snapTo(releaseOffset)
+                                                        draggingId = null
+                                                        dragOffsetY = 0f
+                                                        if (nextOrder != latestEnabledStores) {
+                                                            latestCommitOrder(nextOrder)
+                                                        }
+                                                        settleOffset.animateTo(
+                                                            targetValue = 0f,
+                                                            animationSpec = androidx.compose.animation.core.spring(
+                                                                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                                                stiffness = io.candy.tick.ui.common.Motion.REORDER_STIFFNESS,
+                                                                visibilityThreshold = 0.5f,
+                                                            ),
+                                                        )
+                                                    } finally {
+                                                        if (settlingId == storeId) settlingId = null
+                                                    }
+                                                }
+                                            } else {
+                                                draggingId = null
+                                                dragOffsetY = 0f
+                                                if (nextOrder != latestEnabledStores) {
+                                                    latestCommitOrder(nextOrder)
+                                                }
+                                            }
+                                        }
                                         detectVerticalDragGestures(
                                             onDragStart = {
+                                                settleJob?.cancel()
+                                                settleJob = null
+                                                settlingId = null
                                                 draggingId = storeId
                                                 dragOffsetY = 0f
                                             },
@@ -319,26 +387,14 @@ internal fun StorePrioritySheet(
                                                 val maxY = (items.lastIndex - curIdx) * rowHeightPx + edgeSlackPx
                                                 dragOffsetY = dragOffsetY.coerceIn(minY, maxY)
                                             },
-                                            onDragEnd = {
-                                                draggingId = null
-                                                dragOffsetY = 0f
-                                                val nextOrder = items.toList()
-                                                if (nextOrder != enabledStores) {
-                                                    latestCommitOrder(nextOrder)
-                                                }
-                                            },
-                                            onDragCancel = {
-                                                draggingId = null
-                                                dragOffsetY = 0f
-                                                val nextOrder = items.toList()
-                                                if (nextOrder != enabledStores) latestCommitOrder(nextOrder)
-                                            },
+                                            onDragEnd = ::finishDrag,
+                                            onDragCancel = ::finishDrag,
                                         )
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 DragHandleGlyph(
-                                    color = if (isDragging) scheme.primaryVariant else scheme.onSurfaceContainerVariant,
+                                    color = handleTint,
                                 )
                             }
                         }

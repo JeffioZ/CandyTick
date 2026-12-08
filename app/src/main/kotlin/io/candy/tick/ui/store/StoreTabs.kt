@@ -134,7 +134,7 @@ internal fun StoreTabs(
                 val source = remember { MutableInteractionSource() }
                 val press = remember { Animatable(0f) }
                 var focused by remember { mutableStateOf(false) }
-                LaunchedEffect(source) { collectPressTint(source, press) { focused = it } }
+                LaunchedEffect(source, motion) { collectPressTint(source, press, animated = motion) { focused = it } }
                 Box(
                     modifier = Modifier
                         .weight(1f)

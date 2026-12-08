@@ -182,19 +182,19 @@ internal fun RepoCard(
                                 if (motionEnabled) {
                                     (
                                         androidx.compose.animation.fadeIn(
-                                            androidx.compose.animation.core.tween(Motion.NAV, easing = Motion.Decelerate),
+                                            androidx.compose.animation.core.tween(Motion.MICRO, delayMillis = Motion.PRESS / 2, easing = Motion.Decelerate),
                                         ) + androidx.compose.animation.slideInVertically(
-                                            androidx.compose.animation.core.tween(Motion.NAV, easing = Motion.Decelerate),
+                                            androidx.compose.animation.core.tween(Motion.PHASE, delayMillis = Motion.PRESS / 2, easing = Motion.Decelerate),
                                         ) { it / 4 }
                                     ).togetherWith(
                                         androidx.compose.animation.fadeOut(
-                                            androidx.compose.animation.core.tween(Motion.PANEL),
+                                            androidx.compose.animation.core.tween(Motion.PRESS),
                                         ) + androidx.compose.animation.slideOutVertically(
-                                            androidx.compose.animation.core.tween(Motion.PANEL, easing = Motion.Decelerate),
+                                            androidx.compose.animation.core.tween(Motion.PRESS, easing = Motion.Decelerate),
                                         ) { -it / 4 },
                                     ).using(
                                         androidx.compose.animation.SizeTransform(clip = true) { _, _ ->
-                                            androidx.compose.animation.core.tween(Motion.NAV, easing = Motion.Decelerate)
+                                            androidx.compose.animation.core.tween(Motion.PHASE, easing = Motion.Decelerate)
                                         },
                                     )
                                 } else {
@@ -469,16 +469,16 @@ internal fun RepoCard(
                     // 底边与卡片高度同步生长/收缩——默认贴底时面板与卡底各自运动，
                     // 收起时"卡中卡"与卡身分离感（两个色块没一起收）
                     enter = if (motionEnabled) androidx.compose.animation.expandVertically(
-                        animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
+                        animationSpec = androidx.compose.animation.core.tween(Motion.PANEL, easing = Motion.Decelerate),
                         expandFrom = Alignment.Top,
                     ) + androidx.compose.animation.fadeIn(
-                        animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
+                        animationSpec = androidx.compose.animation.core.tween(Motion.MICRO),
                     ) else androidx.compose.animation.EnterTransition.None,
                     exit = if (motionEnabled) androidx.compose.animation.shrinkVertically(
-                        animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
+                        animationSpec = androidx.compose.animation.core.tween(Motion.PHASE, easing = Motion.Decelerate),
                         shrinkTowards = Alignment.Top,
                     ) + androidx.compose.animation.fadeOut(
-                        animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
+                        animationSpec = androidx.compose.animation.core.tween(Motion.PRESS),
                     ) else androidx.compose.animation.ExitTransition.None,
                 ) {
                     // 图层隔离：展开动画逐帧只改裁剪/尺寸，面板内容缓存在独立层

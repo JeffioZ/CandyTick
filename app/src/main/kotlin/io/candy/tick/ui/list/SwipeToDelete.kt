@@ -59,7 +59,7 @@ fun SwipeToDelete(
 ) {
     var offsetX by remember { mutableFloatStateOf(0f) }
     var overThreshold by remember { mutableStateOf(false) }
-    // 删除消散进度：1=常态；删除时动画到 0（卡片缩回 + 粒子迸散），LibChecker 式 hero 特效
+    // 删除消散进度：1=常态；删除时轻缩淡出到 0（克制工具风，无粒子特效）
     val dissolve = remember { Animatable(1f) }
     val scheme = MiuixTheme.colorScheme
     val haptic = LocalHapticFeedback.current
@@ -93,10 +93,8 @@ fun SwipeToDelete(
                         try {
                             if (motionEnabled) {
                                 if (deleting) {
-                                    // 删除：卡停在松手位置原地消散——不回位。回位动画方向与
-                                    // 手势相反（左滑松手后卡向右飞回再消失），且 300ms 消散对
-                                    // 220ms 回位的时长差会多出一段「位置停了还在淡」的两段感
-                                    dissolve.animateTo(0f, tween(Motion.PROGRESS))
+                                    // 删除：卡停在松手位置原地轻缩淡出——不回位，与手势方向一致且利落收尾
+                                    dissolve.animateTo(0f, tween(Motion.PHASE, easing = Motion.Decelerate))
                                 } else {
                                     animate(
                                         initialValue = offsetX,
@@ -178,6 +176,7 @@ fun SwipeToDelete(
             Box(
                 modifier = Modifier
                     .matchParentSize()
+                    .graphicsLayer { alpha = dissolve.value }
                     .squircleSurface(
                         color = when {
                             movingRight -> semantic.errorContainer
@@ -207,15 +206,15 @@ fun SwipeToDelete(
                 )
             }
         }
-        // 上层：内容随手势横移（负向 = 置顶方向）；删除时缩放淡出
+        // 上层：内容随手势横移（负向 = 置顶方向）；删除时克制轻缩淡出
         Box(
             modifier = Modifier
                 .offset { IntOffset(offsetX.roundToInt(), 0) }
                 .graphicsLayer {
                     val d = dissolve.value
                     alpha = d
-                    scaleX = 0.6f + 0.4f * d
-                    scaleY = 0.6f + 0.4f * d
+                    scaleX = 0.92f + 0.08f * d
+                    scaleY = 0.92f + 0.08f * d
                 },
         ) {
             content(Modifier.semantics {
@@ -228,34 +227,6 @@ fun SwipeToDelete(
                     })
                 }
             })
-        }
-        // 粒子层：删除消散时从卡片中心迸散（红/薄荷双色系，重力下坠），不随卡片缩放。
-        // dissolve 读取放在 draw 阶段——组合期的条件读取会让整个内容子树随动画每帧重组
-        val particleAccent = LocalCandySemanticColors.current.onErrorContainer
-        androidx.compose.foundation.Canvas(
-            modifier = Modifier
-                .matchParentSize()
-                .offset { IntOffset(offsetX.roundToInt(), 0) },
-        ) {
-            val value = dissolve.value
-            if (value >= 0.999f) return@Canvas
-            val p = 1f - value
-            val accent = particleAccent
-            val main = scheme.primaryVariant
-            repeat(22) { i ->
-                val angle = (i / 22f) * 2f * Math.PI + i * 2.399963f
-                val speed = 0.5f + ((i * 37) % 100) / 100f
-                val dist = size.minDimension * 0.62f * p * speed
-                val cx = center.x + kotlin.math.cos(angle).toFloat() * dist
-                val cy = center.y + kotlin.math.sin(angle).toFloat() * dist +
-                    size.height * 0.3f * p * p // 重力
-                drawCircle(
-                    color = if (i % 3 == 0) accent else main,
-                    radius = 3.dp.toPx() * (1f - p * 0.6f),
-                    center = androidx.compose.ui.geometry.Offset(cx, cy),
-                    alpha = (1f - p).coerceIn(0f, 1f),
-                )
-            }
         }
     }
 }

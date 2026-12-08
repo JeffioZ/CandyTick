@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -88,17 +89,17 @@ internal fun SortSheet(
                 val reverseAction = stringResource(if (ascending) R.string.sort_use_descending else R.string.sort_use_ascending)
                 val rowBg by animateColorAsState(
                     targetValue = if (isCurrent) selectedFill else selectedFill.copy(alpha = 0f),
-                    animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
+                    animationSpec = if (motionEnabled) tween(Motion.MICRO) else androidx.compose.animation.core.snap(),
                     label = "sortRowBg",
                 )
                 val rowBorder by animateColorAsState(
-                    targetValue = if (isCurrent) selectedBorder else Color.Transparent,
-                    animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
+                    targetValue = if (isCurrent) selectedBorder else selectedBorder.copy(alpha = 0f),
+                    animationSpec = if (motionEnabled) tween(Motion.MICRO) else androidx.compose.animation.core.snap(),
                     label = "sortRowBorder",
                 )
                 val titleColor by animateColorAsState(
                     targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
-                    animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
+                    animationSpec = if (motionEnabled) tween(Motion.MICRO) else androidx.compose.animation.core.snap(),
                     label = "sortTitleColor",
                 )
                 BasicComponent(
@@ -123,20 +124,34 @@ internal fun SortSheet(
                     titleColor = BasicComponentDefaults.titleColor(color = titleColor),
                     summary = sortSummary(mode, ascending, updatableCount),
                     endActions = {
-                        if (isCurrent) {
-                            val arrowRotation by animateFloatAsState(
-                                targetValue = if (ascending) 90f else -90f,
-                                animationSpec = tween(
-                                    durationMillis = if (motionEnabled) Motion.PANEL else 0,
-                                    easing = Motion.Decelerate,
-                                ),
+                        var lastAscending by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(ascending) }
+                        androidx.compose.runtime.SideEffect { if (isCurrent) lastAscending = ascending }
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = isCurrent,
+                            enter = if (motionEnabled) {
+                                androidx.compose.animation.fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
+                                    androidx.compose.animation.scaleIn(
+                                        tween(Motion.MICRO, easing = Motion.Decelerate),
+                                        initialScale = 0.85f,
+                                    )
+                            } else androidx.compose.animation.EnterTransition.None,
+                            exit = if (motionEnabled) {
+                                androidx.compose.animation.fadeOut(tween(Motion.PRESS)) +
+                                    androidx.compose.animation.scaleOut(tween(Motion.PRESS), targetScale = 0.85f)
+                            } else androidx.compose.animation.ExitTransition.None,
+                        ) {
+                            val arrowRotation = animateFloatAsState(
+                                targetValue = if (lastAscending) 90f else -90f,
+                                animationSpec = if (motionEnabled) {
+                                    tween(durationMillis = Motion.PANEL, easing = Motion.Decelerate)
+                                } else androidx.compose.animation.core.snap(),
                                 label = "sortArrowRotation",
                             )
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_back),
                                 contentDescription = null,
                                 tint = selectedAccent,
-                                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = arrowRotation },
+                                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = arrowRotation.value },
                             )
                         }
                     },

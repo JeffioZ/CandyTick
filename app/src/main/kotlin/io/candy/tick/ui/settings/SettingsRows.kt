@@ -161,8 +161,8 @@ internal fun SettingRow(
                     )
                 }
             } else {
-                var lastTrailing by remember { mutableStateOf(trailing) }
-                if (trailing != null) lastTrailing = trailing
+                val lastTrailing = remember { arrayOfNulls<(@Composable () -> Unit)>(1) }
+                if (trailing != null) lastTrailing[0] = trailing
                 val endKey = when {
                     trailing != null -> "trailing"
                     value != null -> "value:$value"
@@ -183,7 +183,7 @@ internal fun SettingRow(
                 ) { key ->
                     when {
                         key == "empty" -> Unit
-                        key == "trailing" -> lastTrailing?.let { slot ->
+                        key == "trailing" -> lastTrailing[0]?.let { slot ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Spacer(Modifier.width(12.dp))
                                 slot()

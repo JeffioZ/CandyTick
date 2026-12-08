@@ -1,5 +1,7 @@
 package io.candy.tick.ui.detail
 
+import io.candy.tick.ui.common.statusTextTransition
+
 import android.net.Uri
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
@@ -246,7 +248,6 @@ private fun ReleaseCard(
     var otherAssetsExpanded by rememberSaveable(release.tagName) { mutableStateOf(false) }
 
     val motion = rememberMotionEnabled()
-    val panelDur = if (motion) Motion.PANEL else 0
     val shownMarkdown = translatedBody ?: release.body
 
     CandyCard(modifier.fillMaxWidth()) {
@@ -282,12 +283,14 @@ private fun ReleaseCard(
                 )
                 AnimatedVisibility(
                     visible = notesExpanded,
-                    enter = expandVertically(
-                        animationSpec = tween(panelDur, easing = Motion.Decelerate),
-                    ) + fadeIn(animationSpec = tween(panelDur)),
-                    exit = shrinkVertically(
-                        animationSpec = tween(panelDur, easing = Motion.Decelerate),
-                    ) + fadeOut(animationSpec = tween(panelDur)),
+                    enter = if (motion) {
+                        expandVertically(animationSpec = tween(Motion.PANEL, easing = Motion.Decelerate)) +
+                            fadeIn(animationSpec = tween(Motion.MICRO))
+                    } else androidx.compose.animation.EnterTransition.None,
+                    exit = if (motion) {
+                        shrinkVertically(animationSpec = tween(Motion.PHASE, easing = Motion.Decelerate)) +
+                            fadeOut(animationSpec = tween(Motion.PRESS))
+                    } else androidx.compose.animation.ExitTransition.None,
                 ) {
                     Column(
                         modifier = Modifier
@@ -305,10 +308,12 @@ private fun ReleaseCard(
                         )
                         AnimatedVisibility(
                             visible = bodyTranslating,
-                            enter = expandVertically(tween(if (motion) Motion.PHASE else 0)) +
-                                fadeIn(tween(if (motion) Motion.PHASE else 0)),
-                            exit = shrinkVertically(tween(if (motion) Motion.PHASE else 0)) +
-                                fadeOut(tween(if (motion) Motion.PHASE else 0)),
+                            enter = if (motion) {
+                                expandVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
+                            } else androidx.compose.animation.EnterTransition.None,
+                            exit = if (motion) {
+                                shrinkVertically(tween(Motion.MICRO, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
+                            } else androidx.compose.animation.ExitTransition.None,
                         ) {
                             Row(
                                 modifier = Modifier
@@ -330,14 +335,11 @@ private fun ReleaseCard(
                         AnimatedContent(
                             targetState = shownMarkdown,
                             transitionSpec = {
-                                val enterDur = if (motion) Motion.PANEL else 0
-                                val exitDur = if (motion) Motion.MICRO else 0
-                                (
-                                    fadeIn(tween(enterDur)) + slideInVertically(
-                                        tween(enterDur, easing = Motion.Decelerate),
-                                    ) { 10 }
-                                ).togetherWith(fadeOut(tween(exitDur))).using(
-                                    SizeTransform(clip = false) { _, _ -> tween(enterDur) },
+                                statusTextTransition(
+                                    motion = motion,
+                                    sizeTransform = SizeTransform(clip = false) { _, _ ->
+                                        if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
+                                    },
                                 )
                             },
                             modifier = Modifier.graphicsLayer { alpha = bodyAlpha },
@@ -371,8 +373,12 @@ private fun ReleaseCard(
                 )
                 AnimatedVisibility(
                     visible = assetsExpanded,
-                    enter = expandVertically(tween(panelDur, easing = Motion.Decelerate)) + fadeIn(tween(panelDur)),
-                    exit = shrinkVertically(tween(panelDur, easing = Motion.Decelerate)) + fadeOut(tween(panelDur)),
+                    enter = if (motion) {
+                        expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
+                    } else androidx.compose.animation.EnterTransition.None,
+                    exit = if (motion) {
+                        shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
+                    } else androidx.compose.animation.ExitTransition.None,
                 ) {
                     Column(
                         modifier = Modifier
@@ -425,10 +431,14 @@ private fun ReleaseCard(
                                 )
                                 AnimatedVisibility(
                                     visible = otherAssetsExpanded,
-                                    enter = expandVertically(tween(panelDur, easing = Motion.Decelerate)) +
-                                        fadeIn(tween(panelDur)),
-                                    exit = shrinkVertically(tween(panelDur, easing = Motion.Decelerate)) +
-                                        fadeOut(tween(panelDur)),
+                                    enter = if (motion) {
+                                        expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) +
+                                            fadeIn(tween(Motion.MICRO))
+                                    } else androidx.compose.animation.EnterTransition.None,
+                                    exit = if (motion) {
+                                        shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) +
+                                            fadeOut(tween(Motion.PRESS))
+                                    } else androidx.compose.animation.ExitTransition.None,
                                 ) {
                                     OtherAssetsList(
                                         assets = release.otherAssets,

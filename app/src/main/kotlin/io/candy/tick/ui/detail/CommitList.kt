@@ -1,5 +1,7 @@
 package io.candy.tick.ui.detail
 
+import io.candy.tick.ui.common.statusTextTransition
+
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -219,7 +221,6 @@ private fun CommitSegmentedRow(
     val showTopDivider = position == CommitRowPosition.MIDDLE || position == CommitRowPosition.LAST
     val (pressSrc, pressColor) = rememberRowPressTint()
     val motion = rememberMotionEnabled()
-    val panelDur = if (motion) Motion.PANEL else 0
 
     val outlineColor = scheme.outline
     Column(
@@ -322,8 +323,12 @@ private fun CommitSegmentedRow(
             AnimatedContent(
                 targetState = shownTitle,
                 transitionSpec = {
-                    val spec = tween<Float>(if (motion) Motion.PHASE else 0)
-                    (fadeIn(spec) togetherWith fadeOut(spec)).using(SizeTransform(clip = false))
+                    statusTextTransition(
+                        motion = motion,
+                        sizeTransform = SizeTransform(clip = false) { _, _ ->
+                            if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
+                        },
+                    )
                 },
                 label = "commitTitleTranslate",
             ) { text ->
@@ -441,10 +446,10 @@ private fun CommitSegmentedRow(
                 AnimatedVisibility(
                     visible = bodyExpanded,
                     enter = if (motion) {
-                        expandVertically(tween(panelDur, easing = Motion.Decelerate)) + fadeIn(tween(panelDur))
+                        expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
                     } else androidx.compose.animation.EnterTransition.None,
                     exit = if (motion) {
-                        shrinkVertically(tween(panelDur, easing = Motion.Decelerate)) + fadeOut(tween(panelDur))
+                        shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
                     } else androidx.compose.animation.ExitTransition.None,
                 ) {
                     val shownBody = translatedTexts[body] ?: body

@@ -1,5 +1,7 @@
 package io.candy.tick.ui.detail
 
+import io.candy.tick.ui.common.statusTextTransition
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
@@ -228,7 +230,7 @@ internal fun LazyItemScope.HistoryFooter(
     } else {
         phase
     }
-    val duration = if (rememberMotionEnabled()) Motion.PHASE else 0
+    val motionEnabled = rememberMotionEnabled()
     val emptySpace = Modifier.fillParentMaxHeight(0.45f)
     AnimatedContent(
         targetState = shownPhase to displayedCount,
@@ -236,8 +238,12 @@ internal fun LazyItemScope.HistoryFooter(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.TopCenter,
         transitionSpec = {
-            (fadeIn(tween(duration)) togetherWith fadeOut(tween(duration)))
-                .using(SizeTransform { _, _ -> tween(duration, easing = Motion.Decelerate) })
+            statusTextTransition(
+                motion = motionEnabled,
+                sizeTransform = SizeTransform { _, _ ->
+                    if (motionEnabled) tween(Motion.PHASE, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
+                },
+            )
         },
         label = "historyFooter",
     ) { (visiblePhase, visibleCount) ->

@@ -579,10 +579,7 @@ internal fun StoreCheckDetailsSheet(
                                 AnimatedContent(
                                     targetState = statusPhase to statusIcon,
                                     contentKey = { it.first },
-                                    transitionSpec = {
-                                        val spec = tween<Float>(if (motion) Motion.MICRO else 0)
-                                        fadeIn(spec) togetherWith fadeOut(spec)
-                                    },
+                                    transitionSpec = { statusTextTransition(motion) },
                                     label = "storeCheckStatusIcon",
                                 ) { (phase, iconRes) ->
                                     Icon(
@@ -629,39 +626,50 @@ internal fun StoreCheckDetailsSheet(
                                 }
                             }
                         }
-                        if (isIncomplete && state.failedStores.isEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp)
-                                    .height(CandyStroke.Hairline)
-                                    .background(dividerColor),
-                            )
-                            Text(
-                                text = stringResource(R.string.store_check_retry_hint),
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = scheme.onSurfaceContainerVariant,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            )
+                        AnimatedVisibility(
+                            visible = isIncomplete && state.failedStores.isEmpty(),
+                            enter = if (motion) {
+                                expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
+                            } else EnterTransition.None,
+                            exit = if (motion) {
+                                shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
+                            } else ExitTransition.None,
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp)
+                                        .height(CandyStroke.Hairline)
+                                        .background(dividerColor),
+                                )
+                                Text(
+                                    text = stringResource(R.string.store_check_retry_hint),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = scheme.onSurfaceContainerVariant,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                )
+                            }
                         }
                     }
                     androidx.compose.animation.AnimatedVisibility(
                         visible = activeProgress != null,
                         enter = if (motion) fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) else EnterTransition.None,
-                        exit = if (motion) fadeOut(tween(Motion.MICRO)) else ExitTransition.None,
+                        exit = if (motion) fadeOut(tween(Motion.PRESS)) else ExitTransition.None,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .padding(start = 14.dp, end = 14.dp, bottom = 3.dp),
                         label = "storeCheckSheetBarVisibility",
                     ) {
-                        val ratio by animateFloatAsState(
-                            targetValue = lastProgressRatio,
+                        val displayProgressRatio = currentDetailProgressRatio ?: lastProgressRatio
+                        val ratio = animateFloatAsState(
+                            targetValue = displayProgressRatio,
                             animationSpec = if (motion) tween(Motion.PROGRESS, easing = LinearEasing) else snap(),
                             label = "storeCheckSheetBar",
                         )
                         LinearProgressIndicator(
-                            progress = ratio,
+                            progress = { ratio.value },
                             modifier = Modifier.fillMaxWidth().height(2.dp),
                         )
                     }
@@ -754,50 +762,64 @@ internal fun StoreCheckDetailsSheet(
                             }
                         }
 
-                        if (isIncomplete && state.failedStores.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp)
-                                    .height(CandyStroke.Hairline)
-                                    .background(dividerColor),
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 11.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                state.failedStores.forEach { (id, reason) ->
-                                    val name = StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } ?: id
-                                    val message = when (reason) {
-                                        "E-TIME" -> stringResource(R.string.store_sources_timed_out, name)
-                                        "E-NET" -> stringResource(R.string.store_sources_unreachable, name)
-                                        "E-DATA" -> stringResource(R.string.store_sources_unreadable, name)
-                                        else -> {
-                                            val base = stringResource(R.string.store_failed_sources, name)
-                                            if (reason?.startsWith("HTTP ") == true || reason?.startsWith("API ") == true) {
-                                                Feedback.withErrorCode(base, reason)
-                                            } else base
+                        var cachedFailedStores by remember { mutableStateOf(state.failedStores) }
+                        androidx.compose.runtime.SideEffect {
+                            if (state.failedStores.isNotEmpty()) cachedFailedStores = state.failedStores
+                        }
+                        AnimatedVisibility(
+                            visible = isIncomplete && state.failedStores.isNotEmpty(),
+                            enter = if (motion) {
+                                expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
+                            } else EnterTransition.None,
+                            exit = if (motion) {
+                                shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
+                            } else ExitTransition.None,
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp)
+                                        .height(CandyStroke.Hairline)
+                                        .background(dividerColor),
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    cachedFailedStores.forEach { (id, reason) ->
+                                        val name = StoreCatalog.descriptorOf(id)?.let { stringResource(it.nameRes) } ?: id
+                                        val message = when (reason) {
+                                            "E-TIME" -> stringResource(R.string.store_sources_timed_out, name)
+                                            "E-NET" -> stringResource(R.string.store_sources_unreachable, name)
+                                            "E-DATA" -> stringResource(R.string.store_sources_unreadable, name)
+                                            else -> {
+                                                val base = stringResource(R.string.store_failed_sources, name)
+                                                if (reason?.startsWith("HTTP ") == true || reason?.startsWith("API ") == true) {
+                                                    Feedback.withErrorCode(base, reason)
+                                                } else base
+                                            }
                                         }
-                                    }
-                                    Row(
-                                        verticalAlignment = Alignment.Top,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .padding(top = 6.dp)
-                                                .size(5.dp)
-                                                .clip(CircleShape)
-                                                .background(semantic.error),
-                                        )
-                                        Text(
-                                            text = message,
-                                            style = MiuixTheme.textStyles.footnote1,
-                                            color = scheme.onSurfaceContainerVariant,
-                                            modifier = Modifier.weight(1f),
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.Top,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .padding(top = 6.dp)
+                                                    .size(5.dp)
+                                                    .clip(CircleShape)
+                                                    .background(semantic.error),
+                                            )
+                                            Text(
+                                                text = message,
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = scheme.onSurfaceContainerVariant,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -862,7 +884,7 @@ internal fun StoreCheckDetailsSheet(
                     expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
                 } else EnterTransition.None,
                 exit = if (motion) {
-                    shrinkVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeOut(tween(Motion.MICRO))
+                    shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
                 } else ExitTransition.None,
                 label = "storeCheckRecheckAction",
             ) {
@@ -888,7 +910,7 @@ internal fun StoreCheckDetailsSheet(
                     expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
                 } else EnterTransition.None,
                 exit = if (motion) {
-                    shrinkVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeOut(tween(Motion.MICRO))
+                    shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
                 } else ExitTransition.None,
                 label = "storeCheckClearApks",
             ) {
@@ -975,17 +997,17 @@ internal fun StoreInstalledSortSheet(
                 val reverseAction = stringResource(if (effectiveAscending) R.string.sort_use_descending else R.string.sort_use_ascending)
                 val rowBg by androidx.compose.animation.animateColorAsState(
                     targetValue = if (isCurrent) selectedFill else selectedFill.copy(alpha = 0f),
-                    animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
+                    animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
                     label = "storeSortRowBg",
                 )
                 val rowBorder by androidx.compose.animation.animateColorAsState(
-                    targetValue = if (isCurrent) selectedBorder else Color.Transparent,
-                    animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
+                    targetValue = if (isCurrent) selectedBorder else selectedBorder.copy(alpha = 0f),
+                    animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
                     label = "storeSortRowBorder",
                 )
                 val titleColor by androidx.compose.animation.animateColorAsState(
                     targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
-                    animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
+                    animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
                     label = "storeSortTitleColor",
                 )
                 top.yukonga.miuix.kmp.basic.BasicComponent(
@@ -1010,13 +1032,24 @@ internal fun StoreInstalledSortSheet(
                     titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(color = titleColor),
                     summary = installedSortSummary(optionMode, effectiveAscending),
                     endActions = {
-                        if (isCurrent) {
-                            val arrowRotation by androidx.compose.animation.core.animateFloatAsState(
-                                targetValue = if (ascending) 90f else -90f,
-                                animationSpec = tween(
-                                    durationMillis = if (motionEnabled) Motion.PANEL else 0,
-                                    easing = Motion.Decelerate,
-                                ),
+                        var lastAscending by remember { mutableStateOf(effectiveAscending) }
+                        androidx.compose.runtime.SideEffect { if (isCurrent) lastAscending = effectiveAscending }
+                        AnimatedVisibility(
+                            visible = isCurrent,
+                            enter = if (motionEnabled) {
+                                fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
+                                    scaleIn(tween(Motion.MICRO, easing = Motion.Decelerate), initialScale = 0.85f)
+                            } else EnterTransition.None,
+                            exit = if (motionEnabled) {
+                                fadeOut(tween(Motion.PRESS)) +
+                                    androidx.compose.animation.scaleOut(tween(Motion.PRESS), targetScale = 0.85f)
+                            } else ExitTransition.None,
+                        ) {
+                            val arrowRotation = androidx.compose.animation.core.animateFloatAsState(
+                                targetValue = if (lastAscending) 90f else -90f,
+                                animationSpec = if (motionEnabled) {
+                                    tween(durationMillis = Motion.PANEL, easing = Motion.Decelerate)
+                                } else snap(),
                                 label = "storeSortArrowRotation",
                             )
                             Icon(
@@ -1025,7 +1058,7 @@ internal fun StoreInstalledSortSheet(
                                 tint = selectedAccent,
                                 modifier = Modifier
                                     .size(20.dp)
-                                    .graphicsLayer { rotationZ = arrowRotation },
+                                    .graphicsLayer { rotationZ = arrowRotation.value },
                             )
                         }
                     },
@@ -1094,17 +1127,17 @@ internal fun StoreInstalledFilterSheet(
                 val isCurrent = filter == selected
                 val rowBg by androidx.compose.animation.animateColorAsState(
                     targetValue = if (isCurrent) selectedFill else selectedFill.copy(alpha = 0f),
-                    animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
+                    animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
                     label = "storeFilterRowBg",
                 )
                 val rowBorder by androidx.compose.animation.animateColorAsState(
-                    targetValue = if (isCurrent) selectedBorder else Color.Transparent,
-                    animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
+                    targetValue = if (isCurrent) selectedBorder else selectedBorder.copy(alpha = 0f),
+                    animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
                     label = "storeFilterRowBorder",
                 )
                 val titleColor by androidx.compose.animation.animateColorAsState(
                     targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
-                    animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
+                    animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
                     label = "storeFilterTitleColor",
                 )
                 top.yukonga.miuix.kmp.basic.BasicComponent(

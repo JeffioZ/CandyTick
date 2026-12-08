@@ -818,11 +818,14 @@ private fun ReadmeDocumentCard(
     // 用上方同底色遮罩淡出替代在 WebView 本体套 graphicsLayer，避免硬件层与离屏合成层冲突导致闪烁/错位；
     // 切回已有 README 时等 allowWebView（页签动画落定）与 visualReady（Chromium 首帧光栅化完成）双就绪后再淡出
     val contentVisible = pageReady && allowWebView && webViewHolder.visualReady
-    val coverAlpha by animateFloatAsState(
+    val coverAlphaState = animateFloatAsState(
         targetValue = if (contentVisible) 0f else 1f,
-        animationSpec = tween(if (motion) Motion.MICRO else 0, easing = Motion.Decelerate),
+        animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),
         label = "readmeCoverAlpha",
     )
+    val showCover by remember(contentVisible) {
+        androidx.compose.runtime.derivedStateOf { !contentVisible || coverAlphaState.value > 0.001f }
+    }
     // 无缓存路径已在外层走过 100ms 宽限期，跨 doc == null → doc != null 持续保持骨架不断档；
     // 已有 pageReady 的文档切回时不闪骨架，仅以干净同色底遮罩柔和淡出
     var hadOuterPlaceholder by remember { mutableStateOf(showLoadingPlaceholder) }
@@ -905,10 +908,16 @@ private fun ReadmeDocumentCard(
         contentColor = scheme.onSurfaceContainer,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            val bannerEnter = if (motion) {
+                expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
+            } else androidx.compose.animation.EnterTransition.None
+            val bannerExit = if (motion) {
+                shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
+            } else androidx.compose.animation.ExitTransition.None
             AnimatedVisibility(
                 visible = inSubDoc && document != null,
-                enter = if (motion) expandVertically() + fadeIn() else androidx.compose.animation.EnterTransition.None,
-                exit = if (motion) shrinkVertically() + fadeOut() else androidx.compose.animation.ExitTransition.None,
+                enter = bannerEnter,
+                exit = bannerExit,
             ) {
                 document?.let { activeDoc ->
                     ReadmeSubDocHeader(
@@ -922,12 +931,20 @@ private fun ReadmeDocumentCard(
             }
             AnimatedVisibility(
                 visible = translateProgress != null,
-                enter = if (motion) expandVertically() + fadeIn() else androidx.compose.animation.EnterTransition.None,
-                exit = if (motion) shrinkVertically() + fadeOut() else androidx.compose.animation.ExitTransition.None,
+                enter = bannerEnter,
+                exit = bannerExit,
             ) {
                 var lastProg by remember { mutableStateOf(translateProgress) }
                 if (translateProgress != null) lastProg = translateProgress
                 lastProg?.let { (done, total) ->
+                    val rawProgress = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
+                    val smoothProgress = animateFloatAsState(
+                        targetValue = rawProgress,
+                        animationSpec = if (motion) {
+                            tween(Motion.PROGRESS, easing = androidx.compose.animation.core.LinearEasing)
+                        } else androidx.compose.animation.core.snap(),
+                        label = "readmeTranslateProgress",
+                    )
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -961,7 +978,7 @@ private fun ReadmeDocumentCard(
                             }
                         }
                         LinearProgressIndicator(
-                            progress = { if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f },
+                            progress = { smoothProgress.value },
                             colors = top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults.progressIndicatorColors(
                                 backgroundColor = scheme.outline,
                             ),
@@ -981,8 +998,8 @@ private fun ReadmeDocumentCard(
             }
             AnimatedVisibility(
                 visible = isStale,
-                enter = if (motion) expandVertically() + fadeIn() else androidx.compose.animation.EnterTransition.None,
-                exit = if (motion) shrinkVertically() + fadeOut() else androidx.compose.animation.ExitTransition.None,
+                enter = bannerEnter,
+                exit = bannerExit,
             ) {
                 Column(
                     modifier = Modifier
@@ -1069,12 +1086,12 @@ private fun ReadmeDocumentCard(
                 }
 
                 // 首次渲染或复挂光栅化就绪前用纯 Compose 同色遮罩覆盖并平滑淡出；就绪后立即移出组合树、零拦截触摸
-                if (!contentVisible || coverAlpha > 0.001f) {
+                if (showCover) {
                     val showReattachSkeleton = pageReady && webViewHolder.reattachCover
                     Box(
                         modifier = Modifier
                             .matchParentSize()
-                            .graphicsLayer { alpha = coverAlpha }
+                            .graphicsLayer { alpha = coverAlphaState.value }
                             .background(cardColor),
                     ) {
                         if (showSkeleton || showReattachSkeleton) {

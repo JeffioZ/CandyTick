@@ -217,9 +217,14 @@ private fun SyncFrequencyThumbnail(
     selected: Boolean,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val motionEnabled = rememberMotionEnabled()
     val thumbShape = RoundedCornerShape(VisualThumbCorner)
     val tileBg = visualPickerTileColor()
-    val fgColor = if (selected) scheme.primaryVariant else scheme.onSurface
+    val fgColor by androidx.compose.animation.animateColorAsState(
+        targetValue = if (selected) scheme.primaryVariant else scheme.onSurface,
+        animationSpec = if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),
+        label = "syncFreqThumbFg",
+    )
     val baseDensity = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1f)) {
         Box(
@@ -308,8 +313,13 @@ internal fun LanguagePickerSheet(
 @Composable
 private fun LanguageThumbnail(language: String, selected: Boolean) {
     val scheme = MiuixTheme.colorScheme
+    val motionEnabled = rememberMotionEnabled()
     val thumbShape = RoundedCornerShape(VisualThumbCorner)
-    val fgColor = if (selected) scheme.primaryVariant else scheme.onSurface
+    val fgColor by androidx.compose.animation.animateColorAsState(
+        targetValue = if (selected) scheme.primaryVariant else scheme.onSurface,
+        animationSpec = if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),
+        label = "langThumbFg",
+    )
     val tileBg = visualPickerTileColor()
     val baseDensity = LocalDensity.current
     // 缩略图内为图形化徽章（下方已有随系统缩放的可读标题），锁定 fontScale=1f 防大字号下挤碰裁切
@@ -364,12 +374,12 @@ private fun VisualPickerOption(
     val ringShape = RoundedCornerShape(VisualRingCorner)
     val ringColor by androidx.compose.animation.animateColorAsState(
         targetValue = if (selected) scheme.primaryVariant else scheme.primaryVariant.copy(alpha = 0f),
-        animationSpec = tween(if (motionEnabled) Motion.PHASE else 0),
+        animationSpec = if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),
         label = "visualPickerRing",
     )
     val labelColor by androidx.compose.animation.animateColorAsState(
         targetValue = if (selected) scheme.primaryVariant else scheme.onSurfaceContainer,
-        animationSpec = tween(if (motionEnabled) Motion.PHASE else 0),
+        animationSpec = if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),
         label = "visualPickerLabel",
     )
     val (press, pressColor) = io.candy.tick.ui.common.rememberRowPressTint(

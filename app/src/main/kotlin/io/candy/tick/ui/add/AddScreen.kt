@@ -366,10 +366,12 @@ private fun SearchContent(
                 MutableTransitionState(!motion).apply { targetState = true }
             }
             val offset = with(LocalDensity.current) { 8.dp.roundToPx() }
-            val duration = if (motion) Motion.PHASE else 0
             AnimatedVisibility(
                 visibleState = appear,
-                enter = fadeIn(tween(duration)) + slideInVertically(tween(duration)) { offset },
+                enter = if (motion) {
+                    fadeIn(tween(Motion.PHASE, easing = Motion.Decelerate)) +
+                        slideInVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) { offset }
+                } else androidx.compose.animation.EnterTransition.None,
             ) {
                 LazyColumn(
                     state = resultsScroll,

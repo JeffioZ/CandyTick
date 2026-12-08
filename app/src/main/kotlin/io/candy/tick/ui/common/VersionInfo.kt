@@ -5,7 +5,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -176,20 +175,17 @@ internal fun LinkedVersionSummary(remoteTag: String, local: String?, comparison:
     val labelStyle = MiuixTheme.textStyles.footnote1
     val measurer = rememberTextMeasurer()
     val labelWidth = rememberVersionLabelWidth(measurer, releaseLabel, installedLabel, labelStyle)
-    val duration = if (rememberMotionEnabled()) Motion.PHASE else 0
+    val motion = rememberMotionEnabled()
     Column(
         Modifier
             .fillMaxWidth()
             .longPressCopy(copyLabel, copyText)
-            .animateContentSize(tween(duration)),
+            .then(if (motion) Modifier.animateContentSize(tween(Motion.PHASE, easing = Motion.Decelerate)) else Modifier),
     ) {
         VersionRow(releaseLabel, remoteTag, labelWidth)
         AnimatedContent(
             targetState = local to comparison,
-            transitionSpec = {
-                val enter = fadeIn(tween(duration)) + slideInVertically(tween(duration)) { it / 8 }
-                (enter togetherWith fadeOut(tween(duration / 2))).using(null)
-            },
+            transitionSpec = { statusTextTransition(motion) },
             label = "linkedVersion",
         ) { (version, order) ->
             if (version != null) {

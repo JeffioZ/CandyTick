@@ -216,6 +216,7 @@ fun StoreUpdatesScreen(
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val searchFocus = remember { FocusRequester() }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     val currentTab = StoreFilterTab.entries[pagerState.currentPage]
@@ -225,6 +226,7 @@ fun StoreUpdatesScreen(
     val searchVisibility = remember { MutableTransitionState(searchActive) }.apply { targetState = searchActive }
     val clearSearch = clearTextFieldAction(searchFocus) { query = "" }
     fun closeSearch() {
+        focusManager.clearFocus(force = true)
         keyboard?.hide()
         query = ""
         showSearch = false
@@ -337,12 +339,12 @@ fun StoreUpdatesScreen(
                 AnimatedVisibility(
                     visible = searchAllowed,
                     enter = if (motionEnabled) {
-                        expandHorizontally(tween(Motion.PRESS), expandFrom = Alignment.Start, clip = false) +
+                        expandHorizontally(tween(Motion.PRESS, easing = Motion.Decelerate), expandFrom = Alignment.Start, clip = false) +
                             fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS))
                     } else EnterTransition.None,
                     exit = if (motionEnabled) {
-                        fadeOut(tween(Motion.MICRO)) +
-                            shrinkHorizontally(tween(Motion.PRESS, delayMillis = Motion.MICRO), shrinkTowards = Alignment.Start, clip = false)
+                        fadeOut(tween(Motion.PRESS)) +
+                            shrinkHorizontally(tween(Motion.PRESS, delayMillis = Motion.PRESS, easing = Motion.Decelerate), shrinkTowards = Alignment.Start, clip = false)
                     } else ExitTransition.None,
                 ) {
                     PressIconButton(
@@ -357,12 +359,12 @@ fun StoreUpdatesScreen(
                                 if (motionEnabled) {
                                     (
                                         fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2)) +
-                                            scaleIn(tween(Motion.PHASE, easing = Motion.Decelerate), initialScale = 0.78f) togetherWith
+                                            scaleIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2, easing = Motion.Decelerate), initialScale = 0.78f) togetherWith
                                             fadeOut(tween(Motion.PRESS)) +
                                             scaleOut(tween(Motion.PRESS), targetScale = 0.78f)
-                                        ).using(SizeTransform(clip = false))
+                                        ).using(null)
                                 } else {
-                                    EnterTransition.None togetherWith ExitTransition.None
+                                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
                                 }
                             },
                             label = "storeSearchToggle",
@@ -395,12 +397,12 @@ fun StoreUpdatesScreen(
                 AnimatedVisibility(
                     visible = hasSecondaryMoreActions,
                     enter = if (motionEnabled) {
-                        expandHorizontally(tween(Motion.PRESS), expandFrom = Alignment.Start, clip = false) +
+                        expandHorizontally(tween(Motion.PRESS, easing = Motion.Decelerate), expandFrom = Alignment.Start, clip = false) +
                             fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS))
                     } else EnterTransition.None,
                     exit = if (motionEnabled) {
-                        fadeOut(tween(Motion.MICRO)) +
-                            shrinkHorizontally(tween(Motion.PRESS, delayMillis = Motion.MICRO), shrinkTowards = Alignment.Start, clip = false)
+                        fadeOut(tween(Motion.PRESS)) +
+                            shrinkHorizontally(tween(Motion.PRESS, delayMillis = Motion.PRESS, easing = Motion.Decelerate), shrinkTowards = Alignment.Start, clip = false)
                     } else ExitTransition.None,
                 ) {
                     PressIconButton(
@@ -486,10 +488,16 @@ fun StoreUpdatesScreen(
                     AnimatedVisibility(
                         visibleState = searchVisibility,
                         enter = if (motionEnabled) {
-                            expandVertically(tween(Motion.PANEL)) + fadeIn(tween(Motion.PANEL))
+                            expandVertically(
+                                tween(Motion.PANEL, easing = Motion.Decelerate),
+                                expandFrom = Alignment.Top,
+                            ) + fadeIn(tween(Motion.PHASE, easing = Motion.Decelerate))
                         } else EnterTransition.None,
                         exit = if (motionEnabled) {
-                            shrinkVertically(tween(Motion.PANEL)) + fadeOut(tween(Motion.PANEL))
+                            shrinkVertically(
+                                tween(Motion.PHASE, easing = Motion.Decelerate),
+                                shrinkTowards = Alignment.Top,
+                            ) + fadeOut(tween(Motion.MICRO, easing = Motion.Decelerate))
                         } else ExitTransition.None,
                     ) {
                         CandyTextField(
@@ -510,8 +518,13 @@ fun StoreUpdatesScreen(
                         )
                         LaunchedEffect(searchActive) {
                             if (searchActive) {
-                                snapshotFlow { searchVisibility.isIdle }.first { it }
-                                if (lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                                snapshotFlow {
+                                    transition.currentState == androidx.compose.animation.EnterExitState.Visible &&
+                                        transition.targetState == androidx.compose.animation.EnterExitState.Visible &&
+                                        !transition.isRunning
+                                }.first { it }
+                                androidx.compose.runtime.withFrameNanos { }
+                                if (searchActive && lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED) {
                                     searchFocus.requestFocus()
                                 }
                             }
@@ -603,14 +616,16 @@ fun StoreUpdatesScreen(
                                             }
                                             else -> "info" to null
                                         }
-                                        StoreCheckSummaryCard(
-                                            state = state,
-                                            checking = checking,
-                                            progressFlow = vm.checkProgress,
-                                            onDetails = { showCheckDetails = true },
-                                            trailingActionKey = summaryActionEntry.first,
-                                            trailingAction = summaryActionEntry.second,
-                                        )
+                                        Box(modifier = tabJump.pageModifier(page)) {
+                                            StoreCheckSummaryCard(
+                                                state = state,
+                                                checking = checking,
+                                                progressFlow = vm.checkProgress,
+                                                onDetails = { showCheckDetails = true },
+                                                trailingActionKey = summaryActionEntry.first,
+                                                trailingAction = summaryActionEntry.second,
+                                            )
+                                        }
                                     }
                                 }
 
@@ -1022,8 +1037,9 @@ private fun StoreSummaryActionPill(
 ) {
     val pressSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
+    val motion = rememberMotionEnabled()
     val pillIndication = if (darkHighLuminance && dark) {
-        remember { io.candy.tick.ui.common.CandyIndication(color = Color.Black, maxAlpha = 0.14f) }
+        remember(motion) { io.candy.tick.ui.common.CandyIndication(color = Color.Black, maxAlpha = 0.14f, animated = motion) }
     } else {
         androidx.compose.foundation.LocalIndication.current
     }

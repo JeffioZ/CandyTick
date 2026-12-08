@@ -1,5 +1,7 @@
 package io.candy.tick.ui.detail
 
+import io.candy.tick.ui.common.statusTextTransition
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -139,7 +141,7 @@ private fun <T : Any> HeaderInfoSection(
     sectionKey: (T) -> String,
     content: @Composable (T) -> Unit,
 ) {
-    val duration = if (rememberMotionEnabled()) Motion.PHASE else 0
+    val motion = rememberMotionEnabled()
     AnimatedContent(
         targetState = value,
         contentKey = { it?.let(sectionKey) },
@@ -149,8 +151,12 @@ private fun <T : Any> HeaderInfoSection(
             if (initialState?.let(sectionKey) == targetState?.let(sectionKey)) {
                 (EnterTransition.None togetherWith ExitTransition.None).using(null)
             } else {
-                (fadeIn(tween(duration)) togetherWith fadeOut(tween(duration / 2)))
-                    .using(SizeTransform { _, _ -> tween(duration, easing = Motion.Decelerate) })
+                statusTextTransition(
+                    motion = motion,
+                    sizeTransform = SizeTransform { _, _ ->
+                        if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap()
+                    },
+                )
             }
         },
         label = "headerInfoSection",
@@ -272,9 +278,11 @@ internal fun HeaderCard(
                 AnimatedContent(
                     targetState = shownDescription,
                     transitionSpec = {
-                        val spec = tween<Float>(if (motion) Motion.PHASE else 0)
-                        (fadeIn(spec) togetherWith fadeOut(spec)).using(
-                            if (motion) SizeTransform(clip = false) else SizeTransform(clip = false) { _, _ -> snap() },
+                        statusTextTransition(
+                            motion = motion,
+                            sizeTransform = SizeTransform(clip = false) { _, _ ->
+                                if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap()
+                            },
                         )
                     },
                     label = "repoDescTranslate",
@@ -406,7 +414,7 @@ private fun LinkedAppRow(
     onUnlink: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val duration = if (rememberMotionEnabled()) Motion.PHASE else 0
+    val linkedMotion = rememberMotionEnabled()
     val suggested = link?.suggested == true
     val linked = link != null && !suggested
     val rowText = when {
@@ -430,8 +438,12 @@ private fun LinkedAppRow(
             targetState = rowText to suggested,
             contentAlignment = Alignment.CenterStart,
             transitionSpec = {
-                (fadeIn(tween(duration)) togetherWith fadeOut(tween(duration / 2)))
-                    .using(SizeTransform(clip = false) { _, _ -> tween(duration, easing = Motion.Decelerate) })
+                statusTextTransition(
+                    motion = linkedMotion,
+                    sizeTransform = SizeTransform(clip = false) { _, _ ->
+                        if (linkedMotion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap()
+                    },
+                )
             },
             label = "linkedAppLabel",
         ) { (text, isSuggested) ->

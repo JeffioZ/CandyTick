@@ -168,9 +168,9 @@ internal fun HomeShellScreen(
             transitionSpec = {
                 if (motion) {
                     (fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith
-                        fadeOut(tween(Motion.PRESS))).using(SizeTransform(clip = false))
+                        fadeOut(tween(Motion.PRESS))).using(null)
                 } else {
-                    EnterTransition.None togetherWith ExitTransition.None
+                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
                 }
             },
             label = "homeNavTab",

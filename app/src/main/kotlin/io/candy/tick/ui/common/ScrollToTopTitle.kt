@@ -71,7 +71,7 @@ internal fun ScrollToTopTitle(
     alignment: Alignment = Alignment.CenterStart,
     animateText: Boolean = false,
 ) {
-    val duration = if (animateText && rememberMotionEnabled()) Motion.PHASE else 0
+    val motion = rememberMotionEnabled()
     @Composable
     fun titleText(value: String) {
         Text(
@@ -94,8 +94,12 @@ internal fun ScrollToTopTitle(
                 targetState = text,
                 contentAlignment = alignment,
                 transitionSpec = {
-                    (fadeIn(tween(duration)) togetherWith fadeOut(tween(duration / 2)))
-                        .using(SizeTransform(clip = false) { _, _ -> tween(duration, easing = Motion.Decelerate) })
+                    statusTextTransition(
+                        motion = motion,
+                        sizeTransform = SizeTransform(clip = false) { _, _ ->
+                            if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
+                        },
+                    )
                 },
                 label = "scrollToTopTitle",
             ) { titleText(it) }

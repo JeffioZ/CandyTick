@@ -92,7 +92,7 @@ fun PrimaryButton(
     )
     // 深色主按钮本身是高明度主色底（深色字），按压应走黑色压暗而非全局白色提亮
     val buttonIndication = if (dark) {
-        remember { CandyIndication(color = Color.Black, maxAlpha = 0.14f) }
+        remember(motion) { CandyIndication(color = Color.Black, maxAlpha = 0.14f, animated = motion) }
     } else {
         LocalIndication.current
     }
@@ -192,21 +192,12 @@ private fun ButtonBusyContent(
                 targetState = busyText ?: text,
                 contentAlignment = Alignment.Center,
                 transitionSpec = {
-                    if (motion) {
-                        // 先快退再淡入，避免「检查更新」与「正在检查…」同位重叠产生重影；SizeTransform 用无回弹缓动
-                        (
-                            fadeIn(tween(115, delayMillis = 50, easing = Motion.Decelerate)) togetherWith
-                                fadeOut(tween(65))
-                            ).using(
-                            SizeTransform(clip = false) { _, _ ->
-                                tween(Motion.MICRO, easing = Motion.Decelerate)
-                            },
-                        )
-                    } else {
-                        (fadeIn(tween(0)) togetherWith fadeOut(tween(0))).using(
-                            SizeTransform(clip = false) { _, _ -> tween(0) },
-                        )
-                    }
+                    statusTextTransition(
+                        motion = motion,
+                        sizeTransform = SizeTransform(clip = false) { _, _ ->
+                            if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
+                        },
+                    )
                 },
                 label = "${label}RefreshLabel",
                 modifier = Modifier.weight(1f, fill = false),
@@ -225,9 +216,9 @@ private fun ButtonBusyContent(
         targetState = Triple(busyText, leadingIcon, text),
         contentAlignment = Alignment.Center,
         transitionSpec = {
-            val spec = tween<Float>(if (motion) Motion.MICRO else 0)
-            (fadeIn(spec) togetherWith fadeOut(spec)).using(
-                androidx.compose.animation.SizeTransform(clip = false) { _, _ ->
+            statusTextTransition(
+                motion = motion,
+                sizeTransform = SizeTransform(clip = false) { _, _ ->
                     if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
                 },
             )
@@ -286,8 +277,9 @@ fun DangerButton(
     modifier: Modifier = Modifier,
 ) {
     val semantic = io.candy.tick.ui.theme.LocalCandySemanticColors.current
+    val motion = rememberMotionEnabled()
     val buttonIndication = if (LocalDarkTheme.current) {
-        remember { CandyIndication(color = Color.Black, maxAlpha = 0.14f) }
+        remember(motion) { CandyIndication(color = Color.Black, maxAlpha = 0.14f, animated = motion) }
     } else {
         LocalIndication.current
     }

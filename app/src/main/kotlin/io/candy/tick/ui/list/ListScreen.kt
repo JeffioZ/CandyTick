@@ -278,9 +278,11 @@ fun ListScreen(
     var showSearch by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val searchVisibility = remember { MutableTransitionState(showSearch) }.apply { targetState = showSearch }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val clearSearch = clearTextFieldAction(searchFocus) { vm.setQuery("") }
     fun closeSearch() {
+        focusManager.clearFocus(force = true)
         keyboard?.hide()
         vm.setQuery("")
         showSearch = false
@@ -479,7 +481,7 @@ fun ListScreen(
                                                     (
                                                         fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2)) +
                                                             androidx.compose.animation.scaleIn(
-                                                                animationSpec = tween(Motion.PHASE, easing = Motion.Decelerate),
+                                                                animationSpec = tween(Motion.MICRO, delayMillis = Motion.PRESS / 2, easing = Motion.Decelerate),
                                                                 initialScale = 0.78f,
                                                             ) togetherWith
                                                             fadeOut(tween(Motion.PRESS)) +
@@ -487,9 +489,9 @@ fun ListScreen(
                                                                 animationSpec = tween(Motion.PRESS),
                                                                 targetScale = 0.78f,
                                                             )
-                                                        ).using(SizeTransform(clip = false))
+                                                        ).using(null)
                                                 } else {
-                                                    EnterTransition.None togetherWith ExitTransition.None
+                                                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
                                                 }
                                             },
                                             label = "searchToggle",
@@ -791,14 +793,16 @@ fun ListScreen(
                         androidx.compose.animation.AnimatedVisibility(
                             visibleState = searchVisibility,
                             enter = if (motionEnabled) androidx.compose.animation.expandVertically(
-                                animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
+                                animationSpec = androidx.compose.animation.core.tween(Motion.PANEL, easing = Motion.Decelerate),
+                                expandFrom = Alignment.Top,
                             ) + androidx.compose.animation.fadeIn(
-                                animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
+                                animationSpec = androidx.compose.animation.core.tween(Motion.PHASE, easing = Motion.Decelerate),
                             ) else EnterTransition.None,
                             exit = if (motionEnabled) androidx.compose.animation.shrinkVertically(
-                                animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
+                                animationSpec = androidx.compose.animation.core.tween(Motion.PHASE, easing = Motion.Decelerate),
+                                shrinkTowards = Alignment.Top,
                             ) + androidx.compose.animation.fadeOut(
-                                animationSpec = androidx.compose.animation.core.tween(Motion.PANEL),
+                                animationSpec = androidx.compose.animation.core.tween(Motion.MICRO, easing = Motion.Decelerate),
                             ) else ExitTransition.None,
                         ) {
                             io.candy.tick.ui.common.CandyTextField(
@@ -826,8 +830,13 @@ fun ListScreen(
                             )
                             LaunchedEffect(showSearch) {
                                 if (showSearch) {
-                                    snapshotFlow { searchVisibility.isIdle }.first { it }
-                                    if (lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                                    snapshotFlow {
+                                        transition.currentState == androidx.compose.animation.EnterExitState.Visible &&
+                                            transition.targetState == androidx.compose.animation.EnterExitState.Visible &&
+                                            !transition.isRunning
+                                    }.first { it }
+                                    androidx.compose.runtime.withFrameNanos { }
+                                    if (showSearch && lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED) {
                                         searchFocus.requestFocus()
                                     }
                                 }

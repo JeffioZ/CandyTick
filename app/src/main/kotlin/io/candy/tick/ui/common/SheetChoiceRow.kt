@@ -51,7 +51,11 @@ internal fun SheetChoiceRow(
             .clip(SheetChoiceRowShape)
             // 副标题到达时行高变化走 150 微档动画：标题位移从瞬跳变为平滑过渡
             // （分支选择器逐条到达的日期副标题曾「主标题跳一下」，真机反馈）
-            .then(if (motionEnabled) Modifier.animateContentSize(tween(Motion.MICRO)) else Modifier)
+            .then(
+                if (motionEnabled) {
+                    Modifier.animateContentSize(tween(Motion.MICRO, easing = Motion.Decelerate))
+                } else Modifier,
+            )
             .then(modifier),
         title = title,
         titleColor = BasicComponentDefaults.titleColor(color = titleColor),
@@ -77,20 +81,19 @@ internal fun OptionRow(label: String, selected: Boolean, summary: String? = null
     val selectedBorder = sheetSelectedRowBorderColor()
     val selectedAccent = sheetSelectedAccentColor()
     val motionEnabled = rememberMotionEnabled()
-    val dur = if (motionEnabled) Motion.MICRO else 0
     val rowBg by animateColorAsState(
         targetValue = if (selected) selectedFill else selectedFill.copy(alpha = 0f),
-        animationSpec = tween(dur),
+        animationSpec = if (motionEnabled) tween(Motion.MICRO) else androidx.compose.animation.core.snap(),
         label = "optionRowBg",
     )
     val rowBorder by animateColorAsState(
-        targetValue = if (selected) selectedBorder else Color.Transparent,
-        animationSpec = tween(dur),
+        targetValue = if (selected) selectedBorder else selectedBorder.copy(alpha = 0f),
+        animationSpec = if (motionEnabled) tween(Motion.MICRO) else androidx.compose.animation.core.snap(),
         label = "optionRowBorder",
     )
     val titleColor by animateColorAsState(
         targetValue = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
-        animationSpec = tween(dur),
+        animationSpec = if (motionEnabled) tween(Motion.MICRO) else androidx.compose.animation.core.snap(),
         label = "optionRowTitle",
     )
     SheetChoiceRow(
@@ -107,7 +110,20 @@ internal fun OptionRow(label: String, selected: Boolean, summary: String? = null
             )
             .semantics { this.selected = selected },
         endActions = {
-            if (selected) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = selected,
+                enter = if (motionEnabled) {
+                    androidx.compose.animation.fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
+                        androidx.compose.animation.scaleIn(
+                            tween(Motion.MICRO, easing = Motion.Decelerate),
+                            initialScale = 0.85f,
+                        )
+                } else androidx.compose.animation.EnterTransition.None,
+                exit = if (motionEnabled) {
+                    androidx.compose.animation.fadeOut(tween(Motion.PRESS)) +
+                        androidx.compose.animation.scaleOut(tween(Motion.PRESS), targetScale = 0.85f)
+                } else androidx.compose.animation.ExitTransition.None,
+            ) {
                 Icon(
                     imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
                     contentDescription = null,

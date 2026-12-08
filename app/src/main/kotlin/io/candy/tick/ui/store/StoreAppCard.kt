@@ -110,7 +110,7 @@ internal fun InstalledFilterBar(
     }
     val filterPress = remember { MutableInteractionSource() }
     val filterPressAnim = remember { Animatable(0f) }
-    LaunchedEffect(filterPress) { collectPressTint(filterPress, filterPressAnim) {} }
+    LaunchedEffect(filterPress, motion) { collectPressTint(filterPress, filterPressAnim, animated = motion) {} }
     val filterBg by animateColorAsState(
         targetValue = if (isCustomFilter) scheme.primaryContainer else scheme.surfaceContainerHigh,
         animationSpec = if (motion) tween(Motion.MICRO) else snap(),
@@ -143,7 +143,7 @@ internal fun InstalledFilterBar(
     val sortA11y = "${stringResource(R.string.sort_title)}: $sortFullLabel, $sortDirLabel"
     val sortPress = remember { MutableInteractionSource() }
     val sortPressAnim = remember { Animatable(0f) }
-    LaunchedEffect(sortPress) { collectPressTint(sortPress, sortPressAnim) {} }
+    LaunchedEffect(sortPress, motion) { collectPressTint(sortPress, sortPressAnim, animated = motion) {} }
     val sortBg by animateColorAsState(
         targetValue = if (isCustomSort) scheme.primaryContainer else scheme.surfaceContainerHigh,
         animationSpec = if (motion) tween(Motion.MICRO) else snap(),
@@ -317,8 +317,9 @@ private fun StoreCardActionButton(
         else -> scheme.onSecondary
     }
     val borderColor = if (enabled && tone == StoreCardActionTone.TONAL) scheme.primary.copy(alpha = 0.28f) else null
+    val motion = rememberMotionEnabled()
     val indication = if (enabled && tone == StoreCardActionTone.PRIMARY && dark) {
-        remember { CandyIndication(color = Color.Black, maxAlpha = 0.14f) }
+        remember(motion) { CandyIndication(color = Color.Black, maxAlpha = 0.14f, animated = motion) }
     } else {
         LocalIndication.current
     }
@@ -516,10 +517,10 @@ internal fun StoreAppCard(
                     contentAlignment = Alignment.CenterEnd,
                     transitionSpec = {
                         if (motion) {
-                            (fadeIn(tween(Motion.PANEL, delayMillis = 100, easing = Motion.Decelerate)) +
-                                scaleIn(tween(Motion.PANEL, delayMillis = 100, easing = Motion.Decelerate), initialScale = 0.95f))
-                                .togetherWith(fadeOut(tween(110)))
-                                .using(SizeTransform(clip = false) { _, _ -> tween(240, easing = Motion.Decelerate) })
+                            (fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2, easing = Motion.Decelerate)) +
+                                scaleIn(tween(Motion.PHASE, delayMillis = Motion.PRESS / 2, easing = Motion.Decelerate), initialScale = 0.94f))
+                                .togetherWith(fadeOut(tween(Motion.PRESS)))
+                                .using(SizeTransform(clip = false) { _, _ -> tween(Motion.PHASE, easing = Motion.Decelerate) })
                         } else {
                             (EnterTransition.None togetherWith ExitTransition.None).using(null)
                         }
