@@ -288,8 +288,8 @@ fun SyncDots(
                         }
                         val semantic = io.candy.tick.ui.theme.LocalCandySemanticColors.current
                         val tint = when {
-                            status.done.allFailed -> semantic.onErrorContainer
-                            status.done.failed > 0 -> scheme.onBackgroundVariant
+                            status.done.allFailed -> semantic.error
+                            status.done.failed > 0 -> semantic.warning
                             else -> scheme.primaryVariant
                         }
                         Icon(

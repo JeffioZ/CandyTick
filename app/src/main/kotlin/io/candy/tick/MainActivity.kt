@@ -220,7 +220,10 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             // 全局更新弹窗：挂在根 Scaffold 内，使用 OverlayBottomSheet 统一 L3 实底浮层
-                            io.candy.tick.ui.common.UpdateSheet(container.selfUpdater)
+                            io.candy.tick.ui.common.UpdateSheet(
+                                selfUpdater = container.selfUpdater,
+                                onOpenTokenSettings = { pendingNavTarget = RouteSettings(focusToken = true) },
+                            )
                         }
                         // 位于根 Scaffold 之上：浮层打开期间弹出的提示胶囊不被遮罩压住
                         io.candy.tick.ui.common.FeedbackHost()

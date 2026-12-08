@@ -503,13 +503,13 @@ internal fun LazyListScope.readmeSection(
         doc == null && state.readmeNotFound && !state.readmeLoading -> {
             item(key = "readme:empty", contentType = DetailViewModel.DetailTab.README) {
                 StatusPage(
-                    compact = true,
+                    icon = ImageVector.vectorResource(R.drawable.ic_book_open),
                     isError = false,
                     title = stringResource(R.string.readme_empty_title),
                     subtitle = stringResource(R.string.readme_empty_subtitle),
                     actionLabel = if (inSubDoc) stringResource(R.string.readme_back_to_main) else null,
                     onAction = if (inSubDoc) onResetToMain else null,
-                    modifier = contentModifier.fillMaxWidth().padding(vertical = 12.dp),
+                    modifier = contentModifier.fillParentMaxHeight(0.45f).fillMaxWidth().padding(vertical = 12.dp),
                 )
             }
         }
@@ -521,33 +521,16 @@ internal fun LazyListScope.readmeSection(
                 val title = state.readmeTargetPath?.let {
                     stringResource(R.string.readme_subdoc_load_failed, it)
                 } ?: stringResource(R.string.readme_load_failed)
-                Column(
-                    modifier = contentModifier.fillMaxWidth().padding(vertical = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    StatusPage(
-                        compact = true,
-                        isError = true,
-                        title = title,
-                        subtitle = sourceErrorText(err),
-                        actionLabel = stringResource(R.string.retry),
-                        onAction = onRetry,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (inSubDoc) {
-                        Spacer(Modifier.height(4.dp))
-                        io.candy.tick.ui.common.CompactTextAction(
-                            onClick = onResetToMain,
-                            alignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.readme_back_to_main),
-                                color = MiuixTheme.colorScheme.primaryVariant,
-                                style = MiuixTheme.textStyles.body2,
-                            )
-                        }
-                    }
-                }
+                StatusPage(
+                    isError = true,
+                    title = title,
+                    subtitle = sourceErrorText(err),
+                    actionLabel = stringResource(R.string.retry),
+                    onAction = onRetry,
+                    secondaryActionLabel = if (inSubDoc) stringResource(R.string.readme_back_to_main) else null,
+                    onSecondaryAction = if (inSubDoc) onResetToMain else null,
+                    modifier = contentModifier.fillParentMaxHeight(0.45f).fillMaxWidth().padding(vertical = 12.dp),
+                )
             }
         }
 

@@ -261,13 +261,19 @@ internal fun LazyItemScope.HistoryFooter(
                 }
                 HistoryFooterState.Failed -> {
                     val message = stringResource(if (commits) R.string.commits_load_failed else R.string.releases_load_failed)
+                    val err = if (commits) state.commitsError else state.releasesError
+                    val reason = err?.let { io.candy.tick.ui.common.sourceErrorText(it) }
                     val retryEnabled = failed && !loading && !reloading
                     if (visibleCount > 0) {
-                        InlineErrorRow(message, onRetry = onLoadMore, retryEnabled = retryEnabled)
+                        InlineErrorRow(reason ?: message, onRetry = onLoadMore, retryEnabled = retryEnabled)
                     } else {
                         StatusPage(
-                            isError = true, title = message,
-                            actionLabel = stringResource(R.string.retry), onAction = onLoadMore, actionEnabled = retryEnabled,
+                            isError = true,
+                            title = message,
+                            subtitle = reason,
+                            actionLabel = stringResource(R.string.retry),
+                            onAction = onLoadMore,
+                            actionEnabled = retryEnabled,
                         )
                     }
                 }

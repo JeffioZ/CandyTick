@@ -586,40 +586,13 @@ private fun ExpandedDetails(
                     color = scheme.onBackgroundVariant,
                 )
             }
-            showErrorRow -> Row(
-                // 首页展开区出错时仅展示干净的单行错误 + 重试（不与旧缓存提交/版本混排；完整缓存由详情页保留）
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_info),
-                    contentDescription = null,
-                    tint = semantic.error,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = stringResource(R.string.card_details_failed),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = semantic.onErrorContainer,
-                    modifier = Modifier.weight(1f),
-                )
-                if (onRetry != null) {
-                    CompactTextAction(
-                        onClick = onRetry,
-                        surface = scheme.surfaceContainerHigh,
-                        alignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.retry),
-                            style = MiuixTheme.textStyles.footnote1.copy(
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                            ),
-                            color = semantic.onErrorContainer,
-                        )
-                    }
-                }
-            }
+            showErrorRow -> io.candy.tick.ui.common.InlineErrorRow(
+                message = extras.error?.let { io.candy.tick.ui.common.sourceErrorText(it) }
+                    ?: stringResource(R.string.card_details_failed),
+                onRetry = onRetry,
+                showRetryLabel = true,
+                announce = false,
+            )
             showInitialLoading -> androidx.compose.foundation.layout.Box(
                 modifier = Modifier.height(16.dp), // 与替换后的提交行等高，加载→内容不跳
                 contentAlignment = Alignment.CenterStart,

@@ -82,7 +82,9 @@ private const val DATA_GROUP_INDEX = 4
 fun SettingsScreen(
     onBack: (() -> Unit)? = null,
     autoOpenImport: Boolean = false,
+    autoOpenToken: Boolean = false,
     importTriggerNonce: Int = 0,
+    tokenTriggerNonce: Int = 0,
     reselectSignal: Int = 0,
     onOpenStoreSettings: () -> Unit = {},
     onOpenLicenses: () -> Unit = {},
@@ -191,6 +193,28 @@ fun SettingsScreen(
             listState.scrollToItem(DATA_GROUP_INDEX)
             showImportDialog = true
             lastHandledImportNonce = importTriggerNonce
+        }
+    }
+    var tokenAutoOpened by rememberSaveable { mutableStateOf(false) }
+    if (autoOpenToken && !tokenAutoOpened) {
+        val entryTransition = androidx.navigation3.ui.LocalNavAnimatedContentScope.current.transition
+        val entrySettled = entryTransition.currentState == androidx.compose.animation.EnterExitState.Visible &&
+            entryTransition.targetState == androidx.compose.animation.EnterExitState.Visible
+        LaunchedEffect(entrySettled) {
+            if (!entrySettled) return@LaunchedEffect
+            vm.resetTokenDraft()
+            tokenVisible = false
+            showTokenDialog = true
+            tokenAutoOpened = true
+        }
+    }
+    var lastHandledTokenNonce by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(tokenTriggerNonce) {
+        if (tokenTriggerNonce > lastHandledTokenNonce) {
+            vm.resetTokenDraft()
+            tokenVisible = false
+            showTokenDialog = true
+            lastHandledTokenNonce = tokenTriggerNonce
         }
     }
 

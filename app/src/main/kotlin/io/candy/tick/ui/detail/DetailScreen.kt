@@ -100,6 +100,7 @@ fun DetailScreen(
     releaseTag: String? = null,
     onBack: () -> Unit,
     onRemoved: () -> Unit,
+    onOpenTokenSettings: (() -> Unit)? = null,
 ) {
     val stateKey = target.routeKey
     val app = LocalContext.current.applicationContext as CandyTickApp
@@ -990,6 +991,7 @@ fun DetailScreen(
                                     hasSavedDetails = state.snapshot != null,
                                     onRetry = vm::refresh,
                                     onDismiss = vm::dismissBanner,
+                                    onConfigureToken = onOpenTokenSettings,
                                 )
                             }
                         }

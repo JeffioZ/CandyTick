@@ -203,7 +203,6 @@
 
     <!-- 添加页 -->
     <string name="add_input_hint">Paste a link or search</string>
-    <string name="add_parse_error">Enter a GitHub repository URL or owner/repo</string>
     <string name="add_search_failed">Search failed</string>
     <string name="add_preview_failed">Couldn’t load repository details</string>
     <string name="add_search_empty">No repositories found</string>
@@ -685,7 +684,6 @@
     <string name="store_source_state_ok">Checked</string>
     <string name="store_source_state_failed">Failed</string>
     <string name="store_source_state_idle">Not checked</string>
-    <string name="store_reading_apps">Reading installed apps…</string>
     <string name="store_sources_timed_out">The update check for %1$s timed out. Try again later.</string>
     <string name="store_sources_unreachable">Couldn’t reach %1$s. Check your connection and try again.</string>
     <string name="store_sources_unreadable">Couldn’t read update info from %1$s. Try again later.</string>
@@ -813,4 +811,13 @@
     <string name="store_filter_user_desc">Apps you installed</string>
     <string name="store_filter_system_desc">Preinstalled system apps</string>
     <string name="store_filter_headless_desc">Background services without a launcher icon</string>
+    <string name="add_parse_error_title">Unrecognized repository address</string>
+    <string name="add_parse_error_examples">Enter owner/repo, a full GitHub repository URL, or search by keyword</string>
+    <string name="add_searching">Searching repositories…</string>
+    <string name="add_resolving_repo">Resolving repository…</string>
+    <string name="action_configure_token">Configure token</string>
+    <string name="store_search_empty_hint">Try a different app name or package name</string>
+    <string name="swipe_delete">Delete</string>
+    <string name="swipe_pin">Pin</string>
+    <string name="swipe_unpin">Unpin</string>
 </resources>

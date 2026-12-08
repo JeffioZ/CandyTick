@@ -76,7 +76,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import io.candy.tick.ui.common.rememberSkeletonPulseState
+import io.candy.tick.ui.common.skeletonBaseColor
+import io.candy.tick.ui.common.skeletonStaticAlpha
+import io.candy.tick.ui.detail.firstPagePlaceholderReady
+import io.candy.tick.ui.theme.CandyCard
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -546,6 +557,12 @@ fun StoreUpdatesScreen(
                         val pagePullState = if (hasPullRefresh) rememberPullToRefreshState() else null
                         val listTopPad = if (pageTab == StoreFilterTab.ALL_INSTALLED) 0.dp else 4.dp
                         val pageListContent: @Composable () -> Unit = {
+                            val initialScanPending = pageItems.isEmpty() && checking && state.lastCheckComplete == null &&
+                                (pageTab == StoreFilterTab.UPDATABLE || (pageTab == StoreFilterTab.ALL_INSTALLED && query.isBlank()))
+                            val showInitialSkeleton = firstPagePlaceholderReady(initialScanPending)
+                            val skeletonPulse = if (initialScanPending && showInitialSkeleton) {
+                                rememberSkeletonPulseState(motionEnabled)
+                            } else null
                             LazyColumn(
                                 state = pageListState,
                                 contentPadding = PaddingValues(
@@ -686,7 +703,17 @@ fun StoreUpdatesScreen(
                                     }
                                 }
 
-                                if (pageItems.isEmpty() && (pageTab != StoreFilterTab.UPDATABLE || state.lastCheckComplete == true || (!checking && state.lastCheckComplete == false))) {
+                                if (initialScanPending) {
+                                    if (showInitialSkeleton) {
+                                        items(4, key = { "store_skeleton_${pageTab.name}_$it" }) { index ->
+                                            StoreAppSkeletonCard(
+                                                pulseState = skeletonPulse,
+                                                announceLoading = index == 0,
+                                                modifier = tabJump.pageModifier(page),
+                                            )
+                                        }
+                                    }
+                                } else if (pageItems.isEmpty() && (pageTab != StoreFilterTab.UPDATABLE || state.lastCheckComplete == true || (!checking && state.lastCheckComplete == false))) {
                                     item(key = "empty_tab") {
                                         val jumpMod = tabJump.pageModifier(page)
                                         val emptyMod = if (motionEnabled && pageTab == StoreFilterTab.ALL_INSTALLED) {
@@ -727,14 +754,19 @@ fun StoreUpdatesScreen(
                                                     onAction = onOpenStoreSettings,
                                                     modifier = emptyMod.fillParentMaxHeight(0.68f).fillMaxWidth(),
                                                 )
+                                            } else if (query.isNotBlank()) {
+                                                StatusPage(
+                                                    icon = ImageVector.vectorResource(R.drawable.ic_search),
+                                                    title = stringResource(R.string.picker_no_match),
+                                                    subtitle = stringResource(R.string.store_search_empty_hint),
+                                                    actionLabel = stringResource(R.string.search_clear),
+                                                    onAction = clearSearch,
+                                                    modifier = emptyMod.fillParentMaxHeight(0.68f).fillMaxWidth(),
+                                                )
                                             } else {
                                                 StatusPage(
                                                     icon = ImageVector.vectorResource(R.drawable.ic_package),
-                                                    title = stringResource(when {
-                                                        query.isNotBlank() -> R.string.picker_no_match
-                                                        checking && state.lastCheckComplete == null -> R.string.store_reading_apps
-                                                        else -> R.string.store_empty_all
-                                                    }),
+                                                    title = stringResource(R.string.store_empty_all),
                                                     modifier = emptyMod.fillParentMaxHeight(0.68f).fillMaxWidth(),
                                                 )
                                             }
@@ -1081,6 +1113,84 @@ private fun StoreSummaryActionPill(
                 color = contentColor,
                 maxLines = 1,
                 softWrap = false,
+            )
+        }
+    }
+}
+
+/** 商店更新首次无缓存扫描骨架卡（与 StoreAppCard 同尺寸结构，共享呼吸时钟遵循 DESIGN.md §4.2） */
+@Composable
+private fun StoreAppSkeletonCard(
+    pulseState: androidx.compose.runtime.State<Float>?,
+    announceLoading: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val baseColor = skeletonBaseColor()
+    val staticAlpha = skeletonStaticAlpha()
+    val loadingDesc = stringResource(R.string.store_checking_empty_title)
+    CandyCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .clearAndSetSemantics {
+                if (announceLoading) {
+                    contentDescription = loadingDesc
+                    progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                }
+            },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .drawBehind {
+                        drawRoundRect(
+                            color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha),
+                            cornerRadius = CornerRadius(11.dp.toPx()),
+                        )
+                    },
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.52f)
+                        .heightIn(min = 14.dp)
+                        .drawBehind {
+                            drawRoundRect(
+                                color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha),
+                                cornerRadius = CornerRadius(8.dp.toPx()),
+                            )
+                        },
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.74f)
+                        .heightIn(min = 11.dp)
+                        .drawBehind {
+                            drawRoundRect(
+                                color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha),
+                                cornerRadius = CornerRadius(8.dp.toPx()),
+                            )
+                        },
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(width = 64.dp, height = 34.dp)
+                    .drawBehind {
+                        drawRoundRect(
+                            color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha),
+                            cornerRadius = CornerRadius(12.dp.toPx()),
+                        )
+                    },
             )
         }
     }

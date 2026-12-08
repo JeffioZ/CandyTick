@@ -267,7 +267,6 @@ private fun DiscoverCategoryPage(
             )
             "empty" -> StatusPage(
                 icon = ImageVector.vectorResource(R.drawable.ic_search),
-                compact = true,
                 title = stringResource(R.string.add_discover_empty),
                 actionLabel = stringResource(R.string.retry),
                 onAction = { onRetry(true) },
@@ -292,6 +291,7 @@ private fun DiscoverCategoryPage(
                                 message = stringResource(R.string.add_discover_stale_hint),
                                 onRetry = { onRetry(true) },
                                 showRetryLabel = true,
+                                isWarning = true,
                             )
                         }
                     }

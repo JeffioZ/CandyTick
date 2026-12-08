@@ -183,7 +183,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
    - 详情页与商店更新页的 `HorizontalPager` 与分段 Tab 双向联动；点击 Tab 跨多页跳转时走平滑短距切换，切换瞬间不销毁已加载的 `ReadmeWebView`。
 4. **列表交互：**
    - 列表排序/同步重排采用无回弹弹簧（`dampingRatio = 1f`, `stiffness = 260f`）。
-   - 左滑删除带明确阈值触觉反馈与平滑收拢，触发底部可撤销提示胶囊。
+   - 右滑删除、左滑置顶/取消置顶：带明确 42% 阈值触觉反馈、图标旁短文字标签渐显与平滑收拢，删除后触发底部可撤销提示胶囊。
 5. **低动效偏好（Reduce Motion）：**
    - 统一通过 `rememberMotionEnabled()` 监听 `Settings.Global.ANIMATOR_DURATION_SCALE != 0f`。
    - 关闭动画时：所有 `AnimatedVisibility` / `AnimatedContent` 退化为 `EnterTransition.None` / `ExitTransition.None` + `snap()`，骨架屏停止呼吸动画，开屏退场直接 `provider.remove()`。

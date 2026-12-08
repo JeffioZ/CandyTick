@@ -52,7 +52,10 @@ data object RouteHome : AppRoute
 data object RouteAdd : AppRoute
 
 @Serializable
-data class RouteSettings(val focusImport: Boolean = false) : AppRoute
+data class RouteSettings(
+    val focusImport: Boolean = false,
+    val focusToken: Boolean = false,
+) : AppRoute
 
 @Serializable
 data class RouteDetail(
@@ -170,8 +173,10 @@ fun AppNavHost(
                 if (motionEnabled) popTransform() else EnterTransition.None togetherWith ExitTransition.None
             },
             // 预测性返回：预览帧被系统按手势进度逐帧 seek——必须线性（缓动会让位移 ≠
-            // 手指，100% 行程下放大成「前段不动、后段猛冲」），与 pop 的缓动曲线分开
-            predictivePopTransitionSpec = { predTransform() },
+            // 手指，100% 行程下放大成「前段不动、后段猛冲」），与 pop 的缓动曲线分开；低动效模式下直切
+            predictivePopTransitionSpec = {
+                if (motionEnabled) predTransform() else EnterTransition.None togetherWith ExitTransition.None
+            },
             entryProvider = { key: NavKey ->
                 val content: @Composable (NavKey) -> Unit = { k ->
                     // 每页自备不透明背景（覆盖式转场前置）：背景画在页与页之间而非最外层，
@@ -220,6 +225,7 @@ fun AppNavHost(
                             is RouteSettings -> SettingsScreen(
                                 onBack = { goBackFrom(k) },
                                 autoOpenImport = k.focusImport,
+                                autoOpenToken = k.focusToken,
                                 onOpenStoreSettings = { openOrPopTo(RouteStoreSettings) },
                                 onOpenLicenses = { openOrPopTo(RouteOpenSourceLicenses) },
                             )
@@ -237,6 +243,7 @@ fun AppNavHost(
                             is RouteDetail -> DetailScreen(
                                 target = DetailTarget.Tracked(k.repoId),
                                 onBack = { goBackFrom(k) },
+                                onOpenTokenSettings = { openOrPopTo(RouteSettings(focusToken = true)) },
                                 onRemoved = {
                                     backStack.removeAll {
                                         (it is RouteDetail && it.repoId == k.repoId) ||
@@ -254,6 +261,7 @@ fun AppNavHost(
                                     provider = k.provider,
                                 ),
                                 onBack = { goBackFrom(k) },
+                                onOpenTokenSettings = { openOrPopTo(RouteSettings(focusToken = true)) },
                                 onRemoved = {
                                     backStack.removeAll {
                                         it == k || (k.repoId > 0L && it is RouteDetail && it.repoId == k.repoId)

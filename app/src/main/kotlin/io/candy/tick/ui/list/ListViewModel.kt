@@ -111,6 +111,7 @@ class ListViewModel(
         val commitsFailed: Boolean = false,
         val releasesFailed: Boolean = false,
         val releaseCheckOrder: Long = 0L,
+        val error: SourceError? = null,
     ) {
         val failed: Boolean get() = load == CardLoad.IDLE && (commitsFailed || releasesFailed)
     }
@@ -577,9 +578,12 @@ class ListViewModel(
                     val check = repository.beginReleaseCheck(repo.addedAt)
                     check to fetchPreview { repository.releases(id, 1) }
                 } else null
-                var commits = if (commitsJob != null) commitsJob.await() else old.commits
+                val commitsResult = commitsJob?.await()
+                var commits = if (commitsJob != null) commitsResult?.first else old.commits
+                var commitsError = if (commitsJob != null) commitsResult?.second else old.error.takeIf { old.commitsFailed }
                 val releaseResult = releasesJob?.await()
-                val releases = releaseResult?.second
+                val releases = releaseResult?.second?.first
+                val releasesError = releaseResult?.second?.second
                 while (cardJobs[id] === coroutineContext.job) {
                     val latest = repository.state.value
                     val tracked = latest.repos.firstOrNull { it.id == id } ?: return@launch
@@ -594,11 +598,19 @@ class ListViewModel(
                         // Only a new target can cause another read. Don't let a late preview move
                         // the repository's head backwards, and catch up if `/commits?page=1` lagged behind `lastCommitSha`.
                         requestedPreviewHead = head
-                        commits = fetchPreview { repository.previewCommitsAt(id, head) }
+                        val retryCommits = fetchPreview { repository.previewCommitsAt(id, head) }
+                        commits = retryCommits.first
+                        commitsError = retryCommits.second
                         continue
                     }
                     val order = releaseResult?.first?.order ?: 0L
                     val acceptReleaseResult = order > active.releaseCheckOrder
+                    val nextReleasesFailed = if (acceptReleaseResult) releases == null else active.releasesFailed
+                    val nextError = when {
+                        commits == null -> commitsError
+                        nextReleasesFailed -> if (acceptReleaseResult) releasesError else active.error
+                        else -> null
+                    }
                     val updated = CardExtras(
                         addedAt = repo.addedAt,
                         commitBranch = branch,
@@ -611,8 +623,9 @@ class ListViewModel(
                             }
                         } else active.latestRelease,
                         commitsFailed = commits == null,
-                        releasesFailed = if (acceptReleaseResult) releases == null else active.releasesFailed,
+                        releasesFailed = nextReleasesFailed,
                         releaseCheckOrder = if (acceptReleaseResult) order else active.releaseCheckOrder,
+                        error = nextError,
                     )
                     if (!updated.failed && !stale) silentLoaded.value += id
                     cards.value += id to updated
@@ -627,12 +640,14 @@ class ListViewModel(
         return job
     }
 
-    private suspend fun <T> fetchPreview(fetch: suspend () -> T): T? = try {
-        fetch()
+    private suspend fun <T> fetchPreview(fetch: suspend () -> T): Pair<T?, SourceError?> = try {
+        fetch() to null
     } catch (cancelled: CancellationException) {
         throw cancelled
+    } catch (e: io.candy.tick.data.SourceException) {
+        null to e.error
     } catch (_: Exception) {
-        null
+        null to null
     }
 
     /** 乐观删除 + 撤销事件（Snackbar）；撤销 restore 不需要恢复下载会话 */

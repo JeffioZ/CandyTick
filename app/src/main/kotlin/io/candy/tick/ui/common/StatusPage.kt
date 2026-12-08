@@ -52,11 +52,12 @@ internal fun InlineErrorRow(
     showRetryLabel: Boolean = false,
     announce: Boolean = true,
     actionLabel: String? = null,
+    isWarning: Boolean = false,
 ) {
-    val scheme = MiuixTheme.colorScheme
     val semantic = LocalCandySemanticColors.current
-    val errorBg = semantic.errorContainer
-    val errorFg = semantic.onErrorContainer
+    val errorBg = if (isWarning) semantic.warningContainer else semantic.errorContainer
+    val errorFg = if (isWarning) semantic.warning else semantic.onErrorContainer
+    val iconTint = if (isWarning) semantic.warning else semantic.error
     Row(
         // 圆角与内衬同卡内按压块（10dp 圆角、8dp 内衬）：图标落在所在卡片的文字线上
         modifier = Modifier.fillMaxWidth()
@@ -68,7 +69,7 @@ internal fun InlineErrorRow(
         Icon(
             imageVector = ImageVector.vectorResource(R.drawable.ic_info),
             contentDescription = null,
-            tint = semantic.error,
+            tint = iconTint,
             modifier = Modifier.size(16.dp),
         )
         Text(
@@ -118,6 +119,9 @@ fun StatusPage(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     actionEnabled: Boolean = true,
+    primaryAction: Boolean = !compact,
+    secondaryActionLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
     val semantic = LocalCandySemanticColors.current
@@ -176,7 +180,19 @@ fun StatusPage(
         }
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(if (compact) 10.dp else 16.dp))
-            SecondaryButton(text = actionLabel, onClick = onAction, enabled = actionEnabled)
+            if (primaryAction) {
+                PrimaryButton(text = actionLabel, onClick = onAction, enabled = actionEnabled)
+            } else {
+                SecondaryButton(text = actionLabel, onClick = onAction, enabled = actionEnabled)
+            }
+        }
+        if (secondaryActionLabel != null && onSecondaryAction != null) {
+            Spacer(Modifier.height(4.dp))
+            LinkText(
+                text = secondaryActionLabel,
+                onClick = onSecondaryAction,
+                alignment = Alignment.Center,
+            )
         }
     }
 }
@@ -210,6 +226,7 @@ fun ErrorBanner(
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onConfigureToken: (() -> Unit)? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
     val semantic = LocalCandySemanticColors.current
@@ -236,8 +253,10 @@ fun ErrorBanner(
     ) {
         // 左徽章（32+12=44dp）+ 两枚按钮（96dp）+ 间隔（8dp）= 148dp；大字体或窄窗时操作钮换行靠右。
         val minTextWidth = 156.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-        if (maxWidth - 148.dp < minTextWidth) {
-            Column(Modifier.fillMaxWidth()) {
+        val narrowLayout = maxWidth - 148.dp < minTextWidth
+        val tokenAction = onConfigureToken?.takeIf { limited != null }
+        Column(Modifier.fillMaxWidth()) {
+            if (narrowLayout) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(end = BannerButtonInset),
                     verticalAlignment = Alignment.CenterVertically,
@@ -246,14 +265,42 @@ fun ErrorBanner(
                     ErrorBannerBadge(buttonColor, accentColor)
                     ErrorBannerMessage(title, hint, titleColor, Modifier.weight(1f))
                 }
-                ErrorBannerActions(onRetry, onDismiss, buttonColor, accentColor, Modifier.align(Alignment.End))
-            }
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ErrorBannerBadge(buttonColor, accentColor)
-                Spacer(Modifier.width(12.dp))
-                ErrorBannerMessage(title, hint, titleColor, Modifier.weight(1f).padding(end = 8.dp))
-                ErrorBannerActions(onRetry, onDismiss, buttonColor, accentColor)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (tokenAction != null) {
+                        CompactTextAction(onClick = tokenAction, surface = panel) {
+                            Text(
+                                text = stringResource(R.string.action_configure_token),
+                                style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
+                                color = accentColor,
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.width(1.dp))
+                    }
+                    ErrorBannerActions(onRetry, onDismiss, buttonColor, accentColor)
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ErrorBannerBadge(buttonColor, accentColor)
+                    Spacer(Modifier.width(12.dp))
+                    ErrorBannerMessage(title, hint, titleColor, Modifier.weight(1f).padding(end = 8.dp))
+                    ErrorBannerActions(onRetry, onDismiss, buttonColor, accentColor)
+                }
+                if (tokenAction != null) {
+                    Box(modifier = Modifier.padding(start = 44.dp)) {
+                        CompactTextAction(onClick = tokenAction, surface = panel) {
+                            Text(
+                                text = stringResource(R.string.action_configure_token),
+                                style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
+                                color = accentColor,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

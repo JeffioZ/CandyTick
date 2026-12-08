@@ -48,7 +48,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -660,6 +662,7 @@ internal fun StoreAppCard(
                             text = stringResource(R.string.store_32bit_warning),
                             style = MiuixTheme.textStyles.footnote1,
                             color = semantic.warning,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
                     }
                     StoreCardFooterPhase.FAILED -> {
@@ -682,6 +685,7 @@ internal fun StoreAppCard(
                                 text = msg,
                                 style = MiuixTheme.textStyles.footnote1,
                                 color = semantic.error,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             )
                         }
                     }

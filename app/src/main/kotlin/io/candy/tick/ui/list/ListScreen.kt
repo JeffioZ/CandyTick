@@ -127,6 +127,7 @@ fun ListScreen(
     onOpenSettings: () -> Unit,
     onOpenImport: () -> Unit,
     onOpenStoreUpdates: () -> Unit = {},
+    onOpenTokenSettings: () -> Unit = onOpenSettings,
     embeddedInBottomNav: Boolean = false,
     reselectSignal: Int = 0,
     extraBottomPadding: Dp = 0.dp,
@@ -572,9 +573,22 @@ fun ListScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 // 内容切换（空态 ⇄ 列表）：始终延伸至屏顶（y=0），通过 contentTopPad 平滑为搜索框让位，
-                // 避免收起搜索时列表视口瞬跳一个顶栏高度导致羽化 ↔ 模糊两段式割裂。
+                // 并使用克制淡入淡出衔接空态与列表，避免删光或清空搜索时硬闪切换。
                 // 语义修复保留：判空只看 items（此前含 !refreshing，空列表下拉刷新会闪切）
-                if (state.items.isEmpty()) {
+                AnimatedContent(
+                    targetState = state.items.isEmpty(),
+                    transitionSpec = {
+                        if (motionEnabled) {
+                            (fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith
+                                fadeOut(tween(Motion.PRESS))).using(null)
+                        } else {
+                            (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                        }
+                    },
+                    label = "homeEmptyOrList",
+                    modifier = Modifier.fillMaxSize(),
+                ) { isEmpty ->
+                if (isEmpty) {
                     val emptyHome: @Composable () -> Unit = {
                         BoxWithConstraints(Modifier.fillMaxSize()) {
                             val viewport = Modifier.fillMaxWidth()
@@ -594,6 +608,7 @@ fun ListScreen(
                                 val topGap = contentTopPad + 8.dp
                                 var cardHeightPx by remember { mutableIntStateOf(0) }
                                 val cardReserve = with(LocalDensity.current) { cardHeightPx.toDp() }
+                                val emptyTopPad = if (embeddedInBottomNav) contentTopPad else 0.dp
                                 Column(modifier = viewport) {
                                     if (!embeddedInBottomNav) {
                                         Box(Modifier.onSizeChanged { cardHeightPx = it.height }) {
@@ -611,7 +626,7 @@ fun ListScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .heightIn(min = (viewportHeight - cardReserve).coerceAtLeast(0.dp))
-                                            .padding(bottom = bottomPad + extraBottomPadding),
+                                            .padding(top = emptyTopPad, bottom = bottomPad + extraBottomPadding + 28.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         EmptyState(
@@ -693,6 +708,7 @@ fun ListScreen(
                                             hasSavedDetails = state.items.any { it.error != null && it.snapshot != null },
                                             onRetry = { refresh(checkAppUpdates = false) },
                                             onDismiss = vm::clearBanner,
+                                            onConfigureToken = { leaveHome(onOpenTokenSettings) },
                                             modifier = Modifier.padding(top = 6.dp),
                                         )
                                     }
@@ -753,6 +769,7 @@ fun ListScreen(
                         }
                         }
                     }
+                }
                 }
                 // 顶栏/搜索框统一 L0 不变色 + 下沿 20dp 柔和羽化，下拉刷新期间自动关闭羽化避免遮挡指示器
                 Box(

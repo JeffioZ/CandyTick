@@ -101,7 +101,7 @@ internal fun StorageStatusHost(store: AppStateStore, content: @Composable () -> 
                 InlineErrorRow(message, onRetry = retry, retryEnabled = showBanner && !retrying, showRetryLabel = true)
             }
         }
-        Box(Modifier.fillMaxSize().recalculateWindowInsets()) { content() }
+        Box(Modifier.weight(1f).fillMaxWidth().recalculateWindowInsets()) { content() }
     }
     CandySheet(
         show = pending && !minimized,

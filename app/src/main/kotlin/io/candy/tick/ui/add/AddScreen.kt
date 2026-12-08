@@ -1,11 +1,17 @@
 package io.candy.tick.ui.add
 
 import android.content.ClipboardManager
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import io.candy.tick.ui.detail.firstPagePlaceholderReady
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -77,7 +83,6 @@ import io.candy.tick.data.model.DiscoverCategory
 import io.candy.tick.data.RepoInfo
 import io.candy.tick.ui.common.CandyTextField
 import io.candy.tick.ui.common.FooterText
-import io.candy.tick.ui.common.InlineErrorRow
 import io.candy.tick.ui.common.InputLimits
 import io.candy.tick.ui.common.LoadingDots
 import io.candy.tick.ui.common.Motion
@@ -261,27 +266,6 @@ fun AddScreen(
                     .fillMaxWidth()
                     .focusRequester(inputFocus),
             )
-            androidx.compose.animation.AnimatedVisibility(
-                visible = state.parseError,
-                enter = if (animateScroll) {
-                    androidx.compose.animation.expandVertically(
-                        tween(Motion.PANEL, easing = Motion.Decelerate),
-                        expandFrom = Alignment.Top,
-                    ) + fadeIn(tween(Motion.MICRO))
-                } else androidx.compose.animation.EnterTransition.None,
-                exit = if (animateScroll) {
-                    androidx.compose.animation.shrinkVertically(
-                        tween(Motion.PHASE, easing = Motion.Decelerate),
-                        shrinkTowards = Alignment.Top,
-                    ) + androidx.compose.animation.fadeOut(tween(Motion.PRESS))
-                } else androidx.compose.animation.ExitTransition.None,
-            ) {
-                InlineErrorRow(
-                    message = stringResource(R.string.add_parse_error),
-                    onRetry = null,
-                )
-            }
-
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 SearchContent(
                     state = state,
@@ -292,6 +276,7 @@ fun AddScreen(
                     },
                     iconRevision = iconRevision,
                     extraBottomPadding = extraBottomPadding + bottomPad,
+                    onClearInput = clearTextFieldAction(inputFocus) { vm.onInput("") },
                     onRetry = vm::submit,
                     onRetryDirect = vm::retryDirectMatch,
                     onSelectDiscoverCategory = vm::selectDiscoverCategory,
@@ -304,6 +289,25 @@ fun AddScreen(
     }
 }
 
+private sealed interface AddContentPhase {
+    val key: String
+    data object DirectGrace : AddContentPhase { override val key = "direct-grace" }
+    data object DirectLoading : AddContentPhase { override val key = "direct-loading" }
+    data class DirectFailed(val error: io.candy.tick.data.SourceError) : AddContentPhase { override val key = "direct-failed" }
+    data class DirectLoaded(val info: RepoInfo) : AddContentPhase { override val key = "direct-loaded" }
+    data object SearchGrace : AddContentPhase { override val key = "search-grace" }
+    data object Searching : AddContentPhase { override val key = "searching" }
+    data class SearchError(val error: io.candy.tick.data.SourceError) : AddContentPhase { override val key = "search-error" }
+    data class SearchResults(
+        val repositories: List<RepoInfo>,
+        val isComplete: Boolean,
+        val scroll: LazyListState,
+    ) : AddContentPhase { override val key = "search-results" }
+    data object SearchEmpty : AddContentPhase { override val key = "search-empty" }
+    data object ParseError : AddContentPhase { override val key = "parse-error" }
+    data object Discover : AddContentPhase { override val key = "discover" }
+}
+
 @Composable
 private fun SearchContent(
     state: AddViewModel.UiState,
@@ -312,6 +316,7 @@ private fun SearchContent(
     onReleaseDiscoverListState: (LazyListState) -> Unit,
     iconRevision: Int,
     extraBottomPadding: Dp = 0.dp,
+    onClearInput: () -> Unit,
     onRetry: () -> Unit,
     onRetryDirect: () -> Unit,
     onSelectDiscoverCategory: (DiscoverCategory) -> Unit,
@@ -319,18 +324,62 @@ private fun SearchContent(
     onRetryDiscover: (DiscoverCategory, Boolean) -> Unit,
     onPick: (RepoInfo) -> Unit,
 ) {
-    when {
-        state.directMatch !is AddViewModel.DirectMatchState.Idle -> when (val direct = state.directMatch) {
-            AddViewModel.DirectMatchState.Loading -> Box(
-                modifier = Modifier.fillMaxSize(),
+    val motion = rememberMotionEnabled()
+    val directLoadingReady = firstPagePlaceholderReady(state.directMatch is AddViewModel.DirectMatchState.Loading)
+    val searchLoadingReady = firstPagePlaceholderReady(state.searching)
+    val currentPhase: AddContentPhase = when {
+        state.directMatch is AddViewModel.DirectMatchState.Loading ->
+            if (directLoadingReady) AddContentPhase.DirectLoading else AddContentPhase.DirectGrace
+        state.directMatch is AddViewModel.DirectMatchState.Failed ->
+            AddContentPhase.DirectFailed(state.directMatch.error)
+        state.directMatch is AddViewModel.DirectMatchState.Loaded ->
+            AddContentPhase.DirectLoaded(state.directMatch.info)
+        state.searching ->
+            if (searchLoadingReady) AddContentPhase.Searching else AddContentPhase.SearchGrace
+        state.searchError != null ->
+            AddContentPhase.SearchError(state.searchError)
+        resultsScroll != null ->
+            AddContentPhase.SearchResults(state.results.repositories, state.results.isComplete, resultsScroll)
+        state.searched -> AddContentPhase.SearchEmpty
+        state.parseError -> AddContentPhase.ParseError
+        else -> AddContentPhase.Discover
+    }
+    AnimatedContent(
+        targetState = currentPhase,
+        contentKey = { it.key },
+        transitionSpec = {
+            if (!motion || targetState is AddContentPhase.DirectGrace || targetState is AddContentPhase.SearchGrace) {
+                (EnterTransition.None togetherWith ExitTransition.None).using(null)
+            } else {
+                (fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith
+                    fadeOut(tween(Motion.PRESS))).using(null)
+            }
+        },
+        label = "addSearchContent",
+        modifier = Modifier.fillMaxSize(),
+    ) { phase ->
+        when (phase) {
+            AddContentPhase.DirectGrace, AddContentPhase.SearchGrace -> Box(Modifier.fillMaxSize())
+            AddContentPhase.DirectLoading -> Box(
+                modifier = Modifier.fillMaxSize().padding(bottom = extraBottomPadding),
                 contentAlignment = Alignment.Center,
             ) {
-                LoadingDots(dotSize = 5.dp)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    LoadingDots(dotSize = 5.dp, contentDescription = null)
+                    Text(
+                        text = stringResource(R.string.add_resolving_repo),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onBackgroundVariant,
+                    )
+                }
             }
-            is AddViewModel.DirectMatchState.Failed -> StatusPage(
+            is AddContentPhase.DirectFailed -> StatusPage(
                 isError = true,
                 title = stringResource(R.string.add_preview_failed),
-                subtitle = sourceErrorText(direct.error),
+                subtitle = sourceErrorText(phase.error),
                 actionLabel = stringResource(R.string.retry),
                 onAction = onRetryDirect,
                 modifier = Modifier
@@ -339,102 +388,124 @@ private fun SearchContent(
                     .wrapContentHeight()
                     .padding(top = 16.dp, bottom = 16.dp + extraBottomPadding),
             )
-            is AddViewModel.DirectMatchState.Loaded -> Column(
+            is AddContentPhase.DirectLoaded -> Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = 32.dp + extraBottomPadding),
             ) {
                 RepoResultCard(
-                    info = direct.info,
-                    linkedPackage = state.resultPackages[direct.info.githubId],
+                    info = phase.info,
+                    linkedPackage = state.resultPackages[phase.info.githubId],
                     iconRevision = iconRevision,
-                    subscribed = direct.info.githubId in state.subscribedIds,
+                    subscribed = phase.info.githubId in state.subscribedIds,
                     onPick = onPick,
                 )
             }
-            AddViewModel.DirectMatchState.Idle -> Unit
-        }
-        state.searching -> Box(
-            // 搜索等待：dots 居中于结果区（避免左上小点+大片空白的失衡构图）
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            LoadingDots(dotSize = 5.dp)
-        }
-        state.searchError != null -> StatusPage(
-            isError = true,
-            title = stringResource(R.string.add_search_failed),
-            subtitle = sourceErrorText(state.searchError),
-            actionLabel = stringResource(R.string.retry),
-            onAction = onRetry,
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .wrapContentHeight()
-                .padding(top = 16.dp, bottom = 16.dp + extraBottomPadding),
-        )
-        resultsScroll != null -> {
-            val motion = rememberMotionEnabled()
-            val appear = remember(resultsScroll) {
-                MutableTransitionState(!motion).apply { targetState = true }
-            }
-            val offset = with(LocalDensity.current) { 8.dp.roundToPx() }
-            AnimatedVisibility(
-                visibleState = appear,
-                enter = if (motion) {
-                    fadeIn(tween(Motion.PHASE, easing = Motion.Decelerate)) +
-                        slideInVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) { offset }
-                } else androidx.compose.animation.EnterTransition.None,
+            AddContentPhase.Searching -> Box(
+                // 搜索等待：dots + 说明居中于结果区（100ms 宽限期防闪，明确反馈正在搜索）
+                modifier = Modifier.fillMaxSize().padding(bottom = extraBottomPadding),
+                contentAlignment = Alignment.Center,
             ) {
-                LazyColumn(
-                    state = resultsScroll,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .topEdgeFeather(progress = { topFeatherProgress(resultsScroll) }),
-                    contentPadding = PaddingValues(bottom = 32.dp + extraBottomPadding),
-                    verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(state.results.repositories, key = { it.githubId }) { info ->
-                        RepoResultCard(
-                            info = info,
-                            linkedPackage = state.resultPackages[info.githubId],
-                            iconRevision = iconRevision,
-                            subscribed = info.githubId in state.subscribedIds,
-                            onPick = onPick,
-                        )
-                    }
-                    item(key = "search-end") {
-                        val label = if (state.results.isComplete) R.plurals.footer_search_complete else R.plurals.footer_search_results
-                        FooterText(label, state.results.repositories.size)
+                    LoadingDots(dotSize = 5.dp, contentDescription = null)
+                    Text(
+                        text = stringResource(R.string.add_searching),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onBackgroundVariant,
+                    )
+                }
+            }
+            is AddContentPhase.SearchError -> StatusPage(
+                isError = true,
+                title = stringResource(R.string.add_search_failed),
+                subtitle = sourceErrorText(phase.error),
+                actionLabel = stringResource(R.string.retry),
+                onAction = onRetry,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .wrapContentHeight()
+                    .padding(top = 16.dp, bottom = 16.dp + extraBottomPadding),
+            )
+            is AddContentPhase.SearchResults -> {
+                val appear = remember(phase.scroll) {
+                    MutableTransitionState(!motion).apply { targetState = true }
+                }
+                val offset = with(LocalDensity.current) { 8.dp.roundToPx() }
+                AnimatedVisibility(
+                    visibleState = appear,
+                    enter = if (motion) {
+                        fadeIn(tween(Motion.PHASE, easing = Motion.Decelerate)) +
+                            slideInVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) { offset }
+                    } else EnterTransition.None,
+                ) {
+                    LazyColumn(
+                        state = phase.scroll,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .topEdgeFeather(progress = { topFeatherProgress(phase.scroll) }),
+                        contentPadding = PaddingValues(bottom = 32.dp + extraBottomPadding),
+                        verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
+                    ) {
+                        items(phase.repositories, key = { it.githubId }) { info ->
+                            RepoResultCard(
+                                info = info,
+                                linkedPackage = state.resultPackages[info.githubId],
+                                iconRevision = iconRevision,
+                                subscribed = info.githubId in state.subscribedIds,
+                                onPick = onPick,
+                            )
+                        }
+                        item(key = "search-end") {
+                            val label = if (phase.isComplete) R.plurals.footer_search_complete else R.plurals.footer_search_results
+                            FooterText(label, phase.repositories.size)
+                        }
                     }
                 }
             }
+            AddContentPhase.SearchEmpty -> StatusPage(
+                icon = ImageVector.vectorResource(R.drawable.ic_search),
+                title = stringResource(R.string.add_search_empty),
+                subtitle = stringResource(R.string.add_search_empty_hint),
+                actionLabel = stringResource(R.string.search_clear),
+                onAction = onClearInput,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .wrapContentHeight()
+                    .padding(top = 16.dp, bottom = 16.dp + extraBottomPadding),
+            )
+            AddContentPhase.ParseError -> StatusPage(
+                icon = ImageVector.vectorResource(R.drawable.ic_link),
+                isError = true,
+                title = stringResource(R.string.add_parse_error_title),
+                subtitle = stringResource(R.string.add_parse_error_examples),
+                actionLabel = stringResource(R.string.search_clear),
+                onAction = onClearInput,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .wrapContentHeight()
+                    .padding(top = 16.dp, bottom = 16.dp + extraBottomPadding),
+            )
+            AddContentPhase.Discover -> AddDiscoverSection(
+                discover = state.discover,
+                discoverPackages = state.discoverPackages,
+                subscribedIds = state.subscribedIds,
+                onActiveListStateChange = onActiveDiscoverListState,
+                onReleaseListState = onReleaseDiscoverListState,
+                iconRevision = iconRevision,
+                extraBottomPadding = extraBottomPadding,
+                onSelectCategory = onSelectDiscoverCategory,
+                onShuffle = onShuffleDiscover,
+                onRetry = onRetryDiscover,
+                onPick = onPick,
+            )
         }
-        state.searched -> StatusPage(
-            icon = ImageVector.vectorResource(R.drawable.ic_search),
-            title = stringResource(R.string.add_search_empty),
-            subtitle = stringResource(R.string.add_search_empty_hint),
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .wrapContentHeight()
-                .padding(top = 16.dp, bottom = 16.dp + extraBottomPadding),
-        )
-        state.parseError -> Unit
-        else -> AddDiscoverSection(
-            discover = state.discover,
-            discoverPackages = state.discoverPackages,
-            subscribedIds = state.subscribedIds,
-            onActiveListStateChange = onActiveDiscoverListState,
-            onReleaseListState = onReleaseDiscoverListState,
-            iconRevision = iconRevision,
-            extraBottomPadding = extraBottomPadding,
-            onSelectCategory = onSelectDiscoverCategory,
-            onShuffle = onShuffleDiscover,
-            onRetry = onRetryDiscover,
-            onPick = onPick,
-        )
     }
 }
 

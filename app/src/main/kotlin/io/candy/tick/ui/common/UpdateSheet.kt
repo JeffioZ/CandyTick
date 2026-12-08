@@ -101,7 +101,10 @@ private data class VersionBannerData(
 )
 
 @Composable
-fun UpdateSheet(selfUpdater: SelfUpdater) {
+fun UpdateSheet(
+    selfUpdater: SelfUpdater,
+    onOpenTokenSettings: (() -> Unit)? = null,
+) {
     val state by selfUpdater.state.collectAsStateWithLifecycle()
     val releaseMeta by selfUpdater.releaseMeta.collectAsStateWithLifecycle()
     val localChangelog by selfUpdater.localChangelog.collectAsStateWithLifecycle()
@@ -385,9 +388,23 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
                                     isError = true,
                                     title = stringResource(R.string.changelog_load_failed),
                                     subtitle = sourceErrorText(slot.error),
-                                    actionLabel = if (slot.error is SourceError.RateLimited) null else stringResource(R.string.retry),
-                                    onAction = if (slot.error is SourceError.RateLimited) null else {
-                                        { runManualCheck(toastUpToDate = false) }
+                                    actionLabel = when {
+                                        slot.error is SourceError.RateLimited && onOpenTokenSettings != null ->
+                                            stringResource(R.string.action_configure_token)
+                                        slot.error is SourceError.RateLimited -> null
+                                        else -> stringResource(R.string.retry)
+                                    },
+                                    onAction = when {
+                                        slot.error is SourceError.RateLimited && onOpenTokenSettings != null -> {
+                                            {
+                                                show = false
+                                                onOpenTokenSettings()
+                                            }
+                                        }
+                                        slot.error is SourceError.RateLimited -> null
+                                        else -> {
+                                            { runManualCheck(toastUpToDate = false) }
+                                        }
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -453,6 +470,7 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
                             phase is SelfUpdater.State.Downloading -> DownloadProgress(
                                 progress = phase.progress,
                                 sizeBytes = activeSizeBytes ?: 0L,
+                                onCancel = { selfUpdater.cancelDownload() },
                                 trackColor = if (io.candy.tick.ui.theme.LocalDarkTheme.current) {
                                     MiuixTheme.colorScheme.surfaceContainer
                                 } else {
@@ -548,8 +566,17 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
                                         onClick = { runAction { selfUpdater.manualCheck() } },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
-                                    // 限流：立即重试只会再吃 403，文案已说明稍后再试
-                                    SelfUpdater.Reason.RATE_LIMITED -> Unit
+                                    // 限流：立即重试只会再吃 403，引导一键前往配置令牌提升限额
+                                    SelfUpdater.Reason.RATE_LIMITED -> if (onOpenTokenSettings != null) {
+                                        SecondaryButton(
+                                            text = stringResource(R.string.action_configure_token),
+                                            onClick = {
+                                                show = false
+                                                onOpenTokenSettings()
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
                                 }
                             }
 

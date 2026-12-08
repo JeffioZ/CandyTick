@@ -110,6 +110,7 @@ internal fun HomeShellScreen(
     var discoverReselect by rememberSaveable { mutableIntStateOf(0) }
     var settingsReselect by rememberSaveable { mutableIntStateOf(0) }
     var settingsImportNonce by rememberSaveable { mutableIntStateOf(0) }
+    var settingsTokenNonce by rememberSaveable { mutableIntStateOf(0) }
     val stateHolder = rememberSaveableStateHolder()
 
     BackHandler(enabled = selectedTab != HomeNavTab.REPOS) {
@@ -186,6 +187,10 @@ internal fun HomeShellScreen(
                             settingsImportNonce++
                             selectedTab = HomeNavTab.SETTINGS
                         },
+                        onOpenTokenSettings = {
+                            settingsTokenNonce++
+                            selectedTab = HomeNavTab.SETTINGS
+                        },
                         onOpenStoreUpdates = { selectedTab = HomeNavTab.STORE },
                         embeddedInBottomNav = true,
                         reselectSignal = reposReselect,
@@ -208,6 +213,7 @@ internal fun HomeShellScreen(
                     HomeNavTab.SETTINGS -> SettingsScreen(
                         onBack = null,
                         importTriggerNonce = settingsImportNonce,
+                        tokenTriggerNonce = settingsTokenNonce,
                         reselectSignal = settingsReselect,
                         onOpenStoreSettings = onOpenStoreSettings,
                         onOpenLicenses = onOpenLicenses,

@@ -113,12 +113,14 @@ class DetailViewModel(
         val commitsLoading: Boolean = false,
         val commitsEnd: Boolean = false,
         val commitsFailed: Boolean = false,
+        val commitsError: SourceError? = null,
         val commitsPagingPaused: Boolean = false,
         val releases: List<ReleaseRecord> = emptyList(),
         val requestedRelease: ReleaseRecord? = null,
         val releasesLoading: Boolean = false,
         val releasesEnd: Boolean = false,
         val releasesFailed: Boolean = false,
+        val releasesError: SourceError? = null,
         val releasesPagingPaused: Boolean = false,
         // page1 重载进行中（仅 refresh 触发）：footer 用它压掉与刷新头重复的小点，
         // 完成即清。翻页加载（load-more）不走这个标记，小点照常
@@ -155,7 +157,7 @@ class DetailViewModel(
             readme = null, readmeLoading = false, readmeReloading = false,
             readmeNotFound = false, readmeError = null, readmeStale = false,
             readmeStack = emptyList(), readmeTargetPath = null, readmeTargetRef = null, pendingReadmeAnchor = null,
-            commits = emptyList(), commitsEnd = false, commitsFailed = false, commitsPagingPaused = false,
+            commits = emptyList(), commitsEnd = false, commitsFailed = false, commitsError = null, commitsPagingPaused = false,
             commitsLoading = false, commitsReloading = syncing,
             banner = banner?.takeUnless { it == SourceError.BranchUnavailable },
         )
@@ -276,9 +278,9 @@ class DetailViewModel(
                 readmeNotFound = if (applyPullReadme) next.readmeNotFound else shown.readmeNotFound,
                 readmeError = if (applyPullReadme) next.readmeError else shown.readmeError,
                 readmeStale = if (applyPullReadme) next.readmeStale else shown.readmeStale,
-                commits = next.commits, commitsEnd = next.commitsEnd, commitsFailed = next.commitsFailed,
+                commits = next.commits, commitsEnd = next.commitsEnd, commitsFailed = next.commitsFailed, commitsError = next.commitsError,
                 commitsLoading = next.commitsLoading, commitsReloading = next.commitsReloading, commitsPagingPaused = next.commitsPagingPaused,
-                releases = next.releases, releasesEnd = next.releasesEnd, releasesFailed = next.releasesFailed,
+                releases = next.releases, releasesEnd = next.releasesEnd, releasesFailed = next.releasesFailed, releasesError = next.releasesError,
                 releasesLoading = next.releasesLoading, releasesReloading = next.releasesReloading, releasesPagingPaused = next.releasesPagingPaused,
             )
         } else {
@@ -896,10 +898,10 @@ class DetailViewModel(
                 if (releases != null) releasesGen++
                 it.copy(
                     commits = commits?.rows ?: it.commits, commitsEnd = commits?.end ?: it.commitsEnd,
-                    commitsFailed = commits == null && it.commitsFailed, commitsLoading = commits == null && it.commitsLoading,
+                    commitsFailed = commits == null && it.commitsFailed, commitsError = if (commits == null) it.commitsError else null, commitsLoading = commits == null && it.commitsLoading,
                     commitsPagingPaused = commits == null && it.commitsPagingPaused,
                     releases = releases?.rows ?: it.releases, releasesEnd = releases?.end ?: it.releasesEnd,
-                    releasesFailed = releases == null && it.releasesFailed, releasesLoading = releases == null && it.releasesLoading,
+                    releasesFailed = releases == null && it.releasesFailed, releasesError = if (releases == null) it.releasesError else null, releasesLoading = releases == null && it.releasesLoading,
                     releasesPagingPaused = releases == null && it.releasesPagingPaused,
                 ).withManualRefresh(requested = true)
             }
@@ -1013,6 +1015,7 @@ class DetailViewModel(
             val cache = if (page == 1 && tracked != null) DetailHistoryCache.pages(tracked) else null
             val request = cache?.let { ++it.commitRequest }
             var unavailable = false
+            var failureError: SourceError? = null
             val data = try {
                 if (tracked != null) {
                     repository.commits(tracked.id, page)
@@ -1027,8 +1030,10 @@ class DetailViewModel(
                 throw e
             } catch (e: io.candy.tick.data.SourceException) {
                 unavailable = explicitBranch != null && e.error == SourceError.BranchUnavailable
+                failureError = e.error
                 null
             } catch (_: Exception) {
+                failureError = SourceError.NetworkUnreachable
                 null
             }
             if (gen != commitsGen) return@launch
@@ -1042,7 +1047,7 @@ class DetailViewModel(
                     commits = result.rows,
                     commitsLoading = false, commitsReloading = false,
                     commitsPagingPaused = commitCursor.pagingPaused && !result.end,
-                    commitsFailed = data == null, commitsEnd = result.end,
+                    commitsFailed = data == null, commitsError = if (data == null) failureError else null, commitsEnd = result.end,
                     // 任一页加载成功即证明配额可用：滞留的限流横幅随之收起（不再等下一轮仓库刷新）
                     banner = when {
                         unavailable -> SourceError.BranchUnavailable
@@ -1066,6 +1071,7 @@ class DetailViewModel(
             val tracked = trackedId?.let { rid -> repository.state.value.repos.firstOrNull { it.id == rid } }
             val cache = if (page == 1 && tracked != null) DetailHistoryCache.pages(tracked) else null
             val request = cache?.let { ++it.releaseRequest }
+            var releaseFailureError: SourceError? = null
             val data = try {
                 if (tracked != null) {
                     repository.releases(tracked.id, page)
@@ -1078,7 +1084,11 @@ class DetailViewModel(
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (e: io.candy.tick.data.SourceException) {
+                releaseFailureError = e.error
+                null
             } catch (_: Exception) {
+                releaseFailureError = SourceError.NetworkUnreachable
                 null
             }
             if (gen != releasesGen) return@launch
@@ -1098,7 +1108,7 @@ class DetailViewModel(
                     releases = result.rows,
                     releasesLoading = false, releasesReloading = false,
                     releasesPagingPaused = releaseCursor.pagingPaused && !result.end,
-                    releasesFailed = data == null, releasesEnd = result.end,
+                    releasesFailed = data == null, releasesError = if (data == null) releaseFailureError else null, releasesEnd = result.end,
                     // 同 loadCommits：加载成功即证明配额可用，限流横幅收起
                     banner = if (data != null && it.banner is SourceError.RateLimited) null else it.banner,
                 ).withManualRefresh()

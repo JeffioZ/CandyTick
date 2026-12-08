@@ -566,44 +566,15 @@ fun StoreSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (shownExcluded.isEmpty()) {
-                Column(
+                io.candy.tick.ui.common.StatusPage(
+                    icon = ImageVector.vectorResource(R.drawable.ic_hide),
+                    compact = true,
+                    title = stringResource(R.string.store_settings_excluded_empty),
+                    subtitle = stringResource(R.string.store_settings_excluded_empty_desc),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    val iconShape = RoundedCornerShape(14.dp)
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(iconShape)
-                            .background(scheme.surfaceContainerHigh, iconShape)
-                            .border(CandyStroke.Hairline, scheme.outline, iconShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_hide),
-                            contentDescription = null,
-                            tint = scheme.onSurfaceContainerVariant,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.store_settings_excluded_empty),
-                        style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
-                        color = scheme.onSurfaceContainer,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text = stringResource(R.string.store_settings_excluded_empty_desc),
-                        style = MiuixTheme.textStyles.footnote1.copy(
-                            lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
-                        ),
-                        color = scheme.onSurfaceContainerVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                }
+                        .padding(vertical = 20.dp),
+                )
             } else {
                 val listShape = RoundedCornerShape(CandyRadius.Control)
                 val sortedExcluded = remember(shownExcluded, excludedLabels) {

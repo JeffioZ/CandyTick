@@ -14,7 +14,9 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
@@ -84,6 +86,7 @@ class SelfUpdater(
 
     private val updateDir = File(context.filesDir, "updates")
     private val operations = Mutex()
+    @Volatile private var activeDownloadJob: Job? = null
     /** 本进程内静默安装失败过的 tag：worker 不再对其反复补装（每次失败都会发一次「点击安装」通知） */
     @Volatile private var installFailedTag: String? = null
     private val _state = MutableStateFlow<State>(savedDownload() ?: State.Idle)
@@ -373,6 +376,8 @@ class SelfUpdater(
             return null
         }
         var part: File? = null
+        val job = currentCoroutineContext()[Job]
+        activeDownloadJob = job
         return try {
             _state.value = State.Downloading(available.tag, if (asset.size > 0) 0f else null)
             updateDir.mkdirs()
@@ -414,8 +419,14 @@ class SelfUpdater(
             _state.value = State.Failed(Reason.DOWNLOAD, available.tag, savedDownload())
             null
         } finally {
+            if (activeDownloadJob === job) activeDownloadJob = null
             part?.delete()
         }
+    }
+
+    /** 取消正在进行的自更新安装包下载；协程取消后自动清理临时文件并退回新版可下载态。 */
+    fun cancelDownload() {
+        activeDownloadJob?.cancel()
     }
 
     /** A user-initiated transfer survives Activity recreation. Present the installer only while the app is visible. */

@@ -188,7 +188,6 @@
 
     <!-- 添加页 -->
     <string name="add_input_hint">粘贴链接或搜索仓库</string>
-    <string name="add_parse_error">请输入 GitHub 仓库链接或 owner/repo</string>
     <string name="add_search_failed">搜索失败</string>
     <string name="add_preview_failed">无法加载仓库信息</string>
     <string name="add_search_empty">未找到仓库</string>
@@ -657,7 +656,6 @@
     <string name="store_source_state_ok">检查成功</string>
     <string name="store_source_state_failed">检查失败</string>
     <string name="store_source_state_idle">未检查</string>
-    <string name="store_reading_apps">正在读取本机应用</string>
     <string name="store_sources_timed_out">检查 %1$s 超时，请稍后重试。</string>
     <string name="store_sources_unreachable">无法连接 %1$s，请检查网络后重试。</string>
     <string name="store_sources_unreadable">无法解析 %1$s 返回的更新信息，请稍后重试。</string>
@@ -781,4 +779,13 @@
     <string name="store_filter_user_desc">自行安装的第三方应用</string>
     <string name="store_filter_system_desc">系统预装应用与组件</string>
     <string name="store_filter_headless_desc">无桌面图标的后台服务与组件</string>
+    <string name="add_parse_error_title">无法识别仓库地址</string>
+    <string name="add_parse_error_examples">支持输入 owner/repo、完整 GitHub 仓库链接，或直接输入关键词搜索</string>
+    <string name="add_searching">正在搜索仓库…</string>
+    <string name="add_resolving_repo">正在解析仓库信息…</string>
+    <string name="action_configure_token">配置令牌</string>
+    <string name="store_search_empty_hint">试试其他应用名称或包名关键词</string>
+    <string name="swipe_delete">删除</string>
+    <string name="swipe_pin">置顶</string>
+    <string name="swipe_unpin">取消置顶</string>
 </resources>

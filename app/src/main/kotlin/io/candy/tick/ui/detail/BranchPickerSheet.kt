@@ -181,7 +181,10 @@ internal fun BranchPickerSheet(
                         // fillParentMaxHeight + Center：空态在剩余空间内垂直居中（此前贴顶不居中，
                         // 展示/不展示输入法都有问题——真机反馈；分支+应用选择器同修）
                         Box(
-                            modifier = Modifier.fillParentMaxHeight().fillMaxWidth(),
+                            modifier = Modifier
+                                .fillParentMaxHeight()
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             StatusPage(

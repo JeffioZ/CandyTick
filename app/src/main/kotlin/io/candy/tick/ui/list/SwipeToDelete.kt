@@ -4,10 +4,15 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -187,23 +192,62 @@ fun SwipeToDelete(
                     ),
                 contentAlignment = if (movingRight) Alignment.CenterStart else Alignment.CenterEnd,
             ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(if (movingRight) R.drawable.ic_delete else R.drawable.ic_pin),
-                    contentDescription = null,
-                    tint = when {
-                        movingRight -> semantic.error
-                        pinned -> scheme.onBackgroundVariant
-                        else -> scheme.onPrimaryContainer
+                val fgTint = when {
+                    movingRight -> semantic.error
+                    pinned -> scheme.onBackgroundVariant
+                    else -> scheme.onPrimaryContainer
+                }
+                val actionText = stringResource(
+                    when {
+                        movingRight -> R.string.swipe_delete
+                        pinned -> R.string.swipe_unpin
+                        else -> R.string.swipe_pin
                     },
-                    modifier = Modifier
-                        .padding(start = if (movingRight) 24.dp else 0.dp, end = if (movingRight) 0.dp else 24.dp)
-                        .size(22.dp)
-                        .graphicsLayer {
-                            scaleX = iconScale
-                            scaleY = iconScale
-                        }
-                        .rotate(if (!movingRight && pinned) 45f else 0f),
                 )
+                val labelStartPx = with(LocalDensity.current) { 76.dp.toPx() }
+                val labelFullPx = with(LocalDensity.current) { 120.dp.toPx() }
+                val labelAlpha = ((abs(offsetX) - labelStartPx) / (labelFullPx - labelStartPx)).coerceIn(0f, 1f)
+                Row(
+                    modifier = Modifier.padding(
+                        start = if (movingRight) 22.dp else 0.dp,
+                        end = if (movingRight) 0.dp else 22.dp,
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (!movingRight && labelAlpha > 0.01f) {
+                        Text(
+                            text = actionText,
+                            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
+                            color = fgTint,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.graphicsLayer { alpha = labelAlpha },
+                        )
+                    }
+                    Icon(
+                        imageVector = ImageVector.vectorResource(if (movingRight) R.drawable.ic_delete else R.drawable.ic_pin),
+                        contentDescription = null,
+                        tint = fgTint,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            }
+                            .rotate(if (!movingRight && pinned) 45f else 0f),
+                    )
+                    if (movingRight && labelAlpha > 0.01f) {
+                        Text(
+                            text = actionText,
+                            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
+                            color = fgTint,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.graphicsLayer { alpha = labelAlpha },
+                        )
+                    }
+                }
             }
         }
         // 上层：内容随手势横移（负向 = 置顶方向）；删除时克制轻缩淡出
