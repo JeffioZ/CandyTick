@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -68,6 +69,9 @@ internal fun SortSheet(
         onDismissFinished = onDismissFinished,
     ) {
         val scheme = MiuixTheme.colorScheme
+        val selectedFill = io.candy.tick.ui.common.sheetSelectedRowColor()
+        val selectedBorder = io.candy.tick.ui.common.sheetSelectedRowBorderColor()
+        val selectedAccent = io.candy.tick.ui.common.sheetSelectedAccentColor()
         val rowShape = RoundedCornerShape(CandyRadius.Inner)
         Column(
             modifier = Modifier
@@ -83,9 +87,14 @@ internal fun SortSheet(
                 val direction = stringResource(if (ascending) R.string.sort_ascending else R.string.sort_descending)
                 val reverseAction = stringResource(if (ascending) R.string.sort_use_descending else R.string.sort_use_ascending)
                 val rowBg by animateColorAsState(
-                    targetValue = if (isCurrent) scheme.primaryContainer else scheme.primaryContainer.copy(alpha = 0f),
+                    targetValue = if (isCurrent) selectedFill else selectedFill.copy(alpha = 0f),
                     animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
                     label = "sortRowBg",
+                )
+                val rowBorder by animateColorAsState(
+                    targetValue = if (isCurrent) selectedBorder else Color.Transparent,
+                    animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
+                    label = "sortRowBorder",
                 )
                 val titleColor by animateColorAsState(
                     targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
@@ -97,7 +106,12 @@ internal fun SortSheet(
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
                         .clip(rowShape)
-                        .background(rowBg)
+                        .background(rowBg, rowShape)
+                        .then(
+                            if (rowBorder.alpha > 0.001f) {
+                                Modifier.border(io.candy.tick.ui.theme.CandyStroke.Hairline, rowBorder, rowShape)
+                            } else Modifier,
+                        )
                         .semantics(mergeDescendants = true) {
                             selected = isCurrent
                             if (isCurrent) {
@@ -121,7 +135,7 @@ internal fun SortSheet(
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_back),
                                 contentDescription = null,
-                                tint = scheme.onPrimaryContainer,
+                                tint = selectedAccent,
                                 modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = arrowRotation },
                             )
                         }

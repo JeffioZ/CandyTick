@@ -32,6 +32,9 @@ data class LocalInstalledApp(
     val splits: String = "0",
     val installedByXiaomiMarket: Boolean = false,
     val hasLauncher: Boolean = true,
+    val firstInstallTimeMs: Long = 0L,
+    val lastUpdateTimeMs: Long = 0L,
+    val apkSizeBytes: Long = 0L,
 )
 
 /** Real device compatibility fields shared by vendor-specific request formats. */

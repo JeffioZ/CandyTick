@@ -19,12 +19,8 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,15 +43,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -86,172 +80,182 @@ internal enum class AllInstalledFilter { ALL, USER, SYSTEM, HEADLESS }
 @Composable
 internal fun InstalledFilterBar(
     selected: AllInstalledFilter,
-    allCount: Int,
-    userCount: Int,
-    systemCount: Int,
-    headlessCount: Int,
-    showHeadless: Boolean,
-    onSelect: (AllInstalledFilter) -> Unit,
+    selectedCount: Int,
+    sortMode: io.candy.tick.data.model.InstalledAppSortMode,
+    sortAscending: Boolean,
+    onOpenFilter: () -> Unit,
+    onOpenSort: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
     val motion = rememberMotionEnabled()
-    val haptic = LocalHapticFeedback.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val density = androidx.compose.ui.platform.LocalDensity.current
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val entries = buildList {
-        add(Triple(AllInstalledFilter.ALL, stringResource(R.string.store_filter_all), allCount))
-        add(Triple(AllInstalledFilter.USER, stringResource(R.string.store_filter_user), userCount))
-        add(Triple(AllInstalledFilter.SYSTEM, stringResource(R.string.store_filter_system), systemCount))
-        if (showHeadless) {
-            add(Triple(AllInstalledFilter.HEADLESS, stringResource(R.string.store_filter_headless), headlessCount))
-        }
-    }
-    // 筛选条横滑到边界后吃掉剩余水平位移与惯性，绝不冒泡给外层 HorizontalPager 导致误切页签（保留纵向给 LazyColumn）
-    val blockPagerSwipe = remember {
-        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: androidx.compose.ui.geometry.Offset,
-                available: androidx.compose.ui.geometry.Offset,
-                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
-            ): androidx.compose.ui.geometry.Offset = androidx.compose.ui.geometry.Offset(available.x, 0f)
+    val pillShape = RoundedCornerShape(CandyRadius.Control)
 
-            override suspend fun onPostFling(
-                consumed: androidx.compose.ui.unit.Velocity,
-                available: androidx.compose.ui.unit.Velocity,
-            ): androidx.compose.ui.unit.Velocity = androidx.compose.ui.unit.Velocity(available.x, 0f)
+    val isCustomFilter = selected != AllInstalledFilter.ALL
+    val filterLabel = stringResource(
+        when (selected) {
+            AllInstalledFilter.ALL -> R.string.store_filter_all
+            AllInstalledFilter.USER -> R.string.store_filter_user
+            AllInstalledFilter.SYSTEM -> R.string.store_filter_system
+            AllInstalledFilter.HEADLESS -> R.string.store_filter_headless
+        },
+    )
+    val filterA11y = buildString {
+        append(stringResource(R.string.store_filter_title))
+        append(": ")
+        append(filterLabel)
+        if (selectedCount > 0) {
+            append(", ")
+            append(selectedCount)
         }
     }
-    val edgeBg = scheme.background
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .nestedScroll(blockPagerSwipe)
-            .drawWithContent {
-                drawContent()
-                val fadePx = 20.dp.toPx().coerceAtMost(size.width / 3f)
-                if (fadePx > 0f) {
-                    if (listState.canScrollBackward) {
-                        drawRect(
-                            brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                colors = listOf(edgeBg, edgeBg.copy(alpha = 0f)),
-                                startX = 0f,
-                                endX = fadePx,
-                            ),
-                            topLeft = androidx.compose.ui.geometry.Offset.Zero,
-                            size = androidx.compose.ui.geometry.Size(fadePx, size.height),
-                        )
-                    }
-                    if (listState.canScrollForward) {
-                        drawRect(
-                            brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                colors = listOf(edgeBg.copy(alpha = 0f), edgeBg),
-                                startX = size.width - fadePx,
-                                endX = size.width,
-                            ),
-                            topLeft = androidx.compose.ui.geometry.Offset(size.width - fadePx, 0f),
-                            size = androidx.compose.ui.geometry.Size(fadePx, size.height),
-                        )
-                    }
-                }
-            },
+    val filterPress = remember { MutableInteractionSource() }
+    val filterPressAnim = remember { Animatable(0f) }
+    LaunchedEffect(filterPress) { collectPressTint(filterPress, filterPressAnim) {} }
+    val filterBg by animateColorAsState(
+        targetValue = if (isCustomFilter) scheme.primaryContainer else scheme.surfaceContainerHigh,
+        animationSpec = if (motion) tween(Motion.MICRO) else snap(),
+        label = "installedFilterBg",
+    )
+    val filterFg by animateColorAsState(
+        targetValue = if (isCustomFilter) scheme.onPrimaryContainer else scheme.onBackgroundVariant,
+        animationSpec = if (motion) tween(Motion.MICRO) else snap(),
+        label = "installedFilterFg",
+    )
+
+    val isCustomSort = !(sortMode == io.candy.tick.data.model.InstalledAppSortMode.NAME && sortAscending)
+    val sortShortLabel = stringResource(
+        when (sortMode) {
+            io.candy.tick.data.model.InstalledAppSortMode.NAME -> R.string.store_sort_name_short
+            io.candy.tick.data.model.InstalledAppSortMode.UPDATED_AT -> R.string.store_sort_updated_short
+            io.candy.tick.data.model.InstalledAppSortMode.INSTALLED_AT -> R.string.store_sort_installed_short
+            io.candy.tick.data.model.InstalledAppSortMode.APK_SIZE -> R.string.store_sort_size_short
+        },
+    )
+    val sortFullLabel = stringResource(
+        when (sortMode) {
+            io.candy.tick.data.model.InstalledAppSortMode.NAME -> R.string.store_sort_name
+            io.candy.tick.data.model.InstalledAppSortMode.UPDATED_AT -> R.string.store_sort_updated
+            io.candy.tick.data.model.InstalledAppSortMode.INSTALLED_AT -> R.string.store_sort_installed
+            io.candy.tick.data.model.InstalledAppSortMode.APK_SIZE -> R.string.store_sort_size
+        },
+    )
+    val sortDirLabel = stringResource(if (sortAscending) R.string.sort_ascending else R.string.sort_descending)
+    val sortA11y = "${stringResource(R.string.sort_title)}: $sortFullLabel, $sortDirLabel"
+    val sortPress = remember { MutableInteractionSource() }
+    val sortPressAnim = remember { Animatable(0f) }
+    LaunchedEffect(sortPress) { collectPressTint(sortPress, sortPressAnim) {} }
+    val sortBg by animateColorAsState(
+        targetValue = if (isCustomSort) scheme.primaryContainer else scheme.surfaceContainerHigh,
+        animationSpec = if (motion) tween(Motion.MICRO) else snap(),
+        label = "installedSortBg",
+    )
+    val sortFg by animateColorAsState(
+        targetValue = if (isCustomSort) scheme.onPrimaryContainer else scheme.onBackgroundVariant,
+        animationSpec = if (motion) tween(Motion.MICRO) else snap(),
+        label = "installedSortFg",
+    )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        androidx.compose.foundation.lazy.LazyRow(
-            state = listState,
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .weight(1f, fill = false)
+                .heightIn(min = 48.dp)
+                .semantics(mergeDescendants = true) { contentDescription = filterA11y }
+                .clickable(
+                    interactionSource = filterPress,
+                    indication = null,
+                    role = androidx.compose.ui.semantics.Role.Button,
+                    onClick = onOpenFilter,
+                ),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            items(entries.size, key = { entries[it].first.name }) { idx ->
-                val (filter, label, count) = entries[idx]
-                val isSelected = filter == selected
-                val source = remember(filter) { MutableInteractionSource() }
-                val press = remember(filter) { Animatable(0f) }
-                LaunchedEffect(source) { collectPressTint(source, press) {} }
-                val bg by animateColorAsState(
-                    targetValue = if (isSelected) scheme.primaryContainer else scheme.surfaceContainerHigh,
-                    animationSpec = if (motion) tween(Motion.MICRO) else snap(),
-                    label = "filterChipBg",
-                )
-                val fg by animateColorAsState(
-                    targetValue = if (isSelected) scheme.onPrimaryContainer else scheme.onBackgroundVariant,
-                    animationSpec = if (motion) tween(Motion.MICRO) else snap(),
-                    label = "filterChipFg",
-                )
-                val shape = RoundedCornerShape(CandyRadius.Control)
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .selectable(
-                            selected = isSelected,
-                            interactionSource = source,
-                            indication = null,
-                            role = androidx.compose.ui.semantics.Role.Tab,
-                            onClick = {
-                                if (!isSelected) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                    onSelect(filter)
-                                    val info = listState.layoutInfo
-                                    val item = info.visibleItemsInfo.firstOrNull { it.index == idx }
-                                    val safeEdgePx = with(density) { 20.dp.roundToPx() }
-                                    val delta = when {
-                                        item == null -> null
-                                        item.offset < info.viewportStartOffset + safeEdgePx ->
-                                            (item.offset - (info.viewportStartOffset + safeEdgePx)).toFloat()
-                                        item.offset + item.size > info.viewportEndOffset - safeEdgePx ->
-                                            (item.offset + item.size - (info.viewportEndOffset - safeEdgePx)).toFloat()
-                                        else -> 0f
-                                    }
-                                    scope.launch {
-                                        if (delta == null) {
-                                            if (motion) listState.animateScrollToItem(idx) else listState.scrollToItem(idx)
-                                        } else if (delta != 0f) {
-                                            if (motion) listState.animateScrollBy(delta) else listState.scrollBy(delta)
-                                        }
-                                    }
-                                }
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .graphicsLayer {
-                                val amount = press.value
-                                val s = if (motion) 1f - 0.035f * amount else 1f
-                                scaleX = s
-                                scaleY = s
-                                alpha = if (motion) 1f else 1f - 0.12f * amount
-                            }
-                            .clip(shape)
-                            .background(bg)
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Text(
-                            text = label,
-                            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
-                            color = fg,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                        if (count > 0) {
-                            Text(
-                                text = count.toString(),
-                                style = MiuixTheme.textStyles.footnote2.copy(
-                                    fontWeight = FontWeight.Medium,
-                                    fontFeatureSettings = "tnum",
-                                ),
-                                color = if (isSelected) fg else scheme.onSurfaceContainerVariant,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
+            Row(
+                modifier = Modifier
+                    .graphicsLayer {
+                        val amount = filterPressAnim.value
+                        val s = if (motion) 1f - 0.035f * amount else 1f
+                        scaleX = s
+                        scaleY = s
+                        alpha = if (motion) 1f else 1f - 0.12f * amount
                     }
+                    .clip(pillShape)
+                    .background(filterBg)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Text(
+                    text = filterLabel,
+                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                    color = filterFg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (selectedCount > 0) {
+                    Text(
+                        text = selectedCount.toString(),
+                        style = MiuixTheme.textStyles.footnote2.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = if (isCustomFilter) filterFg else scheme.onSurfaceContainerVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
+                Icon(
+                    imageVector = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_chevron_down),
+                    contentDescription = null,
+                    tint = filterFg,
+                    modifier = Modifier.size(13.dp),
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .semantics(mergeDescendants = true) { contentDescription = sortA11y }
+                .clickable(
+                    interactionSource = sortPress,
+                    indication = null,
+                    role = androidx.compose.ui.semantics.Role.Button,
+                    onClick = onOpenSort,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                modifier = Modifier
+                    .graphicsLayer {
+                        val amount = sortPressAnim.value
+                        val s = if (motion) 1f - 0.035f * amount else 1f
+                        scaleX = s
+                        scaleY = s
+                        alpha = if (motion) 1f else 1f - 0.12f * amount
+                    }
+                    .clip(pillShape)
+                    .background(sortBg)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_sort),
+                    contentDescription = null,
+                    tint = sortFg,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = if (isCustomSort) "$sortShortLabel ${if (sortAscending) "↑" else "↓"}" else sortShortLabel,
+                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                    color = sortFg,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
     }
@@ -394,6 +398,7 @@ internal fun StoreAppCard(
     onOpenInMarket: (String) -> Unit,
     onUnskip: () -> Unit,
     modifier: Modifier = Modifier,
+    sortMeta: String? = null,
 ) {
     val context = LocalContext.current
     val scheme = MiuixTheme.colorScheme
@@ -470,9 +475,12 @@ internal fun StoreAppCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                         val bytes = (task as? StoreTaskState.Downloading)?.totalBytes?.takeIf { it > 0 } ?: release?.sizeBytes ?: 0L
-                        val sizePart = if (bytes > 0L) " · ${Formatter.formatShortFileSize(context, bytes)}" else ""
+                        val shownSizePart = if (!needsReview && bytes > 0L) " · ${Formatter.formatShortFileSize(context, bytes)}" else ""
+                        val metaPart = if (!sortMeta.isNullOrBlank() && (shownSizePart.isEmpty() || !sortMeta.first().isDigit())) {
+                            " · $sortMeta"
+                        } else ""
                         Text(
-                            text = sourceLabel + if (needsReview) " · " + stringResource(R.string.store_pending_review) else sizePart,
+                            text = sourceLabel + (if (needsReview) " · " + stringResource(R.string.store_pending_review) else shownSizePart) + metaPart,
                             style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
                             color = scheme.onSurfaceContainerVariant,
                             maxLines = 1,
@@ -488,8 +496,13 @@ internal fun StoreAppCard(
                                 stringResource(R.string.store_pending_review)
                             else -> null
                         }
+                        val subParts = buildList {
+                            add(row.local.versionName)
+                            if (status != null) add(status)
+                            if (!sortMeta.isNullOrBlank()) add(sortMeta)
+                        }
                         Text(
-                            text = if (status == null) row.local.versionName else "${row.local.versionName} · $status",
+                            text = subParts.joinToString(" · "),
                             style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
                             color = scheme.onSurfaceContainerVariant,
                             maxLines = 1,

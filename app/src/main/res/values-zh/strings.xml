@@ -755,4 +755,27 @@
     <string name="store_priority_move_down">下移</string>
     <string name="store_priority_reset_default">恢复默认顺序</string>
     <string name="store_priority_reset_toast">已恢复默认优先级</string>
+    <string name="store_sort_name">应用名称</string>
+    <string name="store_sort_name_short">名称</string>
+    <string name="store_sort_updated">最近更新时间</string>
+    <string name="store_sort_updated_short">更新</string>
+    <string name="store_sort_installed">首次安装时间</string>
+    <string name="store_sort_installed_short">安装</string>
+    <string name="store_sort_size">安装包大小</string>
+    <string name="store_sort_size_short">体积</string>
+    <string name="store_sort_name_az">按应用名称 A → Z</string>
+    <string name="store_sort_name_za">按应用名称 Z → A</string>
+    <string name="store_sort_updated_newest">最近更新的排在前面</string>
+    <string name="store_sort_updated_oldest">最早更新的排在前面</string>
+    <string name="store_sort_installed_newest">最新安装的排在前面</string>
+    <string name="store_sort_installed_oldest">最早安装的排在前面</string>
+    <string name="store_sort_size_largest">安装包从大到小</string>
+    <string name="store_sort_size_smallest">安装包从小到大</string>
+    <string name="store_sort_meta_updated">更新于 %1$s</string>
+    <string name="store_sort_meta_installed">安装于 %1$s</string>
+    <string name="store_filter_title">筛选应用</string>
+    <string name="store_filter_all_desc">所有已扫描的应用</string>
+    <string name="store_filter_user_desc">自行安装的第三方应用</string>
+    <string name="store_filter_system_desc">系统预装应用与组件</string>
+    <string name="store_filter_headless_desc">无桌面图标的后台服务与组件</string>
 </resources>

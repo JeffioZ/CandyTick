@@ -77,6 +77,9 @@ object InstalledAppScanner {
                     oppoLegacySignatureMd5 = sigs.oppoLegacyMd5,
                     splits = extractSplits(pkgInfo),
                     installedByXiaomiMarket = isInstalledByXiaomiMarket(pm, pkg),
+                    firstInstallTimeMs = pkgInfo.firstInstallTime.coerceAtLeast(0L),
+                    lastUpdateTimeMs = pkgInfo.lastUpdateTime.coerceAtLeast(0L),
+                    apkSizeBytes = computeApkSizeBytes(appInfo),
                 )
             }
             result.sortBy { it.displayName.lowercase() }
@@ -157,6 +160,9 @@ object InstalledAppScanner {
                 splits = extractSplits(pkgInfo),
                 installedByXiaomiMarket = isInstalledByXiaomiMarket(pm, pkg),
                 hasLauncher = hasLauncher,
+                firstInstallTimeMs = pkgInfo.firstInstallTime.coerceAtLeast(0L),
+                lastUpdateTimeMs = pkgInfo.lastUpdateTime.coerceAtLeast(0L),
+                apkSizeBytes = computeApkSizeBytes(appInfo),
             )
             if (hasLauncher) launcherList += item else headlessList += item
         }
@@ -208,6 +214,21 @@ object InstalledAppScanner {
         }
         installer == "com.xiaomi.market"
     }.getOrDefault(false)
+
+    private fun computeApkSizeBytes(appInfo: ApplicationInfo?): Long {
+        if (appInfo == null) return 0L
+        val paths = LinkedHashSet<String>(4)
+        appInfo.publicSourceDir?.takeIf { it.isNotBlank() }?.let(paths::add)
+        appInfo.splitPublicSourceDirs.orEmpty().forEach { path ->
+            if (!path.isNullOrBlank()) paths.add(path)
+        }
+        var total = 0L
+        for (path in paths) {
+            val len = runCatching { java.io.File(path).length() }.getOrDefault(0L)
+            if (len > 0L) total += len
+        }
+        return total
+    }
 
     private fun isSystemPackage(appInfo: ApplicationInfo?): Boolean {
         if (appInfo == null) return false

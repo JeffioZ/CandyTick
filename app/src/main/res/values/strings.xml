@@ -787,4 +787,27 @@
     <string name="store_priority_move_down">Move down</string>
     <string name="store_priority_reset_default">Reset to default order</string>
     <string name="store_priority_reset_toast">Default order restored</string>
+    <string name="store_sort_name">App name</string>
+    <string name="store_sort_name_short">Name</string>
+    <string name="store_sort_updated">Last updated</string>
+    <string name="store_sort_updated_short">Updated</string>
+    <string name="store_sort_installed">Install date</string>
+    <string name="store_sort_installed_short">Installed</string>
+    <string name="store_sort_size">Package size</string>
+    <string name="store_sort_size_short">Size</string>
+    <string name="store_sort_name_az">A to Z by app name</string>
+    <string name="store_sort_name_za">Z to A by app name</string>
+    <string name="store_sort_updated_newest">Most recently updated first</string>
+    <string name="store_sort_updated_oldest">Least recently updated first</string>
+    <string name="store_sort_installed_newest">Most recently installed first</string>
+    <string name="store_sort_installed_oldest">Oldest installed first</string>
+    <string name="store_sort_size_largest">Largest packages first</string>
+    <string name="store_sort_size_smallest">Smallest packages first</string>
+    <string name="store_sort_meta_updated">Updated %1$s</string>
+    <string name="store_sort_meta_installed">Installed %1$s</string>
+    <string name="store_filter_title">Filter apps</string>
+    <string name="store_filter_all_desc">All scanned apps</string>
+    <string name="store_filter_user_desc">Apps you installed</string>
+    <string name="store_filter_system_desc">Preinstalled system apps</string>
+    <string name="store_filter_headless_desc">Background services without a launcher icon</string>
 </resources>

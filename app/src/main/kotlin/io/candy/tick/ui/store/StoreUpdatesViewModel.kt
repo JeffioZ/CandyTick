@@ -93,6 +93,8 @@ data class StoreUpdatesUiState(
     val downloadedCount: Int = 0,
     val downloadedCacheBytes: Long = 0L,
     val includeSystemApps: Boolean = false,
+    val installedSortMode: io.candy.tick.data.model.InstalledAppSortMode = io.candy.tick.data.model.InstalledAppSortMode.NAME,
+    val installedSortAscending: Boolean = true,
 ) {
     val availableCount: Int get() = updatable.count { it.hasAvailableUpdate }
     val pendingCandidateCount: Int get() = updatable.count { it.hasPendingCandidate }
@@ -257,7 +259,26 @@ class StoreUpdatesViewModel(
             downloadedCount = clearableDownloads.size,
             downloadedCacheBytes = clearableDownloads.sumOf { it.value.store?.verifiedLengths?.sum() ?: 0L },
             includeSystemApps = prefs.includeSystemApps,
+            installedSortMode = prefs.installedSortMode,
+            installedSortAscending = prefs.installedSortAscending,
         )
+    }
+
+    fun selectInstalledSort(mode: io.candy.tick.data.model.InstalledAppSortMode) {
+        viewModelScope.launch {
+            stateStore.update { st ->
+                val prefs = st.settings.storePrefs
+                val nextAscending = if (prefs.installedSortMode == mode) !prefs.installedSortAscending else mode.defaultAscending
+                st.copy(
+                    settings = st.settings.copy(
+                        storePrefs = prefs.copy(
+                            installedSortMode = mode,
+                            installedSortAscending = nextAscending,
+                        ),
+                    ),
+                )
+            }
+        }
     }
 
     fun startUpdate(local: LocalInstalledApp, release: StoreReleaseInfo, meteredConfirmed: Boolean) {

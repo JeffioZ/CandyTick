@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandyStroke
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -71,12 +73,20 @@ internal fun SheetChoiceRow(
 @Composable
 internal fun OptionRow(label: String, selected: Boolean, summary: String? = null, onClick: () -> Unit) {
     val scheme = MiuixTheme.colorScheme
+    val selectedFill = sheetSelectedRowColor()
+    val selectedBorder = sheetSelectedRowBorderColor()
+    val selectedAccent = sheetSelectedAccentColor()
     val motionEnabled = rememberMotionEnabled()
     val dur = if (motionEnabled) Motion.MICRO else 0
     val rowBg by animateColorAsState(
-        targetValue = if (selected) scheme.primaryContainer else scheme.primaryContainer.copy(alpha = 0f),
+        targetValue = if (selected) selectedFill else selectedFill.copy(alpha = 0f),
         animationSpec = tween(dur),
         label = "optionRowBg",
+    )
+    val rowBorder by animateColorAsState(
+        targetValue = if (selected) selectedBorder else Color.Transparent,
+        animationSpec = tween(dur),
+        label = "optionRowBorder",
     )
     val titleColor by animateColorAsState(
         targetValue = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
@@ -89,14 +99,19 @@ internal fun OptionRow(label: String, selected: Boolean, summary: String? = null
         summary = summary,
         onClick = onClick,
         modifier = Modifier
-            .background(rowBg)
+            .background(rowBg, SheetChoiceRowShape)
+            .then(
+                if (rowBorder.alpha > 0.001f) {
+                    Modifier.border(CandyStroke.Hairline, rowBorder, SheetChoiceRowShape)
+                } else Modifier,
+            )
             .semantics { this.selected = selected },
         endActions = {
             if (selected) {
                 Icon(
                     imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
                     contentDescription = null,
-                    tint = scheme.onPrimaryContainer,
+                    tint = selectedAccent,
                     modifier = Modifier.size(20.dp),
                 )
             }

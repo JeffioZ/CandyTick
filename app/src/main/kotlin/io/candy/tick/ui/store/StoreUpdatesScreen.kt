@@ -148,6 +148,8 @@ fun StoreUpdatesScreen(
     var pendingBatch by remember { mutableStateOf<StoreBatchPlan?>(null) }
     var showCheckDetails by rememberSaveable { mutableStateOf(false) }
     var showMoreSheet by remember { mutableStateOf(false) }
+    var showFilterSheet by rememberSaveable { mutableStateOf(false) }
+    var showSortSheet by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val installer = app.container.installManager
     var canInstall by remember(installer) { mutableStateOf(installer.canRequestInstalls()) }
@@ -236,7 +238,15 @@ fun StoreUpdatesScreen(
             installedFilter = AllInstalledFilter.ALL
         }
     }
-    val filteredAllInstalled = remember(state.allInstalled, installedFilter, query) {
+    val activeLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0] ?: java.util.Locale.getDefault()
+    val filteredAllInstalled = remember(
+        state.allInstalled,
+        installedFilter,
+        query,
+        state.installedSortMode,
+        state.installedSortAscending,
+        activeLocale,
+    ) {
         val scoped = when (installedFilter) {
             AllInstalledFilter.ALL -> state.allInstalled
             AllInstalledFilter.USER -> state.allInstalled.filter { !it.local.isSystemApp }
@@ -244,8 +254,44 @@ fun StoreUpdatesScreen(
             AllInstalledFilter.HEADLESS -> state.allInstalled.filter { !it.local.hasLauncher }
         }
         val term = query.trim()
-        if (term.isEmpty()) scoped
+        val matched = if (term.isEmpty()) scoped
         else scoped.filter { it.local.displayName.contains(term, true) || it.local.packageName.contains(term, true) }
+        val asc = state.installedSortAscending
+        val collator = java.text.Collator.getInstance(
+            if (activeLocale.language == "zh") java.util.Locale.CHINA else activeLocale,
+        ).apply { strength = java.text.Collator.PRIMARY }
+        fun compareNames(a: StoreUpdateRowItem, b: StoreUpdateRowItem): Int {
+            val c = collator.compare(a.local.displayName, b.local.displayName)
+            return if (c != 0) c else a.local.packageName.compareTo(b.local.packageName)
+        }
+        fun comparePositiveMetric(aVal: Long, bVal: Long, a: StoreUpdateRowItem, b: StoreUpdateRowItem): Int {
+            val aKnown = aVal > 0L
+            val bKnown = bVal > 0L
+            if (aKnown != bKnown) return if (aKnown) -1 else 1 // 缺失时间/体积的占位包始终沉底
+            val cmp = aVal.compareTo(bVal)
+            if (cmp != 0) return if (asc) cmp else -cmp
+            return compareNames(a, b)
+        }
+        when (state.installedSortMode) {
+            io.candy.tick.data.model.InstalledAppSortMode.NAME -> matched.sortedWith { a, b ->
+                // 「全部」视图下保持桌面应用优先于无界面后台组件，避免系统组件混插进普通应用前列
+                if (installedFilter == AllInstalledFilter.ALL && a.local.hasLauncher != b.local.hasLauncher) {
+                    if (a.local.hasLauncher) -1 else 1
+                } else {
+                    val cmp = compareNames(a, b)
+                    if (asc) cmp else -cmp
+                }
+            }
+            io.candy.tick.data.model.InstalledAppSortMode.UPDATED_AT -> matched.sortedWith { a, b ->
+                comparePositiveMetric(a.local.lastUpdateTimeMs, b.local.lastUpdateTimeMs, a, b)
+            }
+            io.candy.tick.data.model.InstalledAppSortMode.INSTALLED_AT -> matched.sortedWith { a, b ->
+                comparePositiveMetric(a.local.firstInstallTimeMs, b.local.firstInstallTimeMs, a, b)
+            }
+            io.candy.tick.data.model.InstalledAppSortMode.APK_SIZE -> matched.sortedWith { a, b ->
+                comparePositiveMetric(a.local.apkSizeBytes, b.local.apkSizeBytes, a, b)
+            }
+        }
     }
     val downloadingPackages = remember(state.allInstalled) {
         state.allInstalled.filter { it.task is StoreTaskState.Downloading }.map { it.local.packageName }
@@ -483,16 +529,16 @@ fun StoreUpdatesScreen(
                             StoreFilterTab.ALL_INSTALLED -> filteredAllInstalled
                             StoreFilterTab.SKIPPED -> state.skipped
                         }
-                        val allowPullRefresh = pageTab == StoreFilterTab.UPDATABLE ||
-                            (pageTab == StoreFilterTab.ALL_INSTALLED && !searchActive)
-                        val pagePullState = if (allowPullRefresh) rememberPullToRefreshState() else null
+                        val hasPullRefresh = pageTab == StoreFilterTab.UPDATABLE
+                        val pagePullState = if (hasPullRefresh) rememberPullToRefreshState() else null
+                        val listTopPad = if (pageTab == StoreFilterTab.ALL_INSTALLED) 0.dp else 4.dp
                         val pageListContent: @Composable () -> Unit = {
                             LazyColumn(
                                 state = pageListState,
                                 contentPadding = PaddingValues(
                                     start = 16.dp,
                                     end = 16.dp,
-                                    top = 4.dp,
+                                    top = listTopPad,
                                     bottom = 32.dp + bottomPad + extraBottomPadding,
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -500,7 +546,7 @@ fun StoreUpdatesScreen(
                                     .fillMaxSize()
                                     .candyScrollBar(
                                         state = pageListState,
-                                        trackPadding = PaddingValues(top = 4.dp, bottom = 32.dp + bottomPad + extraBottomPadding),
+                                        trackPadding = PaddingValues(top = listTopPad, bottom = 32.dp + bottomPad + extraBottomPadding),
                                     )
                                     .topEdgeFeather(
                                         progress = {
@@ -509,97 +555,118 @@ fun StoreUpdatesScreen(
                                         },
                                     ),
                             ) {
-                                item(key = "check_summary") {
-                                    val semantic = LocalCandySemanticColors.current
-                                    val summaryActionEntry: Pair<String, (@Composable (Boolean) -> Unit)?> = when {
-                                        downloadingPackages.isNotEmpty() &&
-                                            (pageTab == StoreFilterTab.UPDATABLE || pageTab == StoreFilterTab.ALL_INSTALLED) -> {
-                                            "cancel_all" to { actionEnabled ->
-                                                StoreSummaryActionPill(
-                                                    text = stringResource(R.string.store_cancel_all_short),
-                                                    containerColor = semantic.errorContainer,
-                                                    contentColor = semantic.error,
-                                                    borderColor = semantic.error.copy(alpha = 0.28f),
-                                                    enabled = actionEnabled,
-                                                    onClick = {
-                                                        val canceled = vm.cancelAllDownloads(downloadingPackages)
-                                                        if (canceled > 0) {
-                                                            Feedback.show(
-                                                                resources.getQuantityString(
-                                                                    R.plurals.store_cancel_all_downloads_toast,
-                                                                    canceled,
-                                                                    canceled,
-                                                                ),
-                                                            )
-                                                        }
-                                                    },
-                                                )
+                                if (pageTab == StoreFilterTab.UPDATABLE) {
+                                    item(key = "check_summary") {
+                                        val semantic = LocalCandySemanticColors.current
+                                        val summaryActionEntry: Pair<String, (@Composable (Boolean) -> Unit)?> = when {
+                                            downloadingPackages.isNotEmpty() -> {
+                                                "cancel_all" to { actionEnabled ->
+                                                    StoreSummaryActionPill(
+                                                        text = stringResource(R.string.store_cancel_all_short),
+                                                        containerColor = semantic.errorContainer,
+                                                        contentColor = semantic.error,
+                                                        borderColor = semantic.error.copy(alpha = 0.28f),
+                                                        enabled = actionEnabled,
+                                                        onClick = {
+                                                            val canceled = vm.cancelAllDownloads(downloadingPackages)
+                                                            if (canceled > 0) {
+                                                                Feedback.show(
+                                                                    resources.getQuantityString(
+                                                                        R.plurals.store_cancel_all_downloads_toast,
+                                                                        canceled,
+                                                                        canceled,
+                                                                    ),
+                                                                )
+                                                            }
+                                                        },
+                                                    )
+                                                }
                                             }
-                                        }
-                                        pageTab == StoreFilterTab.UPDATABLE && batch.count > 0 -> {
-                                            "update_all" to { actionEnabled ->
-                                                StoreSummaryActionPill(
-                                                    text = stringResource(R.string.store_update_all_count, batch.count),
-                                                    containerColor = scheme.primary,
-                                                    contentColor = scheme.onPrimary,
-                                                    tabularDigits = true,
-                                                    darkHighLuminance = true,
-                                                    enabled = actionEnabled,
-                                                    onClick = {
-                                                        if (batch.downloads.isNotEmpty() && vm.shouldPromptMetered(batch.estimatedBytes ?: 0L)) {
-                                                            pendingBatch = batch
-                                                        } else {
-                                                            startBatch(batch, meteredConfirmed = false)
-                                                        }
-                                                    },
-                                                )
+                                            batch.count > 0 -> {
+                                                "update_all" to { actionEnabled ->
+                                                    StoreSummaryActionPill(
+                                                        text = stringResource(R.string.store_update_all_count, batch.count),
+                                                        containerColor = scheme.primary,
+                                                        contentColor = scheme.onPrimary,
+                                                        tabularDigits = true,
+                                                        darkHighLuminance = true,
+                                                        enabled = actionEnabled,
+                                                        onClick = {
+                                                            if (batch.downloads.isNotEmpty() && vm.shouldPromptMetered(batch.estimatedBytes ?: 0L)) {
+                                                                pendingBatch = batch
+                                                            } else {
+                                                                startBatch(batch, meteredConfirmed = false)
+                                                            }
+                                                        },
+                                                    )
+                                                }
                                             }
+                                            else -> "info" to null
                                         }
-                                        pageTab == StoreFilterTab.SKIPPED && state.skipped.isNotEmpty() -> {
-                                            "unskip_all" to { actionEnabled ->
-                                                StoreSummaryActionPill(
-                                                    text = stringResource(R.string.store_unskip_all_short),
-                                                    containerColor = scheme.primaryContainer,
-                                                    contentColor = scheme.onPrimaryContainer,
-                                                    borderColor = scheme.primary.copy(alpha = 0.28f),
-                                                    enabled = actionEnabled,
-                                                    onClick = {
-                                                        val pkgs = state.skipped.map { it.local.packageName }
-                                                        val prev = vm.unskipAll(pkgs)
-                                                        if (prev.isNotEmpty()) {
-                                                            Feedback.show(
-                                                                text = resources.getQuantityString(R.plurals.store_unskip_all_toast, prev.size, prev.size),
-                                                                actionLabel = resources.getString(R.string.undo),
-                                                                onAction = { vm.restoreSkippedVersions(prev) },
-                                                            )
-                                                        }
-                                                    },
-                                                )
-                                            }
-                                        }
-                                        else -> "info" to null
+                                        StoreCheckSummaryCard(
+                                            state = state,
+                                            checking = checking,
+                                            progressFlow = vm.checkProgress,
+                                            onDetails = { showCheckDetails = true },
+                                            trailingActionKey = summaryActionEntry.first,
+                                            trailingAction = summaryActionEntry.second,
+                                        )
                                     }
-                                    StoreCheckSummaryCard(
-                                        state = state,
-                                        checking = checking,
-                                        progressFlow = vm.checkProgress,
-                                        onDetails = { showCheckDetails = true },
-                                        trailingActionKey = summaryActionEntry.first,
-                                        trailingAction = summaryActionEntry.second,
-                                    )
+                                }
+
+                                if (pageTab == StoreFilterTab.SKIPPED && state.skipped.isNotEmpty()) {
+                                    item(key = "skipped_actions") {
+                                        Row(
+                                            modifier = tabJump.pageModifier(page)
+                                                .fillMaxWidth()
+                                                .padding(vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.store_skipped_hint),
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = scheme.onSurfaceContainerVariant,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            StoreSummaryActionPill(
+                                                text = stringResource(R.string.store_unskip_all_short),
+                                                containerColor = scheme.primaryContainer,
+                                                contentColor = scheme.onPrimaryContainer,
+                                                borderColor = scheme.primary.copy(alpha = 0.28f),
+                                                onClick = {
+                                                    val pkgs = state.skipped.map { it.local.packageName }
+                                                    val prev = vm.unskipAll(pkgs)
+                                                    if (prev.isNotEmpty()) {
+                                                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+                                                        Feedback.show(
+                                                            text = resources.getQuantityString(R.plurals.store_unskip_all_toast, prev.size, prev.size),
+                                                            actionLabel = resources.getString(R.string.undo),
+                                                            onAction = { vm.restoreSkippedVersions(prev) },
+                                                        )
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
                                 }
 
                                 if (pageTab == StoreFilterTab.ALL_INSTALLED) {
                                     item(key = "installed_filter") {
                                         Box(modifier = tabJump.pageModifier(page)) {
+                                            val selectedFilterCount = when (installedFilter) {
+                                                AllInstalledFilter.ALL -> state.allInstalled.size
+                                                AllInstalledFilter.USER -> userAppCount
+                                                AllInstalledFilter.SYSTEM -> systemAppCount
+                                                AllInstalledFilter.HEADLESS -> headlessAppCount
+                                            }
                                             InstalledFilterBar(
                                                 selected = installedFilter,
-                                                allCount = state.allInstalled.size,
-                                                userCount = userAppCount,
-                                                systemCount = systemAppCount,
-                                                headlessCount = headlessAppCount,
-                                                showHeadless = state.includeSystemApps && headlessAppCount > 0,
-                                                onSelect = { installedFilter = it },
+                                                selectedCount = selectedFilterCount,
+                                                sortMode = state.installedSortMode,
+                                                sortAscending = state.installedSortAscending,
+                                                onOpenFilter = { showFilterSheet = true },
+                                                onOpenSort = { showSortSheet = true },
                                             )
                                         }
                                     }
@@ -644,7 +711,7 @@ fun StoreUpdatesScreen(
                                                     subtitle = stringResource(R.string.store_system_apps_off_desc),
                                                     actionLabel = stringResource(R.string.store_open_settings),
                                                     onAction = onOpenStoreSettings,
-                                                    modifier = emptyMod.fillParentMaxHeight(0.55f).fillMaxWidth(),
+                                                    modifier = emptyMod.fillParentMaxHeight(0.68f).fillMaxWidth(),
                                                 )
                                             } else {
                                                 StatusPage(
@@ -654,14 +721,14 @@ fun StoreUpdatesScreen(
                                                         checking && state.lastCheckComplete == null -> R.string.store_reading_apps
                                                         else -> R.string.store_empty_all
                                                     }),
-                                                    modifier = emptyMod.fillParentMaxHeight(0.55f).fillMaxWidth(),
+                                                    modifier = emptyMod.fillParentMaxHeight(0.68f).fillMaxWidth(),
                                                 )
                                             }
                                             StoreFilterTab.SKIPPED -> StatusPage(
                                                 icon = ImageVector.vectorResource(R.drawable.ic_hide),
                                                 title = stringResource(R.string.store_empty_skipped),
                                                 subtitle = stringResource(R.string.store_empty_skipped_desc),
-                                                modifier = jumpMod.fillParentMaxHeight(0.60f).fillMaxWidth(),
+                                                modifier = jumpMod.fillParentMaxHeight(0.75f).fillMaxWidth(),
                                             )
                                         }
                                     }
@@ -695,6 +762,29 @@ fun StoreUpdatesScreen(
                                                 )
                                             },
                                         )
+                                        val cardSortMeta = if (pageTab == StoreFilterTab.ALL_INSTALLED) {
+                                            when (state.installedSortMode) {
+                                                io.candy.tick.data.model.InstalledAppSortMode.NAME -> null
+                                                io.candy.tick.data.model.InstalledAppSortMode.UPDATED_AT ->
+                                                    row.local.lastUpdateTimeMs.takeIf { it > 0L }?.let { ms ->
+                                                        stringResource(
+                                                            R.string.store_sort_meta_updated,
+                                                            io.candy.tick.ui.common.relTimeString(java.time.Instant.ofEpochMilli(ms)),
+                                                        )
+                                                    }
+                                                io.candy.tick.data.model.InstalledAppSortMode.INSTALLED_AT ->
+                                                    row.local.firstInstallTimeMs.takeIf { it > 0L }?.let { ms ->
+                                                        stringResource(
+                                                            R.string.store_sort_meta_installed,
+                                                            io.candy.tick.ui.common.relTimeString(java.time.Instant.ofEpochMilli(ms)),
+                                                        )
+                                                    }
+                                                io.candy.tick.data.model.InstalledAppSortMode.APK_SIZE ->
+                                                    row.local.apkSizeBytes.takeIf { it > 0L }?.let { bytes ->
+                                                        android.text.format.Formatter.formatShortFileSize(context, bytes)
+                                                    }
+                                            }
+                                        } else null
                                         StoreAppCard(
                                             row = if (task == row.task) row else row.copy(task = task),
                                             onCardClick = { sheetPackage = row.local.packageName },
@@ -724,13 +814,11 @@ fun StoreUpdatesScreen(
                                             onOpenInMarket = { storeId -> openInMarket(storeId, row.local.packageName) },
                                             onUnskip = { vm.setSkippedVersion(row.local.packageName, null) },
                                             modifier = itemAnimMod,
+                                            sortMeta = cardSortMeta,
                                         )
                                     }
                                 }
                             }
-                        }
-                        val movablePageList = remember(page) {
-                            androidx.compose.runtime.movableContentOf<@Composable () -> Unit> { content -> content() }
                         }
                         if (pagePullState != null) {
                             CandyPullToRefresh(
@@ -741,12 +829,13 @@ fun StoreUpdatesScreen(
                                 topAppBarScrollBehavior = null,
                                 topOffset = 0.dp,
                                 observeExternalRefresh = pagerState.currentPage == page,
+                                active = pagerState.settledPage == page,
                                 modifier = Modifier.fillMaxSize(),
                             ) {
-                                movablePageList(pageListContent)
+                                pageListContent()
                             }
                         } else {
-                            movablePageList(pageListContent)
+                            pageListContent()
                         }
                     }
                 }
@@ -876,6 +965,40 @@ fun StoreUpdatesScreen(
             onOpenStoreSettings()
         },
         onDismiss = { showMoreSheet = false },
+    )
+
+    StoreInstalledFilterSheet(
+        show = showFilterSheet,
+        selected = installedFilter,
+        allCount = state.allInstalled.size,
+        userCount = userAppCount,
+        systemCount = systemAppCount,
+        headlessCount = headlessAppCount,
+        showHeadless = state.includeSystemApps && headlessAppCount > 0,
+        onSelect = { filter ->
+            showFilterSheet = false
+            if (installedFilter != filter) {
+                installedFilter = filter
+                scope.launch {
+                    listStates[StoreFilterTab.ALL_INSTALLED.ordinal].scrollToItem(0)
+                }
+            }
+        },
+        onDismiss = { showFilterSheet = false },
+    )
+
+    StoreInstalledSortSheet(
+        show = showSortSheet,
+        mode = state.installedSortMode,
+        ascending = state.installedSortAscending,
+        onSelect = { mode ->
+            showSortSheet = false
+            vm.selectInstalledSort(mode)
+            scope.launch {
+                listStates[StoreFilterTab.ALL_INSTALLED.ordinal].scrollToItem(0)
+            }
+        },
+        onDismiss = { showSortSheet = false },
     )
 
     MeteredDownloadConfirmSheet(

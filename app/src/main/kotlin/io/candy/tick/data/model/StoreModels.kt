@@ -89,6 +89,15 @@ data class StoreAppChecks(
     val sources: Map<String, StoreSourceCheck>,
 )
 
+/** 本机已安装应用排序方式（默认按名称升序；支持持久化与二次点击翻转升降序）。 */
+@Serializable
+enum class InstalledAppSortMode(val defaultAscending: Boolean) {
+    NAME(true),
+    UPDATED_AT(false),
+    INSTALLED_AT(false),
+    APK_SIZE(false),
+}
+
 /** 应用商店监控设置（精简开关 + 单应用跳过/固定来源）。 */
 @Serializable
 data class StorePreferences(
@@ -102,6 +111,8 @@ data class StorePreferences(
     val excludedPackages: Set<String> = emptySet(),
     val skippedVersions: Map<String, Long> = emptyMap(),
     val pinnedSources: Map<String, String> = emptyMap(),
+    val installedSortMode: InstalledAppSortMode = InstalledAppSortMode.NAME,
+    val installedSortAscending: Boolean = true,
 ) {
     /** 总开关开启且至少启用了一个商店源时，才执行本机应用更新扫描、检查与通知。 */
     val isActive: Boolean get() = enabled && enabledStores.isNotEmpty()

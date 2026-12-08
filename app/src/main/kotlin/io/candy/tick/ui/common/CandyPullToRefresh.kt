@@ -39,20 +39,26 @@ internal fun <T> CandyPullToRefresh(
     modifier: Modifier = Modifier,
     topOffset: androidx.compose.ui.unit.Dp = 0.dp,
     observeExternalRefresh: Boolean = true,
+    active: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
     val latestRefreshing by androidx.compose.runtime.rememberUpdatedState(refreshing)
     val latestObserveExternal by androidx.compose.runtime.rememberUpdatedState(observeExternalRefresh)
+    val latestActive by androidx.compose.runtime.rememberUpdatedState(active)
     // 初始恒为 false：切走再切回页面时若后台仍在刷新，不重播一遍「下拉展开→刷新完成」动画
     var headerRefreshing by remember(requestState) { mutableStateOf(false) }
     // 最短显示：失败/304 来得快时刷新头一闪而过（loading 反馈要匹配等待、避免闪烁）。
     var busySince by remember(requestState) { mutableLongStateOf(0L) }
+    // 页面彻底切离可视区后静默复位刷新头，避免切回时重播「刷新完成」或残留错位
+    LaunchedEffect(active) {
+        if (!active) headerRefreshing = false
+    }
     LaunchedEffect(requestState) {
         var armed = !latestRefreshing(requestState.value)
         requestState.collect {
             if (latestRefreshing(it)) {
-                if (armed && latestObserveExternal && !headerRefreshing) {
+                if (armed && latestObserveExternal && latestActive && !headerRefreshing) {
                     busySince = android.os.SystemClock.elapsedRealtime()
                     headerRefreshing = true
                 }

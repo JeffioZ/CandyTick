@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -50,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -58,6 +60,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -915,6 +919,263 @@ internal fun StoreCheckDetailsSheet(
                         },
                     )
                 }
+            }
+        }
+    }
+}
+
+private val installedSortOptions = listOf(
+    io.candy.tick.data.model.InstalledAppSortMode.NAME to R.string.store_sort_name,
+    io.candy.tick.data.model.InstalledAppSortMode.UPDATED_AT to R.string.store_sort_updated,
+    io.candy.tick.data.model.InstalledAppSortMode.INSTALLED_AT to R.string.store_sort_installed,
+    io.candy.tick.data.model.InstalledAppSortMode.APK_SIZE to R.string.store_sort_size,
+)
+
+@Composable
+private fun installedSortSummary(
+    mode: io.candy.tick.data.model.InstalledAppSortMode,
+    ascending: Boolean,
+): String = stringResource(
+    when (mode) {
+        io.candy.tick.data.model.InstalledAppSortMode.NAME ->
+            if (ascending) R.string.store_sort_name_az else R.string.store_sort_name_za
+        io.candy.tick.data.model.InstalledAppSortMode.UPDATED_AT ->
+            if (ascending) R.string.store_sort_updated_oldest else R.string.store_sort_updated_newest
+        io.candy.tick.data.model.InstalledAppSortMode.INSTALLED_AT ->
+            if (ascending) R.string.store_sort_installed_oldest else R.string.store_sort_installed_newest
+        io.candy.tick.data.model.InstalledAppSortMode.APK_SIZE ->
+            if (ascending) R.string.store_sort_size_smallest else R.string.store_sort_size_largest
+    },
+)
+
+/** 商店「已安装」排序弹层：与首页 ListSortSheet 同构（4 档零权限排序 + 再次点击翻转升/降序）。 */
+@Composable
+internal fun StoreInstalledSortSheet(
+    show: Boolean,
+    mode: io.candy.tick.data.model.InstalledAppSortMode,
+    ascending: Boolean,
+    onSelect: (io.candy.tick.data.model.InstalledAppSortMode) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val motionEnabled = rememberMotionEnabled()
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val scroll = rememberScrollState()
+    LaunchedEffect(show) {
+        if (show) scroll.scrollTo(0)
+    }
+    CandySheet(
+        show = show,
+        title = stringResource(R.string.sort_title),
+        onDismissRequest = onDismiss,
+    ) {
+        val scheme = MiuixTheme.colorScheme
+        val selectedFill = io.candy.tick.ui.common.sheetSelectedRowColor()
+        val selectedBorder = io.candy.tick.ui.common.sheetSelectedRowBorderColor()
+        val selectedAccent = io.candy.tick.ui.common.sheetSelectedAccentColor()
+        val rowShape = RoundedCornerShape(CandyRadius.Inner)
+        Column(
+            modifier = Modifier
+                .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.7f)
+                .verticalScroll(scroll)
+                .padding(horizontal = 8.dp)
+                .padding(top = 4.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            installedSortOptions.forEach { (optionMode, titleRes) ->
+                val isCurrent = mode == optionMode
+                val effectiveAscending = if (isCurrent) ascending else optionMode.defaultAscending
+                val direction = stringResource(if (effectiveAscending) R.string.sort_ascending else R.string.sort_descending)
+                val reverseAction = stringResource(if (effectiveAscending) R.string.sort_use_descending else R.string.sort_use_ascending)
+                val rowBg by androidx.compose.animation.animateColorAsState(
+                    targetValue = if (isCurrent) selectedFill else selectedFill.copy(alpha = 0f),
+                    animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
+                    label = "storeSortRowBg",
+                )
+                val rowBorder by androidx.compose.animation.animateColorAsState(
+                    targetValue = if (isCurrent) selectedBorder else Color.Transparent,
+                    animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
+                    label = "storeSortRowBorder",
+                )
+                val titleColor by androidx.compose.animation.animateColorAsState(
+                    targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
+                    animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
+                    label = "storeSortTitleColor",
+                )
+                top.yukonga.miuix.kmp.basic.BasicComponent(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(rowShape)
+                        .background(rowBg, rowShape)
+                        .then(
+                            if (rowBorder.alpha > 0.001f) {
+                                Modifier.border(CandyStroke.Hairline, rowBorder, rowShape)
+                            } else Modifier,
+                        )
+                        .semantics(mergeDescendants = true) {
+                            selected = isCurrent
+                            if (isCurrent) {
+                                stateDescription = direction
+                                onClick(label = reverseAction, action = null)
+                            }
+                        },
+                    title = stringResource(titleRes),
+                    titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(color = titleColor),
+                    summary = installedSortSummary(optionMode, effectiveAscending),
+                    endActions = {
+                        if (isCurrent) {
+                            val arrowRotation by androidx.compose.animation.core.animateFloatAsState(
+                                targetValue = if (ascending) 90f else -90f,
+                                animationSpec = tween(
+                                    durationMillis = if (motionEnabled) Motion.PANEL else 0,
+                                    easing = Motion.Decelerate,
+                                ),
+                                label = "storeSortArrowRotation",
+                            )
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_back),
+                                contentDescription = null,
+                                tint = selectedAccent,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .graphicsLayer { rotationZ = arrowRotation },
+                            )
+                        }
+                    },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        onSelect(optionMode)
+                    },
+                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                )
+            }
+            Text(
+                text = stringResource(R.string.sort_direction_hint),
+                style = MiuixTheme.textStyles.footnote1,
+                color = scheme.onSurfaceContainerVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp, start = 8.dp, end = 8.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+    }
+}
+
+/** 商店「已安装」筛选弹层：与排序弹层同构（全量竖排 + 副标题说明 + 右侧精确数量 + 零横滑裁切）。 */
+@Composable
+internal fun StoreInstalledFilterSheet(
+    show: Boolean,
+    selected: AllInstalledFilter,
+    allCount: Int,
+    userCount: Int,
+    systemCount: Int,
+    headlessCount: Int,
+    showHeadless: Boolean,
+    onSelect: (AllInstalledFilter) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val motionEnabled = rememberMotionEnabled()
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val scroll = rememberScrollState()
+    LaunchedEffect(show) {
+        if (show) scroll.scrollTo(0)
+    }
+    val entries = buildList {
+        add(Triple(AllInstalledFilter.ALL, R.string.store_filter_all to R.string.store_filter_all_desc, allCount))
+        add(Triple(AllInstalledFilter.USER, R.string.store_filter_user to R.string.store_filter_user_desc, userCount))
+        add(Triple(AllInstalledFilter.SYSTEM, R.string.store_filter_system to R.string.store_filter_system_desc, systemCount))
+        if (showHeadless) {
+            add(Triple(AllInstalledFilter.HEADLESS, R.string.store_filter_headless to R.string.store_filter_headless_desc, headlessCount))
+        }
+    }
+    CandySheet(
+        show = show,
+        title = stringResource(R.string.store_filter_title),
+        onDismissRequest = onDismiss,
+    ) {
+        val scheme = MiuixTheme.colorScheme
+        val selectedFill = io.candy.tick.ui.common.sheetSelectedRowColor()
+        val selectedBorder = io.candy.tick.ui.common.sheetSelectedRowBorderColor()
+        val selectedAccent = io.candy.tick.ui.common.sheetSelectedAccentColor()
+        val rowShape = RoundedCornerShape(CandyRadius.Inner)
+        Column(
+            modifier = Modifier
+                .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.7f)
+                .verticalScroll(scroll)
+                .padding(horizontal = 8.dp)
+                .padding(top = 4.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            entries.forEach { (filter, resPair, count) ->
+                val isCurrent = filter == selected
+                val rowBg by androidx.compose.animation.animateColorAsState(
+                    targetValue = if (isCurrent) selectedFill else selectedFill.copy(alpha = 0f),
+                    animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
+                    label = "storeFilterRowBg",
+                )
+                val rowBorder by androidx.compose.animation.animateColorAsState(
+                    targetValue = if (isCurrent) selectedBorder else Color.Transparent,
+                    animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
+                    label = "storeFilterRowBorder",
+                )
+                val titleColor by androidx.compose.animation.animateColorAsState(
+                    targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
+                    animationSpec = tween(if (motionEnabled) Motion.MICRO else 0),
+                    label = "storeFilterTitleColor",
+                )
+                top.yukonga.miuix.kmp.basic.BasicComponent(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(rowShape)
+                        .background(rowBg, rowShape)
+                        .then(
+                            if (rowBorder.alpha > 0.001f) {
+                                Modifier.border(CandyStroke.Hairline, rowBorder, rowShape)
+                            } else Modifier,
+                        )
+                        .semantics(mergeDescendants = true) {
+                            this.selected = isCurrent
+                        },
+                    title = stringResource(resPair.first),
+                    titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(color = titleColor),
+                    summary = stringResource(resPair.second),
+                    endActions = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (count > 0) {
+                                Text(
+                                    text = count.toString(),
+                                    style = MiuixTheme.textStyles.footnote1.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    color = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                            if (isCurrent) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
+                                    contentDescription = null,
+                                    tint = selectedAccent,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    },
+                    onClick = {
+                        if (!isCurrent) {
+                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        }
+                        onSelect(filter)
+                    },
+                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                )
             }
         }
     }

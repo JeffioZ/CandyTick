@@ -54,6 +54,31 @@ internal fun sheetInteractiveBaseColor(): Color = MiuixTheme.colorScheme.surface
 @Composable
 internal fun sheetDividerColor(): Color = MiuixTheme.colorScheme.dividerLine
 
+/**
+ * 浮层内选中行底色：
+ * - 浅色 L3（`#FFFFFF`）上 `primaryContainer`（`#E8EFFD`）明度与色相区分已足够鲜明；
+ * - 深色 L3（`#252A34`）上 `DarkPrimaryContainer`（`#1C2A4A`）明度几乎一致会融边，改用 `primary` 22% 叠亮抬出清晰层次（兼容 Monet）。
+ */
+@Composable
+internal fun sheetSelectedRowColor(): Color {
+    val scheme = MiuixTheme.colorScheme
+    return if (LocalDarkTheme.current) scheme.primary.copy(alpha = 0.22f) else scheme.primaryContainer
+}
+
+/** 浮层内选中行细描边：深浅模式统一主色细边明确轮廓（深色 38% / 浅色 22%，兼容 Monet）。 */
+@Composable
+internal fun sheetSelectedRowBorderColor(): Color {
+    val scheme = MiuixTheme.colorScheme
+    return scheme.primary.copy(alpha = if (LocalDarkTheme.current) 0.38f else 0.22f)
+}
+
+/** 浮层内选中行右侧强调图标色：深色走亮主色 `primaryVariant` 提升辨识度，浅色走 `onPrimaryContainer`。 */
+@Composable
+internal fun sheetSelectedAccentColor(): Color {
+    val scheme = MiuixTheme.colorScheme
+    return if (LocalDarkTheme.current) scheme.primaryVariant else scheme.onPrimaryContainer
+}
+
 private val ListTopEdgeFeatherHeight = 20.dp
 private val ListTopEdgeFeatherScrollRange = 28.dp
 
