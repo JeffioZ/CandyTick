@@ -658,21 +658,7 @@ fun ListScreen(
                         }
                     }
                     if (canPullWithoutRepos) {
-                        // 退场期冻结最后一次非空列表快照：末条滑删已原地消散为透明占位，
-                    // 冻结可避免退场 80ms 内卡片槽位骤塌、页脚跳顶并闪变「共 0 个仓库」。
-                    // 若用户在 80ms 退场期内极速点「撤销」，递增 listEpoch 重置 SwipeToDelete 的 dissolve 状态。
-                    var lastNonEmptyItems by remember { mutableStateOf(rows.items) }
-                    var wasEmpty by remember { mutableStateOf(false) }
-                    var listEpoch by remember { mutableIntStateOf(0) }
-                    if (rows.items.isNotEmpty()) {
-                        if (wasEmpty) listEpoch++
-                        wasEmpty = false
-                        lastNonEmptyItems = rows.items
-                    } else {
-                        wasEmpty = true
-                    }
-                    val displayItems = if (rows.items.isNotEmpty()) rows.items else lastNonEmptyItems
-                    io.candy.tick.ui.common.CandyPullToRefresh(
+                        io.candy.tick.ui.common.CandyPullToRefresh(
                             requestState = storeChecking,
                             refreshing = { it },
                             onRefresh = { refresh() },
