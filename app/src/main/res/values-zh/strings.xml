@@ -666,7 +666,6 @@
     <string name="store_clear_cached_apks">清理已下载安装包</string>
     <string name="store_clear_cached_apks_size">清理已下载安装包 · %1$s</string>
     <string name="store_more_actions">更多操作</string>
-    <string name="store_more_settings">更多设置</string>
     <plurals name="store_batch_count">
         <item quantity="other">共 %1$d 个应用</item>
     </plurals>

@@ -121,6 +121,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun StoreUpdatesScreen(
     onBack: (() -> Unit)? = null,
     onOpenStoreSettings: () -> Unit,
+    reselectSignal: Int = 0,
     extraBottomPadding: Dp = 0.dp,
 ) {
     val context = LocalContext.current
@@ -206,6 +207,13 @@ fun StoreUpdatesScreen(
     )
     val scope = rememberCoroutineScope()
     val motionEnabled = rememberMotionEnabled()
+    var lastHandledReselect by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(reselectSignal) }
+    LaunchedEffect(reselectSignal) {
+        if (reselectSignal > lastHandledReselect) {
+            lastHandledReselect = reselectSignal
+            listStates[pagerState.currentPage].scrollToTop(motionEnabled)
+        }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     val keyboard = LocalSoftwareKeyboardController.current
     val searchFocus = remember { FocusRequester() }
@@ -317,6 +325,9 @@ fun StoreUpdatesScreen(
     val hasSecondaryMoreActions = state.enabledStores.isNotEmpty() &&
         currentTab == StoreFilterTab.UPDATABLE &&
         ignorableTargets.isNotEmpty()
+    LaunchedEffect(hasSecondaryMoreActions) {
+        if (!hasSecondaryMoreActions) showMoreSheet = false
+    }
 
     Scaffold(
         modifier = Modifier.imePadding(),
@@ -381,34 +392,25 @@ fun StoreUpdatesScreen(
                         )
                     }
                 }
-                PressIconButton(
-                    onClick = {
-                        if (hasSecondaryMoreActions) showMoreSheet = true else onOpenStoreSettings()
-                    },
-                    contentDescription = stringResource(
-                        if (hasSecondaryMoreActions) R.string.store_more_actions else R.string.store_more_settings,
-                    ),
-                    containerColor = Color.Unspecified,
-                    outlined = true,
+                AnimatedVisibility(
+                    visible = hasSecondaryMoreActions,
+                    enter = if (motionEnabled) {
+                        expandHorizontally(tween(Motion.PRESS), expandFrom = Alignment.Start, clip = false) +
+                            fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS))
+                    } else EnterTransition.None,
+                    exit = if (motionEnabled) {
+                        fadeOut(tween(Motion.MICRO)) +
+                            shrinkHorizontally(tween(Motion.PRESS, delayMillis = Motion.MICRO), shrinkTowards = Alignment.Start, clip = false)
+                    } else ExitTransition.None,
                 ) {
-                    AnimatedContent(
-                        targetState = hasSecondaryMoreActions,
-                        transitionSpec = {
-                            if (motionEnabled) {
-                                (
-                                    fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2)) +
-                                        scaleIn(tween(Motion.PHASE, easing = Motion.Decelerate), initialScale = 0.78f) togetherWith
-                                        fadeOut(tween(Motion.PRESS)) +
-                                        scaleOut(tween(Motion.PRESS), targetScale = 0.78f)
-                                    ).using(SizeTransform(clip = false))
-                            } else {
-                                EnterTransition.None togetherWith ExitTransition.None
-                            }
-                        },
-                        label = "storeMoreSettingsToggle",
-                    ) { showMore ->
+                    PressIconButton(
+                        onClick = { showMoreSheet = true },
+                        contentDescription = stringResource(R.string.store_more_actions),
+                        containerColor = Color.Unspecified,
+                        outlined = true,
+                    ) {
                         Icon(
-                            imageVector = ImageVector.vectorResource(if (showMore) R.drawable.ic_more else R.drawable.ic_settings),
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_more),
                             contentDescription = null,
                             tint = scheme.onBackground,
                         )
@@ -956,10 +958,6 @@ fun StoreUpdatesScreen(
                     onAction = { vm.restoreSkippedVersions(prev) },
                 )
             }
-        },
-        onOpenSettings = {
-            showMoreSheet = false
-            onOpenStoreSettings()
         },
         onDismiss = { showMoreSheet = false },
     )

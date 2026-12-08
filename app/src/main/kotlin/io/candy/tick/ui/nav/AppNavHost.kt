@@ -186,9 +186,8 @@ fun AppNavHost(
                             RouteHome -> HomeShellScreen(
                                 isTopRoute = backStack.lastOrNull() == RouteHome,
                                 onOpenDetail = { openFromHome(RouteDetail(it)) },
-                                onOpenSettings = { openFromHome(RouteSettings()) },
-                                onOpenImport = { openFromHome(RouteSettings(focusImport = true)) },
                                 onOpenStoreSettings = { openFromHome(RouteStoreSettings) },
+                                onOpenLicenses = { openFromHome(RouteOpenSourceLicenses) },
                                 onOpenRepoFromDiscover = { info, subscribed ->
                                     val next: AppRoute = if (subscribed) {
                                         RouteDetail(info.githubId)

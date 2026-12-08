@@ -381,7 +381,7 @@ fun StoreSettingsScreen(
                                     SettingRow(
                                         title = stringResource(R.string.store_priority_title),
                                         summary = stringResource(R.string.store_priority_summary),
-                                        icon = ImageVector.vectorResource(R.drawable.ic_sort),
+                                        icon = ImageVector.vectorResource(R.drawable.ic_list_numbers),
                                         onClick = { showPrioritySheet = true },
                                     )
                                     RowDivider()

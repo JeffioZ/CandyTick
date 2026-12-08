@@ -128,6 +128,7 @@ fun ListScreen(
     onOpenImport: () -> Unit,
     onOpenStoreUpdates: () -> Unit = {},
     embeddedInBottomNav: Boolean = false,
+    reselectSignal: Int = 0,
     extraBottomPadding: Dp = 0.dp,
 ) {
     val app = LocalContext.current.applicationContext as CandyTickApp
@@ -323,6 +324,18 @@ fun ListScreen(
         }
     }
 
+    var lastHandledReselect by androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableIntStateOf(reselectSignal)
+    }
+    LaunchedEffect(reselectSignal) {
+        if (reselectSignal > lastHandledReselect) {
+            lastHandledReselect = reselectSignal
+            keepReadingOrder = false
+            if (state.items.isEmpty()) emptyScroll.scrollToTop(motionEnabled)
+            else listState.scrollToTop(motionEnabled)
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             // 键盘弹出（搜索态）时整页收缩到 IME 上方：空态/结果在可见区居中不被遮挡
@@ -336,7 +349,7 @@ fun ListScreen(
                     actions = {
                         val canCollapse = state.expanded.size >= 2 &&
                             state.items.count { it.repo.id in state.expanded } >= 2
-                        val minSlots = (if (embeddedInBottomNav) 4 else 5) + (if (canCollapse) 1 else 0)
+                        val minSlots = (if (embeddedInBottomNav) 3 else 5) + (if (canCollapse) 1 else 0)
                         TopBarActionRow(minimum = 48.dp * minSlots) {
                             Row(
                                 modifier = Modifier.weight(1f),
@@ -518,20 +531,20 @@ fun ListScreen(
                                     }
                                 }
                             }
-                            io.candy.tick.ui.common.PressIconButton(
-                                onClick = { leaveHome(onOpenSettings) },
-                                contentDescription = stringResource(R.string.settings_title),
-                                containerColor = Color.Unspecified,
-                                outlined = true,
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_settings),
-                                    contentDescription = null,
-                                    tint = scheme.onBackground,
-                                )
-                            }
-                            // 仅在独立模式显示顶栏「添加」；接入底部三栏导航后由底部「发现」Tab 承接，释放顶栏空间
+                            // 仅在独立模式显示顶栏「设置」与「添加」；接入底部四栏导航后分别由底栏「设置」「发现」承接
                             if (!embeddedInBottomNav) {
+                                io.candy.tick.ui.common.PressIconButton(
+                                    onClick = { leaveHome(onOpenSettings) },
+                                    contentDescription = stringResource(R.string.settings_title),
+                                    containerColor = Color.Unspecified,
+                                    outlined = true,
+                                ) {
+                                    Icon(
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_settings),
+                                        contentDescription = null,
+                                        tint = scheme.onBackground,
+                                    )
+                                }
                                 io.candy.tick.ui.common.PressIconButton(
                                     onClick = { leaveHome(onAdd) },
                                     contentDescription = stringResource(R.string.add_repo),

@@ -694,7 +694,6 @@
     <string name="store_clear_cached_apks">Clear downloaded packages</string>
     <string name="store_clear_cached_apks_size">Clear downloaded packages · %1$s</string>
     <string name="store_more_actions">More actions</string>
-    <string name="store_more_settings">More settings</string>
     <plurals name="store_batch_count">
         <item quantity="one">%1$d app</item>
         <item quantity="other">%1$d apps</item>

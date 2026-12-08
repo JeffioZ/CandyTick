@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -68,37 +71,45 @@ import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.list.ListScreen
+import io.candy.tick.ui.settings.SettingsScreen
 import io.candy.tick.ui.store.StoreUpdatesScreen
 import io.candy.tick.ui.theme.CandyStroke
+import io.candy.tick.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private enum class HomeNavTab { REPOS, STORE, DISCOVER }
+private enum class HomeNavTab { REPOS, STORE, DISCOVER, SETTINGS }
 
 private val BottomNavHeight = 64.dp
+private val BottomNavPillWidth = 56.dp
+private val BottomNavPillHeight = 28.dp
 
 /**
- * 首页三栏工作台壳层（订阅 / 商店 / 发现）：
+ * 首页四栏工作台壳层（订阅 / 商店 / 发现 / 设置；商店总开关关闭时自动收敛为三栏）：
  * - 使用 [rememberSaveableStateHolder] 按需挂载选中页签，避免未访问页签偷跑商店检查或 GitHub 发现配额；
  * - 统一采用 L1 实底 + 顶部 `0.5dp` 分割线，严格遵循 DESIGN.md §1.2 实底阶梯；
- * - 在商店/发现页按系统返回键时先切回「订阅」再退出 App，并自动为 [FeedbackHost] 叠加底栏避让。
+ * - 再次点击当前已选页签平滑滚回该页顶部；在非「订阅」页按系统返回键时先切回「订阅」再退出 App。
  */
 @Composable
 internal fun HomeShellScreen(
     isTopRoute: Boolean,
     onOpenDetail: (Long) -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenImport: () -> Unit,
     onOpenStoreSettings: () -> Unit,
+    onOpenLicenses: () -> Unit,
     onOpenRepoFromDiscover: (RepoInfo, Boolean) -> Unit,
     onOpenDirectPreview: (String, String) -> Unit,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as CandyTickApp
     var selectedTab by rememberSaveable { mutableStateOf(HomeNavTab.REPOS) }
+    var reposReselect by rememberSaveable { mutableIntStateOf(0) }
+    var storeReselect by rememberSaveable { mutableIntStateOf(0) }
+    var discoverReselect by rememberSaveable { mutableIntStateOf(0) }
+    var settingsReselect by rememberSaveable { mutableIntStateOf(0) }
+    var settingsImportNonce by rememberSaveable { mutableIntStateOf(0) }
     val stateHolder = rememberSaveableStateHolder()
 
     BackHandler(enabled = selectedTab != HomeNavTab.REPOS) {
@@ -170,22 +181,36 @@ internal fun HomeShellScreen(
                     HomeNavTab.REPOS -> ListScreen(
                         onAdd = { selectedTab = HomeNavTab.DISCOVER },
                         onOpenDetail = onOpenDetail,
-                        onOpenSettings = onOpenSettings,
-                        onOpenImport = onOpenImport,
+                        onOpenSettings = { selectedTab = HomeNavTab.SETTINGS },
+                        onOpenImport = {
+                            settingsImportNonce++
+                            selectedTab = HomeNavTab.SETTINGS
+                        },
                         onOpenStoreUpdates = { selectedTab = HomeNavTab.STORE },
                         embeddedInBottomNav = true,
+                        reselectSignal = reposReselect,
                         extraBottomPadding = effectiveBottomPadding,
                     )
                     HomeNavTab.STORE -> StoreUpdatesScreen(
                         onBack = null,
                         onOpenStoreSettings = onOpenStoreSettings,
+                        reselectSignal = storeReselect,
                         extraBottomPadding = effectiveBottomPadding,
                     )
                     HomeNavTab.DISCOVER -> AddScreen(
                         onClose = null,
-                        onOpenSettings = onOpenSettings,
+                        onOpenSettings = null,
+                        reselectSignal = discoverReselect,
                         onOpenRepo = onOpenRepoFromDiscover,
                         onOpenDirectPreview = onOpenDirectPreview,
+                        extraBottomPadding = effectiveBottomPadding,
+                    )
+                    HomeNavTab.SETTINGS -> SettingsScreen(
+                        onBack = null,
+                        importTriggerNonce = settingsImportNonce,
+                        reselectSignal = settingsReselect,
+                        onOpenStoreSettings = onOpenStoreSettings,
+                        onOpenLicenses = onOpenLicenses,
                         extraBottomPadding = effectiveBottomPadding,
                     )
                 }
@@ -197,7 +222,18 @@ internal fun HomeShellScreen(
                 selected = selectedTab,
                 showStoreTab = storeEnabled,
                 storeBadgeCount = storeBadgeCount,
-                onSelect = { selectedTab = it },
+                onSelect = { tab ->
+                    if (tab == selectedTab) {
+                        when (tab) {
+                            HomeNavTab.REPOS -> reposReselect++
+                            HomeNavTab.STORE -> storeReselect++
+                            HomeNavTab.DISCOVER -> discoverReselect++
+                            HomeNavTab.SETTINGS -> settingsReselect++
+                        }
+                    } else {
+                        selectedTab = tab
+                    }
+                },
                 onContentHeightChanged = { px ->
                     val dp = with(density) { px.toDp() }
                     if (dp > 0.dp) measuredBarHeight = dp
@@ -244,11 +280,7 @@ private fun CandyBottomNavigationBar(
                 iconRes = R.drawable.ic_book_open,
                 selected = selected == HomeNavTab.REPOS,
                 badgeCount = 0,
-                onClick = {
-                    if (selected != HomeNavTab.REPOS) {
-                        onSelect(HomeNavTab.REPOS)
-                    }
-                },
+                onClick = { onSelect(HomeNavTab.REPOS) },
                 modifier = Modifier.weight(1f),
             )
             if (showStoreTab) {
@@ -257,11 +289,7 @@ private fun CandyBottomNavigationBar(
                     iconRes = R.drawable.ic_package,
                     selected = selected == HomeNavTab.STORE,
                     badgeCount = storeBadgeCount,
-                    onClick = {
-                        if (selected != HomeNavTab.STORE) {
-                            onSelect(HomeNavTab.STORE)
-                        }
-                    },
+                    onClick = { onSelect(HomeNavTab.STORE) },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -270,11 +298,15 @@ private fun CandyBottomNavigationBar(
                 iconRes = R.drawable.ic_globe,
                 selected = selected == HomeNavTab.DISCOVER,
                 badgeCount = 0,
-                onClick = {
-                    if (selected != HomeNavTab.DISCOVER) {
-                        onSelect(HomeNavTab.DISCOVER)
-                    }
-                },
+                onClick = { onSelect(HomeNavTab.DISCOVER) },
+                modifier = Modifier.weight(1f),
+            )
+            BottomNavTabItem(
+                label = stringResource(R.string.settings_title),
+                iconRes = R.drawable.ic_settings,
+                selected = selected == HomeNavTab.SETTINGS,
+                badgeCount = 0,
+                onClick = { onSelect(HomeNavTab.SETTINGS) },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -291,9 +323,11 @@ private fun BottomNavTabItem(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val dark = LocalDarkTheme.current
     val motion = rememberMotionEnabled()
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    val focused by source.collectIsFocusedAsState()
     val iconTint by animateColorAsState(
         targetValue = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
         animationSpec = if (motion) tween(Motion.MICRO) else snap(),
@@ -304,18 +338,38 @@ private fun BottomNavTabItem(
         animationSpec = if (motion) tween(Motion.MICRO) else snap(),
         label = "bottomNavLabelColor",
     )
-    // 纯 alpha 驱动选中胶囊，避免 Color.Transparent(#00000000) 插值中途发灰闪烁；
-    // 按压仅做 0.92f 微缩放，不叠灰色按压底色，彻底消除松手时「灰→蓝」闪烁
+    // 选中胶囊独立层：中心横向微扩 (0.72→1.0) + alpha 淡入，无回弹且不挤压内部图标
     val pillAlpha by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
         animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else snap(),
         label = "bottomNavPillAlpha",
     )
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed && motion) 0.92f else 1f,
-        animationSpec = if (motion) tween(Motion.PRESS) else snap(),
-        label = "bottomNavPressScale",
+    val pillScaleX by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.72f,
+        animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else snap(),
+        label = "bottomNavPillScaleX",
     )
+    // 常规触摸按压仅作用于图标（微缩放 + 轻度压暗），避免「灰底按压胶囊 → 瞬间消失 → 蓝胶囊从 0 淡入」的断层闪烁；
+    // 键盘聚焦与低动效模式（snap 瞬切无淡入空档）保留胶囊区轻底色反馈
+    val iconScale by animateFloatAsState(
+        targetValue = if (pressed && motion) (if (selected) 0.95f else 0.92f) else 1f,
+        animationSpec = if (motion) tween(Motion.PRESS) else snap(),
+        label = "bottomNavIconScale",
+    )
+    val iconAlpha by animateFloatAsState(
+        targetValue = if (pressed && motion) (if (selected) 0.78f else 0.72f) else 1f,
+        animationSpec = if (motion) tween(Motion.PRESS) else snap(),
+        label = "bottomNavIconAlpha",
+    )
+    val capsuleFeedbackAlpha = if (focused || (pressed && !motion)) {
+        if (selected) {
+            if (dark) 0.10f else 0.06f
+        } else {
+            if (dark) 0.09f else 0.06f
+        }
+    } else {
+        0f
+    }
     Column(
         modifier = modifier
             .heightIn(min = 52.dp)
@@ -332,31 +386,54 @@ private fun BottomNavTabItem(
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            },
+            modifier = Modifier.size(width = BottomNavPillWidth, height = BottomNavPillHeight),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(width = 52.dp, height = 28.dp)
-                    .clip(CircleShape)
-                    .background(scheme.primaryContainer.copy(alpha = pillAlpha)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(iconRes),
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(20.dp),
+            if (capsuleFeedbackAlpha > 0f && !selected) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .background(scheme.onSurfaceContainer.copy(alpha = capsuleFeedbackAlpha)),
                 )
             }
+            if (pillAlpha > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = pillScaleX
+                            alpha = pillAlpha
+                        }
+                        .clip(CircleShape)
+                        .background(scheme.primaryContainer),
+                )
+            }
+            if (capsuleFeedbackAlpha > 0f && selected) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .background(scheme.onPrimaryContainer.copy(alpha = capsuleFeedbackAlpha)),
+                )
+            }
+            Icon(
+                imageVector = ImageVector.vectorResource(iconRes),
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier
+                    .size(20.dp)
+                    .graphicsLayer {
+                        scaleX = iconScale
+                        scaleY = iconScale
+                        alpha = iconAlpha
+                    },
+            )
             if (badgeCount > 0) {
                 val badgeA11y = pluralStringResource(R.plurals.store_home_updatable, badgeCount, badgeCount)
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(end = 2.dp)
+                        .offset(x = 4.dp, y = (-3).dp)
                         .clip(CircleShape)
                         .background(scheme.primary)
                         .semantics(mergeDescendants = true) { contentDescription = badgeA11y }

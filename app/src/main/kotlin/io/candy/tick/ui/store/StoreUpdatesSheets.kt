@@ -104,7 +104,6 @@ internal fun StoreMoreSheet(
     hasEnabledStores: Boolean,
     ignorableCount: Int,
     onSkipAll: () -> Unit,
-    onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -156,23 +155,6 @@ internal fun StoreMoreSheet(
                         onClick = onSkipAll,
                     )
                 }
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(cardShape)
-                    .background(groupBg, cardShape)
-                    .border(CandyStroke.Hairline, dividerColor, cardShape),
-            ) {
-                StoreSheetActionRow(
-                    icon = R.drawable.ic_settings,
-                    title = stringResource(R.string.store_more_settings),
-                    summary = null,
-                    titleColor = scheme.onSurface,
-                    iconTint = scheme.onPrimaryContainer,
-                    badgeBg = actionBadgeBg,
-                    onClick = onOpenSettings,
-                )
             }
         }
     }
@@ -844,11 +826,23 @@ internal fun StoreCheckDetailsSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(
-                                text = stringResource(R.string.store_check_manage_sources),
-                                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
-                                color = scheme.primaryVariant,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_sliders_horizontal),
+                                    contentDescription = null,
+                                    tint = scheme.primaryVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.store_check_manage_sources),
+                                    style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                                    color = scheme.primaryVariant,
+                                )
+                            }
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_right),
                                 contentDescription = null,

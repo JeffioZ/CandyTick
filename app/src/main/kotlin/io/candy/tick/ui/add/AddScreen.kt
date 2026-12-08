@@ -107,6 +107,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun AddScreen(
     onClose: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
+    reselectSignal: Int = 0,
     onOpenRepo: (RepoInfo, Boolean) -> Unit,
     onOpenDirectPreview: (String, String) -> Unit,
     extraBottomPadding: Dp = 0.dp,
@@ -135,6 +136,18 @@ fun AddScreen(
         keyboardController?.hide()
         onOpenRepo(info, info.githubId in state.subscribedIds)
     }
+    var lastHandledReselect by androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableIntStateOf(reselectSignal)
+    }
+    androidx.compose.runtime.LaunchedEffect(reselectSignal) {
+        if (reselectSignal > lastHandledReselect) {
+            lastHandledReselect = reselectSignal
+            when {
+                resultsScroll != null -> resultsScroll.scrollToTop(animateScroll)
+                else -> discoverScroll?.scrollToTop(animateScroll)
+            }
+        }
+    }
 
     Scaffold(
         // 键盘弹出时整页收缩到 ime 上方：居中的 loading/引导不被键盘盖住
@@ -161,7 +174,7 @@ fun AddScreen(
                     title = "",
                     color = Color.Transparent,
                     actions = {
-                        TopBarActionRow(minimum = 48.dp * 2) {
+                        TopBarActionRow(minimum = if (onOpenSettings != null) 48.dp * 2 else 48.dp) {
                             ScrollToTopTitle(
                                 text = stringResource(R.string.nav_tab_discover),
                                 modifier = Modifier.weight(1f),

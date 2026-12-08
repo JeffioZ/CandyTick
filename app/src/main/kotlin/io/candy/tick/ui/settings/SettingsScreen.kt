@@ -28,15 +28,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -55,7 +58,9 @@ import io.candy.tick.data.Notifications
 import io.candy.tick.data.SelfUpdater
 import io.candy.tick.ui.common.CandySheet
 import io.candy.tick.ui.common.OptionRow
+import io.candy.tick.ui.common.ScrollToTopTitle
 import io.candy.tick.ui.common.SecondaryScrollToTopBar
+import io.candy.tick.ui.common.TopBarActionRow
 import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.rememberMotionEnabled
@@ -63,6 +68,7 @@ import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.util.VersionCompare
 import io.candy.tick.util.openAppSettings
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -74,10 +80,13 @@ private const val DATA_GROUP_INDEX = 4
 
 @Composable
 fun SettingsScreen(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     autoOpenImport: Boolean = false,
+    importTriggerNonce: Int = 0,
+    reselectSignal: Int = 0,
     onOpenStoreSettings: () -> Unit = {},
     onOpenLicenses: () -> Unit = {},
+    extraBottomPadding: Dp = 0.dp,
 ) {
     val app = LocalContext.current.applicationContext as CandyTickApp
     val vm: SettingsViewModel = viewModel {
@@ -136,7 +145,18 @@ fun SettingsScreen(
     }
 
     LaunchedEffect(Unit) {
+        installPermGranted = app.container.installManager.canRequestInstalls()
+        notifGranted = Notifications.canNotify(app)
+        crashLogPresent = vm.crashLogBytes() > 0L
+        vm.refreshCacheScan()
         vm.refreshRateLimit()
+    }
+    var lastHandledReselect by rememberSaveable { mutableIntStateOf(reselectSignal) }
+    LaunchedEffect(reselectSignal) {
+        if (reselectSignal > lastHandledReselect) {
+            lastHandledReselect = reselectSignal
+            listState.scrollToTop(motionEnabled)
+        }
     }
     // rememberSaveable：空态「导入直达」拉起后旋转屏幕浮层不丢（此前 remember 旋转即关）
     var showExportDialog by rememberSaveable { mutableStateOf(false) }
@@ -147,16 +167,26 @@ fun SettingsScreen(
     var showTranslationSheet by rememberSaveable { mutableStateOf(false) }
     val hasTranslationKey by app.container.translator.isConfigured.collectAsStateWithLifecycle()
     // 空态「导入已有订阅」直达：等页面滑入转场落稳（entrySettled）再拉起浮层，
-    // 避免导航动画与首帧布局撞在同一帧；系统关动画时首帧即 settled
-    val entryTransition = androidx.navigation3.ui.LocalNavAnimatedContentScope.current.transition
-    val entrySettled = entryTransition.currentState == androidx.compose.animation.EnterExitState.Visible &&
-        entryTransition.targetState == androidx.compose.animation.EnterExitState.Visible
+    // 避免导航动画与首帧布局撞在同一帧；系统关动画时首帧即 settled；非直达模式不依赖 Nav 作用域
     var importAutoOpened by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(autoOpenImport, entrySettled) {
-        if (!autoOpenImport || importAutoOpened || !entrySettled) return@LaunchedEffect
-        showImportDialog = true
-        // 消费标记最后落：先置位时若此刻进程被杀/组合销毁，恢复后标记已 true 而浮层未开——直达静默失效
-        importAutoOpened = true
+    if (autoOpenImport && !importAutoOpened) {
+        val entryTransition = androidx.navigation3.ui.LocalNavAnimatedContentScope.current.transition
+        val entrySettled = entryTransition.currentState == androidx.compose.animation.EnterExitState.Visible &&
+            entryTransition.targetState == androidx.compose.animation.EnterExitState.Visible
+        LaunchedEffect(entrySettled) {
+            if (!entrySettled) return@LaunchedEffect
+            showImportDialog = true
+            // 消费标记最后落：先置位时若此刻进程被杀/组合销毁，恢复后标记已 true 而浮层未开——直达静默失效
+            importAutoOpened = true
+        }
+    }
+    var lastHandledImportNonce by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(importTriggerNonce) {
+        if (importTriggerNonce > lastHandledImportNonce) {
+            listState.scrollToItem(DATA_GROUP_INDEX)
+            showImportDialog = true
+            lastHandledImportNonce = importTriggerNonce
+        }
     }
 
     fun showImportResult(added: Int) {
@@ -273,16 +303,33 @@ fun SettingsScreen(
     Scaffold(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
+            val scrollToTopAction: () -> Unit = { scope.launch { listState.scrollToTop(motionEnabled) } }
             androidx.compose.foundation.layout.Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MiuixTheme.colorScheme.background),
             ) {
-                SecondaryScrollToTopBar(
-                    title = stringResource(R.string.settings_title),
-                    onBack = onBack,
-                    onTitleClick = { scope.launch { listState.scrollToTop(motionEnabled) } },
-                )
+                if (onBack != null) {
+                    SecondaryScrollToTopBar(
+                        title = stringResource(R.string.settings_title),
+                        onBack = onBack,
+                        onTitleClick = scrollToTopAction,
+                    )
+                } else {
+                    SmallTopAppBar(
+                        title = "",
+                        color = Color.Transparent,
+                        actions = {
+                            TopBarActionRow(minimum = 48.dp) {
+                                ScrollToTopTitle(
+                                    text = stringResource(R.string.settings_title),
+                                    modifier = Modifier.weight(1f),
+                                    onClick = scrollToTopAction,
+                                )
+                            }
+                        },
+                    )
+                }
             }
         },
     ) { padding ->
@@ -298,7 +345,7 @@ fun SettingsScreen(
                 start = CandySpacing.ScreenHorizontal,
                 end = CandySpacing.ScreenHorizontal,
                 top = padding.calculateTopPadding(),
-                bottom = padding.calculateBottomPadding(),
+                bottom = padding.calculateBottomPadding() + extraBottomPadding,
             ),
         ) {
             // ── 外观 ──
