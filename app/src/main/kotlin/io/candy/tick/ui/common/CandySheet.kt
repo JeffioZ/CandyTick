@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
+import io.candy.tick.ui.theme.DarkWindowDimming
+import io.candy.tick.ui.theme.LightWindowDimming
 import io.candy.tick.ui.theme.LocalDarkTheme
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -236,7 +238,8 @@ internal fun CandySheet(
         startAction = startAction,
         backgroundColor = scheme.surfaceContainerHighest,
         cornerRadius = CandyRadius.Sheet,
-        dimColor = scheme.windowDimming,
+        // 固定使用色板冷墨遮罩（DESIGN.md §2.2），避免 Monet 模式下被覆写为纯黑
+        dimColor = if (dark) DarkWindowDimming else LightWindowDimming,
         insideMargin = DpSize(0.dp, 0.dp),
         defaultWindowInsetsPadding = false,
         renderInRootScaffold = true,

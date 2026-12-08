@@ -271,6 +271,7 @@ fun DetailScreen(
     var showBranchSheet by rememberSaveable(stateKey) { mutableStateOf(false) }
     var showRemoveDialog by remember(stateKey) { mutableStateOf(false) }
     var showMoreSheet by remember(stateKey) { mutableStateOf(false) }
+    var pendingRemoveConfirm by remember(stateKey) { mutableStateOf(false) }
     var pendingMeteredDownload by remember(stateKey) { mutableStateOf<Pair<Long?, () -> Unit>?>(null) }
     var pendingReadmeDownload by remember(stateKey) { mutableStateOf<io.candy.tick.util.ReadmeLinkAction.DirectPackageDownload?>(null) }
     LaunchedEffect(showBranchSheet) { if (showBranchSheet) vm.loadBranches() }
@@ -298,7 +299,7 @@ fun DetailScreen(
     val detailAtTop by remember { derivedStateOf { !detailListState.canScrollBackward && !detailListState.isScrollInProgress } }
     val lookupTag = tag?.takeIf { awaitingTag && pageAvailable && localTarget == null }
     val obscured = showAppPicker || showBranchSheet || showRemoveDialog || showMoreSheet ||
-        pendingMeteredDownload != null || pendingReadmeDownload != null
+        pendingRemoveConfirm || pendingMeteredDownload != null || pendingReadmeDownload != null
     val accessibility = remember(context) { context.getSystemService(android.view.accessibility.AccessibilityManager::class.java) }
     val touchExploration by produceState(accessibility?.isTouchExplorationEnabled == true, accessibility) {
         if (accessibility == null) return@produceState
@@ -1312,10 +1313,21 @@ fun DetailScreen(
         webUrl = webUrl,
         showRemove = state.isTracked,
         onRemove = {
+            pendingRemoveConfirm = true
             showMoreSheet = false
-            showRemoveDialog = true
         },
-        onDismiss = { showMoreSheet = false },
+        onDismiss = {
+            if (showMoreSheet) {
+                pendingRemoveConfirm = false
+                showMoreSheet = false
+            }
+        },
+        onDismissFinished = {
+            if (pendingRemoveConfirm) {
+                pendingRemoveConfirm = false
+                showRemoveDialog = true
+            }
+        },
     )
 
     // 移除确认（破坏性操作）：show 直通，退场有动效；按关联应用与已下载包状态给出精准说明

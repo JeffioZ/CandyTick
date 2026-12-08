@@ -171,6 +171,7 @@ internal fun DetailMoreActionsSheet(
     showRemove: Boolean,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
+    onDismissFinished: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val resources = androidx.compose.ui.platform.LocalResources.current
@@ -182,6 +183,7 @@ internal fun DetailMoreActionsSheet(
         show = show,
         title = stringResource(R.string.detail_more_actions),
         onDismissRequest = onDismiss,
+        onDismissFinished = onDismissFinished,
     ) {
         val semantic = LocalCandySemanticColors.current
         val cardShape = RoundedCornerShape(CandyRadius.Control)
