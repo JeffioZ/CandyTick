@@ -14,3 +14,12 @@ plugins {
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.serialization) apply false
 }
+
+// 防止 Dependabot 或手动改版本时漏同步 buildscript 与 libs.versions.toml 中的 Kotlin 版本
+val buildscriptKgpVersion = buildscript.configurations.getByName("classpath").dependencies
+    .firstOrNull { it.group == "org.jetbrains.kotlin" && it.name == "kotlin-gradle-plugin" }
+    ?.version
+val catalogKotlinVersion = libs.versions.kotlin.get()
+check(buildscriptKgpVersion == catalogKotlinVersion) {
+    "build.gradle.kts kotlin-gradle-plugin ($buildscriptKgpVersion) must match libs.versions.toml kotlin ($catalogKotlinVersion)"
+}

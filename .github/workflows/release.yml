@@ -16,18 +16,34 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  CI_GRADLE_JVMARGS: -Xmx5g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      - name: Verify tag matches app versionName
+        run: |
+          expected="${GITHUB_REF_NAME#v}"
+          actual=$(tr -d '\r' < app/build.gradle.kts |
+            sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)"[[:space:]]*$/\1/p' |
+            head -n 1)
+          if [[ -z "$actual" || "$actual" != "$expected" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match versionName ($actual) in app/build.gradle.kts"
+            exit 1
+          fi
+
       - name: Extract release notes from CHANGELOG
         run: |
           notes="$RUNNER_TEMP/release-notes.md"
           awk -v header="## [${GITHUB_REF_NAME#v}]" '
+            { sub(/\r$/, "") }
             /^## \[/ {
               if (found) exit
               found = (index($0, header) == 1)
@@ -64,16 +80,26 @@ jobs:
           : "${KEY_ALIAS:?Missing KEY_ALIAS}" "${KEY_PASSWORD:?Missing KEY_PASSWORD}"
           umask 077
           keystore="$RUNNER_TEMP/candytick-release.keystore"
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$keystore"
           printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$keystore" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
 
-      - name: Build release APK
-        run: bash gradlew :app:assembleRelease --no-daemon --no-configuration-cache
+      - name: Test and build release APK
+        # 禁用 configuration-cache，避免配置期读取的明文签名密码被序列化写入 .gradle/configuration-cache/
+        run: bash gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon --no-configuration-cache "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS"
 
       - name: Clean up signing files
         if: always()
         run: rm -f "$RUNNER_TEMP/candytick-release.keystore" keystore.properties
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-test-reports
+          path: app/build/reports/tests/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Verify and stage release APK
         run: |
@@ -102,12 +128,24 @@ jobs:
             echo "::error::APK signing certificate does not match the published release"
             exit 1
           fi
-          cp -- "$apk" "$RUNNER_TEMP/candytick-$GITHUB_REF_NAME.apk"
+          apk_name="candytick-$GITHUB_REF_NAME.apk"
+          cp -- "$apk" "$RUNNER_TEMP/$apk_name"
+          (cd "$RUNNER_TEMP" && sha256sum "$apk_name" > "$apk_name.sha256")
+
+      - name: Upload ProGuard mapping
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proguard-mapping-${{ github.ref_name }}
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
-          files: ${{ runner.temp }}/candytick-${{ github.ref_name }}.apk
+          files: |
+            ${{ runner.temp }}/candytick-${{ github.ref_name }}.apk
+            ${{ runner.temp }}/candytick-${{ github.ref_name }}.apk.sha256
           fail_on_unmatched_files: true
           body_path: ${{ runner.temp }}/release-notes.md
           prerelease: ${{ contains(github.ref_name, '-') }}

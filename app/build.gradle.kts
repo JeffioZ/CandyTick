@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -17,17 +19,29 @@ android {
         versionName = "0.9.0-beta.11"
     }
 
-    // 正式签名（keystore.properties 不入库，本地读取）
-    val ksFile = rootProject.file("keystore.properties")
-    val ksMap = if (ksFile.exists()) {
-        ksFile.readLines().filter { it.contains("=") }.associate {
-            val idx = it.indexOf('=')
-            it.substring(0, idx).trim() to it.substring(idx + 1).trim()
+    // 正式签名（keystore.properties 不入库，本地读取；走 providers.fileContents 保证 Configuration Cache 感知变更，
+    // 逐行原样拆分以避免 Properties.load 转义 Windows 路径或密码中的反斜杠）
+    val ksContent = providers.fileContents(rootProject.layout.projectDirectory.file("keystore.properties"))
+        .asText
+        .orNull
+    val ksMap = ksContent?.lineSequence()
+        ?.filter { line ->
+            val trimmed = line.trimStart()
+            trimmed.isNotEmpty() && !trimmed.startsWith("#") && !trimmed.startsWith("!") && line.contains('=')
         }
-    } else emptyMap<String, String>()
-    val ksPath = ksMap["storeFile"]
+        ?.associate { line ->
+            val idx = line.indexOf('=')
+            line.substring(0, idx).trim() to line.substring(idx + 1)
+        }
+        .orEmpty()
+    val ksPath = ksMap["storeFile"]?.trim()?.takeIf { it.isNotEmpty() }
+    if (ksContent != null) {
+        require(ksPath != null) { "keystore.properties exists but 'storeFile' is missing or blank" }
+        val resolvedKeystore = rootProject.file(ksPath)
+        require(resolvedKeystore.isFile) { "Release keystore not found at: ${resolvedKeystore.path}" }
+    }
     val ksPass = ksMap["storePassword"] ?: ""
-    val ksAlias = ksMap["keyAlias"] ?: ""
+    val ksAlias = ksMap["keyAlias"]?.trim() ?: ""
     val ksKeyPass = ksMap["keyPassword"] ?: ""
 
     signingConfigs {
@@ -75,6 +89,17 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    lint {
+        // 仅通过 GitHub Release 分发 APK（不走 Play App Bundle 语言分包，且主动裁剪 x86/x86_64 ABI）；
+        // mipmap-xxxhdpi 刻意保留 384×384 超采样三套位图以防高分屏主题引擎兜底采样发糊（见 DESIGN.md §6.1）
+        disable += setOf(
+            "AppBundleLocaleChanges",
+            "ChromeOsAbiSupport",
+            "IconDipSize",
+            "IconDuplicates",
+        )
+    }
+
     buildFeatures {
         compose = true
     }
@@ -104,7 +129,6 @@ android {
                 "DebugProbesKt.bin",
                 "META-INF/*.version",
                 "META-INF/*.kotlin_module",
-                "META-INF/com/android/build/gradle/app-metadata.properties",
                 "kotlin/**",
             )
         }
@@ -139,6 +163,12 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
 }
 
 // localRelease 为本地快速验收包，跳过发布级 lintVital 分析以提速（正式发布仍由 assembleRelease 与 CI 的 lintDebug 兜底）

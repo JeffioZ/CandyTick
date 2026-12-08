@@ -257,7 +257,7 @@ fun StoreUpdatesScreen(
             installedFilter = AllInstalledFilter.ALL
         }
     }
-    val activeLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0] ?: java.util.Locale.getDefault()
+    val activeLocale = androidx.compose.ui.platform.LocalLocale.current.platformLocale
     val filteredAllInstalled = remember(
         state.allInstalled,
         installedFilter,

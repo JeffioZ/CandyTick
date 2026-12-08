@@ -12,10 +12,12 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     groups:
-      androidx-and-agp:
+      agp:
+        patterns:
+          - "com.android.*"
+      androidx:
         patterns:
           - "androidx.*"
-          - "com.android.*"
       kotlin-and-kotlinx:
         patterns:
           - "org.jetbrains.kotlin*"
