@@ -48,9 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -220,7 +218,6 @@ private fun CandyBottomNavigationBar(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val haptic = LocalHapticFeedback.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -249,7 +246,6 @@ private fun CandyBottomNavigationBar(
                 badgeCount = 0,
                 onClick = {
                     if (selected != HomeNavTab.REPOS) {
-                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         onSelect(HomeNavTab.REPOS)
                     }
                 },
@@ -263,7 +259,6 @@ private fun CandyBottomNavigationBar(
                     badgeCount = storeBadgeCount,
                     onClick = {
                         if (selected != HomeNavTab.STORE) {
-                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             onSelect(HomeNavTab.STORE)
                         }
                     },
@@ -277,7 +272,6 @@ private fun CandyBottomNavigationBar(
                 badgeCount = 0,
                 onClick = {
                     if (selected != HomeNavTab.DISCOVER) {
-                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         onSelect(HomeNavTab.DISCOVER)
                     }
                 },

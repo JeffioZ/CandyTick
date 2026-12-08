@@ -81,7 +81,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -192,7 +191,6 @@ fun StoreUpdatesScreen(
     }
 
     val scheme = MiuixTheme.colorScheme
-    val haptic = LocalHapticFeedback.current
     val copyPkgLabel = stringResource(R.string.copy_label_package_name)
     val pagerState = rememberPagerState(
         initialPage = StoreFilterTab.entries.indexOf(activeTab).coerceAtLeast(0),
@@ -638,7 +636,6 @@ fun StoreUpdatesScreen(
                                                     val pkgs = state.skipped.map { it.local.packageName }
                                                     val prev = vm.unskipAll(pkgs)
                                                     if (prev.isNotEmpty()) {
-                                                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
                                                         Feedback.show(
                                                             text = resources.getQuantityString(R.plurals.store_unskip_all_toast, prev.size, prev.size),
                                                             actionLabel = resources.getString(R.string.undo),
@@ -790,7 +787,7 @@ fun StoreUpdatesScreen(
                                             onCardClick = { sheetPackage = row.local.packageName },
                                             // PressableCard 的 combinedClickable 已内置长按 LongPress 触觉，此处不二次触发
                                             onCardLongClick = {
-                                                copyTextWithFeedback(context, haptic, copyPkgLabel, row.local.packageName, hapticType = null)
+                                                copyTextWithFeedback(context, copyPkgLabel, row.local.packageName)
                                             },
                                             onQuickUpdate = {
                                                 val release = row.best

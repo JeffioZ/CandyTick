@@ -17,18 +17,18 @@ import androidx.compose.ui.semantics.semantics
 import io.candy.tick.R
 
 /**
- * 统一剪贴板复制：震动反馈 + 顶栏胶囊提示（「已复制XXX」），
+ * 统一剪贴板复制：顶栏胶囊提示（「已复制XXX」），按需附带触觉反馈（仅长按触发场景使用），
  * 避免依赖 Android 13+ 系统剪贴板浮层导致部分 ROM 无任何视觉确认。
  */
 fun copyTextWithFeedback(
     context: Context,
-    haptic: HapticFeedback,
     label: String,
     value: String,
-    hapticType: HapticFeedbackType? = HapticFeedbackType.Confirm,
+    haptic: HapticFeedback? = null,
+    hapticType: HapticFeedbackType? = null,
 ) {
     if (value.isBlank()) return
-    if (hapticType != null) haptic.performHapticFeedback(hapticType)
+    if (haptic != null && hapticType != null) haptic.performHapticFeedback(hapticType)
     val copied = runCatching {
         val clipboard = checkNotNull(context.getSystemService(ClipboardManager::class.java))
         clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
@@ -55,12 +55,12 @@ fun Modifier.longPressCopy(
     this
         .pointerInput(label, value) {
             detectTapGestures(
-                onLongPress = { copyTextWithFeedback(context, haptic, label, value, HapticFeedbackType.LongPress) },
+                onLongPress = { copyTextWithFeedback(context, label, value, haptic, HapticFeedbackType.LongPress) },
             )
         }
         .semantics {
             onLongClick(label = actionLabel) {
-                copyTextWithFeedback(context, haptic, label, value, HapticFeedbackType.LongPress)
+                copyTextWithFeedback(context, label, value, haptic, HapticFeedbackType.LongPress)
                 true
             }
         }

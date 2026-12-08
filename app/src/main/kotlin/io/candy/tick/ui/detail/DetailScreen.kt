@@ -46,7 +46,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -410,7 +409,6 @@ fun DetailScreen(
             }
         }
     }
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     // 瞬时反馈走全局 FeedbackHost
     val doneMsg = stringResource(R.string.install_done)
     val failedMsg = stringResource(R.string.settings_install_failed)
@@ -779,7 +777,6 @@ fun DetailScreen(
                                 PressIconButton(
                                     onClick = {
                                         if (!showPreviewAdd) return@PressIconButton
-                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                         vm.addToSubscriptions()
                                     },
                                     enabled = !state.addingSubscription,
@@ -802,9 +799,6 @@ fun DetailScreen(
                                     motion = motion,
                                     onClick = {
                                         val nextEnabled = !translateEnabled
-                                        haptic.performHapticFeedback(
-                                            if (nextEnabled) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff,
-                                        )
                                         failedBodies = emptySet()
                                         failedShortTexts = emptySet()
                                         translateEnabled = nextEnabled
@@ -952,7 +946,6 @@ fun DetailScreen(
                             onInstallUpdate = { repo?.downloadedApk?.let { vm.installDownloaded(it, fromHeader = true) } },
                             onCancelDownload = vm::cancelDownload,
                             onAddSubscription = {
-                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                 vm.addToSubscriptions()
                             },
                             translatedDescription = if (translateEnabled) {
@@ -1315,8 +1308,6 @@ fun DetailScreen(
         destructive = true,
         onConfirm = {
             if (!showRemoveDialog) return@DetailConfirmationSheet
-            // 破坏性确认时刻：轻触感（视觉红按钮之外的物理确认）
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             showRemoveDialog = false
             vm.removeRepo(onRemoved)
         },

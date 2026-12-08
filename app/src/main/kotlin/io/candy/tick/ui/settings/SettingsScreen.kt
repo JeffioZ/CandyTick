@@ -758,7 +758,6 @@ fun SettingsScreen(
     }
 
     // 导出去向选择浮层（本地文件 / 剪贴板 / 分享给其他应用）：与导入浮层对称
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     ExportDestinationDialog(
         show = showExportDialog,
         onToFile = {
@@ -789,7 +788,6 @@ fun SettingsScreen(
                     return@launch
                 }
                 if (runCatching { clipboard.setPrimaryClip(ClipData.newPlainText(null, text)) }.isSuccess) {
-                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
                     Feedback.show(resources.getString(R.string.toast_copied))
                 } else {
                     Feedback.show(resources.getString(R.string.export_save_failed), isError = true, errorCode = "E-EXPORT")
@@ -895,7 +893,6 @@ fun SettingsScreen(
                     return@launch
                 }
                 if (runCatching { clipboard.setPrimaryClip(ClipData.newPlainText(null, content)) }.isSuccess) {
-                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
                     Feedback.show(resources.getString(R.string.toast_copied))
                 } else {
                     Feedback.show(resources.getString(R.string.crash_log_save_failed), isError = true, errorCode = "E-CRASH")
@@ -915,7 +912,6 @@ fun SettingsScreen(
             }
         },
         onClear = {
-            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
             showCrashLogDialog = false
             scope.launch {
                 val cleared = vm.clearCrashLog()
@@ -932,7 +928,6 @@ fun SettingsScreen(
         show = showCacheCleanup,
         state = cacheState,
         onClean = {
-            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
             vm.cleanCache()
         },
         onDismiss = { showCacheCleanup = false },

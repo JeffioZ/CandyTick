@@ -41,7 +41,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -196,7 +195,6 @@ private fun CommitSegmentedRow(
     val scheme = MiuixTheme.colorScheme
     val links = rememberExternalUriHandler()
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
     val shaLabel = stringResource(R.string.copy_label_commit_sha)
     val title = remember(commit.message) { commitTitlePreview(commit.message) }
     val body = remember(commit.message) { commitBodyPreview(commit.message) }
@@ -306,7 +304,7 @@ private fun CommitSegmentedRow(
                 onClickLabel = stringResource(R.string.open_in_browser),
                 onLongClickLabel = stringResource(R.string.action_copy_item, shaLabel),
                 // combinedClickable 已内置长按 LongPress 触觉，此处不再二次触发避免双震
-                onLongClick = { copyTextWithFeedback(context, haptic, shaLabel, commit.sha, hapticType = null) },
+                onLongClick = { copyTextWithFeedback(context, shaLabel, commit.sha) },
                 onClick = { links.openUri("$htmlBase/commit/${commit.sha}") },
             ),
     ) {
@@ -407,7 +405,7 @@ private fun CommitSegmentedRow(
                                 indication = null,
                                 role = Role.Button,
                                 onClickLabel = stringResource(R.string.action_copy_item, shaLabel),
-                                onClick = { copyTextWithFeedback(context, haptic, shaLabel, commit.sha) },
+                                onClick = { copyTextWithFeedback(context, shaLabel, commit.sha) },
                             ),
                         contentAlignment = Alignment.Center,
                     ) {

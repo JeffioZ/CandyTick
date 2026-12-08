@@ -45,8 +45,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -93,7 +91,6 @@ internal fun StoreTabs(
     val thumbColor = if (dark) scheme.surfaceContainerHighest else scheme.surface
     val borderColor = scheme.outline
     val motion = rememberMotionEnabled()
-    val haptic = LocalHapticFeedback.current
     val tabs = StoreFilterTab.entries
 
     Box(
@@ -149,7 +146,6 @@ internal fun StoreTabs(
                             role = Role.Tab,
                         ) {
                             if (!isSelected) {
-                                haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                 onSelect(tab)
                             }
                         }

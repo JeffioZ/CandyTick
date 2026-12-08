@@ -205,7 +205,6 @@ private fun DetailTab(
     unreadStateLabel: String? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val source = remember { MutableInteractionSource() }
     val press = remember { Animatable(0f) }
     var focused by remember { mutableStateOf(false) }
@@ -232,7 +231,6 @@ private fun DetailTab(
         modifier
             .selectable(selected = isSelected, interactionSource = source, indication = null, role = Role.Tab) {
                 if (!isSelected) {
-                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
                     onClick()
                 }
             }

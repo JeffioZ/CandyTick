@@ -609,9 +609,8 @@ internal fun TokenDialog(
                 if (state.tokenTest == lastHapticTest) return@LaunchedEffect
                 lastHapticTest = state.tokenTest
                 when (state.tokenTest) {
-                    SettingsViewModel.TokenTest.VALID,
-                    SettingsViewModel.TokenTest.REMOVED,
-                    -> tokenHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+                    SettingsViewModel.TokenTest.VALID ->
+                        tokenHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
                     SettingsViewModel.TokenTest.INVALID,
                     SettingsViewModel.TokenTest.NETWORK,
                     SettingsViewModel.TokenTest.SAVE_FAILED,

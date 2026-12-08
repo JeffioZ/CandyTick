@@ -53,9 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.vectorResource
@@ -468,7 +466,6 @@ internal fun StoreCheckDetailsSheet(
     val scheme = MiuixTheme.colorScheme
     val semantic = LocalCandySemanticColors.current
     val motion = rememberMotionEnabled()
-    val haptic = LocalHapticFeedback.current
     val cardShape = RoundedCornerShape(CandyRadius.Control)
     val cardBg = sheetCardColor()
     val dividerColor = sheetDividerColor()
@@ -913,10 +910,7 @@ internal fun StoreCheckDetailsSheet(
                     DeleteDownloadedApkButton(
                         bytes = displayBytes,
                         label = clearLabel,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onClearDownloaded()
-                        },
+                        onClick = onClearDownloaded,
                     )
                 }
             }
@@ -958,7 +952,6 @@ internal fun StoreInstalledSortSheet(
     onDismiss: () -> Unit,
 ) {
     val motionEnabled = rememberMotionEnabled()
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val scroll = rememberScrollState()
     LaunchedEffect(show) {
         if (show) scroll.scrollTo(0)
@@ -1042,10 +1035,7 @@ internal fun StoreInstalledSortSheet(
                             )
                         }
                     },
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        onSelect(optionMode)
-                    },
+                    onClick = { onSelect(optionMode) },
                     insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 )
             }
@@ -1076,7 +1066,6 @@ internal fun StoreInstalledFilterSheet(
     onDismiss: () -> Unit,
 ) {
     val motionEnabled = rememberMotionEnabled()
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val scroll = rememberScrollState()
     LaunchedEffect(show) {
         if (show) scroll.scrollTo(0)
@@ -1168,12 +1157,7 @@ internal fun StoreInstalledFilterSheet(
                             }
                         }
                     },
-                    onClick = {
-                        if (!isCurrent) {
-                            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        }
-                        onSelect(filter)
-                    },
+                    onClick = { onSelect(filter) },
                     insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 )
             }

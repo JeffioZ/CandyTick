@@ -478,7 +478,6 @@ private fun DiscoverHeaderBar(
     val trackColor = scheme.surfaceContainerHigh
     val thumbColor = scheme.surface
     val borderColor = scheme.outline
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val tabs = DiscoverCategory.entries
 
     Box(
@@ -544,7 +543,6 @@ private fun DiscoverHeaderBar(
                             role = Role.Tab,
                         ) {
                             if (!isSelected) {
-                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
                                 onSelectCategory(cat)
                             }
                         }

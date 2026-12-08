@@ -25,7 +25,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import kotlinx.coroutines.launch
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -197,7 +196,6 @@ fun ListScreen(
     // 标题「已在顶部」判定：derivedStateOf 只在越过边界时重组标题（canScrollBackward 逐帧变）
     val homeAtTop by remember { androidx.compose.runtime.derivedStateOf { !listState.canScrollBackward && !listState.isScrollInProgress } }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val motionEnabled = rememberMotionEnabled()
     // A foreground sync can start after the sheet closes. Keep the just-shown ranking
     // through that update, until the user scrolls, refreshes or leaves this visit.
@@ -411,7 +409,6 @@ fun ListScreen(
                                 io.candy.tick.ui.common.PressIconButton(
                                     onClick = {
                                         if (canCollapse) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                             vm.collapseAll()
                                         }
                                     },

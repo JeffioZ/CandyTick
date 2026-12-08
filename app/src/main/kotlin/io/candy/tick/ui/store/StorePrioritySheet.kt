@@ -296,7 +296,6 @@ internal fun StorePrioritySheet(
                                             onDragStart = {
                                                 draggingId = storeId
                                                 dragOffsetY = 0f
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             },
                                             onVerticalDrag = { change, dragAmount ->
                                                 change.consume()
@@ -325,7 +324,6 @@ internal fun StorePrioritySheet(
                                                 dragOffsetY = 0f
                                                 val nextOrder = items.toList()
                                                 if (nextOrder != enabledStores) {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.GestureEnd)
                                                     latestCommitOrder(nextOrder)
                                                 }
                                             },
@@ -351,7 +349,6 @@ internal fun StorePrioritySheet(
                 text = stringResource(R.string.store_priority_reset_default),
                 enabled = canReset && draggingId == null,
                 onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                     items.clear()
                     items.addAll(defaultOrder)
                     onResetDefault(defaultOrder)

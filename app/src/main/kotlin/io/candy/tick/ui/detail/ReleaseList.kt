@@ -552,12 +552,10 @@ private fun ReleaseDownloadActionArea(
                             } else androidx.compose.animation.ExitTransition.None,
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                val deleteHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                                 Spacer(Modifier.width(12.dp))
                                 PressIconButton(
                                     onClick = {
                                         downloaded?.let {
-                                            deleteHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                                             onDeleteDownloaded(it)
                                         }
                                     },

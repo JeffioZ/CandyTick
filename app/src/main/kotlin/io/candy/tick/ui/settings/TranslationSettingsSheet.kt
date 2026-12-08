@@ -117,7 +117,7 @@ internal fun TranslationSettingsSheet(
     var verifying by remember { mutableStateOf(false) }
     var removingInProgress by remember { mutableStateOf(false) }
     var verifyJob by remember { mutableStateOf<Job?>(null) }
-    var statusFeedback by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var statusFeedback by remember { mutableStateOf<TranslationFeedback?>(null) }
     var settled by remember { mutableStateOf(false) }
     var balanceText by remember { mutableStateOf<String?>(null) }
 
@@ -197,7 +197,7 @@ internal fun TranslationSettingsSheet(
         val trimmedModel = model.trim()
         if (trimmedKey.isEmpty()) {
             if (!hasKey) {
-                statusFeedback = false to msgIncomplete
+                statusFeedback = TranslationFeedback(TranslationFeedbackKind.ERROR, msgIncomplete)
                 return
             }
             cancelPendingVerify()
@@ -207,10 +207,10 @@ internal fun TranslationSettingsSheet(
                     val ok = onRemoveKey()
                     if (ok) {
                         balanceText = null
-                        statusFeedback = true to msgRemoved
+                        statusFeedback = TranslationFeedback(TranslationFeedbackKind.REMOVED, msgRemoved)
                         settled = true
                     } else {
-                        statusFeedback = false to msgSaveFailed
+                        statusFeedback = TranslationFeedback(TranslationFeedbackKind.ERROR, msgSaveFailed)
                     }
                 } finally {
                     removingInProgress = false
@@ -220,7 +220,7 @@ internal fun TranslationSettingsSheet(
         }
         if (Translator.chatCompletionsUrl(trimmedUrl) == null || trimmedModel.isEmpty()) {
             advancedOpen = true
-            statusFeedback = false to msgIncomplete
+            statusFeedback = TranslationFeedback(TranslationFeedbackKind.ERROR, msgIncomplete)
             return
         }
         cancelPendingVerify()
@@ -231,16 +231,20 @@ internal fun TranslationSettingsSheet(
                 when (val res = onVerifyAndSave(providerId, trimmedUrl, trimmedModel, trimmedKey)) {
                     SettingsViewModel.TranslationSaveResult.Saved -> {
                         verifying = false
-                        statusFeedback = true to msgVerified
+                        statusFeedback = TranslationFeedback(TranslationFeedbackKind.VERIFIED, msgVerified)
                         settled = true
                         balanceText = onFetchBalance(providerId, trimmedUrl, trimmedKey)
                     }
-                    SettingsViewModel.TranslationSaveResult.InvalidKey -> statusFeedback = false to msgInvalidKey
-                    SettingsViewModel.TranslationSaveResult.ModelNotFound -> statusFeedback = false to msgModelNotFound
-                    SettingsViewModel.TranslationSaveResult.RateLimited -> statusFeedback = false to msgRateLimited
-                    SettingsViewModel.TranslationSaveResult.SaveFailed -> statusFeedback = false to msgSaveFailed
+                    SettingsViewModel.TranslationSaveResult.InvalidKey ->
+                        statusFeedback = TranslationFeedback(TranslationFeedbackKind.ERROR, msgInvalidKey)
+                    SettingsViewModel.TranslationSaveResult.ModelNotFound ->
+                        statusFeedback = TranslationFeedback(TranslationFeedbackKind.ERROR, msgModelNotFound)
+                    SettingsViewModel.TranslationSaveResult.RateLimited ->
+                        statusFeedback = TranslationFeedback(TranslationFeedbackKind.ERROR, msgRateLimited)
+                    SettingsViewModel.TranslationSaveResult.SaveFailed ->
+                        statusFeedback = TranslationFeedback(TranslationFeedbackKind.ERROR, msgSaveFailed)
                     is SettingsViewModel.TranslationSaveResult.NetworkError ->
-                        statusFeedback = false to "$msgNetworkErr (${res.code})"
+                        statusFeedback = TranslationFeedback(TranslationFeedbackKind.ERROR, "$msgNetworkErr (${res.code})")
                 }
             } finally {
                 verifying = false
@@ -254,11 +258,13 @@ internal fun TranslationSettingsSheet(
         val fb = statusFeedback
         if (fb == lastHapticFeedback) return@LaunchedEffect
         lastHapticFeedback = fb
-        if (fb == null) return@LaunchedEffect
-        feedbackHaptic.performHapticFeedback(
-            if (fb.first) androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm
-            else androidx.compose.ui.hapticfeedback.HapticFeedbackType.Reject,
-        )
+        when (fb?.kind) {
+            TranslationFeedbackKind.VERIFIED ->
+                feedbackHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+            TranslationFeedbackKind.ERROR ->
+                feedbackHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Reject)
+            TranslationFeedbackKind.REMOVED, null -> Unit
+        }
     }
 
     CandySheet(
@@ -501,8 +507,8 @@ internal fun TranslationSettingsSheet(
             ) {
                 var lastFb by remember { mutableStateOf(statusFeedback) }
                 if (statusFeedback != null) lastFb = statusFeedback
-                lastFb?.let { (ok, msg) ->
-                    if (ok) {
+                lastFb?.let { fb ->
+                    if (fb.kind != TranslationFeedbackKind.ERROR) {
                         val semantic = LocalCandySemanticColors.current
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -515,13 +521,13 @@ internal fun TranslationSettingsSheet(
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
-                                text = msg,
+                                text = fb.message,
                                 style = MiuixTheme.textStyles.footnote1,
                                 color = semantic.success,
                             )
                         }
                     } else {
-                        InlineErrorRow(message = msg, onRetry = null)
+                        InlineErrorRow(message = fb.message, onRetry = null)
                     }
                 }
             }
@@ -581,3 +587,7 @@ private fun formatTokenCount(tokens: Long): String = when {
     tokens >= 1_000L -> String.format(java.util.Locale.US, "%.1fk", tokens / 1_000.0)
     else -> tokens.toString()
 }
+
+private enum class TranslationFeedbackKind { VERIFIED, REMOVED, ERROR }
+
+private data class TranslationFeedback(val kind: TranslationFeedbackKind, val message: String)

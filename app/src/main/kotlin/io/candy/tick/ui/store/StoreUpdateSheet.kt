@@ -44,9 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -320,15 +318,11 @@ private fun StoreInstalledAppActions(
                 onClick = onDeleteDownloaded,
             )
         }
-        val haptic = LocalHapticFeedback.current
         StoreSheetLinkRow(
             actions = listOf(
                 stringResource(R.string.store_open_in_store) to onOpenInSystemMarket,
                 stringResource(R.string.store_open_app_info) to onOpenSystemInfo,
-                stringResource(R.string.store_exclude_app) to {
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    onExcludeApp()
-                },
+                stringResource(R.string.store_exclude_app) to onExcludeApp,
             ),
         )
     }
@@ -341,7 +335,6 @@ private fun AnimatedDeleteDownloadedApkRow(
     onClick: () -> Unit,
 ) {
     val motion = rememberMotionEnabled()
-    val haptic = LocalHapticFeedback.current
     // 退场动画期间保留最后一次展示的体积，避免点击删除瞬间按钮硬消失或文案跳变
     var cachedBytes by remember { mutableLongStateOf(bytes) }
     androidx.compose.runtime.SideEffect {
@@ -361,10 +354,7 @@ private fun AnimatedDeleteDownloadedApkRow(
         Box(modifier = Modifier.padding(top = 12.dp)) {
             DeleteDownloadedApkButton(
                 bytes = displayBytes,
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onClick()
-                },
+                onClick = onClick,
             )
         }
     }
@@ -505,7 +495,6 @@ internal fun StoreUpdateSheet(
         }
         val context = LocalContext.current
         val resources = LocalResources.current
-        val haptic = LocalHapticFeedback.current
         val scheme = MiuixTheme.colorScheme
         val semantic = LocalCandySemanticColors.current
         val sheetInnerShape = RoundedCornerShape(CandyRadius.Control)
@@ -517,9 +506,6 @@ internal fun StoreUpdateSheet(
         val selectedSig = signatureOf(selected)
         fun togglePin(storeId: String, storeName: String) {
             val isPinned = storeId == pinnedStoreId
-            haptic.performHapticFeedback(
-                if (isPinned) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn,
-            )
             onPinSource(if (isPinned) null else storeId)
             Feedback.show(
                 if (isPinned) resources.getString(R.string.store_unpin_source_toast)
@@ -846,12 +832,10 @@ internal fun StoreUpdateSheet(
 
             val skipLabel = stringResource(if (selectedIsSkipped) R.string.store_unskip_version else R.string.store_skip_version)
             val skipAction: () -> Unit = {
-                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                 if (selectedIsSkipped) onUnskipVersion() else onSkipVersion(selected.versionCode)
                 onDismiss()
             }
             val excludeAction: () -> Unit = {
-                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                 onExcludeApp()
                 onDismiss()
             }

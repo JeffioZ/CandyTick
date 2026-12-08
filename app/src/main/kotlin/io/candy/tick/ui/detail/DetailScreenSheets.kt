@@ -226,7 +226,6 @@ internal fun DetailMoreActionsSheet(
                         },
                     )
                     DetailSheetDivider(dividerColor)
-                    val copyHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                     DetailSheetActionRow(
                         icon = R.drawable.ic_link,
                         title = copyLabel,
@@ -239,7 +238,6 @@ internal fun DetailMoreActionsSheet(
                                 val clipboard = checkNotNull(context.getSystemService(ClipboardManager::class.java))
                                 clipboard.setPrimaryClip(ClipData.newPlainText(copyLabel, webUrl))
                             }.onSuccess {
-                                copyHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
                                 Feedback.show(resources.getString(R.string.toast_copied))
                             }.onFailure {
                                 Feedback.show(resources.getString(R.string.copy_repo_link_failed), isError = true, errorCode = "E-CLIP")
