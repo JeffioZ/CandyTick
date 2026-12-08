@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[0.9.0-beta.12]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.12
 [0.9.0-beta.11]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.11
 [0.9.0-beta.10]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.10
 [0.9.0-beta.9]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.9
@@ -37,6 +38,34 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [0.9.0-beta.12] - 2026-12-09
+
+### 新增
+
+- 「设置」正式并入底部导航栏，与「首页 / 商店 / 发现」同级直达，并优化底栏标签交互与重选回顶体验。
+- 本机应用更新「已安装」页签新增排序与筛选底部浮层，并统一全站弹层选中行底色、描边与动效样式。
+
+### 优化
+
+- 重构全应用多行分组列表（设置页、本机应用更新设置页、商店检查详情「管理更新源」、多渠道单选卡、开源许可、详情更多浮层及提交历史日期分组）的按压反馈为绘制层内缩同心圆角（`4dp×3dp` 呼吸缝），消除全宽按压与内缩细分割线的边缘割裂，同时保持 48dp 触控热区不缩水及单行独立卡片的满幅按压一致性。
+- 全仓统一圆角阶梯与描边曲率：`CandyCard` 与 `CandySheet` 描边对齐 Miuix 超椭圆（Squircle），全宽按钮与输入框统一收口为 `12dp`，新增 `Compact (8dp)` 阶梯并修复主题/图标可视化选择器反同心按压外框、渠道优先级拖拽行同心偏移及浮层内卡圆角漂移。
+- 统一全应用动效时长、缓动曲线与系统「移除动画」直切（snap）行为，强化各页面空态、错误态、加载态与微交互过渡；将触觉反馈收敛至物理手势与校验结果。
+- 统一全站排版字阶、徽章尺寸、分段页签字重、README WebView 缩放及浮层内 Toast 避让高度，精修 Toast 尺寸、多行适配、错误码标签与深色 L3 对比度。
+
+### 修复
+
+- 修复发现页搜索结果首卡上边缘、横向滑卡与 `HorizontalPager` 左右描边以及 3 处浮层内层滚动容器边缘紧贴 `0px` 裁切边的问题。
+- 修复发现页搜索结果点击进入详情页后退返回时，列表区域重复播放多余 `8dp` 垂直上移动画的问题。
+- 修复通知渠道、角标、摘要与权限引导细节，以及 Monet 动态取色下弹层遮罩色不一致、详情移除弹层并发竞争、切页签未清旧未读标与首页删除卡片页脚跳变的问题。
+
+### English summary
+
+- Moved Settings into the bottom navigation bar alongside Home, Store, and Discover with polished tab interactions, and added dedicated Sort & Filter bottom sheets for Store's Installed tab with unified sheet selection styling.
+- Upgraded all multi-row grouped lists (Settings, Store Settings, Check Summary "Manage sources", multi-source picker, Open-Source Licenses, Detail More Actions, and Commit date groups) to draw-phase inset concentric press highlights (`4dp×3dp` breathing gap), eliminating hairline divider clashes while keeping full 48dp touch targets and full-bleed press on single-row cards.
+- Unified app-wide corner radii and Squircle stroke alignment (`CandyCard` and `CandySheet`), standardized full-width buttons and text fields to `12dp`, added the `Compact (8dp)` token, and fixed anti-concentric/drifted radii across visual pickers, priority drag rows, and sheet cards.
+- Unified motion timings, reduce-motion snap specs, empty/error/loading states, restrained haptics, typography/badge tokens, Toast multiline layout & dark L3 contrast, and notification channel/permission UX.
+- Fixed `0px` clip-edge hairline shaving on Discover search results, horizontal carousels, and nested sheet scroll containers; fixed spurious vertical slide-in replay when returning from Detail to search results; and fixed Monet sheet scrim drift, unread clearing, and home footer delete animation.
 
 ## [0.9.0-beta.11] - 2026-12-08
 
