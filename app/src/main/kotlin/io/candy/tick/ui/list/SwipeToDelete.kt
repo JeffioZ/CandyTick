@@ -3,56 +3,71 @@ package io.candy.tick.ui.list
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.platform.LocalDensity
-import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.roundToInt
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.squircle.squircleSurface
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.graphics.vector.ImageVector
 import io.candy.tick.R
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.LocalCandySemanticColors
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 向末端滑动删除，向起始侧滑动置顶或取消置顶；松手时以卡片宽度的 42% 为阈值。 */
+private const val PIN_THRESHOLD_FRACTION = 0.28f
+private const val PIN_MAX_FRACTION = 0.44f
+private const val DELETE_THRESHOLD_FRACTION = 0.36f
+private const val DELETE_RESIST_START = 0.50f
+private const val DELETE_MAX_FRACTION = 0.78f
+private const val HORIZONTAL_ANGLE_RATIO = 1.25f
+
+/**
+ * 向末端滑动删除（36% 阈值或明确快甩，配 7s 撤销胶囊），向起始侧滑动置顶/取消置顶（28% 阈值 + 阻尼限幅）。
+ * 方向锁在消费指针前完成：斜向纵滑直接放行给 LazyColumn 与下拉刷新，不吞手势；支持反悔急拉取消。
+ */
 @Composable
 fun SwipeToDelete(
     onDelete: () -> Unit,
@@ -79,19 +94,22 @@ fun SwipeToDelete(
     val pinActionLabel = stringResource(if (pinned) R.string.action_unpin else R.string.action_pin)
     val removeActionLabel = stringResource(R.string.action_remove)
 
-    // 手势挂在固定的槽位，只有前景卡片移动。拖动直接写位移，松手后才交给回位动画。
+    // 手势挂在固定的槽位，只有前景卡片移动。拖动直接写位移，松手后才交给回位/消散动画。
     val swipe = Modifier.pointerInput(direction) {
-        val claimPx = 16.dp.toPx()
         val toLogical = if (direction == LayoutDirection.Ltr) 1f else -1f
+        val touchSlop = viewConfiguration.touchSlop
+        val deleteFlingVelocityPx = 750.dp.toPx()
+        val deleteFlingMinDistancePx = 56.dp.toPx()
+        val pinFlingVelocityPx = 650.dp.toPx()
+        val pinFlingMinDistancePx = 44.dp.toPx()
+        val cancelFlickVelocityPx = 150.dp.toPx()
+
         try {
             coroutineScope {
                 var returnJob: Job? = null
-                var ignoreGesture = false
-                var dragClaimed = false
-                var dragTotal = 0f
 
                 fun settle(deleting: Boolean = false, commit: (() -> Unit)? = null) {
-                    if (ignoreGesture || committing || offsetX == 0f) return
+                    if (committing || offsetX == 0f) return
                     committing = commit != null
                     returnJob = launch(start = CoroutineStart.UNDISPATCHED) {
                         try {
@@ -109,11 +127,13 @@ fun SwipeToDelete(
                             } else if (deleting) {
                                 dissolve.snapTo(0f)
                             }
-                            offsetX = 0f
+                            if (!deleting) {
+                                offsetX = 0f
+                            }
                         } finally {
                             // 即使回位中条目离屏，已松手确认的动作也只提交一次。
                             if (commit != null) {
-                                offsetX = 0f
+                                if (!deleting) offsetX = 0f
                                 commit()
                                 committing = deleting
                             }
@@ -121,45 +141,122 @@ fun SwipeToDelete(
                     }
                 }
 
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        ignoreGesture = committing
-                        if (!ignoreGesture) returnJob?.cancel()
-                        dragClaimed = false
-                        dragTotal = 0f
-                        overThreshold = false
-                    },
-                    onHorizontalDrag = { change, physicalDelta ->
-                        if (ignoreGesture) return@detectHorizontalDragGestures
-                        val delta = physicalDelta * toLogical
-                        if (!dragClaimed) {
-                            dragTotal += delta
-                            if (abs(dragTotal) < claimPx) return@detectHorizontalDragGestures
-                            dragClaimed = true
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (committing) return@awaitEachGesture
+
+                    val pointerId = down.id
+                    val velocityTracker = VelocityTracker().apply {
+                        addPointerInputChange(down)
+                    }
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var claimed = false
+                    var rawLogical = offsetX
+                    var cancelled = false
+                    var lastChange: PointerInputChange? = null
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        lastChange = change
+                        if (!change.pressed) {
+                            if (claimed) {
+                                velocityTracker.addPointerInputChange(change)
+                            }
+                            break
                         }
+                        if (change.isConsumed) {
+                            cancelled = true
+                            break
+                        }
+
+                        val delta = change.positionChange()
+                        if (!claimed) {
+                            totalDx += delta.x
+                            totalDy += delta.y
+                            val absX = abs(totalDx)
+                            val absY = abs(totalDy)
+                            if (absX < touchSlop && absY < touchSlop) {
+                                velocityTracker.addPointerInputChange(change)
+                                continue
+                            }
+                            if (absX > absY * HORIZONTAL_ANGLE_RATIO) {
+                                claimed = true
+                                returnJob?.cancel()
+                                overThreshold = false
+                                rawLogical = offsetX
+                            } else {
+                                // 纵向主导：不消费任何事件，直接交回 LazyColumn / PullToRefresh
+                                return@awaitEachGesture
+                            }
+                        }
+
                         change.consume()
-                        val limit = size.width * 1.2f
-                        offsetX = (offsetX + delta).coerceIn(-limit, limit)
-                        val crossed = abs(offsetX) > size.width * 0.42f
+                        velocityTracker.addPointerInputChange(change)
+
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        val pinThreshold = w * PIN_THRESHOLD_FRACTION
+                        val deleteThreshold = w * DELETE_THRESHOLD_FRACTION
+                        val resistStart = w * DELETE_RESIST_START
+                        val rawPinCap = pinThreshold + (w * PIN_MAX_FRACTION - pinThreshold) / 0.28f
+                        val rawDeleteCap = resistStart + (w * DELETE_MAX_FRACTION - resistStart) / 0.35f
+                        rawLogical = (rawLogical + delta.x * toLogical).coerceIn(-rawPinCap, rawDeleteCap)
+
+                        offsetX = if (rawLogical < 0f) {
+                            val absRaw = abs(rawLogical)
+                            val eased = if (absRaw <= pinThreshold) {
+                                absRaw
+                            } else {
+                                pinThreshold + (absRaw - pinThreshold) * 0.28f
+                            }
+                            -min(eased, w * PIN_MAX_FRACTION)
+                        } else {
+                            val eased = if (rawLogical <= resistStart) {
+                                rawLogical
+                            } else {
+                                resistStart + (rawLogical - resistStart) * 0.35f
+                            }
+                            min(eased, w * DELETE_MAX_FRACTION)
+                        }
+
+                        val crossed = if (offsetX > 0f) {
+                            offsetX > deleteThreshold
+                        } else {
+                            offsetX < -pinThreshold
+                        }
                         if (crossed && !overThreshold) {
                             haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                         }
                         overThreshold = crossed
-                    },
-                    onDragEnd = {
-                        overThreshold = false
-                        val threshold = size.width * 0.42f
-                        when {
-                            dragClaimed && offsetX > threshold -> settle(deleting = true, commit = currentOnDelete)
-                            dragClaimed && offsetX < -threshold -> settle(commit = currentOnPin)
-                            else -> settle()
-                        }
-                    },
-                    onDragCancel = {
-                        overThreshold = false
+                    }
+
+                    if (!claimed) return@awaitEachGesture
+                    overThreshold = false
+
+                    if (cancelled || lastChange == null) {
                         settle()
-                    },
-                )
+                        return@awaitEachGesture
+                    }
+
+                    val w = size.width.toFloat().coerceAtLeast(1f)
+                    val pinThreshold = w * PIN_THRESHOLD_FRACTION
+                    val deleteThreshold = w * DELETE_THRESHOLD_FRACTION
+                    val logicalVelocity = velocityTracker.calculateVelocity().x * toLogical
+
+                    val shouldDelete =
+                        (offsetX > deleteThreshold && logicalVelocity >= -cancelFlickVelocityPx) ||
+                            (logicalVelocity > deleteFlingVelocityPx && offsetX > deleteFlingMinDistancePx)
+                    val shouldPin =
+                        (offsetX < -pinThreshold && logicalVelocity <= cancelFlickVelocityPx) ||
+                            (logicalVelocity < -pinFlingVelocityPx && offsetX < -pinFlingMinDistancePx)
+
+                    when {
+                        shouldDelete -> settle(deleting = true, commit = currentOnDelete)
+                        shouldPin -> settle(commit = currentOnPin)
+                        else -> settle()
+                    }
+                }
             }
         } finally {
             overThreshold = false
@@ -203,8 +300,8 @@ fun SwipeToDelete(
                         else -> R.string.swipe_pin
                     },
                 )
-                val labelStartPx = with(LocalDensity.current) { 76.dp.toPx() }
-                val labelFullPx = with(LocalDensity.current) { 120.dp.toPx() }
+                val labelStartPx = with(LocalDensity.current) { 52.dp.toPx() }
+                val labelFullPx = with(LocalDensity.current) { 88.dp.toPx() }
                 val labelAlpha = ((abs(offsetX) - labelStartPx) / (labelFullPx - labelStartPx)).coerceIn(0f, 1f)
                 Row(
                     modifier = Modifier.padding(

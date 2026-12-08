@@ -16,7 +16,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -569,20 +571,38 @@ fun ListScreen(
             var searchBarHeightPx by remember { mutableIntStateOf(0) }
             val searchBarHeight = with(LocalDensity.current) { searchBarHeightPx.toDp() }
             val contentTopPad = topPad + searchBarHeight
+            val emptyEnterOffsetPx = with(LocalDensity.current) { 8.dp.roundToPx() }
             Box(
                 modifier = Modifier.fillMaxSize(),
             ) {
-                // 内容切换（空态 ⇄ 列表）：始终延伸至屏顶（y=0），通过 contentTopPad 平滑为搜索框让位，
-                // 并使用克制淡入淡出衔接空态与列表，避免删光或清空搜索时硬闪切换。
+                // 内容切换（空态 ⇄ 列表）：始终延伸至屏顶（y=0），通过 contentTopPad 平滑为搜索框让位。
+                // 列表 → 空态：列表 80ms 干净退场（退场期冻结末条占位与页脚计数，防跳顶闪 0），
+                // 错峰 60ms 后空态以 220ms Decelerate 微缩放柔和落位；
+                // 空态 → 列表（如撤销/新增）：空态 80ms 快退，错峰 40ms 后列表纯淡入（不对整页列表做缩放）。
                 // 语义修复保留：判空只看 items（此前含 !refreshing，空列表下拉刷新会闪切）
                 AnimatedContent(
                     targetState = state.items.isEmpty(),
                     transitionSpec = {
-                        if (motionEnabled) {
-                            (fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith
-                                fadeOut(tween(Motion.PRESS))).using(null)
-                        } else {
+                        if (!motionEnabled) {
                             (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                        } else if (targetState) {
+                            val enterSpec = tween<Float>(Motion.PANEL, delayMillis = 60, easing = Motion.Decelerate)
+                            val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(
+                                Motion.PANEL,
+                                delayMillis = 60,
+                                easing = Motion.Decelerate,
+                            )
+                            (
+                                fadeIn(enterSpec) +
+                                    scaleIn(enterSpec, initialScale = 0.96f) +
+                                    slideInVertically(slideSpec) { emptyEnterOffsetPx } togetherWith
+                                    fadeOut(tween(Motion.PRESS))
+                                ).using(null)
+                        } else {
+                            (
+                                fadeIn(tween(Motion.PHASE, delayMillis = 40, easing = Motion.Decelerate)) togetherWith
+                                    fadeOut(tween(Motion.PRESS))
+                                ).using(null)
                         }
                     },
                     label = "homeEmptyOrList",
@@ -609,6 +629,9 @@ fun ListScreen(
                                 var cardHeightPx by remember { mutableIntStateOf(0) }
                                 val cardReserve = with(LocalDensity.current) { cardHeightPx.toDp() }
                                 val emptyTopPad = if (embeddedInBottomNav) contentTopPad else 0.dp
+                                val emptyBottomPad = bottomPad + extraBottomPadding
+                                val emptyMinHeight = (viewportHeight - cardReserve - emptyTopPad - emptyBottomPad)
+                                    .coerceAtLeast(0.dp)
                                 Column(modifier = viewport) {
                                     if (!embeddedInBottomNav) {
                                         Box(Modifier.onSizeChanged { cardHeightPx = it.height }) {
@@ -622,25 +645,34 @@ fun ListScreen(
                                             )
                                         }
                                     }
-                                    Box(
+                                    EmptyState(
+                                        onAdd = { leaveHome(onAdd) },
+                                        onImport = { leaveHome(onOpenImport) },
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(min = (viewportHeight - cardReserve).coerceAtLeast(0.dp))
-                                            .padding(top = emptyTopPad, bottom = bottomPad + extraBottomPadding + 28.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        EmptyState(
-                                            onAdd = { leaveHome(onAdd) },
-                                            onImport = { leaveHome(onOpenImport) },
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-                                    }
+                                            .padding(top = emptyTopPad, bottom = emptyBottomPad)
+                                            .heightIn(min = emptyMinHeight),
+                                    )
                                 }
                             }
                         }
                     }
                     if (canPullWithoutRepos) {
-                        io.candy.tick.ui.common.CandyPullToRefresh(
+                        // 退场期冻结最后一次非空列表快照：末条滑删已原地消散为透明占位，
+                    // 冻结可避免退场 80ms 内卡片槽位骤塌、页脚跳顶并闪变「共 0 个仓库」。
+                    // 若用户在 80ms 退场期内极速点「撤销」，递增 listEpoch 重置 SwipeToDelete 的 dissolve 状态。
+                    var lastNonEmptyItems by remember { mutableStateOf(rows.items) }
+                    var wasEmpty by remember { mutableStateOf(false) }
+                    var listEpoch by remember { mutableIntStateOf(0) }
+                    if (rows.items.isNotEmpty()) {
+                        if (wasEmpty) listEpoch++
+                        wasEmpty = false
+                        lastNonEmptyItems = rows.items
+                    } else {
+                        wasEmpty = true
+                    }
+                    val displayItems = if (rows.items.isNotEmpty()) rows.items else lastNonEmptyItems
+                    io.candy.tick.ui.common.CandyPullToRefresh(
                             requestState = storeChecking,
                             refreshing = { it },
                             onRefresh = { refresh() },
@@ -654,6 +686,20 @@ fun ListScreen(
                         Box(Modifier.fillMaxSize()) { emptyHome() }
                     }
                 } else {
+                    // 退场期冻结最后一次非空列表快照：末条滑删已原地消散为透明占位，
+                    // 冻结可避免退场 80ms 内卡片槽位骤塌、页脚跳顶并闪变「共 0 个仓库」。
+                    // 若用户在 80ms 退场期内极速点「撤销」，递增 listEpoch 重置 SwipeToDelete 的 dissolve 状态。
+                    var lastNonEmptyItems by remember { mutableStateOf(rows.items) }
+                    var wasEmpty by remember { mutableStateOf(false) }
+                    var listEpoch by remember { mutableIntStateOf(0) }
+                    if (rows.items.isNotEmpty()) {
+                        if (wasEmpty) listEpoch++
+                        wasEmpty = false
+                        lastNonEmptyItems = rows.items
+                    } else {
+                        wasEmpty = true
+                    }
+                    val displayItems = if (rows.items.isNotEmpty()) rows.items else lastNonEmptyItems
                     io.candy.tick.ui.common.CandyPullToRefresh(
                         requestState = vm.manualRefresh,
                         refreshing = { it },
@@ -726,7 +772,8 @@ fun ListScreen(
                                 }
                             }
                         }
-                        items(rows.items, key = { it.repo.id }) { item ->
+                        items(displayItems, key = { it.repo.id }) { item ->
+                            key(listEpoch) {
                             SwipeToDelete(
                                 onDelete = { vm.remove(item) },
                                 onPin = { vm.togglePin(item) },
@@ -757,6 +804,7 @@ fun ListScreen(
                                     onRetryExtras = { vm.retryCard(item.repo.id) },
                                 )
                             }
+                            }
                         }
                         // 列表末尾标记：始终渲染、紧跟最后一张卡（用户定案——不做按屏判定，
                         // 颜色在 FooterText 内整体弱化以降噪）。FooterText 自带顶部留白 24：8 间距 + 24
@@ -764,7 +812,7 @@ fun ListScreen(
                         item(key = HOME_LIST_FOOTER_KEY) {
                             io.candy.tick.ui.common.FooterText(
                                 countLabel = R.plurals.footer_repositories,
-                                count = rows.items.size,
+                                count = displayItems.size,
                                 modifier = rows.motion?.modifier(HOME_LIST_FOOTER_KEY) ?: Modifier,
                             )
                         }
