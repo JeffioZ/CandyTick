@@ -82,12 +82,12 @@ fun PrimaryButton(
     val targetTextColor = if (interactive || busy) activeText else scheme.disabledOnPrimaryButton
     val bg by animateColorAsState(
         targetValue = targetBg,
-        animationSpec = tween(if (motion) Motion.PHASE else 0),
+        animationSpec = if (motion) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
         label = "primaryBtnBg",
     )
     val contentColor by animateColorAsState(
         targetValue = targetTextColor,
-        animationSpec = tween(if (motion) Motion.PHASE else 0),
+        animationSpec = if (motion) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
         label = "primaryBtnFg",
     )
     // 深色主按钮本身是高明度主色底（深色字），按压应走黑色压暗而非全局白色提亮
@@ -137,12 +137,12 @@ fun SecondaryButton(
     val disabledBg = scheme.disabledSecondary
     val bg by animateColorAsState(
         targetValue = if (interactive || busy) activeBg else disabledBg,
-        animationSpec = tween(if (motion) Motion.PHASE else 0),
+        animationSpec = if (motion) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
         label = "secondaryBtnBg",
     )
     val contentColor by animateColorAsState(
         targetValue = if (interactive || busy) scheme.onSecondary else scheme.disabledOnSecondary,
-        animationSpec = tween(if (motion) Motion.PHASE else 0),
+        animationSpec = if (motion) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
         label = "secondaryBtnFg",
     )
     Button(

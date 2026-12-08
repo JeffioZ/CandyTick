@@ -606,12 +606,16 @@ internal fun TokenDialog(
             Column {
                 androidx.compose.animation.AnimatedVisibility(
                     visible = tokenStatus != null,
-                    enter = androidx.compose.animation.expandVertically(
-                        animationSpec = tween(if (motionEnabled) Motion.PANEL else 0, easing = Motion.Decelerate),
-                    ) + fadeIn(tween(if (motionEnabled) Motion.PANEL else 0)),
-                    exit = androidx.compose.animation.shrinkVertically(
-                        animationSpec = tween(if (motionEnabled) Motion.PHASE else 0),
-                    ) + fadeOut(tween(if (motionEnabled) Motion.PHASE else 0)),
+                    enter = if (motionEnabled) {
+                        androidx.compose.animation.expandVertically(
+                            animationSpec = tween(Motion.PANEL, easing = Motion.Decelerate),
+                        ) + fadeIn(tween(Motion.MICRO))
+                    } else androidx.compose.animation.EnterTransition.None,
+                    exit = if (motionEnabled) {
+                        androidx.compose.animation.shrinkVertically(
+                            animationSpec = tween(Motion.PHASE, easing = Motion.Decelerate),
+                        ) + fadeOut(tween(Motion.PRESS))
+                    } else androidx.compose.animation.ExitTransition.None,
                 ) {
                     var lastStatus by remember { mutableStateOf(tokenStatus) }
                     if (tokenStatus != null) lastStatus = tokenStatus
@@ -719,7 +723,7 @@ private fun TokenRateLimitCard(
                     hasToken -> semantic.success
                     else -> scheme.onBackgroundVariant.copy(alpha = 0.45f)
                 },
-                animationSpec = tween(if (motionEnabled) Motion.PHASE else 0),
+                animationSpec = if (motionEnabled) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
                 label = "tokenStatusDot",
             )
             Row(

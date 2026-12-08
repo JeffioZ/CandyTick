@@ -158,12 +158,16 @@ internal fun SheetScrollToTopTitle(
             }
             androidx.compose.animation.AnimatedVisibility(
                 visible = !subtitle.isNullOrBlank(),
-                enter = androidx.compose.animation.expandVertically(
-                    animationSpec = tween(if (animated) Motion.PANEL else 0, easing = Motion.Decelerate),
-                ) + fadeIn(tween(if (animated) Motion.PHASE else 0)),
-                exit = androidx.compose.animation.shrinkVertically(
-                    animationSpec = tween(if (animated) Motion.PHASE else 0),
-                ) + fadeOut(tween(if (animated) Motion.MICRO else 0)),
+                enter = if (animated) {
+                    androidx.compose.animation.expandVertically(
+                        animationSpec = tween(Motion.PANEL, easing = Motion.Decelerate),
+                    ) + fadeIn(tween(Motion.MICRO))
+                } else androidx.compose.animation.EnterTransition.None,
+                exit = if (animated) {
+                    androidx.compose.animation.shrinkVertically(
+                        animationSpec = tween(Motion.PHASE, easing = Motion.Decelerate),
+                    ) + fadeOut(tween(Motion.PRESS))
+                } else androidx.compose.animation.ExitTransition.None,
             ) {
                 var lastSubtitle by remember { mutableStateOf(subtitle) }
                 if (!subtitle.isNullOrBlank()) lastSubtitle = subtitle

@@ -573,12 +573,16 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
 
                 AnimatedVisibility(
                     visible = isPrerelease,
-                    enter = expandVertically(
-                        animationSpec = tween(if (motionEnabled) Motion.PANEL else 0, easing = Motion.Decelerate),
-                    ) + fadeIn(tween(if (motionEnabled) Motion.PHASE else 0)),
-                    exit = shrinkVertically(
-                        animationSpec = tween(if (motionEnabled) Motion.PHASE else 0),
-                    ) + fadeOut(tween(if (motionEnabled) Motion.MICRO else 0)),
+                    enter = if (motionEnabled) {
+                        expandVertically(
+                            animationSpec = tween(Motion.PANEL, easing = Motion.Decelerate),
+                        ) + fadeIn(tween(Motion.MICRO))
+                    } else androidx.compose.animation.EnterTransition.None,
+                    exit = if (motionEnabled) {
+                        shrinkVertically(
+                            animationSpec = tween(Motion.PHASE, easing = Motion.Decelerate),
+                        ) + fadeOut(tween(Motion.PRESS))
+                    } else androidx.compose.animation.ExitTransition.None,
                 ) {
                     Text(
                         text = stringResource(R.string.self_update_prerelease_note),
@@ -590,12 +594,16 @@ fun UpdateSheet(selfUpdater: SelfUpdater) {
 
                 AnimatedVisibility(
                     visible = isIncomparable,
-                    enter = expandVertically(
-                        animationSpec = tween(if (motionEnabled) Motion.PANEL else 0, easing = Motion.Decelerate),
-                    ) + fadeIn(tween(if (motionEnabled) Motion.PHASE else 0)),
-                    exit = shrinkVertically(
-                        animationSpec = tween(if (motionEnabled) Motion.PHASE else 0),
-                    ) + fadeOut(tween(if (motionEnabled) Motion.MICRO else 0)),
+                    enter = if (motionEnabled) {
+                        expandVertically(
+                            animationSpec = tween(Motion.PANEL, easing = Motion.Decelerate),
+                        ) + fadeIn(tween(Motion.MICRO))
+                    } else androidx.compose.animation.EnterTransition.None,
+                    exit = if (motionEnabled) {
+                        shrinkVertically(
+                            animationSpec = tween(Motion.PHASE, easing = Motion.Decelerate),
+                        ) + fadeOut(tween(Motion.PRESS))
+                    } else androidx.compose.animation.ExitTransition.None,
                 ) {
                     Text(
                         text = stringResource(R.string.self_update_incomparable_note),

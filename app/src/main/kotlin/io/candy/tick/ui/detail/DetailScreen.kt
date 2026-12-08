@@ -765,13 +765,13 @@ fun DetailScreen(
                                 visible = showPreviewAdd,
                                 enter = if (motion) {
                                     androidx.compose.animation.expandHorizontally(
-                                        tween(Motion.PRESS), expandFrom = Alignment.Start, clip = false,
+                                        tween(Motion.PRESS, easing = Motion.Decelerate), expandFrom = Alignment.Start, clip = false,
                                     ) + fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS))
                                 } else androidx.compose.animation.EnterTransition.None,
                                 exit = if (motion) {
-                                    fadeOut(tween(Motion.MICRO)) +
+                                    fadeOut(tween(Motion.PRESS)) +
                                         androidx.compose.animation.shrinkHorizontally(
-                                            tween(Motion.PRESS, delayMillis = Motion.MICRO),
+                                            tween(Motion.PRESS, delayMillis = Motion.PRESS, easing = Motion.Decelerate),
                                             shrinkTowards = Alignment.Start, clip = false,
                                         )
                                 } else androidx.compose.animation.ExitTransition.None,

@@ -301,9 +301,9 @@ private fun ReleaseCard(
                             release.body.isNotBlank() &&
                             translatedBody == null &&
                             !bodyTranslateFailed
-                        val bodyAlpha by animateFloatAsState(
+                        val bodyAlpha = animateFloatAsState(
                             targetValue = if (bodyTranslating) 0.50f else 1f,
-                            animationSpec = tween(if (motion) Motion.PHASE else 0),
+                            animationSpec = if (motion) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
                             label = "releaseBodyAlpha",
                         )
                         AnimatedVisibility(
@@ -342,7 +342,7 @@ private fun ReleaseCard(
                                     },
                                 )
                             },
-                            modifier = Modifier.graphicsLayer { alpha = bodyAlpha },
+                            modifier = Modifier.graphicsLayer { alpha = bodyAlpha.value },
                             label = "releaseBodyTranslate",
                         ) { bodyText ->
                             ReleaseNotesBody(

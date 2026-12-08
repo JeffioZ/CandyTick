@@ -125,21 +125,27 @@ internal fun TranslateTopBarButton(
         animationSpec = if (motion) tween(Motion.PHASE) else snap(),
         label = "translateBg",
     )
-    val pulseState: androidx.compose.runtime.State<Float>? = if (anyTranslating && motion) {
-        val infinite = androidx.compose.animation.core.rememberInfiniteTransition(label = "translatePulse")
-        infinite.animateFloat(
-            initialValue = 1f,
-            targetValue = 0.28f,
-            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                animation = tween(
+    val pulseAlpha = remember { androidx.compose.animation.core.Animatable(1f) }
+    androidx.compose.runtime.LaunchedEffect(anyTranslating, motion) {
+        if (anyTranslating) {
+            if (!motion) {
+                pulseAlpha.snapTo(0.55f)
+            } else {
+                val spec = tween<Float>(
                     durationMillis = 1000,
                     easing = androidx.compose.animation.core.EaseInOutSine,
-                ),
-                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
-            ),
-            label = "translatePulseAlpha",
-        )
-    } else null
+                )
+                while (true) {
+                    pulseAlpha.animateTo(0.28f, spec)
+                    pulseAlpha.animateTo(1f, spec)
+                }
+            }
+        } else if (motion) {
+            pulseAlpha.animateTo(1f, tween(Motion.MICRO, easing = Motion.Decelerate))
+        } else {
+            pulseAlpha.snapTo(1f)
+        }
+    }
     PressIconButton(
         onClick = onClick,
         contentDescription = stringResource(
@@ -152,9 +158,7 @@ internal fun TranslateTopBarButton(
             imageVector = ImageVector.vectorResource(R.drawable.ic_translate),
             contentDescription = null,
             tint = translateTint,
-            modifier = if (anyTranslating) {
-                Modifier.graphicsLayer { alpha = pulseState?.value ?: 0.55f }
-            } else Modifier,
+            modifier = Modifier.graphicsLayer { alpha = pulseAlpha.value },
         )
     }
 }

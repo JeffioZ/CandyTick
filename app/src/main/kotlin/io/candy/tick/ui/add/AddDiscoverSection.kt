@@ -461,6 +461,7 @@ private fun RandomHeaderRow(
 
 @Composable
 private fun TrendingHeaderRow(loading: Boolean = false) {
+    val motion = rememberMotionEnabled()
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -471,7 +472,11 @@ private fun TrendingHeaderRow(loading: Boolean = false) {
             style = MiuixTheme.textStyles.subtitle,
             color = MiuixTheme.colorScheme.onBackground,
         )
-        if (loading) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = loading,
+            enter = if (motion) fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) else EnterTransition.None,
+            exit = if (motion) fadeOut(tween(Motion.PRESS)) else ExitTransition.None,
+        ) {
             LoadingDots(dotSize = 4.dp)
         }
     }

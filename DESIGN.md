@@ -204,7 +204,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 - 依托 `androidx.core:core-splashscreen:1.2.0`（`Theme.CandyTick.Splash`）。
 - `windowSplashScreenBackground` 严格等于对应模式的 **L0 `Background`**（浅色 `#F4F6F9`、深色 `#0F1115`），与首帧 Compose 首页底色像素级一致，彻底消除冷启动闪白或底色跳变。
 - `windowSplashScreenAnimatedIcon` 使用独立静态实色矢量 `@drawable/ic_splash_logo`（浅/深色分套，与桌面图标前景同源带轻羽微浮投影，避免与系统启动缩放产生动效冲突）。
-- 退场动画：真冷启动执行 `200ms` 整屏同步平滑淡出 + 图标微呼吸缩放（`1.0 → 1.04`，`AccelerateDecelerateInterpolator`）；后台被杀冷重建（`savedInstanceState != null`）与低动效模式下直接 `provider.remove()` 零延迟直达，并安全判空 `iconView` 兼容 OEM 空开屏场景。
+- 退场动画：真冷启动执行 `200ms` 整屏同步平滑淡出 + 图标微呼吸缩放（`1.0 → 1.04`，`DecelerateInterpolator`）；后台被杀冷重建（`savedInstanceState != null`）与低动效模式下直接 `provider.remove()` 零延迟直达，并安全判空 `iconView` 兼容 OEM 空开屏场景。
 
 ### 6.3 Edge-to-Edge 安全边距与软键盘避让（Insets）
 - **单点消费原则：** 避免双层叠加 `statusBarsPadding()` 或 `navigationBarsPadding()` 导致大黑边/大白边。

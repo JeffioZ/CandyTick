@@ -261,7 +261,21 @@ fun AddScreen(
                     .fillMaxWidth()
                     .focusRequester(inputFocus),
             )
-            if (state.parseError) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = state.parseError,
+                enter = if (animateScroll) {
+                    androidx.compose.animation.expandVertically(
+                        tween(Motion.PANEL, easing = Motion.Decelerate),
+                        expandFrom = Alignment.Top,
+                    ) + fadeIn(tween(Motion.MICRO))
+                } else androidx.compose.animation.EnterTransition.None,
+                exit = if (animateScroll) {
+                    androidx.compose.animation.shrinkVertically(
+                        tween(Motion.PHASE, easing = Motion.Decelerate),
+                        shrinkTowards = Alignment.Top,
+                    ) + androidx.compose.animation.fadeOut(tween(Motion.PRESS))
+                } else androidx.compose.animation.ExitTransition.None,
+            ) {
                 InlineErrorRow(
                     message = stringResource(R.string.add_parse_error),
                     onRetry = null,

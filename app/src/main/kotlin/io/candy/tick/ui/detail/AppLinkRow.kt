@@ -61,7 +61,7 @@ internal fun AppLinkRow(
     val duration = if (motionEnabled) Motion.PHASE else 0
     val surface by animateColorAsState(
         if (suggested) scheme.tertiaryContainer else scheme.surfaceContainerHigh,
-        tween(if (motionEnabled) Motion.MICRO else 0),
+        if (motionEnabled) tween(Motion.MICRO) else androidx.compose.animation.core.snap(),
         label = "linkedAppSurface",
     )
     val (source, tint) = rememberRowPressTint(surface)

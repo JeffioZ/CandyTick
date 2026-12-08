@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
                 return@setOnExitAnimationListener
             }
             val duration = 200L
-            val interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+            val interpolator = android.view.animation.DecelerateInterpolator()
             runCatching { provider.iconView }.getOrNull()?.animate()
                 ?.scaleX(1.04f)
                 ?.scaleY(1.04f)

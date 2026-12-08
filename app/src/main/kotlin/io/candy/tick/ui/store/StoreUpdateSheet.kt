@@ -683,7 +683,7 @@ internal fun StoreUpdateSheet(
                             val radioMotion = io.candy.tick.ui.common.rememberMotionEnabled()
                             val radioTitleColor by animateColorAsState(
                                 targetValue = if (isSelected) scheme.primaryVariant else scheme.onSurfaceContainer,
-                                animationSpec = tween(if (radioMotion) Motion.MICRO else 0),
+                                animationSpec = if (radioMotion) tween(Motion.MICRO) else androidx.compose.animation.core.snap(),
                                 label = "storeSourceRadioTitle",
                             )
                             Row(

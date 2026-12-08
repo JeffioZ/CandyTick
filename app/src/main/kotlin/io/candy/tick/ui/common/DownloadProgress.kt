@@ -126,14 +126,14 @@ internal fun DownloadProgress(
             val cancelPressSrc = remember { MutableInteractionSource() }
             val cancelPressed by cancelPressSrc.collectIsPressedAsState()
             val motion = rememberMotionEnabled()
-            val pressAlpha by animateFloatAsState(
+            val pressAlpha = animateFloatAsState(
                 targetValue = if (cancelPressed) 0.50f else 1f,
-                animationSpec = tween(if (motion) Motion.PRESS else 0),
+                animationSpec = if (motion) tween(Motion.PRESS) else androidx.compose.animation.core.snap(),
                 label = "cancelPressAlpha",
             )
-            val pressScale by animateFloatAsState(
+            val pressScale = animateFloatAsState(
                 targetValue = if (cancelPressed && motion) 0.94f else 1f,
-                animationSpec = tween(if (motion) Motion.PRESS else 0),
+                animationSpec = if (motion) tween(Motion.PRESS) else androidx.compose.animation.core.snap(),
                 label = "cancelPressScale",
             )
             // 纯文字轻按压反馈（仅降透明+微缩，不弹灰底方块），避免松手整行淡出瞬间出现灰块闪烁
@@ -154,9 +154,9 @@ internal fun DownloadProgress(
                     style = MiuixTheme.textStyles.footnote1,
                     color = scheme.primaryVariant,
                     modifier = Modifier.graphicsLayer {
-                        alpha = if (!cancelEnabled) 0.38f else pressAlpha
-                        scaleX = pressScale
-                        scaleY = pressScale
+                        alpha = if (!cancelEnabled) 0.38f else pressAlpha.value
+                        scaleX = pressScale.value
+                        scaleY = pressScale.value
                     },
                 )
             }
