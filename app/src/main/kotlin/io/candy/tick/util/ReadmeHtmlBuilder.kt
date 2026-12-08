@@ -38,8 +38,10 @@ object ReadmeHtmlBuilder {
         theme: ReadmeThemeColors,
         labels: ReadmeUiLabels = ReadmeUiLabels(),
         docUrl: String? = null,
+        docLang: String = "und",
     ): String {
         val colorScheme = if (theme.isDark) "dark" else "light"
+        val safeLang = sanitizeLangTag(docLang)
         val nonce = java.util.UUID.randomUUID().toString().replace("-", "")
         val configScript = buildString {
             append("window.__candyUi = {")
@@ -51,7 +53,7 @@ object ReadmeHtmlBuilder {
             append("};\n")
         }
         return buildString(bodyHtml.length + 4096) {
-            append("<!DOCTYPE html>\n<html lang=\"und\" data-theme=\"").append(colorScheme).append("\">\n<head>\n")
+            append("<!DOCTYPE html>\n<html lang=\"").append(safeLang).append("\" data-theme=\"").append(colorScheme).append("\">\n<head>\n")
             append("<meta charset=\"utf-8\">\n")
             append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no\">\n")
             append("<meta name=\"color-scheme\" content=\"").append(colorScheme).append("\">\n")
@@ -86,7 +88,19 @@ object ReadmeHtmlBuilder {
             """var m=document.querySelector('meta[name="color-scheme"]');if(m)m.content='$colorScheme';""" +
             """document.documentElement.dataset.theme='$colorScheme';""" +
             """if(window.__candyUi)window.__candyUi.isDark=${t.isDark};""" +
+            """if(window.__candyReportHeight)window.__candyReportHeight();""" +
             """})();"""
+    }
+
+    /** 动态同步文档 lang 属性（切换中英文或 DOM 译文时确保 CJK 字形与断行规则准确）。 */
+    fun buildLangUpdateJs(lang: String): String {
+        val safeLang = sanitizeLangTag(lang)
+        return """(function(){document.documentElement.lang=${jsStringLiteral(safeLang)};if(window.__candyReportHeight)window.__candyReportHeight();})();"""
+    }
+
+    private fun sanitizeLangTag(lang: String): String {
+        val cleaned = lang.trim().filter { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }
+        return cleaned.ifEmpty { "und" }
     }
 
     private fun jsStringLiteral(value: String): String = buildString(value.length + 2) {
@@ -132,9 +146,13 @@ object ReadmeHtmlBuilder {
             font-size: 14.5px;
             line-height: 1.62;
             word-wrap: break-word;
-            overflow-wrap: anywhere;
+            overflow-wrap: break-word;
             overflow-x: hidden;
             -webkit-text-size-adjust: 100%;
+        }
+        html[data-theme="dark"] body {
+            line-height: 1.66;
+            letter-spacing: 0.01em;
         }
         .markdown-body { padding: 2px 0 8px 0; }
         .markdown-body > *:first-child { margin-top: 0 !important; }
@@ -148,14 +166,23 @@ object ReadmeHtmlBuilder {
             line-height: 1.3;
             color: var(--fg);
         }
-        h1 { font-size: 1.48em; padding-bottom: 0.28em; border-bottom: 1px solid var(--border); }
-        h2 { font-size: 1.26em; padding-bottom: 0.22em; border-bottom: 1px solid var(--border); }
-        h3 { font-size: 1.12em; }
-        h4 { font-size: 1.02em; }
-        h5, h6 { font-size: 0.94em; color: var(--fg-muted); }
+        h1 { font-size: 1.52em; letter-spacing: -0.01em; padding-bottom: 0.28em; border-bottom: 1px solid var(--border); }
+        h2 { font-size: 1.28em; letter-spacing: -0.01em; padding-bottom: 0.22em; border-bottom: 1px solid var(--border); }
+        h3 { font-size: 1.14em; }
+        h4 { font-size: 1.06em; }
+        h5, h6 { font-size: 0.96em; color: var(--fg-muted); }
         p, ul, ol, dl, blockquote, pre, details, .candy-table-wrap { margin: 0 0 0.85em 0; }
-        a[href] { color: var(--link); text-decoration: none; }
+        a[href] {
+            color: var(--link);
+            text-decoration: underline;
+            text-decoration-thickness: 1px;
+            text-underline-offset: 2.5px;
+            text-decoration-color: color-mix(in srgb, var(--link) 42%, transparent);
+            overflow-wrap: anywhere;
+        }
+        a[href]:has(img), a.candy-diagram-link { text-decoration: none; }
         a[href]:active { opacity: 0.72; }
+        code, td, th { overflow-wrap: anywhere; }
         .sr-only,
         .js-render-enrichment-loader,
         .js-render-needs-enrichment .render-plaintext-hidden {

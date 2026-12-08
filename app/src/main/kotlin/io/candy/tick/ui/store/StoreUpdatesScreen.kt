@@ -1103,12 +1103,9 @@ private fun StoreSummaryActionPill(
             Text(
                 text = text,
                 style = if (tabularDigits) {
-                    MiuixTheme.textStyles.footnote1.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontFeatureSettings = "tnum",
-                    )
+                    io.candy.tick.ui.theme.SectionLabelStyle.copy(fontFeatureSettings = "tnum")
                 } else {
-                    MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold)
+                    io.candy.tick.ui.theme.SectionLabelStyle
                 },
                 color = contentColor,
                 maxLines = 1,

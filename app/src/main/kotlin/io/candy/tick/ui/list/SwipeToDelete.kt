@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -218,7 +217,7 @@ fun SwipeToDelete(
                     if (!movingRight && labelAlpha > 0.01f) {
                         Text(
                             text = actionText,
-                            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
+                            style = io.candy.tick.ui.theme.SectionLabelStyle,
                             color = fgTint,
                             maxLines = 1,
                             softWrap = false,
@@ -240,7 +239,7 @@ fun SwipeToDelete(
                     if (movingRight && labelAlpha > 0.01f) {
                         Text(
                             text = actionText,
-                            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
+                            style = io.candy.tick.ui.theme.SectionLabelStyle,
                             color = fgTint,
                             maxLines = 1,
                             softWrap = false,

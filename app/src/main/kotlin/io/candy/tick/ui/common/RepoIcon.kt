@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.core.graphics.createBitmap
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -334,7 +335,7 @@ internal fun RepoIdentityHeader(
         Spacer(Modifier.width(12.dp))
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -465,9 +466,11 @@ private fun AuthorWithBranchRow(
             }
             base.roundToPx() + 4
         }
-        val authorNaturalPx = remember(measurer, author.text, authorStyle) {
-            measurer.measure(author.text, authorStyle, maxLines = 1, softWrap = false).size.width
+        val authorMeasured = remember(measurer, author.text, authorStyle) {
+            measurer.measure(author.text, authorStyle, maxLines = 1, softWrap = false).size
         }
+        val authorNaturalPx = authorMeasured.width
+        val authorHeightPx = authorMeasured.height
         val branchTextPx = remember(measurer, branch, branchStyle) {
             measurer.measure(branch, branchStyle, maxLines = 1, softWrap = false).size.width
         }
@@ -494,12 +497,21 @@ private fun AuthorWithBranchRow(
                 modifier = (authorMaxDp?.let { Modifier.widthIn(max = it) } ?: Modifier)
                     .clearAndSetSemantics { text = author },
             )
+            // 保持与首页无分支行完全一致的行高，分支胶囊及触控热区围绕作者行中线上下外延居中，
+            // 避免详情页主副标题相对 48dp 头像发生上下错位。
             BranchChip(
                 branch = branch,
                 isNonDefault = isNonDefault,
                 textStyle = branchStyle,
                 onClick = onBranchClick,
-                modifier = branchMaxDp?.let { Modifier.widthIn(max = it) } ?: Modifier,
+                modifier = (branchMaxDp?.let { Modifier.widthIn(max = it) } ?: Modifier)
+                    .layout { measurable, childConstraints ->
+                        val placeable = measurable.measure(childConstraints)
+                        val rowHeight = authorHeightPx.coerceAtLeast(1)
+                        layout(placeable.width, rowHeight) {
+                            placeable.placeRelative(0, (rowHeight - placeable.height) / 2)
+                        }
+                    },
             )
         }
     }
@@ -538,13 +550,13 @@ private fun BranchChip(
             .padding(vertical = 4.dp)
             .clip(CircleShape)
             .background(pressBg, CircleShape)
-            .padding(start = 8.dp, top = 3.dp, end = 6.dp, bottom = 3.dp)
+            .padding(start = 8.dp, top = 2.dp, end = 6.dp, bottom = 2.dp)
     } else {
         modifier
             .semantics(mergeDescendants = true) { contentDescription = a11y }
             .clip(CircleShape)
             .background(bg, CircleShape)
-            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
     }
     Box(modifier = chipModifier, contentAlignment = Alignment.Center) {
         Row(verticalAlignment = Alignment.CenterVertically) {

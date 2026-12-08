@@ -79,11 +79,13 @@ import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.rememberRowPressTint
+import io.candy.tick.ui.theme.BadgeNumericStyle
 import io.candy.tick.ui.theme.CandyCard
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.theme.MonoTokenStyle
+import io.candy.tick.ui.theme.SectionLabelStyle
 import io.candy.tick.util.ApkPicker
 import io.candy.tick.util.CountFormat
 import io.candy.tick.util.VersionCompare
@@ -327,7 +329,7 @@ private fun ReleaseCard(
                                 LoadingDots(dotSize = 4.5.dp, contentDescription = null)
                                 Text(
                                     text = stringResource(R.string.detail_translating),
-                                    style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
+                                    style = MiuixTheme.textStyles.footnote2,
                                     color = scheme.primaryVariant,
                                 )
                             }
@@ -628,12 +630,11 @@ private fun ReleaseHeader(
         }
     }
 
-    val titleStyle: TextStyle = MiuixTheme.textStyles.headline2.copy(
-        fontWeight = FontWeight.Bold,
+    val titleStyle: TextStyle = MiuixTheme.textStyles.title4.copy(
         fontFeatureSettings = "tnum",
         color = scheme.onBackground,
     )
-    val badgeTextStyle = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.SemiBold)
+    val badgeTextStyle = BadgeNumericStyle
 
     Row(
         modifier = Modifier
@@ -754,8 +755,8 @@ private fun ReleaseNotesToggleHeader(
         )
         Text(
             text = stringResource(R.string.release_notes),
-            style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
-            color = scheme.onBackgroundVariant,
+            style = SectionLabelStyle,
+            color = scheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -809,16 +810,13 @@ private fun AssetsAccordionHeader(
         )
         Text(
             text = stringResource(R.string.release_assets),
-            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
+            style = SectionLabelStyle,
             color = scheme.onBackground,
         )
         if (count > 0) {
             Text(
                 text = count.toString(),
-                style = MiuixTheme.textStyles.footnote2.copy(
-                    fontWeight = FontWeight.Medium,
-                    fontFeatureSettings = "tnum",
-                ),
+                style = BadgeNumericStyle,
                 color = scheme.onBackgroundVariant,
                 modifier = Modifier
                     .background(scheme.surfaceContainerHigh, CircleShape)

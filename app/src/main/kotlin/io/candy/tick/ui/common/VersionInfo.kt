@@ -28,7 +28,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -104,10 +103,7 @@ fun VersionStatusLine(remoteTag: String, installed: String?, comparison: Int?, m
     }
     val stackedLines: Pair<String, String>? = if (highlight && local != null) local to "→ $release" else null
     val textStyle = if (highlight) {
-        MiuixTheme.textStyles.footnote1.copy(
-            fontWeight = FontWeight.Medium,
-            fontFeatureSettings = "tnum",
-        )
+        io.candy.tick.ui.theme.LabelStrongStyle.copy(fontFeatureSettings = "tnum")
     } else {
         MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum")
     }
@@ -245,10 +241,7 @@ private fun VersionRow(
     onSecondarySurface: Boolean = false,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val versionStyle = MiuixTheme.textStyles.footnote1.copy(
-        fontWeight = FontWeight.Medium,
-        fontFeatureSettings = "tnum",
-    )
+    val versionStyle = io.candy.tick.ui.theme.LabelStrongStyle.copy(fontFeatureSettings = "tnum")
     Row(
         modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.Top,
@@ -325,7 +318,7 @@ private fun VersionStatusPill(
     ) {
         Text(
             text = text,
-            style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
+            style = MiuixTheme.textStyles.footnote2,
             color = fgColor,
             maxLines = 1,
             softWrap = false,

@@ -70,6 +70,7 @@ import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.statusTextTransition
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
+import io.candy.tick.ui.theme.LabelStrongStyle
 import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.theme.LocalDarkTheme
 import top.yukonga.miuix.kmp.basic.Icon
@@ -192,7 +193,7 @@ internal fun InstalledFilterBar(
             ) {
                 Text(
                     text = filterLabel,
-                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                    style = LabelStrongStyle,
                     color = filterFg,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -201,10 +202,7 @@ internal fun InstalledFilterBar(
                 if (selectedCount > 0) {
                     Text(
                         text = selectedCount.toString(),
-                        style = MiuixTheme.textStyles.footnote2.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontFeatureSettings = "tnum",
-                        ),
+                        style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
                         color = if (isCustomFilter) filterFg else scheme.onSurfaceContainerVariant,
                         maxLines = 1,
                         softWrap = false,
@@ -253,7 +251,7 @@ internal fun InstalledFilterBar(
                 )
                 Text(
                     text = if (isCustomSort) "$sortShortLabel ${if (sortAscending) "↑" else "↓"}" else sortShortLabel,
-                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                    style = LabelStrongStyle,
                     color = sortFg,
                     maxLines = 1,
                     softWrap = false,
@@ -379,7 +377,7 @@ private fun StoreCardStatusPill(
         ) {
             Text(
                 text = text,
-                style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                style = LabelStrongStyle,
                 color = if (accent) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
                 maxLines = 1,
                 softWrap = false,
@@ -452,7 +450,7 @@ internal fun StoreAppCard(
                 ) {
                     Text(
                         text = row.local.displayName,
-                        style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.SemiBold),
+                        style = MiuixTheme.textStyles.title4,
                         color = scheme.onSurfaceContainer,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -469,10 +467,7 @@ internal fun StoreAppCard(
                         } else storeName
                         Text(
                             text = "${row.local.versionName} → $version",
-                            style = MiuixTheme.textStyles.footnote1.copy(
-                                fontWeight = FontWeight.Medium,
-                                fontFeatureSettings = "tnum",
-                            ),
+                            style = LabelStrongStyle.copy(fontFeatureSettings = "tnum"),
                             color = if (needsReview) scheme.onSurfaceContainerVariant else scheme.primaryVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

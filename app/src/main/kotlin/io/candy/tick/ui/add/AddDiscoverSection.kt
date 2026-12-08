@@ -592,7 +592,7 @@ private fun DiscoverHeaderBar(
                         Text(
                             text = stringResource(labelRes),
                             style = MiuixTheme.textStyles.body2.copy(
-                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                                fontWeight = FontWeight.Medium,
                             ),
                             color = foreground,
                             textAlign = TextAlign.Center,

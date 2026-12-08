@@ -287,7 +287,7 @@ private fun DetailTab(
                 text = label,
                 color = foreground,
                 style = MiuixTheme.textStyles.body2.copy(
-                    fontWeight = if (isSelected) androidx.compose.ui.text.font.FontWeight.Medium else androidx.compose.ui.text.font.FontWeight.Normal,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                 ),
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,

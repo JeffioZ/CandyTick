@@ -55,7 +55,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
@@ -73,6 +72,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.theme.LocalDarkTheme
+import io.candy.tick.ui.theme.MonoTokenStyle
 
 /**
  * 底部居中的瞬时反馈。明暗共用圆角、描边、阴影和动效，主题色用于状态图标和操作文字。
@@ -436,12 +436,7 @@ fun FeedbackHost() {
                                 ) {
                                     Text(
                                         text = code,
-                                        style = MiuixTheme.textStyles.footnote2.copy(
-                                            fontFamily = FontFamily.Monospace,
-                                            fontFeatureSettings = "tnum",
-                                            lineHeight = 15.sp,
-                                            letterSpacing = 0.2.sp,
-                                        ),
+                                        style = MonoTokenStyle.copy(letterSpacing = 0.2.sp),
                                         color = semantic.onErrorContainer,
                                         maxLines = 1,
                                         softWrap = false,

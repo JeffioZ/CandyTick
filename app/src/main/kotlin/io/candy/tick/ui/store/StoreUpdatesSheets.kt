@@ -747,7 +747,7 @@ internal fun StoreCheckDetailsSheet(
                                                 )
                                                 Text(
                                                     text = name,
-                                                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                                                    style = io.candy.tick.ui.theme.LabelStrongStyle,
                                                     color = textColor,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,

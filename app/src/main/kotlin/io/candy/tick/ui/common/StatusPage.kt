@@ -39,6 +39,7 @@ import io.candy.tick.data.SourceError
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
+import io.candy.tick.ui.theme.SectionLabelStyle
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -85,7 +86,7 @@ internal fun InlineErrorRow(
             CompactTextAction(onClick = onRetry, enabled = retryEnabled, surface = errorBg) {
                 Text(
                     text = actionLabel ?: stringResource(R.string.retry),
-                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
+                    style = SectionLabelStyle,
                     color = errorFg.copy(alpha = if (retryEnabled) 1f else 0.38f),
                 )
             }
@@ -274,7 +275,7 @@ fun ErrorBanner(
                         CompactTextAction(onClick = tokenAction, surface = panel) {
                             Text(
                                 text = stringResource(R.string.action_configure_token),
-                                style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
+                                style = SectionLabelStyle,
                                 color = accentColor,
                             )
                         }
@@ -295,7 +296,7 @@ fun ErrorBanner(
                         CompactTextAction(onClick = tokenAction, surface = panel) {
                             Text(
                                 text = stringResource(R.string.action_configure_token),
-                                style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
+                                style = SectionLabelStyle,
                                 color = accentColor,
                             )
                         }

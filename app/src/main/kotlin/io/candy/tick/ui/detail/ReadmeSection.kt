@@ -117,6 +117,7 @@ internal class ReadmeWebViewHolder {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var webView: ReadmeWebView? = null
     private var lastSurfaceArgb: Int? = null
+    private var lastTextZoom: Int = 100
     @Volatile
     private var disposed = false
     @Volatile
@@ -228,6 +229,18 @@ internal class ReadmeWebViewHolder {
         if (lastSurfaceArgb == surfaceArgb) return
         lastSurfaceArgb = surfaceArgb
         wv.setBackgroundColor(surfaceArgb)
+    }
+
+    /** 同步 Android 系统 font_scale 到 WebView textZoom，并更新高度缓存键与重报高度避免裁切。 */
+    fun syncTextZoom(wv: ReadmeWebView, textZoom: Int, heightCacheKey: String) {
+        val clamped = textZoom.coerceIn(85, 200)
+        if (lastTextZoom == clamped && wv.settings.textZoom == clamped) return
+        lastTextZoom = clamped
+        currentHeightCacheKey = heightCacheKey
+        wv.settings.textZoom = clamped
+        if (pageReady && !disposed) {
+            wv.evaluateJavascript("window.__candyReportHeight && window.__candyReportHeight();", null)
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -734,8 +747,16 @@ private fun ReadmeDocumentCard(
             "$baseUrl|${document.html.hashCode()}|${document.html.length}|${document.htmlUrl.hashCode()}|${uiLabels.hashCode()}"
         } else null
     }
-    val screenWidthDp = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-    val heightCacheKey = remember(loadKey, screenWidthDp) { loadKey?.let { "$it|w$screenWidthDp" } }
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val screenWidthDp = configuration.screenWidthDp
+    val textZoom = (density.fontScale * 100f).roundToInt().coerceIn(85, 200)
+    val docLang = remember(configuration) {
+        val lang = configuration.locales.takeIf { !it.isEmpty }?.get(0)?.language.orEmpty()
+        if (lang.equals("zh", ignoreCase = true)) "zh-Hans" else lang.ifBlank { "en" }
+    }
+    val heightCacheKey = remember(loadKey, screenWidthDp, textZoom) {
+        loadKey?.let { "$it|w$screenWidthDp|z$textZoom" }
+    }
 
     val pageReady = document != null && webViewHolder.pageReady &&
         (webViewHolder.lastLoadKey == loadKey || webViewHolder.lastDocPath == document.path)
@@ -837,6 +858,7 @@ private fun ReadmeDocumentCard(
                 webViewHolder.appliedLang = null
                 webViewHolder.hasAppliedDomTranslations = false
                 wv.evaluateJavascript("window.__candyRestoreOriginal && window.__candyRestoreOriginal();", null)
+                wv.evaluateJavascript(ReadmeHtmlBuilder.buildLangUpdateJs(docLang), null)
             }
             onTranslatingChange(false)
             return@LaunchedEffect
@@ -865,6 +887,8 @@ private fun ReadmeDocumentCard(
             }
             if (ok) {
                 webViewHolder.appliedLang = targetLang
+                val translatedLangTag = if (targetLang.startsWith("zh", ignoreCase = true)) "zh-Hans" else targetLang
+                webViewHolder.current()?.evaluateJavascript(ReadmeHtmlBuilder.buildLangUpdateJs(translatedLangTag), null)
             }
         } finally {
             translateProgress = null
@@ -1049,6 +1073,7 @@ private fun ReadmeDocumentCard(
                             factory = { ctx -> webViewHolder.acquire(ctx, surfaceArgb, screenWidthDp) },
                             update = { wv ->
                                 webViewHolder.syncSurfaceBackground(wv, surfaceArgb)
+                                webViewHolder.syncTextZoom(wv, textZoom, heightCacheKey)
                                 webViewHolder.loadIfNeeded(
                                     wv = wv,
                                     docPath = document.path,
@@ -1057,7 +1082,15 @@ private fun ReadmeDocumentCard(
                                     widthDp = screenWidthDp,
                                     baseUrl = baseUrl,
                                     themeHash = themeColors.hashCode(),
-                                    buildHtml = { ReadmeHtmlBuilder.wrap(document.html, themeColors, uiLabels, document.htmlUrl) },
+                                    buildHtml = {
+                                        ReadmeHtmlBuilder.wrap(
+                                            bodyHtml = document.html,
+                                            theme = themeColors,
+                                            labels = uiLabels,
+                                            docUrl = document.htmlUrl,
+                                            docLang = docLang,
+                                        )
+                                    },
                                 )
                                 webViewHolder.syncThemeIfNeeded(wv, themeColors)
                             },

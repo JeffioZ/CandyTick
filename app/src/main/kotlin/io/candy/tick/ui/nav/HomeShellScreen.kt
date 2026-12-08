@@ -58,7 +58,6 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -448,10 +447,7 @@ private fun BottomNavTabItem(
                 ) {
                     Text(
                         text = if (badgeCount > 99) "99+" else badgeCount.toString(),
-                        style = MiuixTheme.textStyles.footnote2.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum",
-                        ),
+                        style = io.candy.tick.ui.theme.BadgeNumericStyle,
                         color = scheme.onPrimary,
                         maxLines = 1,
                         softWrap = false,
@@ -461,9 +457,7 @@ private fun BottomNavTabItem(
         }
         Text(
             text = label,
-            style = MiuixTheme.textStyles.footnote2.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            ),
+            style = MiuixTheme.textStyles.footnote2,
             color = labelColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

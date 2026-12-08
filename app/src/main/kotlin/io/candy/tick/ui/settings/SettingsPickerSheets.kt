@@ -411,8 +411,7 @@ private fun VisualPickerOption(
         }
         Text(
             text = label,
-            style = MiuixTheme.textStyles.footnote1.copy(
-                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            style = io.candy.tick.ui.theme.LabelStrongStyle.copy(
                 lineBreak = LineBreak.Heading,
             ),
             color = labelColor,

@@ -425,7 +425,7 @@ internal fun RepoCard(
                                 modifier = Modifier
                                     .background(scheme.primaryContainer, CircleShape)
                                     .border(CandyStroke.Hairline, scheme.primary.copy(alpha = 0.28f), CircleShape)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -436,7 +436,7 @@ internal fun RepoCard(
                                 Spacer(Modifier.width(pillDotSize * (5f / 5.5f)))
                                 Text(
                                     text = stringResource(R.string.card_updatable),
-                                    style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
+                                    style = MiuixTheme.textStyles.footnote2,
                                     color = scheme.onPrimaryContainer,
                                 )
                             }

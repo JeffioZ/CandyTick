@@ -349,7 +349,7 @@ private fun CommitSegmentedRow(
             ) {
                 Text(
                     text = authorMeta,
-                    style = MiuixTheme.textStyles.footnote2,
+                    style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
                     color = scheme.onBackgroundVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -452,7 +452,8 @@ private fun CommitSegmentedRow(
                         shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
                     } else androidx.compose.animation.ExitTransition.None,
                 ) {
-                    val shownBody = translatedTexts[body] ?: body
+                    val translatedBody = translatedTexts[body]
+                    val shownBody = translatedBody ?: body
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -470,7 +471,7 @@ private fun CommitSegmentedRow(
                     ) {
                         Text(
                             text = shownBody,
-                            style = MonoCodeBlockStyle,
+                            style = if (translatedBody != null) MiuixTheme.textStyles.body2 else MonoCodeBlockStyle,
                             color = scheme.onBackgroundVariant,
                         )
                     }

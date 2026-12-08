@@ -363,8 +363,7 @@ internal fun TranslationSettingsSheet(
                         Text(
                             text = translationProviderLabel(preset.id),
                             color = fg,
-                            style = MiuixTheme.textStyles.footnote1,
-                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                            style = io.candy.tick.ui.theme.LabelStrongStyle,
                             maxLines = 1,
                         )
                     }

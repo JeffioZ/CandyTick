@@ -110,11 +110,15 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 | **次级正文** | `body2` | `14sp` | `20sp` | `Normal (400)` | `0sp` | 仓库简介、设置项副说明、卡片摘要、提示胶囊文案 |
 | **按钮文本** | `button` | `15sp` | `20sp` | `SemiBold (600)` | `0sp` | 主/次按钮、确认操作按钮 |
 | **辅助说明** | `footnote1` | `13sp` | `18sp` | `Normal (400)` | `0sp` | 时间戳、元数据、商店来源名 |
-| **微标签/徽章** | `footnote2` | `11.5sp` | `16sp` | `Medium (500)` | `+0.1sp` | 版本号徽章、Pre-release / 更新标签、计数角标 |
+| **微标签/徽章** | `footnote2` | `12sp` | `16sp` | `Medium (500)` | `+0.1sp` | 版本号徽章、Pre-release / 更新标签、底部导航标签（启用 `OpticalCenterLineHeightStyle`） |
 
-> **等宽技术样式（扩展 Token，不侵入 `TextStyles` 14 槽）：**
-> - `MonoTokenStyle`：`12.5sp` / 行高 `17sp` / `FontFamily.Monospace` / `FontWeight.Medium` / `fontFeatureSettings = "tnum"`，用于 `v1.2.3`、短 SHA `a1b2c3d`、子文档路径 `docs/README.md`、错误码 `HTTP 403`。
-> - `MonoCodeBlockStyle`：`13sp` / 行高 `20sp` / `FontFamily.Monospace`，用于 Release Notes 代码块。
+> **语义与等宽扩展样式（扩展 Token，不侵入 `TextStyles` 14 槽）：**
+> - `OpticalCenterLineHeightStyle`：`LineHeightStyle(Alignment.Center, Trim.None)`，统一应用于 `button`、`footnote2`、`BadgeNumericStyle` 与 `MonoTokenStyle`，保持标准行盒高度同时消除中英文胶囊垂直偏下。
+> - `LabelStrongStyle`：`13sp` / 行高 `18sp` / `FontWeight.Medium`，用于版本对比、筛选芯片与次级强调标签；多态 Tab / 芯片 / 底栏选中态保持恒定 `Medium` 字重（靠实底容器与高对比前景色区分，消除切换横向位移）。
+> - `SectionLabelStyle`：`13sp` / 行高 `18sp` / `FontWeight.SemiBold` / 字距 `+0.1sp`，用于 Release 折叠头与内联强调操作。
+> - `BadgeNumericStyle`：`12sp` / 行高 `16sp` / `FontWeight.SemiBold` / 字距 `+0.1sp` / `tnum` / 光学居中，用于底栏计数角标、Release 徽章与安装包计数。
+> - `MonoTokenStyle`：`12sp` / 行高 `16sp` / `FontFamily.Monospace` / `FontWeight.Medium` / `tnum` / 光学居中，用于 `v1.2.3`、短 SHA `a1b2c3d`、子文档路径 `docs/README.md`、错误码 `HTTP 403`。
+> - `MonoCodeBlockStyle`：`13sp` / 行高 `20sp` / `FontFamily.Monospace`，用于 Release Notes 代码块与英文提交原文（Commit 中文译文自动切换至无衬线 `body2`）。
 
 ### 3.2 数字防跳动规范（Tabular Numerals）
 所有**会动态变化或需要纵向对齐的数字**必须声明 `fontFeatureSettings = "tnum"`：
@@ -150,7 +154,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 ### 4.3 瞬时反馈胶囊（`FeedbackHost`）
 - 位于根 `Scaffold` 之上，底部居中，统一最小高度 `48dp`（`heightIn(min = 48.dp)` 弹性适配大字体）、`14sp (body2)` 文案、`20dp` 状态图标、**纯实底 L3 表面 + `0.5dp` 极细描边 + 轻阴影**（浅色 `Black 6%` 阴影 + `outline`，深色 `Black 24%` 阴影 + `White 9%` 微亮边），彻底移除旧版 `drawBackdrop` 模糊。
 - 多行折行启用 `LineBreak.Heading` 并首帧收缩至实际最长行宽，消除右侧空白；错误码采用 `6dp` 圆角等宽紧凑技术标签，操作按钮（`6dp` 同心内边距、`48×48dp` 热区）与错误码标签均遵循 L3 浮层深浅呼应法则（深色以主色/错误色 20%–22% 叠亮预合成实底 + 轻细边，浅色走 `*Container` + 轻细边）。
-- 位置通过 `WindowInsets.navigationBars.add(64.dp).union(WindowInsets.ime.add(16.dp))` 避让导航栏与软键盘，首页底栏叠加 `20dp`、底部弹层独立叠加 `56dp`。
+- 位置通过 `WindowInsets.navigationBars.add(64.dp).union(WindowInsets.ime.add(16.dp))` 避让导航栏与软键盘，首页底栏叠加 `20dp`、底部弹层独立叠加 `56dp`（主按钮下方含次级链接栏的 `StoreUpdateSheet` 叠加 `108dp`）。
 - 含操作按钮（如滑删「撤销」）时自动延长停留时间（4.5s）并接入 `AccessibilityManager.calculateRecommendedTimeoutMillis`，且进出场**只做原位淡入淡出（150ms 快显）+ 0.96→1.0 微缩放（220ms 落位），不做位移**，避免用户点击「撤销」落空。
 
 ---
@@ -215,7 +219,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
   - **横屏/大屏：** 两侧消费 `displayCutout` 水平安全边距，同时 `AppNavHost` 保持 `widthIn(max = 640.dp)` 居中列。
 
 ### 6.4 触控热区、间距网格与圆角体系
-- **间距基准：** 严格使用 `4dp` 基准网格（页面左右边距 `16dp`、卡片间距 `10dp–12dp`、仓库/商店/添加预览卡片内边距统一 `horizontal = 16dp, top/vertical = 12dp`、区块间距 `20dp–24dp`）；首页与详情页统一采用 `48dp`（圆角 `12dp`）仓库头像，`RepoIdentityHeader` 右侧列统一 `spacedBy(4.dp)`；四套视觉选择器弹层采用 `14dp` 内圆角 + `5dp` 边距 = `19dp` 外圆角同心几何。
+- **间距基准：** 严格使用 `4dp` 基准网格（页面左右边距 `16dp`、卡片间距 `10dp–12dp`、仓库/商店/添加预览卡片内边距统一 `horizontal = 16dp, top/vertical = 12dp`、区块间距 `20dp–24dp`）；首页与详情页统一采用 `48dp`（圆角 `12dp`）仓库头像，`RepoIdentityHeader` 右侧列统一 `spacedBy(6.dp)`，全站微状态胶囊统一 `vertical = 2dp`（`20dp` 等高体系）；四套视觉选择器弹层采用 `14dp` 内圆角 + `5dp` 边距 = `19dp` 外圆角同心几何。
 - **圆角体系（实底几何秩序）：**
   - 大容器/底部弹层顶角：`20dp`
   - 常规卡片（`Card`）/ 对话框：`16dp`

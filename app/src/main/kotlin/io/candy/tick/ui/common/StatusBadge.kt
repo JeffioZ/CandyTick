@@ -103,7 +103,7 @@ private fun BadgeContainer(
             .padding(start = 6.dp)
             .clip(CircleShape)
             .background(container)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = 8.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (iconRes != null) {

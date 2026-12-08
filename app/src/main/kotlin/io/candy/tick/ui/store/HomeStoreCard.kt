@@ -36,7 +36,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,6 +50,7 @@ import io.candy.tick.ui.common.PressableCard
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.rememberMinDwellBusy
 import io.candy.tick.ui.common.statusTextTransition
+import io.candy.tick.ui.theme.BadgeNumericStyle
 import io.candy.tick.ui.theme.CandyRadius
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -208,15 +208,12 @@ internal fun HomeStoreCard(
                     Box(
                         modifier = Modifier
                             .background(scheme.primaryContainer, CircleShape)
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = displayCount.toString(),
-                            style = MiuixTheme.textStyles.footnote2.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontFeatureSettings = "tnum",
-                            ),
+                            style = BadgeNumericStyle,
                             color = scheme.onPrimaryContainer,
                             maxLines = 1,
                             softWrap = false,

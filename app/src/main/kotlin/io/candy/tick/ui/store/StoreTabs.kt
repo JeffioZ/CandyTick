@@ -161,7 +161,7 @@ internal fun StoreTabs(
                         label = "storeTabFg",
                     )
                     val labelStyle = MiuixTheme.textStyles.body2.copy(
-                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                        fontWeight = FontWeight.Medium,
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

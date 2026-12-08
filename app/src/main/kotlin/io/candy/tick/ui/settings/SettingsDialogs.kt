@@ -739,7 +739,7 @@ private fun TokenRateLimitCard(
                 )
                 Text(
                     text = identityLabel,
-                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                    style = io.candy.tick.ui.theme.LabelStrongStyle,
                     color = identityColor,
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,

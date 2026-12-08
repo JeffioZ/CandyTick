@@ -45,7 +45,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,7 +66,7 @@ internal fun ScrollToTopTitle(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     actionLabel: Int = R.string.scroll_to_top,
-    style: TextStyle = MiuixTheme.textStyles.title3.copy(fontWeight = FontWeight.Medium),
+    style: TextStyle = MiuixTheme.textStyles.title3,
     alignment: Alignment = Alignment.CenterStart,
     animateText: Boolean = false,
 ) {
@@ -129,8 +128,7 @@ internal fun SheetScrollToTopTitle(
     fun titleText(value: String) {
         Text(
             text = value,
-            fontSize = MiuixTheme.textStyles.title4.fontSize,
-            fontWeight = FontWeight.Medium,
+            style = MiuixTheme.textStyles.title4,
             textAlign = TextAlign.Center,
             color = MiuixTheme.colorScheme.onSurface,
         )

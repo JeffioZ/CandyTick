@@ -67,4 +67,20 @@ class ReadmeHtmlBuilderTest {
         assertTrue(html.contains("https://github.com/rokartur/vsrustium/blob/main/README.md"))
         assertTrue(html.contains("a[href]"))
     }
+
+    @Test
+    fun `emits sanitized docLang, dark-mode optical rules, and lang update JS`() {
+        val html = ReadmeHtmlBuilder.wrap(
+            bodyHtml = "<p>测试</p>",
+            theme = sampleTheme(isDark = true),
+            docLang = "zh-Hans\" onclick=\"x",
+        )
+        assertTrue(html.contains("""<html lang="zh-Hansonclickx" data-theme="dark">"""))
+        assertTrue(html.contains("""html[data-theme="dark"] body"""))
+        assertTrue(html.contains("text-underline-offset: 2.5px"))
+        val js = ReadmeHtmlBuilder.buildLangUpdateJs("zh-Hans")
+        assertTrue(js.contains("""document.documentElement.lang="zh-Hans""""))
+        assertTrue(js.contains("__candyReportHeight"))
+        assertTrue(ReadmeHtmlBuilder.buildThemeUpdateJs(sampleTheme(isDark = true)).contains("__candyReportHeight"))
+    }
 }

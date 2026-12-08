@@ -275,10 +275,7 @@ private fun StoreInstalledAppActions(
                 )
                 Text(
                     item.local.versionName,
-                    style = MiuixTheme.textStyles.footnote1.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontFeatureSettings = "tnum",
-                    ),
+                    style = io.candy.tick.ui.theme.LabelStrongStyle.copy(fontFeatureSettings = "tnum"),
                     color = scheme.onSurfaceContainer,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -447,7 +444,8 @@ internal fun StoreUpdateSheet(
         show = show && current != null,
         onDismissRequest = onDismiss,
         onDismissFinished = onDismissFinished,
-        toastClearance = 56.dp,
+        // 主按钮下方还有 48dp StoreSheetLinkRow + 12dp 间距，需抬高至 108dp 才与 UpdateSheet 避让观感一致
+        toastClearance = 108.dp,
     ) {
         if (current == null) return@CandySheet
         val candidates = remember(current.local.packageName, current.update?.candidates) {
@@ -704,7 +702,7 @@ internal fun StoreUpdateSheet(
                                     Text(
                                         text = "$storeName · ${cand.versionName}",
                                         style = MiuixTheme.textStyles.body2.copy(
-                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            fontWeight = FontWeight.Medium,
                                             fontFeatureSettings = "tnum",
                                         ),
                                         color = radioTitleColor,

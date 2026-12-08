@@ -3,14 +3,21 @@ package io.candy.tick.ui.theme
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.theme.TextStyles
 import top.yukonga.miuix.kmp.theme.defaultTextStyles
 
+/** 按钮、胶囊徽章与紧凑技术标签的光学垂直居中行高配置（保持标准行盒高度并居中字形，消除中英文混排视觉偏下）。 */
+val OpticalCenterLineHeightStyle = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Center,
+    trim = LineHeightStyle.Trim.None,
+)
+
 /*
  * CandyTick 排版阶梯（对齐 DESIGN.md §3.1）：
- * - 系统无衬线字体作为主字体，覆盖 miuix-ui 0.9.5-rc04 的 TextStyles 全部 14 个槽位；
- * - 等宽技术样式作为独立扩展 Token，专用于版本号、Commit SHA、文件路径与错误码。
+ * - 系统无衬线字体作为主字体，覆盖 miuix-ui 0.9.5-rc05 的 TextStyles 全部 14 个槽位；
+ * - 等宽与语义扩展样式作为独立 Token，不侵入 14 槽，供业务组件收敛复用。
  */
 val CandyTextStyles: TextStyles = defaultTextStyles(
     title1 = TextStyle(
@@ -84,6 +91,7 @@ val CandyTextStyles: TextStyles = defaultTextStyles(
         lineHeight = 20.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.sp,
+        lineHeightStyle = OpticalCenterLineHeightStyle,
     ),
     footnote1 = TextStyle(
         fontSize = 13.sp,
@@ -92,23 +100,51 @@ val CandyTextStyles: TextStyles = defaultTextStyles(
         letterSpacing = 0.sp,
     ),
     footnote2 = TextStyle(
-        fontSize = 11.5.sp,
+        fontSize = 12.sp,
         lineHeight = 16.sp,
         fontWeight = FontWeight.Medium,
         letterSpacing = 0.1.sp,
+        lineHeightStyle = OpticalCenterLineHeightStyle,
     ),
 )
 
-/** 等宽技术标识样式：短 SHA、文件名、仓库路径、子文档路径、错误码（带 tnum 防数字跳动）。 */
-val MonoTokenStyle = TextStyle(
-    fontFamily = FontFamily.Monospace,
-    fontSize = 12.5.sp,
-    lineHeight = 17.sp,
+/** 次级强调标签样式：版本对比、筛选芯片、次级状态行、紧凑文字操作（13sp Medium）。 */
+val LabelStrongStyle = TextStyle(
+    fontSize = 13.sp,
+    lineHeight = 18.sp,
     fontWeight = FontWeight.Medium,
-    fontFeatureSettings = "tnum",
+    letterSpacing = 0.sp,
 )
 
-/** 等宽代码块样式：Release Notes 代码块与提交正文。 */
+/** 折叠头 / 区块内联小标题样式：Release 折叠头、内联操作强调（13sp SemiBold）。 */
+val SectionLabelStyle = TextStyle(
+    fontSize = 13.sp,
+    lineHeight = 18.sp,
+    fontWeight = FontWeight.SemiBold,
+    letterSpacing = 0.1.sp,
+)
+
+/** 计数角标与强调型微徽章样式：底栏更新角标、Release 徽章、安装包计数（12sp SemiBold + tnum + 光学居中）。 */
+val BadgeNumericStyle = TextStyle(
+    fontSize = 12.sp,
+    lineHeight = 16.sp,
+    fontWeight = FontWeight.SemiBold,
+    letterSpacing = 0.1.sp,
+    fontFeatureSettings = "tnum",
+    lineHeightStyle = OpticalCenterLineHeightStyle,
+)
+
+/** 等宽技术标识样式：短 SHA、文件名、仓库路径、子文档路径、错误码（12sp 整数阶梯 + tnum + 光学居中）。 */
+val MonoTokenStyle = TextStyle(
+    fontFamily = FontFamily.Monospace,
+    fontSize = 12.sp,
+    lineHeight = 16.sp,
+    fontWeight = FontWeight.Medium,
+    fontFeatureSettings = "tnum",
+    lineHeightStyle = OpticalCenterLineHeightStyle,
+)
+
+/** 等宽代码块样式：Release Notes 代码块与英文提交原文。 */
 val MonoCodeBlockStyle = TextStyle(
     fontFamily = FontFamily.Monospace,
     fontSize = 13.sp,
