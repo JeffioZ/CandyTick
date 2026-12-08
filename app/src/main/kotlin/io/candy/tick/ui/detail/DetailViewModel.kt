@@ -774,7 +774,11 @@ class DetailViewModel(
         }
     }
 
-    fun markVisibleActivity(releaseTags: Set<String> = emptySet(), commitShas: Set<String> = emptySet()) {
+    fun markVisibleActivity(
+        releaseTags: Set<String> = emptySet(),
+        commitShas: Set<String> = emptySet(),
+        clearOlderOnHead: Boolean = false,
+    ) {
         if (releaseTags.isEmpty() && commitShas.isEmpty()) return
         val history = _state.value
         val id = history.repo?.id ?: return // 预览态不记录活动已读
@@ -783,8 +787,27 @@ class DetailViewModel(
             .firstOrNull { if (linked) it.apkAssets.isNotEmpty() else it.tagName.isNotEmpty() }
             ?.tagName?.takeIf { it in releaseTags }
         val commitHead = history.commits.firstOrNull()?.sha?.takeIf { it in commitShas }
+        val activity = history.snapshot?.activity
+        // 正常浏览看到当前列表顶部时，一并确认已加载列表中排在更下方的同批旧未读（对齐首页卡片口径）；
+        // 仅取与已加载列表的交集，避免旧缓存未刷新完时误清后台刚发现的新更新。
+        val ackReleaseTags = if (
+            clearOlderOnHead && activity != null && activity.unreadReleaseTags.isNotEmpty() &&
+            (releaseHead != null || history.releases.firstOrNull()?.tagName in releaseTags)
+        ) {
+            val loaded = history.releases.mapTo(HashSet(history.releases.size)) { it.tagName }
+            val older = activity.unreadReleaseTags.filterTo(LinkedHashSet()) { it in loaded && it !in releaseTags }
+            if (older.isEmpty()) releaseTags else older + releaseTags
+        } else releaseTags
+        val ackCommitShas = if (
+            clearOlderOnHead && activity != null && activity.unreadCommitShas.isNotEmpty() &&
+            commitHead != null
+        ) {
+            val loaded = history.commits.mapTo(HashSet(history.commits.size)) { it.sha }
+            val older = activity.unreadCommitShas.filterTo(LinkedHashSet()) { it in loaded && it !in commitShas }
+            if (older.isEmpty()) commitShas else older + commitShas
+        } else commitShas
         viewModelScope.launch {
-            repository.markActivityRead(id, releaseTags, commitShas, releaseHead, commitHead)
+            repository.markActivityRead(id, ackReleaseTags, ackCommitShas, releaseHead, commitHead)
         }
     }
 

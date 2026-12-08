@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -50,7 +51,7 @@ internal fun EmptyState(onAdd: () -> Unit, onImport: () -> Unit, modifier: Modif
         // 注：上方 spacer 权重越大内容越靠下（此前几轮方向调反的教训）
         Spacer(Modifier.weight(1f))
         CadenceEchoMark(accent = scheme.primary)
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
         Text(
             text = stringResource(R.string.empty_title),
             style = MiuixTheme.textStyles.title2.copy(lineBreak = LineBreak.Heading),
@@ -97,21 +98,32 @@ private fun CadenceEchoMark(accent: Color) {
         )
     } else null
     Box(
-        modifier = Modifier.size(136.dp),
+        modifier = Modifier
+            .size(136.dp)
+            .clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(136.dp)) {
             val center = this.center
-            val progress = phase?.value ?: 0.5f
-            val stroke = Stroke(width = 1.25.dp.toPx())
+            val progress = phase?.value
             repeat(2) { ring ->
-                val p = (progress + ring * 0.5f) % 1f
-                drawCircle(
-                    color = accent.copy(alpha = (1f - p) * 0.28f),
-                    radius = (34f + 32f * p).dp.toPx(),
-                    center = center,
-                    style = stroke,
-                )
+                val p = if (progress != null) {
+                    (progress + ring * 0.5f) % 1f
+                } else {
+                    if (ring == 0) 0.28f else 0.66f
+                }
+                val easeOut = 1f - (1f - p) * (1f - p)
+                val fadeIn = (p / 0.15f).coerceIn(0f, 1f)
+                val fadeOut = (1f - ((p - 0.15f) / 0.85f).coerceIn(0f, 1f)).let { it * it }
+                val alpha = fadeIn * fadeOut * 0.24f
+                if (alpha > 0.002f) {
+                    drawCircle(
+                        color = accent.copy(alpha = alpha),
+                        radius = (32f + 34f * easeOut).dp.toPx(),
+                        center = center,
+                        style = Stroke(width = (1.1f - 0.35f * easeOut).dp.toPx()),
+                    )
+                }
             }
         }
         Box(

@@ -14,11 +14,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.candy.tick.ui.common.Motion
+import kotlin.math.roundToInt
+
+internal const val HOME_LIST_FOOTER_KEY = "list-end"
 
 /** Only IDs survive a home-screen visit. Every displayed row still comes from the latest UiState. */
 internal data class HomeListOrder(
@@ -57,8 +61,9 @@ internal sealed class HomeRowMotion(
     var active by mutableStateOf(true)
         private set
 
-    fun modifier(id: Long): Modifier = if (active) animatedModifier(id) else Modifier
-    protected abstract fun animatedModifier(id: Long): Modifier
+    fun modifier(id: Any): Modifier = if (active) animatedModifier(id) else Modifier
+    open fun currentTranslationY(id: Any): Int = 0
+    protected abstract fun animatedModifier(id: Any): Modifier
 
     suspend fun play(scrolling: Boolean) {
         try {
@@ -74,8 +79,8 @@ private class SortReveal(private val changedIds: Set<Long>) : HomeRowMotion(
     spec = tween(Motion.PANEL, easing = Motion.Decelerate),
     handlesFade = true,
 ) {
-    override fun animatedModifier(id: Long): Modifier =
-        if (id in changedIds) Modifier.graphicsLayer {
+    override fun animatedModifier(id: Any): Modifier =
+        if (id is Long && id in changedIds) Modifier.graphicsLayer {
             val r = remaining.value
             alpha = 1f - 0.50f * r
             translationY = 10.dp.toPx() * r
@@ -86,30 +91,49 @@ private class SortReveal(private val changedIds: Set<Long>) : HomeRowMotion(
  * synthesize an origin or a destination at its edge for items that have moved off screen. */
 private class HomeRowPlacement(
     private val listState: LazyListState,
-    private val oldTops: Map<Long, Int>,
+    private val oldTops: Map<Any, Int>,
     private val raisedId: Long?,
     spec: FiniteAnimationSpec<Float> = tween(Motion.PANEL, easing = Motion.Decelerate),
     private val allowPartial: Boolean = false,
     private val fadeNewcomers: Boolean = false,
+    private val lastCardId: Long? = null,
 ) : HomeRowMotion(spec = spec, handlesFade = fadeNewcomers) {
     private val distances by derivedStateOf {
         val layout = listState.layoutInfo
-        buildMap {
+        buildMap<Any, Int> {
             for (item in layout.visibleItemsInfo) {
-                val id = item.key as? Long ?: continue
-                val oldTop = oldTops[id] ?: continue
+                val key = item.key
+                if (key !is Long && key != HOME_LIST_FOOTER_KEY) continue
+                val oldTop = oldTops[key] ?: continue
                 val newTop = item.offset
                 val inViewport = if (allowPartial) {
                     newTop < layout.viewportEndOffset && newTop + item.size > layout.viewportStartOffset
                 } else {
                     newTop >= layout.viewportStartOffset && newTop + item.size <= layout.viewportEndOffset
                 }
-                if (oldTop != newTop && inViewport) put(id, oldTop - newTop)
+                if (oldTop != newTop && inViewport) put(key, oldTop - newTop)
             }
         }
     }
 
-    override fun animatedModifier(id: Long): Modifier {
+    private fun distanceFor(id: Any): Int {
+        distances[id]?.let { return it }
+        // 删卡前页脚在屏外、删后滑入屏内时，继承最后一张卡的正向补位位移，避免与卡片穿插重叠
+        if (id == HOME_LIST_FOOTER_KEY && id !in oldTops && lastCardId != null) {
+            return (distances[lastCardId] ?: 0).coerceAtLeast(0)
+        }
+        return 0
+    }
+
+    override fun currentTranslationY(id: Any): Int =
+        if (active && !listState.isScrollInProgress) (distanceFor(id) * remaining.value).roundToInt() else 0
+
+    override fun animatedModifier(id: Any): Modifier {
+        if (id == HOME_LIST_FOOTER_KEY) {
+            return Modifier.graphicsLayer {
+                translationY = if (listState.isScrollInProgress) 0f else distanceFor(id) * remaining.value
+            }
+        }
         if (id !in oldTops) {
             return if (fadeNewcomers) {
                 Modifier.graphicsLayer {
@@ -173,6 +197,7 @@ internal fun rememberHomeRows(
             else -> ranked.whileReading(previous)
         }
     }
+    val prevMotionRef = remember(vm) { object { var value: HomeRowMotion? = null } }
     val change = remember(vm, listState, order) {
         val previous = vm.displayedHomeOrder
         if (previous == null || order.ids.isEmpty()) return@remember OrderChange()
@@ -181,15 +206,19 @@ internal fun rememberHomeRows(
 
         val canAnimate = resumed && motionEnabled && !holdOrder && !listState.isScrollInProgress
         val layout = listState.layoutInfo
+        val prevMotion = prevMotionRef.value
+        fun visualTop(key: Any, offset: Int): Int =
+            offset + Snapshot.withoutReadObservation { prevMotion?.currentTranslationY(key) ?: 0 }
         if (order.sort != previous.sort) {
             val sortMotion = if (!canAnimate) {
                 null
             } else if (atTop) {
-                val oldTops = buildMap {
+                val oldTops = buildMap<Any, Int> {
                     for (row in layout.visibleItemsInfo) {
-                        val id = row.key as? Long ?: continue
+                        val key = row.key
+                        if (key !is Long && key != HOME_LIST_FOOTER_KEY) continue
                         if (row.offset < layout.viewportEndOffset && row.offset + row.size > layout.viewportStartOffset) {
-                            put(id, row.offset)
+                            put(key, visualTop(key, row.offset))
                         }
                     }
                 }
@@ -221,11 +250,12 @@ internal fun rememberHomeRows(
         if (pin == null && !membershipChanged) {
             // 同步后名次变动（仅在顶部生效；滚在半路时已由 whileReading 锁死顺序，不会触达此处）
             val syncOldTops = if (canAnimate && atTop) {
-                buildMap {
+                buildMap<Any, Int> {
                     for (row in layout.visibleItemsInfo) {
-                        val id = row.key as? Long ?: continue
+                        val key = row.key
+                        if (key !is Long && key != HOME_LIST_FOOTER_KEY) continue
                         if (row.offset < layout.viewportEndOffset && row.offset + row.size > layout.viewportStartOffset) {
-                            put(id, row.offset)
+                            put(key, visualTop(key, row.offset))
                         }
                     }
                 }
@@ -242,29 +272,46 @@ internal fun rememberHomeRows(
                 anchorIndex = if (atTop) 0 else null,
             )
         }
+        val allowPartial = pin == null && membershipChanged
         val oldTops = if (canAnimate) {
-            buildMap {
+            buildMap<Any, Int> {
                 for (row in layout.visibleItemsInfo) {
-                    val id = row.key as? Long ?: continue
-                    if ((pin == null || id in pin.animatedIds) && row.offset >= layout.viewportStartOffset &&
-                        row.offset + row.size <= layout.viewportEndOffset
-                    ) put(id, row.offset)
+                    val key = row.key
+                    val included = when {
+                        key is Long -> pin == null || key in pin.animatedIds
+                        key == HOME_LIST_FOOTER_KEY -> pin == null
+                        else -> false
+                    }
+                    if (!included) continue
+                    val inBounds = if (allowPartial) {
+                        row.offset < layout.viewportEndOffset && row.offset + row.size > layout.viewportStartOffset
+                    } else {
+                        row.offset >= layout.viewportStartOffset && row.offset + row.size <= layout.viewportEndOffset
+                    }
+                    if (inBounds) put(key, visualTop(key, row.offset))
                 }
             }
         } else emptyMap()
         OrderChange(
-            motion = if (oldTops.isEmpty()) null else HomeRowPlacement(listState, oldTops, pin?.raisedId),
+            motion = if (oldTops.isEmpty()) null else HomeRowPlacement(
+                listState = listState,
+                oldTops = oldTops,
+                raisedId = pin?.raisedId,
+                allowPartial = allowPartial,
+                lastCardId = if (pin == null && membershipChanged) order.ids.lastOrNull() else null,
+            ),
             anchorIndex = pin?.anchorIndex ?: if (atTop) 0 else null,
             anchorOffset = pin?.anchorScrollOffset ?: 0,
         )
     }
+    val motion = change.motion?.takeIf { motionEnabled && resumed && !holdOrder }
     SideEffect {
+        prevMotionRef.value = motion
         if (vm.displayedHomeOrder != order) {
             vm.displayedHomeOrder = order
             change.anchorIndex?.let { listState.requestScrollToItem(it, change.anchorOffset) }
         }
     }
-    val motion = change.motion?.takeIf { motionEnabled && resumed && !holdOrder }
     val scrolling = motion != null && listState.isScrollInProgress
     LaunchedEffect(motion, scrolling) { motion?.play(scrolling) }
     val items = remember(state.items, ranked.ids, order.ids) {

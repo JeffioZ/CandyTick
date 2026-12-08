@@ -761,10 +761,11 @@ fun ListScreen(
                         // 列表末尾标记：始终渲染、紧跟最后一张卡（用户定案——不做按屏判定，
                         // 颜色在 FooterText 内整体弱化以降噪）。FooterText 自带顶部留白 24：8 间距 + 24
                         // = 32，与底部 contentPadding 32 上下对称（原版节奏）
-                        item(key = "list-end") {
+                        item(key = HOME_LIST_FOOTER_KEY) {
                             io.candy.tick.ui.common.FooterText(
                                 countLabel = R.plurals.footer_repositories,
-                                count = state.items.size,
+                                count = rows.items.size,
+                                modifier = rows.motion?.modifier(HOME_LIST_FOOTER_KEY) ?: Modifier,
                             )
                         }
                         }

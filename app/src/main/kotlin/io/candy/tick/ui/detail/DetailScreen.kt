@@ -404,8 +404,14 @@ fun DetailScreen(
                 if (!browsing) {
                     if (tag != null && "releases:$tag" in keys) vm.markVisibleActivity(releaseTags = setOf(tag))
                 } else when (tab) {
-                    DetailViewModel.DetailTab.COMMITS -> vm.markVisibleActivity(commitShas = keys.historyIds("commits:"))
-                    DetailViewModel.DetailTab.RELEASES -> vm.markVisibleActivity(releaseTags = keys.historyIds("releases:"))
+                    DetailViewModel.DetailTab.COMMITS -> vm.markVisibleActivity(
+                        commitShas = keys.historyIds("commits:"),
+                        clearOlderOnHead = true,
+                    )
+                    DetailViewModel.DetailTab.RELEASES -> vm.markVisibleActivity(
+                        releaseTags = keys.historyIds("releases:"),
+                        clearOlderOnHead = true,
+                    )
                     DetailViewModel.DetailTab.README -> Unit
                 }
             }
