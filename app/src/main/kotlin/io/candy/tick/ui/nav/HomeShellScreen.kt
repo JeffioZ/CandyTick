@@ -118,8 +118,8 @@ internal fun HomeShellScreen(
     }
 
     DisposableEffect(isTopRoute) {
-        // FeedbackHost 基础偏移已含 64dp，叠加 18dp 即可精准悬停在 64dp 底栏上方 18dp 处
-        Feedback.setExtraBottomClearance(if (isTopRoute) 18.dp else 0.dp)
+        // FeedbackHost 基础偏移已含 64dp，叠加 20dp 即可精准悬停在 64dp 底栏上方 20dp 处
+        Feedback.setExtraBottomClearance(if (isTopRoute) 20.dp else 0.dp)
         onDispose {
             Feedback.setExtraBottomClearance(0.dp)
         }

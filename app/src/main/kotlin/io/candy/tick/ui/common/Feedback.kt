@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -44,22 +45,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
-import androidx.compose.ui.text.withStyle
-
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.ceil
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -195,9 +199,10 @@ object Feedback {
 }
 
 private val feedbackRadius = 24.dp
-private val feedbackActionInset = 4.dp
+private val feedbackActionInset = 6.dp
 private val feedbackShape = RoundedCornerShape(feedbackRadius)
 private val feedbackActionShape = RoundedCornerShape(feedbackRadius - feedbackActionInset)
+private val feedbackCodeShape = RoundedCornerShape(6.dp)
 
 /** 置于导航与浮层上方，底部居中展示。 */
 @Composable
@@ -246,6 +251,7 @@ fun FeedbackHost() {
     }
 
     val motionEnabled = rememberMotionEnabled()
+    val textMeasurer = rememberTextMeasurer()
 
     val extraBottom by Feedback.extraBottomClearance.collectAsStateWithLifecycle()
     val overlayBottom by Feedback.overlayBottomClearance.collectAsStateWithLifecycle()
@@ -273,7 +279,7 @@ fun FeedbackHost() {
             visible = visible,
             // 原位淡入淡出 + 克制微缩放（不做位移：可交互目标不移动，点撤销不落空；关闭系统动画直接显隐）
             enter = if (motionEnabled) {
-                fadeIn(tween(Motion.PANEL)) +
+                fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
                     scaleIn(tween(Motion.PANEL, easing = Motion.Decelerate), initialScale = 0.96f)
             } else EnterTransition.None,
             exit = if (motionEnabled) {
@@ -288,6 +294,8 @@ fun FeedbackHost() {
                 val shadowTint = Color.Black.copy(alpha = if (dark) 0.24f else 0.06f)
                 val borderColor = if (m.isError) {
                     semantic.error.copy(alpha = if (dark) 0.55f else 0.42f)
+                } else if (dark) {
+                    Color.White.copy(alpha = 0.09f)
                 } else {
                     scheme.outline
                 }
@@ -301,15 +309,15 @@ fun FeedbackHost() {
                 Box(
                     modifier = Modifier
                         // 仅限平板/横屏最大宽度，竖屏手机保留自然左右 16dp 留白避免人为折行
-                        .widthIn(max = 420.dp)
+                        .widthIn(max = 460.dp)
                         // dropShadow 置于 surfaceModifier 之前：外阴影不被裁剪，且跟随 AnimatedContent 尺寸同步缩放
                         .dropShadow(
                             shape = feedbackShape,
                             shadow = Shadow(
-                                radius = 14.dp,
+                                radius = 16.dp,
                                 spread = (-2).dp,
                                 color = shadowTint,
-                                offset = DpOffset(0.dp, 3.dp),
+                                offset = DpOffset(0.dp, 4.dp),
                             ),
                         )
                         .then(surfaceModifier)
@@ -328,7 +336,13 @@ fun FeedbackHost() {
                         transitionSpec = {
                             if (motionEnabled) {
                                 (
-                                    fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2)) togetherWith
+                                    fadeIn(
+                                        tween(
+                                            Motion.MICRO,
+                                            delayMillis = Motion.PRESS / 2,
+                                            easing = Motion.Decelerate,
+                                        ),
+                                    ) togetherWith
                                         fadeOut(tween(Motion.PRESS))
                                     ).using(
                                         SizeTransform(clip = false) { _, _ ->
@@ -344,11 +358,16 @@ fun FeedbackHost() {
                         label = "feedbackContent",
                     ) { current ->
                         val currentAccent = if (current.isError) semantic.error else scheme.primaryVariant
+                        val bodyStyle = MiuixTheme.textStyles.body2.copy(
+                            lineBreak = LineBreak.Heading,
+                        )
                         Row(
-                            modifier = Modifier.padding(
-                                start = 16.dp,
-                                end = if (current.actionLabel == null) 16.dp else feedbackActionInset,
-                            ),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .padding(
+                                    start = 18.dp,
+                                    end = if (current.actionLabel == null) 18.dp else feedbackActionInset,
+                                ),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             // 状态符 Phosphor 带圈版（check-circle/x-circle，不套圆底徽章防圈套圈）
@@ -358,41 +377,93 @@ fun FeedbackHost() {
                                 ),
                                 contentDescription = null,
                                 tint = currentAccent,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(20.dp),
                             )
-                            Spacer(Modifier.width(8.dp))
-                            val errorCodeFontSize = MiuixTheme.textStyles.footnote2.fontSize
-                            val displayContent = remember(current.text, current.errorCode, scheme.onSurfaceContainerVariant, errorCodeFontSize) {
-                                buildAnnotatedString {
-                                    append(current.text)
-                                    current.errorCode?.let { code ->
-                                        append("  ")
-                                        withStyle(
-                                            SpanStyle(
-                                                fontSize = errorCodeFontSize,
-                                                fontFamily = FontFamily.Monospace,
-                                                fontFeatureSettings = "tnum",
-                                                color = scheme.onSurfaceContainerVariant,
-                                            ),
-                                        ) {
-                                            append(code)
-                                        }
-                                    }
-                                }
-                            }
+                            Spacer(Modifier.width(10.dp))
                             Text(
-                                text = displayContent,
-                                modifier = Modifier.weight(1f, fill = false).padding(vertical = 10.dp),
-                                // LineBreak.Heading：短文案保持单行；必须换行时均分两行宽度，消除孤儿尾词与右侧大空白
-                                style = MiuixTheme.textStyles.footnote1.copy(
-                                    lineBreak = LineBreak.Heading,
-                                ),
+                                text = current.text,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .padding(vertical = 12.dp)
+                                    // LineBreak.Heading 均分两行后，Compose Text 默认仍占满 constraints.maxWidth；
+                                    // 首帧测量收缩至实际最长行宽，保留两行均衡同时消除右侧大空白
+                                    .layout { measurable, constraints ->
+                                        val maxW = constraints.maxWidth
+                                        val targetConstraints = if (maxW != Constraints.Infinity && maxW > 0) {
+                                            val measured = textMeasurer.measure(
+                                                text = current.text,
+                                                style = bodyStyle,
+                                                constraints = Constraints(maxWidth = maxW),
+                                            )
+                                            if (measured.lineCount > 1) {
+                                                var widest = 0f
+                                                for (i in 0 until measured.lineCount) {
+                                                    val lineW = measured.getLineRight(i) - measured.getLineLeft(i)
+                                                    if (lineW > widest) widest = lineW
+                                                }
+                                                val tightW = (ceil(widest).toInt() + 2).coerceIn(0, maxW)
+                                                constraints.copy(minWidth = 0, maxWidth = tightW)
+                                            } else {
+                                                constraints
+                                            }
+                                        } else {
+                                            constraints
+                                        }
+                                        val placeable = measurable.measure(targetConstraints)
+                                        layout(placeable.width, placeable.height) {
+                                            placeable.placeRelative(0, 0)
+                                        }
+                                    },
+                                style = bodyStyle,
                                 color = textTint,
                             )
-                            current.actionLabel?.let { label ->
+                            current.errorCode?.let { code ->
                                 Spacer(Modifier.width(8.dp))
-                                // 取消/操作钮使用实底语义容器，零半透模糊依赖
-                                val chipColor = if (current.isError) semantic.errorContainer else scheme.primaryContainer
+                                // 紧凑技术标签（L3 浮层深浅呼应：深色叠亮防融边，浅色走 errorContainer）
+                                val tagBg = if (dark) {
+                                    semantic.error.copy(alpha = 0.20f).compositeOver(toastBg)
+                                } else {
+                                    semantic.errorContainer
+                                }
+                                val tagBorder = semantic.error.copy(alpha = if (dark) 0.32f else 0.16f)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(feedbackCodeShape)
+                                        .background(tagBg, feedbackCodeShape)
+                                        .border(CandyStroke.Hairline, tagBorder, feedbackCodeShape)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = code,
+                                        style = MiuixTheme.textStyles.footnote2.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                            fontFeatureSettings = "tnum",
+                                            lineHeight = 15.sp,
+                                            letterSpacing = 0.2.sp,
+                                        ),
+                                        color = semantic.onErrorContainer,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                            current.actionLabel?.let { label ->
+                                Spacer(Modifier.width(10.dp))
+                                // 操作钮遵循 CandySheet L3 深浅呼应法则：深色先叠亮合成为不透明实底再交给按压染色
+                                val chipColor = if (current.isError) {
+                                    if (dark) semantic.error.copy(alpha = 0.20f).compositeOver(toastBg)
+                                    else semantic.errorContainer
+                                } else {
+                                    if (dark) scheme.primary.copy(alpha = 0.22f).compositeOver(toastBg)
+                                    else scheme.primaryContainer
+                                }
+                                val chipBorder = if (current.isError) {
+                                    semantic.error.copy(alpha = if (dark) 0.32f else 0.16f)
+                                } else {
+                                    scheme.primary.copy(alpha = if (dark) 0.34f else 0.18f)
+                                }
+                                val chipTextColor = if (current.isError) semantic.onErrorContainer else scheme.onPrimaryContainer
                                 val (press, pressColor) = rememberRowPressTint(surface = chipColor)
                                 Box(
                                     modifier = Modifier
@@ -405,14 +476,15 @@ fun FeedbackHost() {
                                         .padding(vertical = feedbackActionInset)
                                         .clip(feedbackActionShape)
                                         .background(pressColor, feedbackActionShape)
-                                        .padding(horizontal = 12.dp),
+                                        .border(CandyStroke.Hairline, chipBorder, feedbackActionShape)
+                                        .padding(horizontal = 14.dp, vertical = 6.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         text = label,
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = currentAccent,
-                                        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                                        style = MiuixTheme.textStyles.body2,
+                                        color = chipTextColor,
+                                        fontWeight = FontWeight.Medium,
                                     )
                                 }
                             }

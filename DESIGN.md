@@ -107,9 +107,9 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 | **区块小标** | `subtitle` | `13sp` | `18sp` | `SemiBold (600)` | `+0.2sp` | 设置分组小标题（`SmallTitle`）、列表日期/分类头 |
 | **默认正文** | `main` / `body1` | `15sp` | `22sp` | `Normal (400)` | `0sp` | 输入框文本、对话框说明、常规正文 |
 | **长文正文** | `paragraph` | `15sp` | `24sp` | `Normal (400)` | `0sp` | Release Notes Markdown 正文、Commit 详情正文（行高比 1.6× 保障阅读呼吸感） |
-| **次级正文** | `body2` | `14sp` | `20sp` | `Normal (400)` | `0sp` | 仓库简介、设置项副说明、卡片摘要 |
+| **次级正文** | `body2` | `14sp` | `20sp` | `Normal (400)` | `0sp` | 仓库简介、设置项副说明、卡片摘要、提示胶囊文案 |
 | **按钮文本** | `button` | `15sp` | `20sp` | `SemiBold (600)` | `0sp` | 主/次按钮、确认操作按钮 |
-| **辅助说明** | `footnote1` | `13sp` | `18sp` | `Normal (400)` | `0sp` | 提示胶囊文案、时间戳、元数据、商店来源名 |
+| **辅助说明** | `footnote1` | `13sp` | `18sp` | `Normal (400)` | `0sp` | 时间戳、元数据、商店来源名 |
 | **微标签/徽章** | `footnote2` | `11.5sp` | `16sp` | `Medium (500)` | `+0.1sp` | 版本号徽章、Pre-release / 更新标签、计数角标 |
 
 > **等宽技术样式（扩展 Token，不侵入 `TextStyles` 14 槽）：**
@@ -148,10 +148,10 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 | **4. 空态 / 错误态 / 缓存降级** | 无订阅、搜索无结果、无 README、网络/API 限流错误、有缓存但后台同步失败 | **整页空/错态（`StatusPage`）：** 居中 48dp 低饱和圆底图标 + `title2` 标题 + `body2` 清晰原因（错误附带等宽短错误码）+ 1 个明确主按钮（如「添加仓库」「重试」）及可选次级文字动作（如「导入已有订阅」）。<br>**缓存降级态（`ErrorBanner`）：** 当本地已有缓存但本次刷新失败，顶部展示非阻塞 L2/Warning 实底提示条（含原因 + 重试），不覆盖下方可读内容 | 严禁出现无文案的纯空白页；错误提示必须给出可执行下一步（重试 / 配置 Token / 检查网络） |
 
 ### 4.3 瞬时反馈胶囊（`FeedbackHost`）
-- 位于根 `Scaffold` 之上，底部居中，**纯实底 L3 表面 + `0.5dp` 极细描边 + 轻阴影**（浅色 `Black 6%` 阴影，深色 `Black 24%` 阴影 + 顶缘微亮边），彻底移除旧版 `drawBackdrop` 模糊。
-- 错误态采用 `ErrorContainer` 轻底或 L3 实底 + `Error` `0.5dp` 描边与图标，文字保证高对比度。
-- 位置通过 `WindowInsets.navigationBars.add(64.dp).union(WindowInsets.ime.add(16.dp))` 避让导航栏与软键盘。
-- 含操作按钮（如滑删「撤销」）时自动延长停留时间（4.5s）并接入 `AccessibilityManager.calculateRecommendedTimeoutMillis`，且进出场**只做原位淡入淡出 + 0.96→1.0 微缩放，不做位移**，避免用户点击「撤销」落空。
+- 位于根 `Scaffold` 之上，底部居中，统一最小高度 `48dp`（`heightIn(min = 48.dp)` 弹性适配大字体）、`14sp (body2)` 文案、`20dp` 状态图标、**纯实底 L3 表面 + `0.5dp` 极细描边 + 轻阴影**（浅色 `Black 6%` 阴影 + `outline`，深色 `Black 24%` 阴影 + `White 9%` 微亮边），彻底移除旧版 `drawBackdrop` 模糊。
+- 多行折行启用 `LineBreak.Heading` 并首帧收缩至实际最长行宽，消除右侧空白；错误码采用 `6dp` 圆角等宽紧凑技术标签，操作按钮（`6dp` 同心内边距、`48×48dp` 热区）与错误码标签均遵循 L3 浮层深浅呼应法则（深色以主色/错误色 20%–22% 叠亮预合成实底 + 轻细边，浅色走 `*Container` + 轻细边）。
+- 位置通过 `WindowInsets.navigationBars.add(64.dp).union(WindowInsets.ime.add(16.dp))` 避让导航栏与软键盘，首页底栏叠加 `20dp`、底部弹层独立叠加 `56dp`。
+- 含操作按钮（如滑删「撤销」）时自动延长停留时间（4.5s）并接入 `AccessibilityManager.calculateRecommendedTimeoutMillis`，且进出场**只做原位淡入淡出（150ms 快显）+ 0.96→1.0 微缩放（220ms 落位），不做位移**，避免用户点击「撤销」落空。
 
 ---
 
