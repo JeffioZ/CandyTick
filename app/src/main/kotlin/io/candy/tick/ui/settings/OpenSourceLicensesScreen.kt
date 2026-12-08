@@ -116,6 +116,7 @@ fun OpenSourceLicensesScreen(
                 ) {
                     LicenseEntryRow(
                         entry = OpenSourceCatalog.selfEntry,
+                        inGroup = false,
                         onClick = { openEntry(OpenSourceCatalog.selfEntry) },
                     )
                 }
@@ -170,27 +171,34 @@ private fun LicenseRowDivider() {
 @Composable
 private fun LicenseEntryRow(
     entry: OpenSourceEntry,
+    inGroup: Boolean = true,
     onClick: () -> Unit,
 ) {
-    BasicComponent(
-        modifier = Modifier.fillMaxWidth(),
-        title = entry.name,
-        summary = stringResource(entry.summaryRes),
-        endActions = {
-            val spdx = entry.license?.spdx
-            if (spdx != null) {
-                Spacer(Modifier.width(12.dp))
-                LicensePill(spdx = spdx, accent = entry.isSelf)
-            }
-        },
-        onClick = onClick,
-        insideMargin = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 12.dp,
-            bottom = 12.dp,
-        ),
-    )
+    val defaultIndication = androidx.compose.foundation.LocalIndication.current
+    val rowIndication = if (inGroup) io.candy.tick.ui.common.rememberInsetRowIndication(cornerRadius = CandyRadius.Control) else defaultIndication
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides rowIndication) {
+        BasicComponent(
+            modifier = Modifier.fillMaxWidth(),
+            title = entry.name,
+            summary = stringResource(entry.summaryRes),
+            endActions = {
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides defaultIndication) {
+                    val spdx = entry.license?.spdx
+                    if (spdx != null) {
+                        Spacer(Modifier.width(12.dp))
+                        LicensePill(spdx = spdx, accent = entry.isSelf)
+                    }
+                }
+            },
+            onClick = onClick,
+            insideMargin = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 12.dp,
+                bottom = 12.dp,
+            ),
+        )
+    }
 }
 
 @Composable
@@ -264,11 +272,12 @@ private fun LicenseDetailSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                // 单张 16dp 主卡：上段固定摘要头 + 细分隔线 + 下段自适应可滚动正文，避免双卡叠层与短文留白
-                val detailCardShape = RoundedCornerShape(CandyRadius.Card)
+                // 单张 12dp 浮层卡（与全站浮层内卡统一）：上段固定摘要头 + 细分隔线 + 下段自适应可滚动正文
+                val detailCardShape = RoundedCornerShape(CandyRadius.Control)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

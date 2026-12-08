@@ -83,8 +83,8 @@ internal fun AppLinkRow(
         else -> LinkTrailingMode.CHANGE_ONLY
     }
     Row(
-        // 圆角同卡内其他色块（版本卡标题行、APK 行、首页展开行）：10dp
-        modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(tint)
+        // 圆角同卡内其他色块（版本卡标题行、APK 行、首页展开行）：CandyRadius.Inner (10dp)
+        modifier.fillMaxWidth().clip(RoundedCornerShape(io.candy.tick.ui.theme.CandyRadius.Inner)).background(tint)
             .then(rowAction).heightIn(min = LinkActionSize),
         verticalAlignment = Alignment.CenterVertically,
     ) {

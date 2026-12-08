@@ -124,7 +124,7 @@ internal fun StorePrioritySheet(
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
             val listShape = RoundedCornerShape(CandyRadius.Control)
-            val dragRowShape = RoundedCornerShape(CandyRadius.Inner)
+            val dragRowShape = RoundedCornerShape(CandyRadius.Compact)
             val scrollState = rememberScrollState()
             val scope = androidx.compose.runtime.rememberCoroutineScope()
             var viewportHeightPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
@@ -279,8 +279,8 @@ internal fun StorePrioritySheet(
                                         else -> 0f
                                     }
                                 }
-                                // 高亮块向内微缩 4dp×1dp，避免左右及首尾边框与外层容器 0.5dp 描边重合被覆盖
-                                .padding(horizontal = 4.dp, vertical = 1.dp)
+                                // 高亮块向内微缩 4dp×3dp，与 12dp 外框走 12-4=8dp 同心圆角并避让外层 0.5dp 描边
+                                .padding(horizontal = 4.dp, vertical = 3.dp)
                                 .clip(dragRowShape)
                                 .background(rowBg, dragRowShape)
                                 .then(

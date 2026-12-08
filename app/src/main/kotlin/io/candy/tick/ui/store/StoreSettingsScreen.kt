@@ -260,6 +260,7 @@ fun StoreSettingsScreen(
                         summary = stringResource(R.string.store_settings_master_toggle_desc),
                         checked = prefs.enabled,
                         icon = ImageVector.vectorResource(R.drawable.ic_package),
+                        inGroup = false,
                         onChange = { nextEnabled ->
                             if (nextEnabled && prefs.enabledStores.isNotEmpty()) {
                                 requestAppListPermissionIfNeeded()
@@ -308,6 +309,7 @@ fun StoreSettingsScreen(
                                     summary = stringResource(R.string.store_permission_settings),
                                     icon = ImageVector.vectorResource(R.drawable.ic_shield),
                                     iconTone = SettingIconTone.WARNING,
+                                    inGroup = false,
                                     onClick = {
                                         context.openAppSettings(
                                             android.content.Intent(
@@ -748,36 +750,42 @@ private fun StoreToggleRow(
         desc.speed == StoreQuerySpeed.SLOW_PER_APP -> stringResource(R.string.store_tag_per_app)
         else -> null
     }
-    BasicComponent(
-        modifier = Modifier
-            .fillMaxWidth()
-            .alpha(if (desc.implemented) 1f else 0.45f)
-            .then(
-                if (desc.implemented) {
-                    Modifier.semantics(mergeDescendants = true) {
-                        role = Role.Switch
-                        toggleableState = ToggleableState(checked)
+    val defaultIndication = androidx.compose.foundation.LocalIndication.current
+    val rowIndication = io.candy.tick.ui.common.rememberInsetRowIndication(cornerRadius = CandyRadius.Control)
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides rowIndication) {
+        BasicComponent(
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(if (desc.implemented) 1f else 0.45f)
+                .then(
+                    if (desc.implemented) {
+                        Modifier.semantics(mergeDescendants = true) {
+                            role = Role.Switch
+                            toggleableState = ToggleableState(checked)
+                        }
+                    } else Modifier,
+                ),
+            title = stringResource(desc.nameRes),
+            summary = summary,
+            summaryColor = if (autoDisabled) {
+                BasicComponentDefaults.summaryColor(color = semantic.error)
+            } else {
+                BasicComponentDefaults.summaryColor()
+            },
+            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            enabled = desc.implemented,
+            onClick = if (desc.implemented) ({ onCheckedChange(!checked) }) else null,
+            endActions = {
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides defaultIndication) {
+                    if (desc.implemented) {
+                        Switch(
+                            checked = checked,
+                            onCheckedChange = onCheckedChange,
+                            modifier = Modifier.clearAndSetSemantics {},
+                        )
                     }
-                } else Modifier,
-            ),
-        title = stringResource(desc.nameRes),
-        summary = summary,
-        summaryColor = if (autoDisabled) {
-            BasicComponentDefaults.summaryColor(color = semantic.error)
-        } else {
-            BasicComponentDefaults.summaryColor()
-        },
-        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        enabled = desc.implemented,
-        onClick = if (desc.implemented) ({ onCheckedChange(!checked) }) else null,
-        endActions = {
-            if (desc.implemented) {
-                Switch(
-                    checked = checked,
-                    onCheckedChange = onCheckedChange,
-                    modifier = Modifier.clearAndSetSemantics {},
-                )
-            }
-        },
-    )
+                }
+            },
+        )
+    }
 }

@@ -1,19 +1,22 @@
 package io.candy.tick.ui.theme
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.squircle.addSquircleRect
+import top.yukonga.miuix.kmp.squircle.isSquircleEnabled
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -42,6 +45,7 @@ object CandyRadius {
     val Card: Dp = 16.dp
     val Control: Dp = 12.dp
     val Inner: Dp = 10.dp
+    val Compact: Dp = 8.dp
     val Badge: Dp = 6.dp
     val Pill: Dp = 999.dp
 }
@@ -114,9 +118,33 @@ fun CandyCard(
     borderColor: Color = MiuixTheme.colorScheme.outline,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = androidx.compose.runtime.remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val squircle = isSquircleEnabled()
     Card(
-        modifier = modifier.border(BorderStroke(CandyStroke.Hairline, borderColor), shape),
+        modifier = modifier.drawWithCache {
+            val widthPx = CandyStroke.Hairline.toPx()
+            val innerWidth = size.width - widthPx
+            val innerHeight = size.height - widthPx
+            val path = if (widthPx > 0f && innerWidth > 0f && innerHeight > 0f) {
+                Path().apply {
+                    addSquircleRect(
+                        width = innerWidth,
+                        height = innerHeight,
+                        cornerRadius = (cornerRadius.toPx() - widthPx / 2f).coerceAtLeast(0f),
+                        squircleEnabled = squircle,
+                    )
+                }
+            } else {
+                null
+            }
+            onDrawWithContent {
+                drawContent()
+                if (path != null) {
+                    translate(widthPx / 2f, widthPx / 2f) {
+                        drawPath(path, borderColor, style = Stroke(widthPx))
+                    }
+                }
+            }
+        },
         cornerRadius = cornerRadius,
         insideMargin = insideMargin,
         colors = CardDefaults.defaultColors(

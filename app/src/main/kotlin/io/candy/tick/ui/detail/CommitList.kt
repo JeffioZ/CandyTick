@@ -219,7 +219,11 @@ private fun CommitSegmentedRow(
         CommitRowPosition.LAST -> RoundedCornerShape(bottomStart = CommitGroupCorner, bottomEnd = CommitGroupCorner)
     }
     val showTopDivider = position == CommitRowPosition.MIDDLE || position == CommitRowPosition.LAST
-    val (pressSrc, pressColor) = rememberRowPressTint()
+    val isSingle = position == CommitRowPosition.SINGLE
+    val singlePress = if (isSingle) rememberRowPressTint() else null
+    val insetIndication = if (!isSingle) {
+        io.candy.tick.ui.common.rememberInsetRowIndication(cornerRadius = CandyRadius.Control)
+    } else null
     val motion = rememberMotionEnabled()
 
     val outlineColor = scheme.outline
@@ -227,7 +231,7 @@ private fun CommitSegmentedRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(pressColor, shape)
+            .background(singlePress?.second ?: scheme.surfaceContainer, shape)
             .then(
                 if (position == CommitRowPosition.SINGLE) {
                     Modifier.border(CandyStroke.Hairline, outlineColor, shape)
@@ -299,8 +303,8 @@ private fun CommitSegmentedRow(
                 },
             )
             .combinedClickable(
-                interactionSource = pressSrc,
-                indication = null,
+                interactionSource = singlePress?.first,
+                indication = insetIndication,
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.open_in_browser),
                 onLongClickLabel = stringResource(R.string.action_copy_item, shaLabel),

@@ -263,7 +263,12 @@ private fun DiscoverCategoryPage(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .wrapContentHeight()
-                    .padding(top = 16.dp, bottom = 16.dp + extraBottomPadding),
+                    .padding(
+                        start = CandySpacing.ScreenHorizontal,
+                        end = CandySpacing.ScreenHorizontal,
+                        top = 16.dp,
+                        bottom = 16.dp + extraBottomPadding,
+                    ),
             )
             "empty" -> StatusPage(
                 icon = ImageVector.vectorResource(R.drawable.ic_search),
@@ -274,7 +279,12 @@ private fun DiscoverCategoryPage(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .wrapContentHeight()
-                    .padding(top = 16.dp, bottom = 16.dp + extraBottomPadding),
+                    .padding(
+                        start = CandySpacing.ScreenHorizontal,
+                        end = CandySpacing.ScreenHorizontal,
+                        top = 16.dp,
+                        bottom = 16.dp + extraBottomPadding,
+                    ),
             )
             else -> {
                 LazyColumn(
@@ -287,39 +297,43 @@ private fun DiscoverCategoryPage(
                 ) {
                     if (pageState.isStale) {
                         item(key = "discover-stale") {
-                            InlineErrorRow(
-                                message = stringResource(R.string.add_discover_stale_hint),
-                                onRetry = { onRetry(true) },
-                                showRetryLabel = true,
-                                isWarning = true,
-                            )
+                            Box(modifier = Modifier.padding(horizontal = CandySpacing.ScreenHorizontal)) {
+                                InlineErrorRow(
+                                    message = stringResource(R.string.add_discover_stale_hint),
+                                    onRetry = { onRetry(true) },
+                                    showRetryLabel = true,
+                                    isWarning = true,
+                                )
+                            }
                         }
                     }
 
                     item(key = "discover-random-header") {
-                        RandomHeaderRow(
-                            shuffleEnabled = !pageState.randomLoading,
-                            rotationDegrees = { shuffleRotation.value },
-                            onShuffle = {
-                                shuffleGeneration++
-                                onShuffle()
-                                if (motion) {
-                                    shuffleJob?.cancel()
-                                    shuffleJob = scope.launch {
-                                        // 与全应用刷新图标（850ms/圈 顺时针 + RefreshCoastOut 缓出）角速度和手感完全对齐
-                                        val start = ((shuffleRotation.value % 180f) + 180f) % 180f
-                                        val target = if (start > 0.5f) 360f else 180f
-                                        val durationMs = if (start > 0.5f) 560 else 420
-                                        shuffleRotation.snapTo(start)
-                                        shuffleRotation.animateTo(
-                                            targetValue = target,
-                                            animationSpec = tween(durationMs, easing = io.candy.tick.ui.common.RefreshCoastOut),
-                                        )
-                                        shuffleRotation.snapTo(0f)
+                        Box(modifier = Modifier.padding(horizontal = CandySpacing.ScreenHorizontal)) {
+                            RandomHeaderRow(
+                                shuffleEnabled = !pageState.randomLoading,
+                                rotationDegrees = { shuffleRotation.value },
+                                onShuffle = {
+                                    shuffleGeneration++
+                                    onShuffle()
+                                    if (motion) {
+                                        shuffleJob?.cancel()
+                                        shuffleJob = scope.launch {
+                                            // 与全应用刷新图标（850ms/圈 顺时针 + RefreshCoastOut 缓出）角速度和手感完全对齐
+                                            val start = ((shuffleRotation.value % 180f) + 180f) % 180f
+                                            val target = if (start > 0.5f) 360f else 180f
+                                            val durationMs = if (start > 0.5f) 560 else 420
+                                            shuffleRotation.snapTo(start)
+                                            shuffleRotation.animateTo(
+                                                targetValue = target,
+                                                animationSpec = tween(durationMs, easing = io.candy.tick.ui.common.RefreshCoastOut),
+                                            )
+                                            shuffleRotation.snapTo(0f)
+                                        }
                                     }
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
 
                     item(key = "discover-random-cards") {
@@ -357,6 +371,7 @@ private fun DiscoverCategoryPage(
                                             contentDescription = loadingLabel
                                             progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
                                         },
+                                        contentPadding = PaddingValues(horizontal = CandySpacing.ScreenHorizontal),
                                         horizontalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
                                     ) {
                                         items(2) {
@@ -364,11 +379,16 @@ private fun DiscoverCategoryPage(
                                         }
                                     }
                                 }
-                                pageState.randomAllSubscribed -> AllSubscribedPlaceholder()
+                                pageState.randomAllSubscribed -> Box(
+                                    modifier = Modifier.padding(horizontal = CandySpacing.ScreenHorizontal),
+                                ) {
+                                    AllSubscribedPlaceholder()
+                                }
                                 picks.isEmpty() -> Unit
                                 else -> {
                                     // 横向滑卡（232dp 宽）：1.3× 大字号下不溢出，同时让首屏直接露出下方热门榜单 #1 #2
                                     LazyRow(
+                                        contentPadding = PaddingValues(horizontal = CandySpacing.ScreenHorizontal),
                                         horizontalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
                                     ) {
                                         items(picks, key = { "random-${it.githubId}" }) { info ->
@@ -390,21 +410,25 @@ private fun DiscoverCategoryPage(
                     }
 
                     item(key = "discover-trending-header") {
-                        TrendingHeaderRow(loading = pageState.loading)
+                        Box(modifier = Modifier.padding(horizontal = CandySpacing.ScreenHorizontal)) {
+                            TrendingHeaderRow(loading = pageState.loading)
+                        }
                     }
 
                     itemsIndexed(
                         items = pageState.trending,
                         key = { _, info -> "trending-${category.name}-${info.githubId}" },
                     ) { index, info ->
-                        RepoResultCard(
-                            info = info,
-                            linkedPackage = discoverPackages[info.githubId],
-                            iconRevision = iconRevision,
-                            rank = index + 1,
-                            subscribed = info.githubId in subscribedIds,
-                            onPick = onPick,
-                        )
+                        Box(modifier = Modifier.padding(horizontal = CandySpacing.ScreenHorizontal)) {
+                            RepoResultCard(
+                                info = info,
+                                linkedPackage = discoverPackages[info.githubId],
+                                iconRevision = iconRevision,
+                                rank = index + 1,
+                                subscribed = info.githubId in subscribedIds,
+                                onPick = onPick,
+                            )
+                        }
                     }
                 }
             }
@@ -505,6 +529,7 @@ private fun DiscoverHeaderBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = CandySpacing.ScreenHorizontal)
             .background(trackColor, DiscoverTabTrackShape)
             .border(CandyStroke.Hairline, borderColor, DiscoverTabTrackShape)
             .padding(horizontal = DiscoverTabInset),
@@ -648,18 +673,25 @@ private fun DiscoverSkeletonList(
         verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
     ) {
         // 复用真实标题行，随机推荐同步使用 232dp 横向滑卡骨架，消除加载前后布局形态跳变
-        RandomHeaderRow(shuffleEnabled = false)
+        Box(modifier = Modifier.padding(horizontal = CandySpacing.ScreenHorizontal)) {
+            RandomHeaderRow(shuffleEnabled = false)
+        }
         LazyRow(
             userScrollEnabled = false,
+            contentPadding = PaddingValues(horizontal = CandySpacing.ScreenHorizontal),
             horizontalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
         ) {
             items(2) {
                 DiscoverSkeletonCard(baseColor, pulseState, modifier = Modifier.width(232.dp))
             }
         }
-        TrendingHeaderRow(loading = false)
+        Box(modifier = Modifier.padding(horizontal = CandySpacing.ScreenHorizontal)) {
+            TrendingHeaderRow(loading = false)
+        }
         repeat(5) {
-            DiscoverSkeletonCard(baseColor, pulseState)
+            Box(modifier = Modifier.padding(horizontal = CandySpacing.ScreenHorizontal)) {
+                DiscoverSkeletonCard(baseColor, pulseState)
+            }
         }
     }
 }
@@ -689,7 +721,7 @@ private fun DiscoverSkeletonCard(
                         .drawBehind {
                             drawRoundRect(
                                 color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha),
-                                cornerRadius = CornerRadius(12.dp.toPx()),
+                                cornerRadius = CornerRadius(CandyRadius.Control.toPx()),
                             )
                         },
                 )
@@ -722,7 +754,7 @@ private fun DiscoverSkeletonCard(
                     .fillMaxWidth()
                     .drawBehind {
                         val color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha)
-                        val barR = CornerRadius(8.dp.toPx())
+                        val barR = CornerRadius(CandyRadius.Compact.toPx())
                         val lineH = size.height / 2f
                         val barH = lineH * 0.60f
                         val padY = (lineH - barH) / 2f
@@ -760,7 +792,7 @@ private fun SkeletonLineSlot(
                     color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha),
                     topLeft = Offset(0f, (size.height - barH) / 2f),
                     size = Size(size.width * widthFraction, barH),
-                    cornerRadius = CornerRadius(8.dp.toPx()),
+                    cornerRadius = CornerRadius(CandyRadius.Compact.toPx()),
                 )
             },
     ) {

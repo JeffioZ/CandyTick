@@ -142,7 +142,7 @@ private fun HistorySkeletonLines(tab: DetailTab, index: Int, modifier: Modifier)
         val gap = 8.dp.toPx()
         val meta = 8.dp.toPx()
         val title = if (tab == DetailTab.COMMITS) 12.dp.toPx() else 14.dp.toPx()
-        val radius = CornerRadius(8.dp.toPx())
+        val radius = CornerRadius(io.candy.tick.ui.theme.CandyRadius.Compact.toPx())
         val titleWidth = size.width * if (index % 2 == 0) 0.76f else 0.60f
         val top = ((size.height - title - meta - gap) / 2f).coerceAtLeast(0f)
         fun bar(x: Float, y: Float, width: Float, height: Float) {

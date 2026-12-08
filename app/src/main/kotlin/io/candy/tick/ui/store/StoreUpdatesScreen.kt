@@ -1148,7 +1148,7 @@ private fun StoreAppSkeletonCard(
                     .drawBehind {
                         drawRoundRect(
                             color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha),
-                            cornerRadius = CornerRadius(11.dp.toPx()),
+                            cornerRadius = CornerRadius(io.candy.tick.ui.theme.CandyRadius.Control.toPx()),
                         )
                     },
             )
@@ -1163,7 +1163,7 @@ private fun StoreAppSkeletonCard(
                         .drawBehind {
                             drawRoundRect(
                                 color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha),
-                                cornerRadius = CornerRadius(8.dp.toPx()),
+                                cornerRadius = CornerRadius(io.candy.tick.ui.theme.CandyRadius.Compact.toPx()),
                             )
                         },
                 )
@@ -1174,7 +1174,7 @@ private fun StoreAppSkeletonCard(
                         .drawBehind {
                             drawRoundRect(
                                 color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha),
-                                cornerRadius = CornerRadius(8.dp.toPx()),
+                                cornerRadius = CornerRadius(io.candy.tick.ui.theme.CandyRadius.Compact.toPx()),
                             )
                         },
                 )
@@ -1185,7 +1185,7 @@ private fun StoreAppSkeletonCard(
                     .drawBehind {
                         drawRoundRect(
                             color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha),
-                            cornerRadius = CornerRadius(12.dp.toPx()),
+                            cornerRadius = CornerRadius(io.candy.tick.ui.theme.CandyRadius.Control.toPx()),
                         )
                     },
             )

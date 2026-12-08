@@ -202,7 +202,7 @@ private val feedbackRadius = 24.dp
 private val feedbackActionInset = 6.dp
 private val feedbackShape = RoundedCornerShape(feedbackRadius)
 private val feedbackActionShape = RoundedCornerShape(feedbackRadius - feedbackActionInset)
-private val feedbackCodeShape = RoundedCornerShape(6.dp)
+private val feedbackCodeShape = RoundedCornerShape(io.candy.tick.ui.theme.CandyRadius.Badge)
 
 /** 置于导航与浮层上方，底部居中展示。 */
 @Composable

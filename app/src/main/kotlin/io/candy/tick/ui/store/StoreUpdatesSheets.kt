@@ -550,7 +550,8 @@ internal fun StoreCheckDetailsSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = maxScrollHeight)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // 1. 检查状态概览卡（与主卡共享动效语言与实时进度条）
@@ -832,15 +833,16 @@ internal fun StoreCheckDetailsSheet(
                                 .height(CandyStroke.Hairline)
                                 .background(dividerColor),
                         )
-                        val (managePress, manageBg) = rememberRowPressTint(surface = cardBg)
+                        val manageIndication = io.candy.tick.ui.common.rememberInsetRowIndication(
+                            cornerRadius = CandyRadius.Compact,
+                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .background(manageBg)
                                 .clickable(
-                                    interactionSource = managePress,
-                                    indication = null,
+                                    interactionSource = null,
+                                    indication = manageIndication,
                                     role = Role.Button,
                                     onClick = onManageSources,
                                 )

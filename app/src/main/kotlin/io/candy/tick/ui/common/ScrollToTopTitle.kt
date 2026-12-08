@@ -190,7 +190,7 @@ private fun Modifier.titleAction(onClick: (() -> Unit)?, actionLabel: Int = R.st
     if (onClick == null) return semantics { heading() }
     var focused by remember { mutableStateOf(false) }
     val focusRing = if (focused && LocalInputModeManager.current.inputMode == InputMode.Keyboard) {
-        Modifier.border(1.dp, MiuixTheme.colorScheme.primaryVariant, RoundedCornerShape(10.dp))
+        Modifier.border(1.dp, MiuixTheme.colorScheme.primaryVariant, RoundedCornerShape(io.candy.tick.ui.theme.CandyRadius.Inner))
     } else Modifier
     return this
         .then(focusRing)

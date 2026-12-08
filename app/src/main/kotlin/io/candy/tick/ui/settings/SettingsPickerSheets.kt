@@ -370,7 +370,12 @@ private fun VisualPickerOption(
 ) {
     val scheme = MiuixTheme.colorScheme
     val motionEnabled = rememberMotionEnabled()
-    val hitShape = RoundedCornerShape(16.dp)
+    val hitShape = RoundedCornerShape(
+        topStart = VisualRingCorner + 5.dp,
+        topEnd = VisualRingCorner + 5.dp,
+        bottomStart = io.candy.tick.ui.theme.CandyRadius.Card,
+        bottomEnd = io.candy.tick.ui.theme.CandyRadius.Card,
+    )
     val ringShape = RoundedCornerShape(VisualRingCorner)
     val ringColor by androidx.compose.animation.animateColorAsState(
         targetValue = if (selected) scheme.primaryVariant else scheme.primaryVariant.copy(alpha = 0f),

@@ -106,7 +106,7 @@ internal fun CompactTextAction(
     ) {
         Row(
             modifier = Modifier
-                .background(tint, RoundedCornerShape(8.dp))
+                .background(tint, RoundedCornerShape(io.candy.tick.ui.theme.CandyRadius.Compact))
                 .padding(horizontal = TextActionInset, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing),

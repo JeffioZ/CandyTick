@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
+import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.LocalDarkTheme
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -101,6 +102,7 @@ fun PrimaryButton(
             onClick = onClick,
             modifier = modifier,
             enabled = interactive,
+            cornerRadius = CandyRadius.Control,
             colors = ButtonDefaults.buttonColors(
                 color = bg,
                 disabledColor = bg,
@@ -149,6 +151,7 @@ fun SecondaryButton(
         onClick = onClick,
         modifier = modifier,
         enabled = interactive,
+        cornerRadius = CandyRadius.Control,
         colors = ButtonDefaults.buttonColors(
             color = bg,
             disabledColor = bg,
@@ -287,6 +290,7 @@ fun DangerButton(
         Button(
             onClick = onClick,
             modifier = modifier,
+            cornerRadius = CandyRadius.Control,
             colors = ButtonDefaults.buttonColors(color = semantic.error, contentColor = semantic.onError),
         ) {
             Text(

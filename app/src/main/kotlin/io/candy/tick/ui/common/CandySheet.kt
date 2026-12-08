@@ -18,13 +18,17 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -35,6 +39,8 @@ import io.candy.tick.ui.theme.DarkWindowDimming
 import io.candy.tick.ui.theme.LightWindowDimming
 import io.candy.tick.ui.theme.LocalDarkTheme
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
+import top.yukonga.miuix.kmp.squircle.addSquircleRect
+import top.yukonga.miuix.kmp.squircle.isSquircleEnabled
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -218,20 +224,35 @@ internal fun CandySheet(
     val scheme = MiuixTheme.colorScheme
     val dark = LocalDarkTheme.current
     val topEdgeBorder = if (dark) Color.White.copy(alpha = 0.08f) else scheme.outline
+    val squircle = isSquircleEnabled()
     OverlayBottomSheet(
         show = show,
-        modifier = modifier.drawWithContent {
-            drawContent()
+        modifier = modifier.drawWithCache {
             val strokePx = CandyStroke.Hairline.toPx()
             val radiusPx = CandyRadius.Sheet.toPx()
-            clipRect {
-                drawRoundRect(
-                    color = topEdgeBorder,
-                    topLeft = Offset(strokePx / 2f, strokePx / 2f),
-                    size = Size(size.width - strokePx, size.height + radiusPx),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(radiusPx, radiusPx),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx),
-                )
+            val innerWidth = size.width - strokePx
+            val innerHeight = size.height + radiusPx
+            val path = if (strokePx > 0f && innerWidth > 0f && innerHeight > 0f) {
+                Path().apply {
+                    addSquircleRect(
+                        width = innerWidth,
+                        height = innerHeight,
+                        cornerRadius = (radiusPx - strokePx / 2f).coerceAtLeast(0f),
+                        squircleEnabled = squircle,
+                    )
+                }
+            } else {
+                null
+            }
+            onDrawWithContent {
+                drawContent()
+                if (path != null) {
+                    clipRect {
+                        translate(strokePx / 2f, strokePx / 2f) {
+                            drawPath(path, topEdgeBorder, style = Stroke(width = strokePx))
+                        }
+                    }
+                }
             }
         },
         title = title,

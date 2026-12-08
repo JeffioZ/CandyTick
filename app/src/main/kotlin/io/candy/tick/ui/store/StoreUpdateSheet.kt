@@ -522,7 +522,8 @@ internal fun StoreUpdateSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
             // 1. 头部：应用图标 + 名称 + 包名
@@ -684,6 +685,9 @@ internal fun StoreUpdateSheet(
                                 animationSpec = if (radioMotion) tween(Motion.MICRO) else androidx.compose.animation.core.snap(),
                                 label = "storeSourceRadioTitle",
                             )
+                            val rowIndication = io.candy.tick.ui.common.rememberInsetRowIndication(
+                                cornerRadius = CandyRadius.Compact,
+                            )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -691,6 +695,8 @@ internal fun StoreUpdateSheet(
                                     .fillMaxWidth()
                                     .selectable(
                                         selected = isSelected,
+                                        interactionSource = null,
+                                        indication = rowIndication,
                                         role = Role.RadioButton,
                                     ) {
                                         selectedStoreId = cand.storeId

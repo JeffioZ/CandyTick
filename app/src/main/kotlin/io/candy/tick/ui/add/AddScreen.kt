@@ -210,8 +210,7 @@ fun AddScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = padding.calculateTopPadding())
-                .padding(top = 6.dp)
-                .padding(horizontal = CandySpacing.ScreenHorizontal),
+                .padding(top = 6.dp),
             verticalArrangement = Arrangement.spacedBy(CandySpacing.Md),
         ) {
             CandyTextField(
@@ -264,6 +263,7 @@ fun AddScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = CandySpacing.ScreenHorizontal)
                     .focusRequester(inputFocus),
             )
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -386,13 +386,23 @@ private fun SearchContent(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .wrapContentHeight()
-                    .padding(top = 16.dp, bottom = 16.dp + extraBottomPadding),
+                    .padding(
+                        start = CandySpacing.ScreenHorizontal,
+                        end = CandySpacing.ScreenHorizontal,
+                        top = 16.dp,
+                        bottom = 16.dp + extraBottomPadding,
+                    ),
             )
             is AddContentPhase.DirectLoaded -> Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(bottom = 32.dp + extraBottomPadding),
+                    .padding(
+                        start = CandySpacing.ScreenHorizontal,
+                        end = CandySpacing.ScreenHorizontal,
+                        top = 2.dp,
+                        bottom = 32.dp + extraBottomPadding,
+                    ),
             ) {
                 RepoResultCard(
                     info = phase.info,
@@ -429,16 +439,33 @@ private fun SearchContent(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .wrapContentHeight()
-                    .padding(top = 16.dp, bottom = 16.dp + extraBottomPadding),
+                    .padding(
+                        start = CandySpacing.ScreenHorizontal,
+                        end = CandySpacing.ScreenHorizontal,
+                        top = 16.dp,
+                        bottom = 16.dp + extraBottomPadding,
+                    ),
             )
             is AddContentPhase.SearchResults -> {
-                val appear = remember(phase.scroll) {
-                    MutableTransitionState(!motion).apply { targetState = true }
+                // 记录本次搜索结果批次是否已完成入场：从详情页返回重建组合时跳过 8dp 上移动画，仅首次搜出时播放
+                val resultsBatchKey = remember(phase.repositories) {
+                    "${phase.repositories.size}:${phase.repositories.firstOrNull()?.githubId}:${phase.repositories.lastOrNull()?.githubId}"
+                }
+                var revealedBatchKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+                // 冻结本批次的入场决策：避免 LaunchedEffect 在第 2 帧写入 revealedBatchKey 后中途把 enter 切为 None
+                val skipEnterAnimation = remember(phase.scroll, resultsBatchKey) {
+                    !motion || revealedBatchKey == resultsBatchKey
+                }
+                val appear = remember(phase.scroll, resultsBatchKey) {
+                    MutableTransitionState(skipEnterAnimation).apply { targetState = true }
+                }
+                androidx.compose.runtime.LaunchedEffect(resultsBatchKey) {
+                    revealedBatchKey = resultsBatchKey
                 }
                 val offset = with(LocalDensity.current) { 8.dp.roundToPx() }
                 AnimatedVisibility(
                     visibleState = appear,
-                    enter = if (motion) {
+                    enter = if (!skipEnterAnimation) {
                         fadeIn(tween(Motion.PHASE, easing = Motion.Decelerate)) +
                             slideInVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) { offset }
                     } else EnterTransition.None,
@@ -448,7 +475,13 @@ private fun SearchContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .topEdgeFeather(progress = { topFeatherProgress(phase.scroll) }),
-                        contentPadding = PaddingValues(bottom = 32.dp + extraBottomPadding),
+                        // 顶部留 2dp 安全边距、水平留 ScreenHorizontal，避免首卡顶边与卡片左右 0.5dp 描边紧贴裁切边缘
+                        contentPadding = PaddingValues(
+                            start = CandySpacing.ScreenHorizontal,
+                            end = CandySpacing.ScreenHorizontal,
+                            top = 2.dp,
+                            bottom = 32.dp + extraBottomPadding,
+                        ),
                         verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
                     ) {
                         items(phase.repositories, key = { it.githubId }) { info ->
@@ -477,7 +510,12 @@ private fun SearchContent(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .wrapContentHeight()
-                    .padding(top = 16.dp, bottom = 16.dp + extraBottomPadding),
+                    .padding(
+                        start = CandySpacing.ScreenHorizontal,
+                        end = CandySpacing.ScreenHorizontal,
+                        top = 16.dp,
+                        bottom = 16.dp + extraBottomPadding,
+                    ),
             )
             AddContentPhase.ParseError -> StatusPage(
                 icon = ImageVector.vectorResource(R.drawable.ic_link),
@@ -490,7 +528,12 @@ private fun SearchContent(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .wrapContentHeight()
-                    .padding(top = 16.dp, bottom = 16.dp + extraBottomPadding),
+                    .padding(
+                        start = CandySpacing.ScreenHorizontal,
+                        end = CandySpacing.ScreenHorizontal,
+                        top = 16.dp,
+                        bottom = 16.dp + extraBottomPadding,
+                    ),
             )
             AddContentPhase.Discover -> AddDiscoverSection(
                 discover = state.discover,

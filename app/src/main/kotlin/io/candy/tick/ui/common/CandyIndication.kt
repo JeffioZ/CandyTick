@@ -5,21 +5,29 @@ import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import io.candy.tick.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.interfaces.HoldDownInteraction
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * App 标准按压反馈的 indication 形态，挂在主题根部的 LocalIndication 上，供走默认
@@ -35,25 +43,40 @@ class CandyIndication(
     private val color: Color,
     private val maxAlpha: Float = PRESS_TINT_LIGHT,
     private val animated: Boolean = true,
+    private val insetX: Dp = 0.dp,
+    private val insetY: Dp = 0.dp,
+    private val cornerRadius: Dp = 0.dp,
 ) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode =
-        Node(interactionSource, color, maxAlpha, animated)
+        Node(interactionSource, color, maxAlpha, animated, insetX, insetY, cornerRadius)
 
     override fun hashCode(): Int {
         var result = color.hashCode()
         result = 31 * result + maxAlpha.hashCode()
         result = 31 * result + animated.hashCode()
+        result = 31 * result + insetX.hashCode()
+        result = 31 * result + insetY.hashCode()
+        result = 31 * result + cornerRadius.hashCode()
         return result
     }
 
     override fun equals(other: Any?): Boolean =
-        other is CandyIndication && other.color == color && other.maxAlpha == maxAlpha && other.animated == animated
+        other is CandyIndication &&
+            other.color == color &&
+            other.maxAlpha == maxAlpha &&
+            other.animated == animated &&
+            other.insetX == insetX &&
+            other.insetY == insetY &&
+            other.cornerRadius == cornerRadius
 
     private class Node(
         private val source: InteractionSource,
         private val color: Color,
         private val maxAlpha: Float,
         private val animated: Boolean,
+        private val insetX: Dp,
+        private val insetY: Dp,
+        private val cornerRadius: Dp,
     ) : Modifier.Node(),
         DrawModifierNode {
         private var amount = Animatable(0f)
@@ -73,9 +96,53 @@ class CandyIndication(
         override fun ContentDrawScope.draw() {
             // 键盘/方向键聚焦时常显：库组件自身没有焦点环，这是它们唯一的焦点指示
             val strength = if (focused) 1f else amount.value
-            if (strength > 0f) drawRect(color, alpha = maxAlpha * strength)
+            if (strength > 0f) {
+                val ix = insetX.toPx()
+                val iy = insetY.toPx()
+                val r = cornerRadius.toPx()
+                if (ix > 0f || iy > 0f || r > 0f) {
+                    val w = (size.width - ix * 2f).coerceAtLeast(0f)
+                    val h = (size.height - iy * 2f).coerceAtLeast(0f)
+                    if (w > 0f && h > 0f) {
+                        drawRoundRect(
+                            color = color,
+                            topLeft = Offset(ix, iy),
+                            size = Size(w, h),
+                            cornerRadius = CornerRadius(r, r),
+                            alpha = maxAlpha * strength,
+                        )
+                    }
+                } else {
+                    drawRect(color, alpha = maxAlpha * strength)
+                }
+            }
             drawContent()
         }
+    }
+}
+
+/**
+ * 分组卡片内行项专用的内缩同心按压反馈（绘制层内缩，不缩减 48dp 触控热区）：
+ * 与外卡 0.5dp 描边及行间 0.5dp 分隔线自然隔开 3dp 呼吸缝，四角同心圆角（16dp卡→12dp，12dp浮层卡→8dp）。
+ */
+@Composable
+internal fun rememberInsetRowIndication(
+    cornerRadius: Dp,
+    insetX: Dp = 4.dp,
+    insetY: Dp = 3.dp,
+): CandyIndication {
+    val color = MiuixTheme.colorScheme.onBackground
+    val dark = LocalDarkTheme.current
+    val motionEnabled = rememberMotionEnabled()
+    return remember(color, dark, motionEnabled, insetX, insetY, cornerRadius) {
+        CandyIndication(
+            color = color,
+            maxAlpha = pressTint(dark),
+            animated = motionEnabled,
+            insetX = insetX,
+            insetY = insetY,
+            cornerRadius = cornerRadius,
+        )
     }
 }
 

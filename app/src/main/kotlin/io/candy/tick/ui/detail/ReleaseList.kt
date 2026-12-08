@@ -896,15 +896,17 @@ private fun OtherAssetsList(
     ) {
         assets.forEachIndexed { idx, asset ->
             if (idx > 0) SectionDivider(Modifier.padding(horizontal = 8.dp))
-            val (pressSrc, pressColor) = rememberRowPressTint()
+            val assetIndication = io.candy.tick.ui.common.rememberInsetRowIndication(
+                cornerRadius = CandyRadius.Inner,
+                insetX = 0.dp,
+                insetY = 2.dp,
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(CandyRadius.Inner))
-                    .background(pressColor)
                     .clickable(
-                        interactionSource = pressSrc,
-                        indication = null,
+                        interactionSource = null,
+                        indication = assetIndication,
                         role = Role.Button,
                         onClickLabel = stringResource(R.string.open_in_browser),
                         onClick = { onOpenAsset(asset) },
@@ -961,8 +963,8 @@ private fun AssetRow(
     val selection = if (selectable) {
         val (pressSrc, pressColor) = rememberRowPressTint()
         Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(pressColor, RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(CandyRadius.Inner))
+            .background(pressColor, RoundedCornerShape(CandyRadius.Inner))
             .selectable(
                 selected = selected,
                 role = Role.RadioButton,

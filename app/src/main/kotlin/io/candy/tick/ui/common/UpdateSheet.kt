@@ -741,7 +741,7 @@ private fun UpdateChangelogSkeleton(modifier: Modifier = Modifier) {
         modifier.semantics { contentDescription = loadingDesc },
     ) {
         val color = base.copy(alpha = pulse?.value ?: staticAlpha)
-        val radius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx())
+        val radius = androidx.compose.ui.geometry.CornerRadius(CandyRadius.Compact.toPx())
         val heading = 14.dp.toPx()
         val line = 10.dp.toPx()
         val gap = 11.dp.toPx()

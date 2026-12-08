@@ -1135,7 +1135,7 @@ private fun ReadmeInlineSkeleton(
     val pulse = if (animated) io.candy.tick.ui.common.rememberSkeletonPulseState() else null
     androidx.compose.foundation.Canvas(modifier) {
         val color = base.copy(alpha = pulse?.value ?: staticAlpha)
-        val radius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx())
+        val radius = androidx.compose.ui.geometry.CornerRadius(CandyRadius.Compact.toPx())
         val heading = 18.dp.toPx()
         val body = 11.dp.toPx()
         val gap = 11.dp.toPx()

@@ -184,7 +184,7 @@ private fun CacheCategoryRow(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(11.dp))
+                .clip(RoundedCornerShape(CandyRadius.Inner))
                 .background(badgeBg),
             contentAlignment = Alignment.Center,
         ) {
@@ -421,8 +421,8 @@ private fun ActionSourceCard(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val cardShape = RoundedCornerShape(CandyRadius.Card)
-    val badgeShape = RoundedCornerShape(CandyRadius.Control)
+    val cardShape = RoundedCornerShape(CandyRadius.Control)
+    val badgeShape = RoundedCornerShape(CandyRadius.Inner)
     val cardBg = io.candy.tick.ui.common.sheetCardColor()
     val (press, pressColor) = io.candy.tick.ui.common.rememberRowPressTint(surface = cardBg)
     Column(
