@@ -541,7 +541,7 @@
     <string name="store_settings_excluded_short">%1$d</string>
     <string name="store_settings_none">None</string>
     <string name="store_settings_excluded_empty">No excluded apps</string>
-    <string name="store_settings_excluded_empty_desc">Tap “Exclude this app” in an app’s update details</string>
+    <string name="store_settings_excluded_empty_desc">Exclude apps from update details</string>
     <string name="store_settings_restore">Restore</string>
     <string name="store_settings_restore_all">Restore all</string>
     <plurals name="store_settings_restored_all_toast">

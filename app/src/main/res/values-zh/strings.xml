@@ -518,7 +518,7 @@
     <string name="store_settings_excluded_short">%1$d 个</string>
     <string name="store_settings_none">无</string>
     <string name="store_settings_excluded_empty">暂无已排除的应用</string>
-    <string name="store_settings_excluded_empty_desc">在应用详情中点「排除此应用」即可移出检查</string>
+    <string name="store_settings_excluded_empty_desc">在应用详情中点「排除此应用」</string>
     <string name="store_settings_restore">恢复</string>
     <string name="store_settings_restore_all">全部恢复</string>
     <plurals name="store_settings_restored_all_toast">

@@ -85,16 +85,21 @@ fun MeteredDownloadConfirmSheet(
                 style = MiuixTheme.textStyles.body2,
                 color = scheme.onSurfaceContainerVariant,
             )
-            PrimaryButton(
-                text = stringResource(R.string.store_metered_continue),
-                onClick = onConfirm,
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-            )
-            SecondaryButton(
-                text = stringResource(R.string.cancel),
-                onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth(),
-            )
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PrimaryButton(
+                    text = stringResource(R.string.store_metered_continue),
+                    onClick = onConfirm,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                SecondaryButton(
+                    text = stringResource(R.string.cancel),
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }

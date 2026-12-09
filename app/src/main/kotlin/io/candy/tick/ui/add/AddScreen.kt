@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -624,10 +625,25 @@ internal fun RepoResultCard(
 @Composable
 private fun RankBadge(rank: Int) {
     val scheme = MiuixTheme.colorScheme
-    val (bg, fg, weight) = when (rank) {
-        1 -> Triple(scheme.primary, scheme.onPrimary, FontWeight.SemiBold)
-        2, 3 -> Triple(scheme.primaryContainer, scheme.onPrimaryContainer, FontWeight.SemiBold)
-        else -> Triple(scheme.surfaceContainerHigh, scheme.onBackgroundVariant, FontWeight.Medium)
+    val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
+    val shape = RoundedCornerShape(CandyRadius.Badge)
+    val medal = when (rank) {
+        1 -> if (dark) io.candy.tick.ui.theme.RankFirstDark else io.candy.tick.ui.theme.RankFirstLight
+        2 -> if (dark) io.candy.tick.ui.theme.RankSecondDark else io.candy.tick.ui.theme.RankSecondLight
+        3 -> if (dark) io.candy.tick.ui.theme.RankThirdDark else io.candy.tick.ui.theme.RankThirdLight
+        else -> null
+    }
+    val fg = medal?.content ?: scheme.onBackgroundVariant
+    val weight = if (medal != null) FontWeight.SemiBold else FontWeight.Medium
+    val bgModifier = if (medal != null) {
+        Modifier
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(medal.top, medal.bottom)), shape)
+            .border(CandyStroke.Hairline, medal.border, shape)
+    } else {
+        Modifier
+            .clip(shape)
+            .background(scheme.surfaceContainerHigh, shape)
     }
     Text(
         text = "#$rank",
@@ -637,9 +653,6 @@ private fun RankBadge(rank: Int) {
         ),
         color = fg,
         textAlign = TextAlign.Center,
-        modifier = Modifier
-            .clip(RoundedCornerShape(CandyRadius.Badge))
-            .background(bg)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+        modifier = bgModifier.padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }

@@ -132,6 +132,17 @@ val StatusLowDark = StatusColors(Color(0xFFF59A57), Color(0xFF302119), Color(0xF
 val StatusAbandonedDark = StatusColors(DarkError, Color(0xFF331D22), Color(0xFFF59BA2))
 val StatusArchivedDark = StatusColors(DarkTextTertiary, DarkSurfaceHigh, DarkTextSecondary)
 
+// ── 发现页排行榜 #1 / #2 / #3 纯正金属金/银/铜徽章色（极轻顶光渐变 + 0.5dp 细边，去蓝银/粉铜偏色，全对 ≥ 5.8:1 WCAG AA）──
+data class RankBadgeColors(val top: Color, val bottom: Color, val border: Color, val content: Color)
+
+val RankFirstLight = RankBadgeColors(Color(0xFFFDF0C4), Color(0xFFF7DF9B), Color(0xFFDFBA5D), Color(0xFF7A4B00))  // 香槟暖金
+val RankSecondLight = RankBadgeColors(Color(0xFFF0F1F4), Color(0xFFDCDFE5), Color(0xFFB6BCC7), Color(0xFF343942)) // 纯正冷银
+val RankThirdLight = RankBadgeColors(Color(0xFFF5E1CE), Color(0xFFE7C8AA), Color(0xFFCE9D72), Color(0xFF763E16))  // 暖古铜
+
+val RankFirstDark = RankBadgeColors(Color(0xFF433414), Color(0xFF31250D), Color(0xFF785E24), Color(0xFFF7CB5C))   // 深锻金
+val RankSecondDark = RankBadgeColors(Color(0xFF3A3E47), Color(0xFF2B2F37), Color(0xFF5C626E), Color(0xFFE5E8EE))  // 深冷银
+val RankThirdDark = RankBadgeColors(Color(0xFF402A1B), Color(0xFF2E1E13), Color(0xFF704A30), Color(0xFFE8A574))   // 深古铜
+
 // ── 仓库字母头像（低眩光矿物色调，渐变两端对白字均 ≥ 4.5:1 WCAG AA）──
 val AvatarPalette = listOf(
     Color(0xFF2558D4) to Color(0xFF1B41A3), // 矿物钴蓝

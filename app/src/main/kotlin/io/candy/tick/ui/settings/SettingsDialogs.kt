@@ -39,12 +39,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +61,7 @@ import io.candy.tick.ui.common.TextFieldActionButton
 import io.candy.tick.ui.common.refreshRotation
 import io.candy.tick.ui.common.relTimeUntilString
 import io.candy.tick.ui.common.rememberMotionEnabled
+import io.candy.tick.ui.common.tilePressScrim
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
@@ -159,6 +163,12 @@ private fun CacheCategoryRow(
     val scheme = MiuixTheme.colorScheme
     val motionEnabled = rememberMotionEnabled()
     val hasItems = !scanning && bytes > 0L
+    val isEmpty = !scanning && bytes == 0L
+    val rowAlpha by animateFloatAsState(
+        targetValue = if (isEmpty) 0.62f else 1f,
+        animationSpec = if (motionEnabled) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
+        label = "cacheRowAlpha",
+    )
     val badgeBg by androidx.compose.animation.animateColorAsState(
         targetValue = if (hasItems) scheme.primaryContainer else scheme.surfaceContainerHigh,
         animationSpec = if (motionEnabled) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
@@ -169,6 +179,11 @@ private fun CacheCategoryRow(
         animationSpec = if (motionEnabled) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
         label = "cacheRowBadgeTint",
     )
+    val titleColor by androidx.compose.animation.animateColorAsState(
+        targetValue = if (isEmpty) scheme.onSurfaceContainerVariant else scheme.onSurface,
+        animationSpec = if (motionEnabled) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
+        label = "cacheRowTitleColor",
+    )
     val sizeText = when {
         scanning -> "—"
         bytes == 0L -> stringResource(R.string.settings_cache_none)
@@ -177,6 +192,7 @@ private fun CacheCategoryRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .alpha(rowAlpha)
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -202,7 +218,7 @@ private fun CacheCategoryRow(
             Text(
                 text = title,
                 style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
-                color = scheme.onSurface,
+                color = titleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -215,7 +231,7 @@ private fun CacheCategoryRow(
             )
         }
         AnimatedContent(
-            targetState = sizeText to hasItems,
+            targetState = Triple(sizeText, hasItems, isEmpty),
             contentAlignment = Alignment.CenterEnd,
             transitionSpec = {
                 statusTextTransition(
@@ -226,16 +242,32 @@ private fun CacheCategoryRow(
                 )
             },
             label = "cacheCategorySize",
-        ) { (shownText, shownHasItems) ->
-            Text(
-                text = shownText,
-                style = MiuixTheme.textStyles.body2.copy(
-                    fontWeight = if (shownHasItems) FontWeight.SemiBold else FontWeight.Medium,
-                    fontFeatureSettings = "tnum",
-                ),
-                color = if (shownHasItems) scheme.onSurface else scheme.onSurfaceContainerVariant,
-                maxLines = 1,
-            )
+        ) { (shownText, shownHasItems, shownIsEmpty) ->
+            if (shownIsEmpty) {
+                val emptyBadgeShape = RoundedCornerShape(CandyRadius.Badge)
+                Text(
+                    text = shownText,
+                    style = MiuixTheme.textStyles.footnote2.copy(
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    color = scheme.onSurfaceContainerVariant,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(emptyBadgeShape)
+                        .background(scheme.surfaceContainerHigh, emptyBadgeShape)
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+            } else {
+                Text(
+                    text = shownText,
+                    style = MiuixTheme.textStyles.body2.copy(
+                        fontWeight = if (shownHasItems) FontWeight.SemiBold else FontWeight.Medium,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = if (shownHasItems) scheme.onSurface else scheme.onSurfaceContainerVariant,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -251,7 +283,8 @@ internal data class SheetActionItem(
 )
 
 /**
- * 通用操作宫格浮层：统一承载 2~3 列极简动作卡 + 底部说明，预留可选 footerContent 槽位给次级操作。
+ * 通用动作磁贴浮层：采用与「应用语言」同源的无外框 56dp 独立圆角磁贴（无常驻选中环）+ 底部说明，
+ * 预留可选 footerContent 槽位给次级操作（如崩溃日志清空）。
  */
 @Composable
 internal fun ActionGridSheet(
@@ -267,20 +300,20 @@ internal fun ActionGridSheet(
         title = title,
         onDismissRequest = onDismiss,
     ) {
-        val spacing = if (actions.size >= 3) 8.dp else 10.dp
+        val rowHorizontalPadding = if (actions.size <= 2) 36.dp else 20.dp
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = 8.dp, bottom = 16.dp),
+                .padding(top = 6.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(IntrinsicSize.Max),
-                horizontalArrangement = Arrangement.spacedBy(spacing),
+                    .height(IntrinsicSize.Max)
+                    .padding(horizontal = rowHorizontalPadding),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 actions.forEach { item ->
                     ActionSourceCard(
@@ -297,15 +330,20 @@ internal fun ActionGridSheet(
                     style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
                     color = MiuixTheme.colorScheme.onSurfaceContainerVariant,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                 )
             }
-            footerContent?.invoke(this)
+            if (footerContent != null) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    content = footerContent,
+                )
+            }
         }
     }
 }
 
-/** 导出去向选择浮层（本地文件 / 剪贴板 / 分享）：三列极简卡片 + 底部格式说明 */
+/** 导出去向选择浮层（本地文件 / 剪贴板 / 分享）：三列独立磁贴 + 底部格式说明 */
 @Composable
 internal fun ExportDestinationDialog(
     show: Boolean,
@@ -327,7 +365,7 @@ internal fun ExportDestinationDialog(
     )
 }
 
-/** 导入来源选择浮层（本地文件 / 剪贴板）：两列极简卡片 + 底部格式说明，与导出浮层同源 */
+/** 导入来源选择浮层（本地文件 / 剪贴板）：两列独立磁贴 + 底部格式说明，与导出浮层同源 */
 @Composable
 internal fun ImportSourceDialog(
     show: Boolean,
@@ -421,46 +459,51 @@ private fun ActionSourceCard(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val cardShape = RoundedCornerShape(CandyRadius.Control)
-    val badgeShape = RoundedCornerShape(CandyRadius.Inner)
-    val cardBg = io.candy.tick.ui.common.sheetCardColor()
-    val (press, pressColor) = io.candy.tick.ui.common.rememberRowPressTint(surface = cardBg)
+    val hitShape = RoundedCornerShape(CandyRadius.Card)
+    val tileShape = RoundedCornerShape(14.dp)
+    val tileBg = io.candy.tick.ui.common.sheetTileColor()
+    val press = io.candy.tick.ui.common.rememberTilePressState()
     Column(
         modifier = modifier
-            .clip(cardShape)
-            .background(pressColor, cardShape)
-            .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetCardBorderColor(), cardShape)
+            .clip(hitShape)
+            .background(press.focusBackground)
             .clickable(
-                interactionSource = press,
+                interactionSource = press.interactionSource,
                 indication = null,
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = 6.dp, vertical = 16.dp),
+            .padding(vertical = 6.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(9.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
-                .clip(badgeShape)
-                .background(scheme.primaryContainer),
+                .graphicsLayer {
+                    scaleX = press.tileScale
+                    scaleY = press.tileScale
+                }
+                .size(56.dp)
+                .clip(tileShape)
+                .background(tileBg, tileShape)
+                .tilePressScrim(press)
+                .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetCardBorderColor(), tileShape)
+                .clearAndSetSemantics {},
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = ImageVector.vectorResource(iconRes),
                 contentDescription = null,
-                tint = scheme.onPrimaryContainer,
+                tint = scheme.onSurface,
                 modifier = Modifier.size(22.dp),
             )
         }
         Text(
             text = title,
-            style = MiuixTheme.textStyles.body2.copy(
-                fontWeight = FontWeight.Medium,
+            style = io.candy.tick.ui.theme.LabelStrongStyle.copy(
                 lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
             ),
-            color = scheme.onSurface,
+            color = scheme.onSurfaceContainer.copy(alpha = scheme.onSurfaceContainer.alpha * press.labelAlpha),
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,

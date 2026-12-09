@@ -107,19 +107,24 @@ internal fun DetailConfirmationSheet(
             Text(
                 text = message,
                 style = MiuixTheme.textStyles.body2,
-                color = scheme.onBackgroundVariant,
+                color = scheme.onSurfaceContainerVariant,
             )
-            // 与导入弹层同构：主上副下、全宽竖排（dialog 式右对齐小按钮不属于 sheet 体系）
-            if (destructive) {
-                io.candy.tick.ui.common.DangerButton(text = confirmText, onClick = onConfirm, modifier = Modifier.fillMaxWidth())
-            } else {
-                io.candy.tick.ui.common.PrimaryButton(text = confirmText, onClick = onConfirm, modifier = Modifier.fillMaxWidth())
-            }
-            io.candy.tick.ui.common.SecondaryButton(
-                text = stringResource(R.string.action_cancel),
-                onClick = onDismiss,
+            // 主上副下、全宽竖排；按钮组内距 8dp 与上方正文 12dp 区分层次
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-            )
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (destructive) {
+                    io.candy.tick.ui.common.DangerButton(text = confirmText, onClick = onConfirm, modifier = Modifier.fillMaxWidth())
+                } else {
+                    io.candy.tick.ui.common.PrimaryButton(text = confirmText, onClick = onConfirm, modifier = Modifier.fillMaxWidth())
+                }
+                io.candy.tick.ui.common.SecondaryButton(
+                    text = stringResource(R.string.action_cancel),
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }

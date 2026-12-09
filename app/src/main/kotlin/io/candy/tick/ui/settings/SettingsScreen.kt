@@ -745,12 +745,14 @@ fun SettingsScreen(
         }
     }
 
+    val dismissFrequency = io.candy.tick.ui.common.rememberDelayedDismiss(showFrequencySheet) {
+        showFrequencySheet = false
+    }
     SyncFrequencyPickerSheet(
         show = showFrequencySheet,
         selected = state.settings.syncFrequency,
         onSelect = { freq ->
-            vm.setSyncFrequency(freq)
-            showFrequencySheet = false
+            dismissFrequency { vm.setSyncFrequency(freq) }
         },
         onDismiss = { showFrequencySheet = false },
     )
@@ -765,12 +767,14 @@ fun SettingsScreen(
             }
         }
     }
+    val dismissTheme = io.candy.tick.ui.common.rememberDelayedDismiss(showThemeSheet) {
+        showThemeSheet = false
+    }
     ThemeModePickerSheet(
         show = showThemeSheet,
         selected = pendingThemeMode ?: state.settings.themeMode,
         onSelect = { mode ->
-            pendingThemeMode = mode.takeIf { it != state.settings.themeMode }
-            showThemeSheet = false
+            dismissTheme { pendingThemeMode = mode.takeIf { it != state.settings.themeMode } }
         },
         onDismiss = {
             pendingThemeMode = null
@@ -784,15 +788,20 @@ fun SettingsScreen(
         },
     )
 
+    val dismissIcon = io.candy.tick.ui.common.rememberDelayedDismiss(showIconSheet) {
+        showIconSheet = false
+    }
     AppIconPickerSheet(
         show = showIconSheet,
         selected = state.settings.appIconMode,
         onSelect = { mode ->
-            showIconSheet = false
-            if (mode == state.settings.appIconMode) return@AppIconPickerSheet
-            // 仅落盘偏好并提示，实际组件切换延迟到退回后台时执行（避免前台禁用 alias 触发系统杀进程）
-            vm.setAppIconMode(mode)
-            Feedback.show(resources.getString(R.string.app_icon_switched))
+            dismissIcon {
+                if (mode != state.settings.appIconMode) {
+                    // 仅落盘偏好并提示，实际组件切换延迟到退回后台时执行（避免前台禁用 alias 触发系统杀进程）
+                    vm.setAppIconMode(mode)
+                    Feedback.show(resources.getString(R.string.app_icon_switched))
+                }
+            }
         },
         onDismiss = { showIconSheet = false },
     )
@@ -807,12 +816,14 @@ fun SettingsScreen(
             }
         }
     }
+    val dismissLanguage = io.candy.tick.ui.common.rememberDelayedDismiss(showLanguageSheet) {
+        showLanguageSheet = false
+    }
     LanguagePickerSheet(
         show = showLanguageSheet,
         selected = pendingLanguage ?: state.settings.language,
         onSelect = { lang ->
-            pendingLanguage = lang.takeIf { it != state.settings.language }
-            showLanguageSheet = false
+            dismissLanguage { pendingLanguage = lang.takeIf { it != state.settings.language } }
         },
         onDismiss = {
             pendingLanguage = null
@@ -826,6 +837,9 @@ fun SettingsScreen(
         },
     )
 
+    val dismissMetered = io.candy.tick.ui.common.rememberDelayedDismiss(showMeteredSheet) {
+        showMeteredSheet = false
+    }
     CandySheet(
         show = showMeteredSheet,
         title = stringResource(R.string.store_metered_title),
@@ -840,7 +854,8 @@ fun SettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(top = 4.dp, bottom = 16.dp),
         ) {
             for ((policy, labelRes, descRes) in options) {
                 OptionRow(
@@ -848,12 +863,10 @@ fun SettingsScreen(
                     summary = stringResource(descRes),
                     selected = state.settings.storePrefs.meteredDownloadPolicy == policy,
                     onClick = {
-                        showMeteredSheet = false
-                        vm.setMeteredDownloadPolicy(policy)
+                        dismissMetered { vm.setMeteredDownloadPolicy(policy) }
                     },
                 )
             }
-            Spacer(Modifier.size(16.dp))
         }
     }
 

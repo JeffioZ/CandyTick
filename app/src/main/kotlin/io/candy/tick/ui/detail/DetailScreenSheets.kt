@@ -68,31 +68,62 @@ internal fun ReadmeDownloadSheet(
                     .padding(top = 4.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                top.yukonga.miuix.kmp.basic.Text(
-                    text = active.fileName,
-                    style = io.candy.tick.ui.theme.MonoTokenStyle,
-                    color = scheme.onBackgroundVariant,
-                    maxLines = 2,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                val fileCardShape = RoundedCornerShape(CandyRadius.Control)
+                val badgeShape = RoundedCornerShape(CandyRadius.Inner)
+                androidx.compose.foundation.layout.Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(fileCardShape)
+                        .background(io.candy.tick.ui.common.sheetCardColor(), fileCardShape)
+                        .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetCardBorderColor(), fileCardShape)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(badgeShape)
+                            .background(scheme.surfaceContainerHigh, badgeShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_package),
+                            contentDescription = null,
+                            tint = scheme.onSurfaceContainerVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = active.fileName,
+                        style = io.candy.tick.ui.theme.MonoTokenStyle,
+                        color = scheme.onSurfaceContainer,
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 val actionsEnabled = download != null
                 if (allowInAppDownload) {
-                    io.candy.tick.ui.common.PrimaryButton(
-                        text = stringResource(R.string.readme_download_via_app),
-                        leadingIcon = R.drawable.ic_download,
-                        onClick = { onDownloadInApp(active) },
-                        enabled = actionsEnabled,
+                    androidx.compose.foundation.layout.Column(
                         modifier = Modifier.fillMaxWidth(),
-                    )
-                    io.candy.tick.ui.common.SecondaryButton(
-                        text = stringResource(R.string.readme_download_via_browser),
-                        leadingIcon = R.drawable.ic_external_link,
-                        onClick = { onOpenInBrowser(active) },
-                        enabled = actionsEnabled,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        io.candy.tick.ui.common.PrimaryButton(
+                            text = stringResource(R.string.readme_download_via_app),
+                            leadingIcon = R.drawable.ic_download,
+                            onClick = { onDownloadInApp(active) },
+                            enabled = actionsEnabled,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        io.candy.tick.ui.common.SecondaryButton(
+                            text = stringResource(R.string.readme_download_via_browser),
+                            leadingIcon = R.drawable.ic_external_link,
+                            onClick = { onOpenInBrowser(active) },
+                            enabled = actionsEnabled,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 } else {
                     io.candy.tick.ui.common.PrimaryButton(
                         text = stringResource(R.string.readme_download_via_browser),

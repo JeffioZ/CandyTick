@@ -43,6 +43,7 @@ import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.DarkWindowDimming
 import io.candy.tick.ui.theme.LightWindowDimming
 import io.candy.tick.ui.theme.LocalDarkTheme
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.squircle.addSquircleRect
 import top.yukonga.miuix.kmp.squircle.isSquircleEnabled
@@ -57,6 +58,17 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun sheetCardColor(): Color {
     val scheme = MiuixTheme.colorScheme
     return if (LocalDarkTheme.current) scheme.surfaceContainer else scheme.background
+}
+
+/**
+ * 浮层内独立图形磁贴底色（应用语言 / 同步频率 / 导入导出等 56dp 无外框图标磁贴统一复用）：
+ * - 深色模式 L3 浮层（`#252A34`）上用 L1（`#171A20`）拉开明度差；
+ * - 浅色模式 L3 浮层（`#FFFFFF`）上用 L2（`#EAEFF5`）拉开明度差。
+ */
+@Composable
+internal fun sheetTileColor(): Color {
+    val scheme = MiuixTheme.colorScheme
+    return if (LocalDarkTheme.current) scheme.surfaceContainer else scheme.surfaceContainerHigh
 }
 
 /** 浮层内无底块可点项（如可视化选择器的外框）的静止底色：与 L3 浮层同底 */
@@ -94,6 +106,39 @@ internal fun sheetSelectedRowBorderColor(): Color {
 internal fun sheetSelectedAccentColor(): Color {
     val scheme = MiuixTheme.colorScheme
     return if (LocalDarkTheme.current) scheme.primaryVariant else scheme.onPrimaryContainer
+}
+
+/**
+ * 浮层被动关闭确认拍（状态选择型浮层与「全部恢复」统一使用）：
+ * 点击后先执行 [onConfirmAction] 让选中环/按钮反馈在眼前亮出 [delayMillis]（默认 110ms），
+ * 再触发 [onDismiss] 优雅收起浮层；内置防连点锁，低动效模式 0ms 直关。
+ */
+@Composable
+internal fun rememberDelayedDismiss(
+    show: Boolean,
+    delayMillis: Long = 110L,
+    onDismiss: () -> Unit,
+): ((() -> Unit) -> Unit) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val motionEnabled = rememberMotionEnabled()
+    val latestOnDismiss by rememberUpdatedState(onDismiss)
+    var dismissing by remember(show) { mutableStateOf(false) }
+    return remember(show, motionEnabled, delayMillis, scope) {
+        { onConfirmAction ->
+            if (!dismissing) {
+                dismissing = true
+                onConfirmAction()
+                if (motionEnabled && delayMillis > 0L) {
+                    scope.launch {
+                        kotlinx.coroutines.delay(delayMillis)
+                        latestOnDismiss()
+                    }
+                } else {
+                    latestOnDismiss()
+                }
+            }
+        }
+    }
 }
 
 private val ListTopEdgeFeatherHeight = 20.dp

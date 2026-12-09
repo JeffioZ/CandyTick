@@ -110,26 +110,31 @@ internal fun StorageStatusHost(store: AppStateStore, content: @Composable () -> 
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 text = stringResource(R.string.save_failed_hint),
                 style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onBackgroundVariant,
+                color = MiuixTheme.colorScheme.onSurfaceContainerVariant,
             )
-            PrimaryButton(
-                text = stringResource(R.string.retry),
-                onClick = retry,
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                enabled = pending && !minimized,
-                busyText = if (retrying) stringResource(R.string.save_retrying) else null,
-            )
-            SecondaryButton(
-                text = stringResource(R.string.save_retry_later),
-                onClick = { minimized = true },
-                modifier = Modifier.fillMaxWidth(),
-            )
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PrimaryButton(
+                    text = stringResource(R.string.retry),
+                    onClick = retry,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = pending && !minimized,
+                    busyText = if (retrying) stringResource(R.string.save_retrying) else null,
+                )
+                SecondaryButton(
+                    text = stringResource(R.string.save_retry_later),
+                    onClick = { minimized = true },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }

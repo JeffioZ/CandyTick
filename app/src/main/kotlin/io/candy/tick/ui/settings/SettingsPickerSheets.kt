@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -41,7 +42,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.candy.tick.R
 import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.common.TilePressTone
 import io.candy.tick.ui.common.rememberMotionEnabled
+import io.candy.tick.ui.common.rememberTilePressState
+import io.candy.tick.ui.common.tilePressScrim
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalDarkTheme
 import top.yukonga.miuix.kmp.basic.Icon
@@ -53,12 +57,10 @@ private val VisualThumbCorner = 14.dp
 private val VisualRingPadding = 5.dp
 private val VisualRingCorner = VisualThumbCorner + VisualRingPadding
 
-// 可视化缩略图底色：深色用 L1(#171A20) 与 L3(#252A34) 拉开明度差，浅色用 L2(#EAEFF5) 与 L3(#FFFFFF) 拉开明度差
+// 可视化缩略图底色：统一复用 CandySheet.sheetTileColor()
 @Composable
-private fun visualPickerTileColor(): androidx.compose.ui.graphics.Color {
-    val scheme = MiuixTheme.colorScheme
-    return if (LocalDarkTheme.current) scheme.surfaceContainer else scheme.surfaceContainerHigh
-}
+private fun visualPickerTileColor(): androidx.compose.ui.graphics.Color =
+    io.candy.tick.ui.common.sheetTileColor()
 
 /** 桌面图标三档可视化选择弹层：3 枚通透大图标 + 外呼吸选中环（跟随系统垂直正中对称双拼） */
 @Composable
@@ -87,18 +89,21 @@ internal fun AppIconPickerSheet(
                     label = stringResource(R.string.app_icon_system),
                     selected = selected == io.candy.tick.data.model.AppIconMode.SYSTEM,
                     onClick = { onSelect(io.candy.tick.data.model.AppIconMode.SYSTEM) },
+                    pressTone = TilePressTone.SPLIT,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 ) { AppIconThumbnail(io.candy.tick.data.model.AppIconMode.SYSTEM) }
                 VisualPickerOption(
                     label = stringResource(R.string.app_icon_light),
                     selected = selected == io.candy.tick.data.model.AppIconMode.LIGHT,
                     onClick = { onSelect(io.candy.tick.data.model.AppIconMode.LIGHT) },
+                    pressTone = TilePressTone.LIGHT,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 ) { AppIconThumbnail(io.candy.tick.data.model.AppIconMode.LIGHT) }
                 VisualPickerOption(
                     label = stringResource(R.string.app_icon_dark),
                     selected = selected == io.candy.tick.data.model.AppIconMode.DARK,
                     onClick = { onSelect(io.candy.tick.data.model.AppIconMode.DARK) },
+                    pressTone = TilePressTone.DARK,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 ) { AppIconThumbnail(io.candy.tick.data.model.AppIconMode.DARK) }
             }
@@ -135,18 +140,21 @@ internal fun ThemeModePickerSheet(
                     label = stringResource(R.string.theme_mode_system),
                     selected = selected == io.candy.tick.data.model.ThemeMode.SYSTEM,
                     onClick = { onSelect(io.candy.tick.data.model.ThemeMode.SYSTEM) },
+                    pressTone = TilePressTone.SPLIT,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 ) { ThemeModeThumbnail(io.candy.tick.data.model.ThemeMode.SYSTEM) }
                 VisualPickerOption(
                     label = stringResource(R.string.theme_mode_light),
                     selected = selected == io.candy.tick.data.model.ThemeMode.LIGHT,
                     onClick = { onSelect(io.candy.tick.data.model.ThemeMode.LIGHT) },
+                    pressTone = TilePressTone.LIGHT,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 ) { ThemeModeThumbnail(io.candy.tick.data.model.ThemeMode.LIGHT) }
                 VisualPickerOption(
                     label = stringResource(R.string.theme_mode_dark),
                     selected = selected == io.candy.tick.data.model.ThemeMode.DARK,
                     onClick = { onSelect(io.candy.tick.data.model.ThemeMode.DARK) },
+                    pressTone = TilePressTone.DARK,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 ) { ThemeModeThumbnail(io.candy.tick.data.model.ThemeMode.DARK) }
             }
@@ -366,6 +374,7 @@ private fun VisualPickerOption(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    pressTone: TilePressTone = TilePressTone.AUTO,
     thumbnail: @Composable () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -387,16 +396,14 @@ private fun VisualPickerOption(
         animationSpec = if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),
         label = "visualPickerLabel",
     )
-    val (press, pressColor) = io.candy.tick.ui.common.rememberRowPressTint(
-        surface = io.candy.tick.ui.common.sheetInteractiveBaseColor(),
-    )
+    val press = rememberTilePressState(pressTone)
     Column(
         modifier = modifier
             .clip(hitShape)
-            .background(pressColor)
+            .background(press.focusBackground)
             .selectable(
                 selected = selected,
-                interactionSource = press,
+                interactionSource = press.interactionSource,
                 indication = null,
                 role = Role.RadioButton,
                 onClick = onClick,
@@ -408,18 +415,28 @@ private fun VisualPickerOption(
         // 外圈 2dp 主题主色选中环 + 3dp 呼吸缝（与桌面图标选择器共用）
         androidx.compose.foundation.layout.Box(
             modifier = Modifier
+                .graphicsLayer {
+                    scaleX = press.tileScale
+                    scaleY = press.tileScale
+                }
                 .border(2.dp, ringColor, ringShape)
                 .padding(VisualRingPadding),
             contentAlignment = Alignment.Center,
         ) {
-            thumbnail()
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(VisualThumbCorner))
+                    .tilePressScrim(press),
+            ) {
+                thumbnail()
+            }
         }
         Text(
             text = label,
             style = io.candy.tick.ui.theme.LabelStrongStyle.copy(
                 lineBreak = LineBreak.Heading,
             ),
-            color = labelColor,
+            color = labelColor.copy(alpha = labelColor.alpha * press.labelAlpha),
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
