@@ -55,7 +55,7 @@ Sort five ways — recent activity, available updates, activity level, and more 
     </tr>
     <tr>
       <td>📲&nbsp;<b>Update apps</b></td>
-      <td>Track updates via GitHub releases or multiple app stores with version comparison, signature verification, APK &amp; split-bundle installs, and built-in self-updates.</td>
+      <td>Track updates via GitHub releases or multiple app stores (OEM, community, and F-Droid / IzzyOnDroid) with version comparison, signature verification, source priority ordering, installed-app filtering/sorting and ignore lists, APK &amp; split-bundle installs, and built-in self-updates.</td>
     </tr>
     <tr>
       <td>🔔&nbsp;<b>Notifications</b></td>
@@ -71,7 +71,7 @@ Sort five ways — recent activity, available updates, activity level, and more 
     </tr>
     <tr>
       <td>🎨&nbsp;<b>Appearance</b></td>
-      <td>Light, dark, or system theme, Android 12+ dynamic color, three switchable launcher icons, and English / Chinese support.</td>
+      <td>Light, dark, or system theme, Android 12+ dynamic color, switchable light / dark / system launcher icon, and English / Chinese support.</td>
     </tr>
   </tbody>
 </table>
@@ -80,7 +80,7 @@ Sort five ways — recent activity, available updates, activity level, and more 
 
 CandyTick requires no account and stores your subscriptions locally on your phone. The GitHub API allows up to 60 anonymous requests per hour; adding a [GitHub token](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) in Settings typically raises that limit to 5,000 per hour (tokens are encrypted locally and excluded from backups and exports).
 
-When checking for app updates, CandyTick sends the package names of the apps it checks to the online stores you enable; some stores also receive details such as the installed app version and your phone model. For F-Droid and IzzyOnDroid, CandyTick downloads the app catalog and compares versions on your phone.
+When checking for app updates, CandyTick reads your installed app list locally to match repositories and compare versions (without collecting unrelated analytics) and sends the package names of the apps it checks to the online stores you enable; some stores also receive details such as the installed app version and your phone model. For F-Droid and IzzyOnDroid, CandyTick downloads the app catalog and compares versions on your phone.
 
 Translation is off by default. Only after you configure your own OpenAI-compatible API key in Settings and turn translation on does CandyTick send text on the current page to your chosen endpoint (API keys are encrypted locally via AndroidKeyStore and excluded from backups and exports).
 
@@ -90,7 +90,7 @@ Translation is off by default. Only after you configure your own OpenAI-compatib
 2. Switch to the **Discover** tab at the bottom (or tap the add button on the empty home screen), then paste a GitHub repository URL (such as `JeffioZ/CandyTick`), enter a name, or search by keyword.
 3. Check the repository in the preview and tap **Add repository**.
 
-Want updates for a specific app? Add its GitHub repository — CandyTick links apps with matching names and lets you know when a new version lands.
+Want updates for a specific app? Add its GitHub repository — CandyTick links apps with matching names and lets you know when a new version lands. To check updates across all your installed apps, switch to the **Stores** tab at the bottom (or enable it under **Settings → Installed app updates**).
 
 ## 📚 More
 

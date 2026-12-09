@@ -36,7 +36,7 @@ CandyTick 是一款专注 Android 原生移动端体验的**仓库版本追踪�
 ## Capabilities and Constraints
 
 - **核心路由与导航结构（Navigation 3 `AppNavHost` + `HomeShellScreen`）：**
-  - `HomeShellScreen` 承载底部导航栏（订阅 / 商店 / 发现，设置入口位于顶栏右上角）；当本机应用更新总开关关闭时，自动隐藏「商店」Tab。
+  - `HomeShellScreen` 承载底部导航栏（订阅 / 商店 / 发现 / 设置）；当本机应用更新总开关关闭时，自动隐藏「商店」Tab 收敛为三栏。
   - `RouteHome`（首页订阅列表 + 商店更新汇总入口 + 排序/多关键词搜索/置顶/滑删撤销）
   - `RouteAdd`（URL/仓库名/关键词搜索 + 热门发现与随机推荐）
   - `RouteDetail` / `RoutePreview`（仓库详情与未订阅预览：README / Releases / Commits 三 Tab）
@@ -47,7 +47,7 @@ CandyTick 是一款专注 Android 原生移动端体验的**仓库版本追踪�
 - **持续扩展边界（不可写死或删减）：**
   - `SourceProvider`（当前默认 `PROVIDER_GITHUB`，预留多代码托管平台扩展）。
   - `StoreCatalog` 与 `StoreSource` 协议层（当前接入 13 家商店，支持持续增减商店源与优先级编排）。
-  - 应用内中英文热切换（不 `recreate` Activity）、三套可切换桌面图标（`LauncherSystem` / `LauncherLight` / `LauncherDark`）、自更新链路（`SelfUpdater` + `UpdateSheet`）。
+  - 应用内中英文热切换（不 `recreate` Activity）、三档可切换桌面图标（跟随系统 `LauncherSystem` / 浅色 `LauncherLight` / 深色 `LauncherDark`）、自更新链路（`SelfUpdater` + `UpdateSheet`）。
 - **硬性技术约束：**
   - 详情页 README Tab **必须保留硬件加速 `WebView`**（严禁切换软件渲染以防 OOM/白屏，也不替换为原生 Markdown 渲染库）。
   - 统一停用实时渐进模糊与液态玻璃采样（`miuix-glass` / `miuix-blur` 的 `LayerBackdrop` 与 Chromium WebView 硬件合成层冲突会引发闪烁掉帧），全应用收敛至统一的实底表面体系。
