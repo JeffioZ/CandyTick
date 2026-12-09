@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[0.9.0-rc.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-rc.1
 [0.9.0-beta.12]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.12
 [0.9.0-beta.11]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.11
 [0.9.0-beta.10]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.10
@@ -38,6 +39,29 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [0.9.0-rc.1] - 2026-12-09
+
+### 优化
+
+- 发现页新增 4 小时 SWR 缓存与后台刷新列表项平滑动效，强化磁盘与图标缓存健壮性；收紧发现页随机推荐区与商店设置页、筛选栏、限流横幅的间距节奏与边缘光学对齐。
+- 重构本机应用更新「检查未完成」与缺应用列表权限空态：隐藏重复顶部汇总卡，按真实原因精准分流（单来源点名、多来源计数、缺权限直达系统设置并在返回后自动刷新），支持原地按钮忙碌态与「查看检查详情」直达。
+- 统一本机应用更新页视觉焦点与三页签独立手动下拉刷新：可更新、已安装、已忽略各自独立刷新本页数据（关闭外部刷新拉出多余下拉圈），检查详情浮层打开时背景静默聚焦，顶栏刷新与搜索按钮合并至固定单槽位原地平滑切换。
+- 关闭应用商店更新默认 HTTP 自动重试（单次 30 秒超时即返回），避免代理或节点异常时长时间卡顿等待。
+- 精修首页空态、滑删物理手感、末条删除过渡以及全应用描边、阴影、顶缘羽化与滚动条覆盖细节。
+
+### 修复
+
+- 修复冷启动秒进商店页首帧闪现「正在检查更新…」、点击「重试」副文案行数变化导致居中内容上下跳动、切页签复挂按钮先闪 300ms「重试」以及商店页与详情页下拉刷新时头卡与空态位移不同步的问题。
+- 修复夜间模式自适应图标、分组列表按压与卡片展开按压淡出细节。
+
+### English summary
+
+- Added 4-hour SWR caching and smooth background list-update animations on Discover, hardened disk and icon caches, and tightened spacing rhythm and optical edge alignment across Discover, Store Settings, Installed filters, and rate-limit banners.
+- Redesigned Store Updates' incomplete-check and missing app-list permission empty states: hides the duplicate summary card, shows exact failure causes (single store name, multi-store count, or direct system-settings action with automatic refresh on resume), and adds in-place busy button feedback with a direct "View check summary" link.
+- Unified loading focus and independent pull-to-refresh across all three Store tabs (Updatable, Installed, Ignored) with manual-only pull triggers, silenced background spinners while Check Summary is open, and merged the mutually exclusive Refresh/Search top-bar icons into a single in-place animated slot.
+- Disabled automatic HTTP retries for store update checks (single 30s timeout) to prevent long stalls on unreachable endpoints or proxy routes.
+- Refined Home empty state, swipe-to-delete physics, last-item delete transition, app-wide borders/shadows/edge feathers/scrollbars, night adaptive icon, and fixed cold-start loading flicker, retry subtitle vertical jump, tab-revisit 300ms busy button flicker, and pull-to-refresh parallax drift on Store and Detail empty states.
 
 ## [0.9.0-beta.12] - 2026-12-09
 
