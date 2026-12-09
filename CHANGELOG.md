@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[0.9.0-rc.2]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-rc.2
 [0.9.0-rc.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-rc.1
 [0.9.0-beta.12]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.12
 [0.9.0-beta.11]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.11
@@ -39,6 +40,28 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [0.9.0-rc.2] - 2026-12-10
+
+### 优化
+
+- 统一全站底部浮层视觉与交互节奏：导出订阅、导入订阅与崩溃日志改为与「应用语言」同源的 56dp 无外框独立磁贴，7 个磁贴浮层统一接入按磁贴自身明暗自适应极性的按压遮罩（浅色磁贴黑纱、深色磁贴白纱、双拼左右分纱）与平滑微缩放回弹，消除外层灰块闪烁。
+- 优化「已排除的应用」浮层体验：空态收进与「数据与隐私说明」同款内嵌卡并精炼中英副标题实现与单行列表等高；列表行增至 62dp 并改为中性轻胶囊「恢复」，逐个恢复采用先淡出再合拢（无裁切、离屏原子淡出）与 `1 → 0` 原地 Fade-Through 过渡；本机应用更新设置行有排除项时左侧图标保持中性色。
+- 统一状态选择型浮层（应用语言、深浅模式、桌面图标、同步频率、F-Droid 镜像源、流量下载提醒）与「全部恢复」的 `110ms` 被动关闭确认拍，避免选中态未显即收起；收口确认弹窗按钮组 `8dp` 间距、README 附件下载文件内嵌卡以及清理缓存 0 字节项的降噪与柔和「无」状态标签。
+- 发现页热门排行榜 `#1 / #2 / #3` 升级为纯正金属质感金 / 银 / 铜徽章（极轻顶光渐变 + `0.5dp` 细边），与 `#4+` 扁平冷灰和「已订阅」钴蓝徽章自然分层。
+- 统一全应用 Phosphor 线框图标风格、排序箭头翻转动画与 RTL 镜像适配。
+
+### 修复
+
+- 修复已有其他业务底部浮层打开时，全局自动更新浮层（`UpdateSheet`）并发叠层弹出产生双重遮罩的问题。
+
+### English summary
+
+- Unified bottom-sheet visual language and interaction rhythm: refactored Export, Import, and Crash Log sheets to match App Language's borderless 56dp independent tiles, and unified all 7 tile sheets with luminance-aware press scrims (dark scrim on light tiles, light scrim on dark tiles, split scrim on system-follow tiles) plus smooth micro-scale rebound with zero outer-box flicker.
+- Polished the Excluded Apps sheet: wrapped the empty state in the same inset card as Data Note with concise single-line copy matching a single row's height, switched row restore actions to restrained neutral pills, added offscreen atomic fade-then-collapse row removal and equal-height `1 → 0` Fade-Through transitions, and kept the settings row icon neutral when apps are excluded.
+- Added a `110ms` confirmation beat before passive dismissal on state-picker sheets (Language, Theme Mode, App Icon, Sync Frequency, F-Droid Mirror, Metered Download) and Restore All, tightened confirmation sheet button-group spacing (`8dp`), wrapped README download filenames in a neutral file card, and dimmed zero-byte rows with a quiet status pill in Cache Cleanup.
+- Upgraded Discover leaderboard `#1 / #2 / #3` badges to metallic Gold / Silver / Bronze (subtle top-light sheen + `0.5dp` hairline border) for clear hierarchy against `#4+` flat neutral chips and cobalt "Subscribed" badges.
+- Unified Phosphor icon styling, sort-direction flip animation, and RTL mirroring across the app, and deferred auto `UpdateSheet` presentation while another `CandySheet` is active.
 
 ## [0.9.0-rc.1] - 2026-12-09
 
