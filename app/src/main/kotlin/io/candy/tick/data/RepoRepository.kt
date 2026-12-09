@@ -507,6 +507,11 @@ class RepoRepository(
         }
     }
 
+    data class CachedDiscoverSnapshot(
+        val repositories: List<RepoInfo>,
+        val isFresh: Boolean,
+    )
+
     /** 进程内新鲜内存缓存快速读取（无 IO），避免切换已加载分类时闪烁加载态 */
     fun cachedDiscoverIfFresh(
         category: DiscoverCategory,
@@ -525,7 +530,34 @@ class RepoRepository(
         return cached.second.takeIf { nowEpochMs - cached.first < DISCOVER_CACHE_TTL_MS }
     }
 
-    /** 独立 1 年维护随机池：内存 + 磁盘 TTL 缓存（30 分钟），限流/断网有旧缓存时优雅降级 */
+    /** 读取本地榜单缓存（内存优先、否则读磁盘，不发网络请求），供 SWR 首帧秒开使用 */
+    suspend fun readCachedDiscover(
+        category: DiscoverCategory,
+        nowEpochMs: Long = System.currentTimeMillis(),
+    ): CachedDiscoverSnapshot? {
+        val cached = readDiscoverCache(category, randomPool = false) ?: return null
+        val items = cached.second.take(DISCOVER_PAGE_SIZE)
+        if (items.isEmpty()) return null
+        return CachedDiscoverSnapshot(
+            repositories = items,
+            isFresh = nowEpochMs - cached.first < DISCOVER_CACHE_TTL_MS,
+        )
+    }
+
+    /** 读取本地独立随机池缓存（内存优先、否则读磁盘，不发网络请求），供 SWR 首帧秒开使用 */
+    suspend fun readCachedDiscoverRandomPool(
+        category: DiscoverCategory,
+        nowEpochMs: Long = System.currentTimeMillis(),
+    ): CachedDiscoverSnapshot? {
+        val cached = readDiscoverCache(category, randomPool = true) ?: return null
+        if (cached.second.isEmpty()) return null
+        return CachedDiscoverSnapshot(
+            repositories = cached.second,
+            isFresh = nowEpochMs - cached.first < DISCOVER_CACHE_TTL_MS,
+        )
+    }
+
+    /** 独立 1 年维护随机池：内存 + 磁盘 TTL 缓存（4 小时），限流/断网有旧缓存时优雅降级 */
     suspend fun loadDiscoverRandomPool(
         category: DiscoverCategory,
         forceRefresh: Boolean = false,
@@ -553,7 +585,7 @@ class RepoRepository(
         }
     }
 
-    /** 添加页空态榜单：内存 + 磁盘 TTL 缓存（30 分钟），网络失败且有旧缓存时优雅降级 */
+    /** 添加页空态榜单：内存 + 磁盘 TTL 缓存（4 小时），网络失败且有旧缓存时优雅降级 */
     suspend fun loadDiscover(
         category: DiscoverCategory,
         forceRefresh: Boolean = false,
@@ -631,7 +663,7 @@ class RepoRepository(
     }
 
     companion object {
-        internal const val DISCOVER_CACHE_TTL_MS = 30 * 60 * 1000L
+        internal const val DISCOVER_CACHE_TTL_MS = 4 * 60 * 60 * 1000L
         internal const val DISCOVER_PAGE_SIZE = 20
         internal const val DISCOVER_RANDOM_POOL_SIZE = 30
     }

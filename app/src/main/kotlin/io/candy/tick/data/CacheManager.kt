@@ -70,7 +70,7 @@ class CacheManager(private val context: Context, private val protectedStorePacka
             }
         }
         for (file in otherCacheDirs().flatMap { it.walkTopDown() }) {
-            if (!file.isFile || file.isDownloadPart() || file.isLockFile()) continue
+            if (!file.isFile || file.isDownloadPart() || file.isLockFile() || file.isTempFile()) continue
             otherBytes += file.length()
         }
         return CacheInfo(
@@ -99,7 +99,7 @@ class CacheManager(private val context: Context, private val protectedStorePacka
                 if (entry == root) continue
                 if (entry.isDirectory) {
                     entry.delete() // Succeeds only when empty.
-                } else if (entry.isFile && !entry.isDownloadPart() && !entry.isLockFile()) {
+                } else if (entry.isFile && !entry.isDownloadPart() && !entry.isLockFile() && !entry.isTempFile()) {
                     val len = entry.length()
                     if (entry.delete()) freed += len
                 }
@@ -123,9 +123,9 @@ class CacheManager(private val context: Context, private val protectedStorePacka
     fun cleanStaleFiles(restored: AppState, corruptReset: Boolean = false) {
         val marker = File(context.noBackupFilesDir, AppStateStore.RECOVERY_MARKER)
         val recoveryTime = marker.takeIf { it.isFile }?.lastModified()
+        val startedAt = System.currentTimeMillis() -
+            (android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime())
         if (!corruptReset) {
-            val startedAt = System.currentTimeMillis() -
-                (android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime())
             fun reclaimable(file: File): Boolean = file.isFile && file.lastModified() < startedAt &&
                 (recoveryTime == null || file.isDownloadPart() || file.lastModified() > recoveryTime)
             val retained = restored.repos.associate { it.id to it.downloadedApk?.fileName }
@@ -158,9 +158,22 @@ class CacheManager(private val context: Context, private val protectedStorePacka
             }
         }
         cleanExpiredShares(context)
+        cleanStaleCacheTempFiles(startedAt)
+    }
+
+    private fun cleanStaleCacheTempFiles(startedAt: Long) {
+        for (dir in sequenceOf(discoverDir, readmeDir, translationsDir)) {
+            dir.listFiles()?.forEach { file ->
+                if (file.isFile && file.isTempFile() && file.lastModified() < startedAt) {
+                    file.delete()
+                }
+            }
+        }
     }
 
     private fun File.isDownloadPart(): Boolean = name.endsWith(".part") || name.substringAfterLast(".part-", "").toLongOrNull() != null
+
+    private fun File.isTempFile(): Boolean = name.endsWith(".tmp")
 
     private fun File.isLockFile(): Boolean = name.equals("lock", ignoreCase = true) || name.endsWith(".lock", ignoreCase = true)
 

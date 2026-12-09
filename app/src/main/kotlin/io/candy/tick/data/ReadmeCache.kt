@@ -69,6 +69,10 @@ internal class ReadmeCache(private val cacheDir: File?) {
                 runQuietly { file.delete() }
                 null
             } else {
+                val now = System.currentTimeMillis()
+                if (now - file.lastModified() >= TOUCH_INTERVAL_MS) {
+                    runQuietly { file.setLastModified(now) }
+                }
                 synchronized(memoryLock) { memory[k] = parsed }
                 parsed
             }
@@ -98,7 +102,8 @@ internal class ReadmeCache(private val cacheDir: File?) {
                 }
             }
             tmp?.let { if (it.exists()) runQuietly { it.delete() } }
-            if (writeCounter.incrementAndGet() % PRUNE_EVERY_WRITES == 0) {
+            val count = writeCounter.incrementAndGet()
+            if (count == 1 || count % PRUNE_EVERY_WRITES == 0) {
                 pruneDiskIfNeeded(file.parentFile)
             }
         }
@@ -139,5 +144,6 @@ internal class ReadmeCache(private val cacheDir: File?) {
         internal const val MAX_DISK_ENTRIES = 60
         internal const val MAX_DISK_BYTES = 8L * 1024L * 1024L
         private const val PRUNE_EVERY_WRITES = 10
+        private const val TOUCH_INTERVAL_MS = 10L * 60L * 1000L
     }
 }

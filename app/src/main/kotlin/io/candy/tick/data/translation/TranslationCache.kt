@@ -49,6 +49,10 @@ internal class TranslationCache(private val cacheDir: File?) {
             if (!file.isFile) return@withContext null
             val text = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()?.takeIf { it.isNotEmpty() }
             if (text != null) {
+                val now = System.currentTimeMillis()
+                if (now - file.lastModified() >= TOUCH_INTERVAL_MS) {
+                    runQuietly { file.setLastModified(now) }
+                }
                 synchronized(lock) { memory[hash] = text }
             }
             text
@@ -71,7 +75,8 @@ internal class TranslationCache(private val cacheDir: File?) {
                 }
             }
             tmp?.let { if (it.exists()) runQuietly { it.delete() } }
-            if (writeCounter.incrementAndGet() % PRUNE_EVERY_WRITES == 0) {
+            val count = writeCounter.incrementAndGet()
+            if (count == 1 || count % PRUNE_EVERY_WRITES == 0) {
                 pruneDiskIfNeeded(file.parentFile)
             }
         }
@@ -104,6 +109,7 @@ internal class TranslationCache(private val cacheDir: File?) {
         internal const val MAX_DISK_ENTRIES = 500
         internal const val MAX_DISK_BYTES = 4L * 1024L * 1024L
         private const val PRUNE_EVERY_WRITES = 20
+        private const val TOUCH_INTERVAL_MS = 10L * 60L * 1000L
         private val HEX = "0123456789abcdef".toCharArray()
     }
 }

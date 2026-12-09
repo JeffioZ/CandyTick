@@ -246,15 +246,18 @@ class AddViewModel(
     fun selectDiscoverCategory(category: DiscoverCategory) {
         val currentPage = _state.value.discover.page(category)
         if (category == activeDiscoverCategory && (currentPage.loading || currentPage.randomLoading)) return
-        if (currentPage.trending.isNotEmpty() && !currentPage.isStale) {
+        val freshInMemory = repository.cachedDiscoverIfFresh(category) != null
+        if (currentPage.trending.isNotEmpty() && !currentPage.isStale && freshInMemory) {
             discoverJob?.cancel()
             discoverRandomJob?.cancel()
             activeDiscoverCategory = category
-            val needRandomPool = currentPage.randomPool.isEmpty() && !currentPage.randomLoading
+            val needRandomPool = (currentPage.randomPool.isEmpty() || repository.cachedDiscoverRandomPoolIfFresh(category) == null) &&
+                !currentPage.randomLoading
+            val keepExistingPicks = currentPage.randomPicks.isNotEmpty()
             _state.update { state ->
                 val cleanedPages = state.discover.pages.mapValues { (cat, page) ->
                     when {
-                        cat == category && needRandomPool -> page.copy(randomLoading = true)
+                        cat == category && needRandomPool && !keepExistingPicks -> page.copy(randomLoading = true)
                         cat != category && (page.loading || page.randomLoading) ->
                             page.copy(loading = false, randomLoading = false)
                         else -> page
@@ -263,7 +266,7 @@ class AddViewModel(
                 state.copy(discover = state.discover.copy(category = category, pages = cleanedPages))
             }
             if (needRandomPool) {
-                loadRandomPool(category, forceRefresh = false)
+                loadRandomPool(category, forceRefresh = false, keepExistingPicks = keepExistingPicks)
             }
             return
         }
@@ -323,7 +326,7 @@ class AddViewModel(
                     expectingRandomPool = fastRandom == null,
                 )
                 if (fastRandom == null) {
-                    loadRandomPool(category, forceRefresh = false)
+                    loadRandomPool(category, forceRefresh = false, keepExistingPicks = false)
                 }
                 return
             }
@@ -341,7 +344,7 @@ class AddViewModel(
                     loading = true,
                     error = null,
                     randomPool = fastRandom ?: prev.randomPool,
-                    randomLoading = fastRandom == null,
+                    randomLoading = fastRandom == null && (forceRefresh || prev.randomPicks.isEmpty()),
                 )
                 state.copy(
                     discover = state.discover.copy(
@@ -350,9 +353,61 @@ class AddViewModel(
                     ),
                 )
             }
+
+            var prefetchedRandom: List<RepoInfo>? = fastRandom
+            var randomNeedsRefresh = fastRandom == null
+            if (!forceRefresh) {
+                val cachedTrending = repository.readCachedDiscover(category)
+                val cachedRandom = fastRandom?.let { RepoRepository.CachedDiscoverSnapshot(it, isFresh = true) }
+                    ?: repository.readCachedDiscoverRandomPool(category)
+                if (category != activeDiscoverCategory) return@launch
+                prefetchedRandom = cachedRandom?.repositories
+                randomNeedsRefresh = cachedRandom == null || !cachedRandom.isFresh
+                if (cachedTrending != null) {
+                    if (cachedTrending.isFresh) {
+                        applyDiscoverLoaded(
+                            category,
+                            DiscoverResult(cachedTrending.repositories, isStale = false),
+                            prefetchedRandomPool = prefetchedRandom,
+                            expectingRandomPool = prefetchedRandom == null,
+                            keepExistingPicks = true,
+                        )
+                        if (randomNeedsRefresh) {
+                            loadRandomPool(
+                                category,
+                                forceRefresh = false,
+                                keepExistingPicks = prefetchedRandom != null ||
+                                    _state.value.discover.page(category).randomPicks.isNotEmpty(),
+                            )
+                        }
+                        return@launch
+                    }
+                    // SWR：磁盘有旧缓存但已过 TTL，先立即展示旧内容，再在后台静默拉取最新数据
+                    applyDiscoverLoaded(
+                        category,
+                        DiscoverResult(cachedTrending.repositories, isStale = false),
+                        prefetchedRandomPool = prefetchedRandom,
+                        expectingRandomPool = prefetchedRandom == null,
+                        keepLoading = true,
+                        keepExistingPicks = true,
+                    )
+                }
+            }
+
+            if (randomNeedsRefresh) {
+                val keepPicks = !forceRefresh &&
+                    (prefetchedRandom != null || _state.value.discover.page(category).randomPicks.isNotEmpty())
+                loadRandomPool(category, forceRefresh = forceRefresh, keepExistingPicks = keepPicks)
+            }
+
             try {
                 val result = repository.loadDiscover(category, forceRefresh = forceRefresh)
-                applyDiscoverLoaded(category, result, prefetchedRandomPool = fastRandom)
+                applyDiscoverLoaded(
+                    category,
+                    result,
+                    prefetchedRandomPool = prefetchedRandom.takeUnless { randomNeedsRefresh },
+                    keepExistingPicks = !forceRefresh,
+                )
             } catch (e: SourceException) {
                 if (category == activeDiscoverCategory) {
                     _state.update { state ->
@@ -366,30 +421,33 @@ class AddViewModel(
                 }
             }
         }
-        if (fastRandom == null) {
-            loadRandomPool(category, forceRefresh = forceRefresh)
-        }
     }
 
-    private fun loadRandomPool(category: DiscoverCategory, forceRefresh: Boolean) {
+    private fun loadRandomPool(
+        category: DiscoverCategory,
+        forceRefresh: Boolean,
+        keepExistingPicks: Boolean = false,
+    ) {
         discoverRandomJob?.cancel()
         discoverRandomJob = viewModelScope.launch {
-            _state.update { state ->
-                val prev = state.discover.page(category)
-                if (prev.randomLoading) state else state.copy(
-                    discover = state.discover.copy(
-                        pages = state.discover.pages + (category to prev.copy(randomLoading = true)),
-                    ),
-                )
+            if (!keepExistingPicks) {
+                _state.update { state ->
+                    val prev = state.discover.page(category)
+                    if (prev.randomLoading) state else state.copy(
+                        discover = state.discover.copy(
+                            pages = state.discover.pages + (category to prev.copy(randomLoading = true)),
+                        ),
+                    )
+                }
             }
             try {
                 val result = repository.loadDiscoverRandomPool(category, forceRefresh = forceRefresh)
                 if (category != activeDiscoverCategory) return@launch
-                applyRandomPoolLoaded(category, result.repositories)
+                applyRandomPoolLoaded(category, result.repositories, keepExistingPicks = keepExistingPicks)
             } catch (_: SourceException) {
                 // 限流或断网且无独立池缓存：静默降级至下方榜单中的 1 年维护仓库，不打断浏览
                 if (category != activeDiscoverCategory) return@launch
-                applyRandomPoolFallback(category)
+                applyRandomPoolFallback(category, keepExistingPicks = keepExistingPicks)
             }
         }
     }
@@ -399,6 +457,8 @@ class AddViewModel(
         result: DiscoverResult,
         prefetchedRandomPool: List<RepoInfo>? = null,
         expectingRandomPool: Boolean = false,
+        keepLoading: Boolean = false,
+        keepExistingPicks: Boolean = true,
     ) {
         if (category != activeDiscoverCategory) return
         val repos = repository.state.value.repos
@@ -416,7 +476,8 @@ class AddViewModel(
             val waitingRandom = (prev.randomLoading || expectingRandomPool) && pool.isEmpty()
             val (picks, allSubscribed) = when {
                 waitingRandom -> emptyList<RepoInfo>() to false
-                prev.randomPicks.isNotEmpty() && pool.isNotEmpty() -> prev.randomPicks to prev.randomAllSubscribed
+                keepExistingPicks && prev.randomPicks.isNotEmpty() && pool.isNotEmpty() ->
+                    prev.randomPicks to prev.randomAllSubscribed
                 else -> pickRandomRepos(
                     trending = pool.ifEmpty { result.repositories },
                     subscribedIds = subscribed,
@@ -426,7 +487,7 @@ class AddViewModel(
                 )
             }
             val newPage = DiscoverPageState(
-                loading = false,
+                loading = keepLoading,
                 loaded = true,
                 error = null,
                 isStale = result.isStale,
@@ -449,7 +510,11 @@ class AddViewModel(
         }
     }
 
-    private fun applyRandomPoolLoaded(category: DiscoverCategory, pool: List<RepoInfo>) {
+    private fun applyRandomPoolLoaded(
+        category: DiscoverCategory,
+        pool: List<RepoInfo>,
+        keepExistingPicks: Boolean = false,
+    ) {
         val repos = repository.state.value.repos
         val subscribed = repos.mapTo(HashSet()) { it.id }
         val seen = seenRandomByCategory.getOrPut(category) { mutableSetOf() }
@@ -457,13 +522,18 @@ class AddViewModel(
             val prev = state.discover.page(category)
             val topIds = prev.trending.take(3).mapTo(HashSet()) { it.githubId }
             val effectivePool = pool.filter { it.isMaintainedWithin() }.ifEmpty { prev.trending }
-            val (picks, allSubscribed) = pickRandomRepos(
-                trending = effectivePool,
-                subscribedIds = subscribed,
-                currentIds = emptySet(),
-                seenIds = seen,
-                excludeTopIds = topIds,
-            )
+            val (picks, allSubscribed) = if (keepExistingPicks && prev.randomPicks.isNotEmpty()) {
+                val allSub = effectivePool.isNotEmpty() && effectivePool.all { it.githubId in subscribed }
+                prev.randomPicks to allSub
+            } else {
+                pickRandomRepos(
+                    trending = effectivePool,
+                    subscribedIds = subscribed,
+                    currentIds = emptySet(),
+                    seenIds = seen,
+                    excludeTopIds = topIds,
+                )
+            }
             val updated = prev.copy(
                 randomPool = pool,
                 randomLoading = false,
@@ -480,14 +550,19 @@ class AddViewModel(
         }
     }
 
-    private fun applyRandomPoolFallback(category: DiscoverCategory) {
+    private fun applyRandomPoolFallback(
+        category: DiscoverCategory,
+        keepExistingPicks: Boolean = false,
+    ) {
         val repos = repository.state.value.repos
         val subscribed = repos.mapTo(HashSet()) { it.id }
         val seen = seenRandomByCategory.getOrPut(category) { mutableSetOf() }
         _state.update { state ->
             val prev = state.discover.page(category)
             val topIds = prev.trending.take(3).mapTo(HashSet()) { it.githubId }
-            val (picks, allSubscribed) = if (prev.trending.isNotEmpty()) {
+            val (picks, allSubscribed) = if (keepExistingPicks && prev.randomPicks.isNotEmpty()) {
+                prev.randomPicks to prev.randomAllSubscribed
+            } else if (prev.trending.isNotEmpty()) {
                 pickRandomRepos(
                     trending = prev.trending,
                     subscribedIds = subscribed,

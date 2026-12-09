@@ -168,7 +168,6 @@ internal fun trimAppIconCache(level: Int) {
         latestKeyByPackage.clear()
     } else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
         iconCache.trimToSize(iconCache.maxSize() / 2)
-        latestKeyByPackage.clear()
     }
 }
 

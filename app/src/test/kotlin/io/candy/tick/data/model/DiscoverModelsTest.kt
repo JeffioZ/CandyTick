@@ -110,11 +110,15 @@ class DiscoverModelsTest {
         assertFalse(second.isStale)
         assertEquals(1, calls)
 
-        // 超过 30 分钟且网络失败：降级返回过期缓存
+        // 超过 TTL 且网络失败：降级返回过期缓存
         shouldFail = true
+        val expiredTime = t0 + RepoRepository.DISCOVER_CACHE_TTL_MS + 1L
+        val diskSnapshot = repo.readCachedDiscover(DiscoverCategory.ANDROID, nowEpochMs = expiredTime)
+        assertEquals(2, diskSnapshot?.repositories?.size)
+        assertFalse(diskSnapshot?.isFresh ?: true)
         val stale = repo.loadDiscover(
             DiscoverCategory.ANDROID,
-            nowEpochMs = t0 + RepoRepository.DISCOVER_CACHE_TTL_MS + 1L,
+            nowEpochMs = expiredTime,
         )
         assertTrue(stale.isStale)
         assertEquals(2, stale.repositories.size)

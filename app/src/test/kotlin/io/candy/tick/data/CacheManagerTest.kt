@@ -34,6 +34,7 @@ class CacheManagerTest {
         val lockFile = File(httpCache, "lock").apply { writeBytes(ByteArray(16)) }
         val readmeDir = File(ctx.cacheDir, "readme").apply { mkdirs() }
         val readmeFile = File(readmeDir, "a.html").apply { writeText("hello") }
+        val writingTmp = File(readmeDir, "writing.json.123.tmp").apply { writeText("partial") }
 
         val firstScan = manager.scan()
         assertEquals(0L, firstScan.apkBytes)
@@ -53,6 +54,7 @@ class CacheManagerTest {
         assertFalse(readmeFile.exists())
         assertFalse(newReadme.exists())
         assertTrue("Lock file must be preserved", lockFile.exists())
+        assertTrue("In-flight .tmp file must be preserved", writingTmp.exists())
 
         val afterScan = manager.scan()
         assertEquals(0L, afterScan.totalBytes)
