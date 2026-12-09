@@ -45,8 +45,10 @@ import io.candy.tick.ui.common.SheetScrollToTopTitle
 import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
+import io.candy.tick.ui.common.sheetCardBorderColor
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
+import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.topEdgeFeather
 import io.candy.tick.ui.common.topFeatherProgress
 import io.candy.tick.ui.theme.CandyCard
@@ -97,6 +99,13 @@ fun OpenSourceLicensesScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
+                .candyScrollBar(
+                    state = listState,
+                    trackPadding = PaddingValues(
+                        top = padding.calculateTopPadding(),
+                        bottom = padding.calculateBottomPadding() + 32.dp,
+                    ),
+                )
                 .topEdgeFeather(
                     progress = { topFeatherProgress(listState) },
                     topOffset = padding.calculateTopPadding(),
@@ -275,7 +284,7 @@ private fun LicenseDetailSheet(
                         .fillMaxWidth()
                         .clip(detailCardShape)
                         .background(sheetCardColor(), detailCardShape)
-                        .border(CandyStroke.Hairline, sheetDividerColor(), detailCardShape),
+                        .border(CandyStroke.Hairline, sheetCardBorderColor(), detailCardShape),
                 ) {
                     Column(
                         modifier = Modifier
@@ -320,6 +329,10 @@ private fun LicenseDetailSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = maxBodyHeight)
+                            .candyScrollBar(
+                                state = scroll,
+                                trackPadding = PaddingValues(vertical = 8.dp),
+                            )
                             .verticalScroll(scroll)
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {

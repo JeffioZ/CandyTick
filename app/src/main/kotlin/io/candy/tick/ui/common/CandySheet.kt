@@ -58,7 +58,11 @@ internal fun sheetCardColor(): Color {
 @Composable
 internal fun sheetInteractiveBaseColor(): Color = MiuixTheme.colorScheme.surfaceContainerHighest
 
-/** 浮层内部分隔线与细描边色：统一走 `dividerLine` */
+/** 浮层内卡片/区块外框描边色：统一走 `outline`（深色下与 L3 浮层拉开清晰边界，避免与 `dividerLine` 融边） */
+@Composable
+internal fun sheetCardBorderColor(): Color = MiuixTheme.colorScheme.outline
+
+/** 浮层内部分隔线色：统一走 `dividerLine` */
 @Composable
 internal fun sheetDividerColor(): Color = MiuixTheme.colorScheme.dividerLine
 
@@ -111,6 +115,7 @@ internal fun DrawScope.drawSearchHeaderVeil(
     solidHeightPx: Float,
     scrollProgress: Float,
     featherHeight: Dp = ListTopEdgeFeatherHeight,
+    brushCache: FeatherBrushCache? = null,
 ) {
     if (veilAlpha <= 0.001f || solidHeightPx <= 0f) return
     val clampedScroll = scrollProgress.coerceIn(0f, 1f)
@@ -121,13 +126,13 @@ internal fun DrawScope.drawSearchHeaderVeil(
         size = Size(size.width, solidHeightPx),
     )
     if (clampedScroll > 0.001f && featherPx > 0f) {
+        val strength = veilAlpha * clampedScroll
+        val startY = solidHeightPx
+        val endY = solidHeightPx + featherPx
+        val brush = brushCache?.get(bg = bg, strength = strength, startY = startY, endY = endY)
+            ?: listEdgeFeatherBrush(bg = bg, strength = strength, startY = startY, endY = endY)
         drawRect(
-            brush = listEdgeFeatherBrush(
-                bg = bg,
-                strength = veilAlpha * clampedScroll,
-                startY = solidHeightPx,
-                endY = solidHeightPx + featherPx,
-            ),
+            brush = brush,
             topLeft = Offset(0f, solidHeightPx),
             size = Size(size.width, featherPx),
         )
@@ -161,6 +166,28 @@ internal fun Density.topFeatherProgress(
     return (scrollState.value / rangePx).coerceIn(0f, 1f)
 }
 
+internal class FeatherBrushCache {
+    private var bg: Color = Color.Unspecified
+    private var strength: Float = Float.NaN
+    private var startY: Float = Float.NaN
+    private var endY: Float = Float.NaN
+    private var cached: Brush? = null
+
+    fun get(bg: Color, strength: Float, startY: Float, endY: Float): Brush {
+        val current = cached
+        if (current != null && this.bg == bg && this.strength == strength && this.startY == startY && this.endY == endY) {
+            return current
+        }
+        val created = listEdgeFeatherBrush(bg = bg, strength = strength, startY = startY, endY = endY)
+        this.bg = bg
+        this.strength = strength
+        this.startY = startY
+        this.endY = endY
+        this.cached = created
+        return created
+    }
+}
+
 /** 固定头部（顶栏 / 搜索栏 / 分段页签）下方列表顶缘的柔和过渡遮罩。 */
 @Composable
 internal fun Modifier.topEdgeFeather(
@@ -171,6 +198,7 @@ internal fun Modifier.topEdgeFeather(
 ): Modifier {
     val bg = MiuixTheme.colorScheme.background
     val motionEnabled = rememberMotionEnabled()
+    val brushCache = remember { FeatherBrushCache() }
     val gateState = animateFloatAsState(
         targetValue = if (enabled) 1f else 0f,
         animationSpec = if (motionEnabled) tween(Motion.PANEL) else snap(),
@@ -186,7 +214,7 @@ internal fun Modifier.topEdgeFeather(
         val featherPx = height.toPx().coerceAtMost((size.height - topPx).coerceAtLeast(0f))
         if (featherPx > 0f) {
             drawRect(
-                brush = listEdgeFeatherBrush(bg, strength, startY = topPx, endY = topPx + featherPx),
+                brush = brushCache.get(bg, strength, startY = topPx, endY = topPx + featherPx),
                 topLeft = Offset(0f, topPx),
                 size = Size(size.width, featherPx),
             )
@@ -225,11 +253,13 @@ internal fun CandySheet(
     val dark = LocalDarkTheme.current
     val topEdgeBorder = if (dark) Color.White.copy(alpha = 0.08f) else scheme.outline
     val squircle = isSquircleEnabled()
+    val windowWidthPx = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toFloat()
     OverlayBottomSheet(
         show = show,
         modifier = modifier.drawWithCache {
             val strokePx = CandyStroke.Hairline.toPx()
             val radiusPx = CandyRadius.Sheet.toPx()
+            val fullWidth = windowWidthPx > 0f && kotlin.math.abs(size.width - windowWidthPx) < 2f
             val innerWidth = size.width - strokePx
             val innerHeight = size.height + radiusPx
             val path = if (strokePx > 0f && innerWidth > 0f && innerHeight > 0f) {
@@ -247,7 +277,8 @@ internal fun CandySheet(
             onDrawWithContent {
                 drawContent()
                 if (path != null) {
-                    clipRect {
+                    // 全宽贴屏时仅保留顶边与顶圆角弧段（留 1.15× 余量兼容 Squircle 超椭圆过渡），宽屏居中时保留完整两侧边
+                    clipRect(bottom = if (fullWidth) (radiusPx * 1.15f).coerceAtMost(size.height) else size.height) {
                         translate(strokePx / 2f, strokePx / 2f) {
                             drawPath(path, topEdgeBorder, style = Stroke(width = strokePx))
                         }

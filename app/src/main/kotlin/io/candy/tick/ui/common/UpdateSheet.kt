@@ -317,7 +317,7 @@ fun UpdateSheet(
                         .then(if (shortBody) Modifier else Modifier.height(bodyHeight))
                         .clip(notesShape)
                         .background(sheetCardColor(), notesShape)
-                        .border(CandyStroke.Hairline, sheetDividerColor(), notesShape),
+                        .border(CandyStroke.Hairline, sheetCardBorderColor(), notesShape),
                 ) {
                     AnimatedContent(
                         targetState = notesSlotState,
@@ -356,6 +356,7 @@ fun UpdateSheet(
                                 showPreviewLink = false,
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                                 scrollState = scroll,
+                                showScrollBar = true,
                             )
 
                             is NotesSlotState.Empty -> Box(
@@ -688,7 +689,7 @@ private fun UpdateVersionBanner(
             .fillMaxWidth()
             .clip(bannerShape)
             .background(sheetCardColor(), bannerShape)
-            .border(CandyStroke.Hairline, sheetDividerColor(), bannerShape)
+            .border(CandyStroke.Hairline, sheetCardBorderColor(), bannerShape)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,

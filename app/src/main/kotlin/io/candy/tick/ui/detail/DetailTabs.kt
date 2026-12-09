@@ -147,14 +147,15 @@ internal fun DetailTabs(
                         size = thumbSize,
                         cornerRadius = corner,
                     )
+                    val strokePx = io.candy.tick.ui.theme.CandyStroke.Hairline.toPx()
+                    val halfStroke = strokePx / 2f
+                    val strokeCorner = CornerRadius((corner.x - halfStroke).coerceAtLeast(0f))
                     drawRoundRect(
                         color = borderColor,
-                        topLeft = thumbTopLeft,
-                        size = thumbSize,
-                        cornerRadius = corner,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(
-                            width = io.candy.tick.ui.theme.CandyStroke.Hairline.toPx(),
-                        ),
+                        topLeft = Offset(thumbTopLeft.x + halfStroke, thumbTopLeft.y + halfStroke),
+                        size = Size((thumbSize.width - strokePx).coerceAtLeast(0f), (thumbSize.height - strokePx).coerceAtLeast(0f)),
+                        cornerRadius = strokeCorner,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx),
                     )
                 }
                 .selectableGroup(),
@@ -239,7 +240,11 @@ private fun DetailTab(
                 if (unread && unreadStateLabel != null) contentDescription = "$label, $unreadStateLabel"
             }
             .padding(vertical = TabInset)
-            .then(if (focused) Modifier.border(1.dp, scheme.primaryVariant, TabThumbShape) else Modifier)
+            .then(
+                if (focused && androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Keyboard) {
+                    Modifier.border(io.candy.tick.ui.theme.CandyStroke.Focus, scheme.primaryVariant, TabThumbShape)
+                } else Modifier,
+            )
             .padding(horizontal = TabHorizontalPadding, vertical = TabVerticalPadding),
         contentAlignment = Alignment.Center,
     ) {

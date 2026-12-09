@@ -79,8 +79,10 @@ import io.candy.tick.ui.common.SecondaryScrollToTopBar
 import io.candy.tick.ui.common.longPressCopy
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
+import io.candy.tick.ui.common.sheetCardBorderColor
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
+import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.topEdgeFeather
 import io.candy.tick.ui.common.topFeatherProgress
 import io.candy.tick.ui.settings.RowDivider
@@ -248,6 +250,13 @@ fun StoreSettingsScreen(
             ),
             modifier = Modifier
                 .fillMaxSize()
+                .candyScrollBar(
+                    state = listState,
+                    trackPadding = PaddingValues(
+                        top = padding.calculateTopPadding(),
+                        bottom = padding.calculateBottomPadding() + 32.dp,
+                    ),
+                )
                 .topEdgeFeather(
                     progress = { topFeatherProgress(listState) },
                     topOffset = padding.calculateTopPadding(),
@@ -487,7 +496,7 @@ fun StoreSettingsScreen(
                     .fillMaxWidth()
                     .clip(noteShape)
                     .background(sheetCardColor(), noteShape)
-                    .border(CandyStroke.Hairline, sheetDividerColor(), noteShape)
+                    .border(CandyStroke.Hairline, sheetCardBorderColor(), noteShape)
                     .padding(horizontal = 14.dp, vertical = 14.dp),
             ) {
                 Text(
@@ -586,7 +595,7 @@ fun StoreSettingsScreen(
                         .weight(1f, fill = false)
                         .clip(listShape)
                         .background(sheetCardColor(), listShape)
-                        .border(CandyStroke.Hairline, sheetDividerColor(), listShape)
+                        .border(CandyStroke.Hairline, sheetCardBorderColor(), listShape)
                         .verticalScroll(rememberScrollState()),
                 ) {
                     sortedExcluded.forEachIndexed { idx, pkg ->

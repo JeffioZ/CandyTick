@@ -87,6 +87,7 @@ import io.candy.tick.ui.common.rememberPagerTabJumpController
 import io.candy.tick.ui.common.rememberSkeletonPulseState
 import io.candy.tick.ui.common.skeletonBaseColor
 import io.candy.tick.ui.common.sourceErrorText
+import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.topEdgeFeather
 import io.candy.tick.ui.common.topFeatherProgress
 import io.candy.tick.ui.detail.firstPagePlaceholderReady
@@ -291,6 +292,10 @@ private fun DiscoverCategoryPage(
                     state = listState,
                     modifier = Modifier
                         .fillMaxSize()
+                        .candyScrollBar(
+                            state = listState,
+                            trackPadding = PaddingValues(top = 8.dp, bottom = 32.dp + extraBottomPadding),
+                        )
                         .topEdgeFeather(progress = { topFeatherProgress(listState) }),
                     contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp + extraBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
@@ -521,8 +526,9 @@ private fun DiscoverHeaderBar(
     motionEnabled: Boolean,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val trackColor = scheme.surfaceContainerHigh
-    val thumbColor = scheme.surface
+    val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
+    val trackColor = if (dark) scheme.surfaceContainer else scheme.surfaceContainerHigh
+    val thumbColor = if (dark) scheme.surfaceContainerHighest else scheme.surface
     val borderColor = scheme.outline
     val tabs = DiscoverCategory.entries
 
@@ -553,12 +559,15 @@ private fun DiscoverHeaderBar(
                         size = thumbSize,
                         cornerRadius = corner,
                     )
+                    val strokePx = CandyStroke.Hairline.toPx()
+                    val halfStroke = strokePx / 2f
+                    val strokeCorner = CornerRadius((corner.x - halfStroke).coerceAtLeast(0f))
                     drawRoundRect(
                         color = borderColor,
-                        topLeft = thumbTopLeft,
-                        size = thumbSize,
-                        cornerRadius = corner,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = CandyStroke.Hairline.toPx()),
+                        topLeft = Offset(thumbTopLeft.x + halfStroke, thumbTopLeft.y + halfStroke),
+                        size = Size((thumbSize.width - strokePx).coerceAtLeast(0f), (thumbSize.height - strokePx).coerceAtLeast(0f)),
+                        cornerRadius = strokeCorner,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx),
                     )
                 }
                 .selectableGroup(),
@@ -594,7 +603,11 @@ private fun DiscoverHeaderBar(
                             }
                         }
                         .padding(vertical = DiscoverTabInset)
-                        .then(if (focused) Modifier.border(1.dp, scheme.primaryVariant, DiscoverTabThumbShape) else Modifier)
+                        .then(
+                            if (focused && androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Keyboard) {
+                                Modifier.border(CandyStroke.Focus, scheme.primaryVariant, DiscoverTabThumbShape)
+                            } else Modifier,
+                        )
                         .padding(horizontal = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {

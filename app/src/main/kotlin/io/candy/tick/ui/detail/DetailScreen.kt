@@ -907,16 +907,14 @@ fun DetailScreen(
                     state = detailListState,
                     modifier = Modifier
                         .fillMaxSize()
-                        .topEdgeFeather(
-                            progress = {
-                                if (pullState.refreshState != RefreshState.Idle) 0f
-                                else topFeatherProgress(detailListState)
-                            },
-                            topOffset = stickyFeatherOffset,
-                        )
                         .candyScrollBar(
                             state = detailListState,
                             trackPadding = PaddingValues(top = stickyFeatherOffset, bottom = 32.dp + bottomPad),
+                        )
+                        .topEdgeFeather(
+                            progress = { topFeatherProgress(detailListState) },
+                            enabled = pullState.refreshState == RefreshState.Idle,
+                            topOffset = stickyFeatherOffset,
                         ),
                     // 顶部由外层容器承接 topPad，保证吸顶页签像素级贴合实底顶栏下沿（不被顶栏遮挡）
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 32.dp + bottomPad),

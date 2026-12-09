@@ -73,6 +73,7 @@ import io.candy.tick.ui.common.SecondaryButton
 import io.candy.tick.ui.common.longPressCopy
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.rememberRowPressTint
+import io.candy.tick.ui.common.sheetCardBorderColor
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.theme.CandyRadius
@@ -259,7 +260,7 @@ private fun StoreInstalledAppActions(
                 .fillMaxWidth()
                 .clip(cardShape)
                 .background(sheetCardColor(), cardShape)
-                .border(CandyStroke.Hairline, sheetDividerColor(), cardShape)
+                .border(CandyStroke.Hairline, sheetCardBorderColor(), cardShape)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -378,7 +379,7 @@ internal fun DeleteDownloadedApkButton(
             .heightIn(min = 48.dp)
             .clip(shape)
             .background(pressColor, shape)
-            .border(CandyStroke.Hairline, sheetDividerColor(), shape)
+            .border(CandyStroke.Hairline, sheetCardBorderColor(), shape)
             .clickable(
                 interactionSource = press,
                 indication = null,
@@ -543,7 +544,7 @@ internal fun StoreUpdateSheet(
                     .fillMaxWidth()
                     .clip(sheetInnerShape)
                     .background(sheetCardColor(), sheetInnerShape)
-                    .border(CandyStroke.Hairline, sheetDividerColor(), sheetInnerShape),
+                    .border(CandyStroke.Hairline, sheetCardBorderColor(), sheetInnerShape),
             ) {
                 Row(
                     modifier = Modifier
@@ -656,7 +657,7 @@ internal fun StoreUpdateSheet(
                             .selectableGroup()
                             .clip(sheetInnerShape)
                             .background(sheetCardColor(), sheetInnerShape)
-                            .border(CandyStroke.Hairline, sheetDividerColor(), sheetInnerShape),
+                            .border(CandyStroke.Hairline, sheetCardBorderColor(), sheetInnerShape),
                     ) {
                         candidates.forEachIndexed { idx, cand ->
                             if (idx > 0) {

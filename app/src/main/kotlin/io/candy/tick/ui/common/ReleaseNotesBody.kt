@@ -36,6 +36,7 @@ internal fun ReleaseNotesBody(
     showPreviewLink: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     scrollState: ScrollState = rememberScrollState(),
+    showScrollBar: Boolean = false,
 ) {
     val scheme = MiuixTheme.colorScheme
     val notes = remember(markdown, repoSlug, scheme.primaryVariant) {
@@ -47,7 +48,19 @@ internal fun ReleaseNotesBody(
             val baseModifier = if (maxHeight == null) {
                 Modifier.fillMaxWidth().padding(contentPadding)
             } else {
-                Modifier.fillMaxWidth().heightIn(max = maxHeight).verticalScroll(scrollState).padding(contentPadding)
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = maxHeight)
+                    .then(
+                        if (showScrollBar) {
+                            Modifier.candyScrollBar(
+                                state = scrollState,
+                                trackPadding = PaddingValues(vertical = 8.dp),
+                            )
+                        } else Modifier,
+                    )
+                    .verticalScroll(scrollState)
+                    .padding(contentPadding)
             }
             BasicText(
                 text = notes,

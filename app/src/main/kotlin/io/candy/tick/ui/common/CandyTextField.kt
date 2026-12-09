@@ -39,7 +39,7 @@ import top.yukonga.miuix.kmp.squircle.isSquircleEnabled
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 全 App 输入框唯一来源：miuix 0.9.5 状态式 [TextField] 外加 1dp 未聚焦描边。
+ * 全 App 输入框唯一来源：miuix 0.9.5 状态式 [TextField] 外加 0.5dp 未聚焦描边。
  *
  * 库在未聚焦时描边宽度为 0dp，只靠填充色区分，而本项目的填充色对页面底只有 1.06:1，
  * 几乎看不出输入框的边界。库的描边画在边界内侧、填充不透明，调用处 modifier 里的库描边
@@ -107,7 +107,7 @@ fun CandyTextField(
     val motionEnabled = rememberMotionEnabled()
     val borderAlpha = animateFloatAsState(
         targetValue = if (focused) 0f else 1f,
-        animationSpec = if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else snap(),
+        animationSpec = if (motionEnabled && !focused) tween(Motion.PRESS, easing = Motion.Decelerate) else snap(),
         label = "fieldBorderAlpha",
     )
     TextField(

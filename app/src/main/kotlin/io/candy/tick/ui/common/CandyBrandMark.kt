@@ -1,7 +1,6 @@
 package io.candy.tick.ui.common
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -100,14 +99,16 @@ fun CandyAppIconBadge(
     cornerRadius: Dp = 14.dp,
 ) {
     val iconShape = RoundedCornerShape(cornerRadius)
-    val borderColor = MiuixTheme.colorScheme.outline
 
     Canvas(
         modifier = modifier
             .size(size)
-            .clip(iconShape)
-            .border(io.candy.tick.ui.theme.CandyStroke.Hairline, borderColor, iconShape),
+            .clip(iconShape),
     ) {
+        val strokePx = io.candy.tick.ui.theme.CandyStroke.Hairline.toPx()
+        val halfStroke = strokePx / 2f
+        val strokeCorner = (cornerRadius.toPx() - halfStroke).coerceAtLeast(0f)
+
         fun drawTile(dark: Boolean) {
             drawRect(
                 brush = Brush.verticalGradient(
@@ -124,6 +125,18 @@ fun CandyAppIconBadge(
                 )
             }
             drawCadenceAdaptiveViewport(dark = dark)
+            // 按图标块自身明暗绘制内缩描边，避免浅色主题预览深色图标时出现发白内环，同时双拼由 clipPath 自然分色
+            val tileBorder = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+            drawRoundRect(
+                color = tileBorder,
+                topLeft = Offset(halfStroke, halfStroke),
+                size = androidx.compose.ui.geometry.Size(
+                    (this@Canvas.size.width - strokePx).coerceAtLeast(0f),
+                    (this@Canvas.size.height - strokePx).coerceAtLeast(0f),
+                ),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(strokeCorner, strokeCorner),
+                style = Stroke(width = strokePx),
+            )
         }
 
         when (mode) {

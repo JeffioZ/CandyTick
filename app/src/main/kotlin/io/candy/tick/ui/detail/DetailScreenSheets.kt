@@ -188,6 +188,7 @@ internal fun DetailMoreActionsSheet(
         val semantic = LocalCandySemanticColors.current
         val cardShape = RoundedCornerShape(CandyRadius.Control)
         val groupBg = io.candy.tick.ui.common.sheetCardColor()
+        val cardBorderColor = io.candy.tick.ui.common.sheetCardBorderColor()
         val dividerColor = io.candy.tick.ui.common.sheetDividerColor()
         val actionBadgeBg = scheme.primaryContainer
         val dangerBadgeBg = semantic.errorContainer
@@ -218,7 +219,7 @@ internal fun DetailMoreActionsSheet(
                         .fillMaxWidth()
                         .clip(cardShape)
                         .background(groupBg, cardShape)
-                        .border(CandyStroke.Hairline, dividerColor, cardShape),
+                        .border(CandyStroke.Hairline, cardBorderColor, cardShape),
                 ) {
                     DetailSheetActionRow(
                         icon = R.drawable.ic_external_link,
@@ -258,7 +259,7 @@ internal fun DetailMoreActionsSheet(
                         .fillMaxWidth()
                         .clip(cardShape)
                         .background(groupBg, cardShape)
-                        .border(CandyStroke.Hairline, dividerColor, cardShape),
+                        .border(CandyStroke.Hairline, cardBorderColor, cardShape),
                 ) {
                     DetailSheetActionRow(
                         icon = R.drawable.ic_delete,

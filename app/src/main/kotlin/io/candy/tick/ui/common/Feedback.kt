@@ -291,9 +291,9 @@ fun FeedbackHost() {
                 val semantic = LocalCandySemanticColors.current
                 val textTint = scheme.onSurfaceContainerHighest
                 val toastBg = scheme.surfaceContainerHighest
-                val shadowTint = Color.Black.copy(alpha = if (dark) 0.24f else 0.06f)
+                val shadowTint = Color.Black.copy(alpha = if (dark) 0.36f else 0.11f)
                 val borderColor = if (m.isError) {
-                    semantic.error.copy(alpha = if (dark) 0.55f else 0.42f)
+                    semantic.error.copy(alpha = if (dark) 0.36f else 0.28f)
                 } else if (dark) {
                     Color.White.copy(alpha = 0.09f)
                 } else {
@@ -314,8 +314,8 @@ fun FeedbackHost() {
                         .dropShadow(
                             shape = feedbackShape,
                             shadow = Shadow(
-                                radius = 16.dp,
-                                spread = (-2).dp,
+                                radius = 12.dp,
+                                spread = 0.dp,
                                 color = shadowTint,
                                 offset = DpOffset(0.dp, 4.dp),
                             ),

@@ -98,7 +98,7 @@ internal fun CacheCleanupSheet(
                     .fillMaxWidth()
                     .clip(cardShape)
                     .background(cardBg, cardShape)
-                    .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetDividerColor(), cardShape),
+                    .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetCardBorderColor(), cardShape),
             ) {
                 CacheCategoryRow(
                     iconRes = R.drawable.ic_package,
@@ -387,7 +387,7 @@ private fun CrashLogClearButton(onClick: () -> Unit) {
             .heightIn(min = 48.dp)
             .clip(shape)
             .background(pressColor, shape)
-            .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetDividerColor(), shape)
+            .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetCardBorderColor(), shape)
             .clickable(
                 interactionSource = press,
                 indication = null,
@@ -429,7 +429,7 @@ private fun ActionSourceCard(
         modifier = modifier
             .clip(cardShape)
             .background(pressColor, cardShape)
-            .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetDividerColor(), cardShape)
+            .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetCardBorderColor(), cardShape)
             .clickable(
                 interactionSource = press,
                 indication = null,
@@ -707,7 +707,7 @@ private fun TokenRateLimitCard(
             .fillMaxWidth()
             .clip(shape)
             .background(cardBg, shape)
-            .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetDividerColor(), shape)
+            .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetCardBorderColor(), shape)
             // 右侧 0dp 配合 48dp 刷新热区，使 16dp 图标右缘自然与下方进度条对齐
             .padding(start = 14.dp, end = 0.dp, top = 4.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),

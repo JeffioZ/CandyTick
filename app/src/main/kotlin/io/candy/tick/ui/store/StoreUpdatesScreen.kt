@@ -579,10 +579,8 @@ fun StoreUpdatesScreen(
                                         trackPadding = PaddingValues(top = listTopPad, bottom = 32.dp + bottomPad + extraBottomPadding),
                                     )
                                     .topEdgeFeather(
-                                        progress = {
-                                            if (pagePullState != null && pagePullState.refreshState != top.yukonga.miuix.kmp.basic.RefreshState.Idle) 0f
-                                            else topFeatherProgress(pageListState)
-                                        },
+                                        progress = { topFeatherProgress(pageListState) },
+                                        enabled = pagePullState == null || pagePullState.refreshState == top.yukonga.miuix.kmp.basic.RefreshState.Idle,
                                     ),
                             ) {
                                 if (pageTab == StoreFilterTab.UPDATABLE) {

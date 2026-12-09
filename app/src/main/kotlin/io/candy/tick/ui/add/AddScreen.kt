@@ -98,6 +98,7 @@ import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.repoAvatarIcon
 import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.ui.common.sourceErrorText
+import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.topEdgeFeather
 import io.candy.tick.ui.common.topFeatherProgress
 import io.candy.tick.ui.theme.CandyRadius
@@ -474,6 +475,10 @@ private fun SearchContent(
                         state = phase.scroll,
                         modifier = Modifier
                             .fillMaxSize()
+                            .candyScrollBar(
+                                state = phase.scroll,
+                                trackPadding = PaddingValues(top = 2.dp, bottom = 32.dp + extraBottomPadding),
+                            )
                             .topEdgeFeather(progress = { topFeatherProgress(phase.scroll) }),
                         // 顶部留 2dp 安全边距、水平留 ScreenHorizontal，避免首卡顶边与卡片左右 0.5dp 描边紧贴裁切边缘
                         contentPadding = PaddingValues(

@@ -2,6 +2,7 @@ package io.candy.tick.ui.settings
 
 import io.candy.tick.util.runQuietly
 import androidx.compose.foundation.layout.fillMaxWidth
+import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.topEdgeFeather
 import io.candy.tick.ui.common.topFeatherProgress
 import io.candy.tick.ui.theme.CandySpacing
@@ -366,6 +367,13 @@ fun SettingsScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
+                .candyScrollBar(
+                    state = listState,
+                    trackPadding = androidx.compose.foundation.layout.PaddingValues(
+                        top = padding.calculateTopPadding(),
+                        bottom = padding.calculateBottomPadding() + extraBottomPadding,
+                    ),
+                )
                 .topEdgeFeather(
                     progress = { topFeatherProgress(listState) },
                     topOffset = padding.calculateTopPadding(),

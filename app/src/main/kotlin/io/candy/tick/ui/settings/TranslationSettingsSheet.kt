@@ -70,8 +70,8 @@ import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.TextFieldActionButton
 import io.candy.tick.ui.common.rememberMotionEnabled
+import io.candy.tick.ui.common.sheetCardBorderColor
 import io.candy.tick.ui.common.sheetCardColor
-import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
@@ -276,7 +276,7 @@ internal fun TranslationSettingsSheet(
         },
     ) {
         val chipCardColor = sheetCardColor()
-        val chipDividerColor = sheetDividerColor()
+        val chipBorderColor = sheetCardBorderColor()
         Column(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
@@ -291,7 +291,7 @@ internal fun TranslationSettingsSheet(
                 color = scheme.onBackgroundVariant,
             )
 
-            // 一线厂商预设胶囊（统一实底 sheetCardColor + 0.5dp sheetDividerColor；外围透明热区补足 ≥48dp 触控高度）
+            // 一线厂商预设胶囊（统一实底 sheetCardColor + 0.5dp sheetCardBorderColor；外围透明热区补足 ≥48dp 触控高度）
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
@@ -311,7 +311,7 @@ internal fun TranslationSettingsSheet(
                         label = "transPresetFg",
                     )
                     val borderColor by androidx.compose.animation.animateColorAsState(
-                        targetValue = if (selected) chipDividerColor.copy(alpha = 0f) else chipDividerColor,
+                        targetValue = if (selected) chipBorderColor.copy(alpha = 0f) else chipBorderColor,
                         animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),
                         label = "transPresetBorder",
                     )

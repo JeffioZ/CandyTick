@@ -436,7 +436,7 @@ private fun ThemeModeThumbnail(mode: io.candy.tick.data.model.ThemeMode) {
         modifier = Modifier
             .size(56.dp)
             .clip(thumbShape)
-            .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetDividerColor(), thumbShape),
+            .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetCardBorderColor(), thumbShape),
     ) {
         fun drawMiniUi(dark: Boolean) {
             val bg = if (dark) io.candy.tick.ui.theme.DarkBackground else io.candy.tick.ui.theme.LightBackground

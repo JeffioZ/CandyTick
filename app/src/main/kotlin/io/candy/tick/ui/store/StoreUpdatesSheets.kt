@@ -77,6 +77,7 @@ import io.candy.tick.ui.common.refreshRotation
 import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.rememberRowPressTint
+import io.candy.tick.ui.common.sheetCardBorderColor
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.common.statusTextTransition
@@ -109,7 +110,7 @@ internal fun StoreMoreSheet(
     val scheme = MiuixTheme.colorScheme
     val cardShape = RoundedCornerShape(CandyRadius.Control)
     val groupBg = sheetCardColor()
-    val dividerColor = sheetDividerColor()
+    val cardBorderColor = sheetCardBorderColor()
     val actionBadgeBg = scheme.primaryContainer
 
     // 退场动画期间保留最后一次展开时的快照，防止点击批量操作后列表瞬间清空导致浮层高度塌缩
@@ -143,7 +144,7 @@ internal fun StoreMoreSheet(
                         .fillMaxWidth()
                         .clip(cardShape)
                         .background(groupBg, cardShape)
-                        .border(CandyStroke.Hairline, dividerColor, cardShape),
+                        .border(CandyStroke.Hairline, cardBorderColor, cardShape),
                 ) {
                     StoreSheetActionRow(
                         icon = R.drawable.ic_hide,
@@ -450,6 +451,7 @@ internal fun StoreCheckDetailsSheet(
     val motion = rememberMotionEnabled()
     val cardShape = RoundedCornerShape(CandyRadius.Control)
     val cardBg = sheetCardColor()
+    val cardBorderColor = sheetCardBorderColor()
     val dividerColor = sheetDividerColor()
     val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
     val maxScrollHeight = (screenHeightDp.dp * 0.54f).coerceIn(160.dp, 460.dp)
@@ -560,7 +562,7 @@ internal fun StoreCheckDetailsSheet(
                         .fillMaxWidth()
                         .clip(cardShape)
                         .background(cardBg, cardShape)
-                        .border(CandyStroke.Hairline, dividerColor, cardShape),
+                        .border(CandyStroke.Hairline, cardBorderColor, cardShape),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
@@ -689,7 +691,7 @@ internal fun StoreCheckDetailsSheet(
                             .fillMaxWidth()
                             .clip(cardShape)
                             .background(cardBg, cardShape)
-                            .border(CandyStroke.Hairline, dividerColor, cardShape),
+                            .border(CandyStroke.Hairline, cardBorderColor, cardShape),
                     ) {
                         val stateOkLabel = stringResource(R.string.store_source_state_ok)
                         val stateFailedLabel = stringResource(R.string.store_source_state_failed)

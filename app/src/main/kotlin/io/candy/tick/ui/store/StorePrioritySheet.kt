@@ -55,8 +55,14 @@ import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.ui.common.CandySheet
 import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.SecondaryButton
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.unit.DpOffset
+import io.candy.tick.ui.common.sheetCardBorderColor
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
+import io.candy.tick.ui.theme.LocalDarkTheme
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
 import top.yukonga.miuix.kmp.basic.Text
@@ -187,7 +193,7 @@ internal fun StorePrioritySheet(
                     .onSizeChanged { viewportHeightPx = it.height }
                     .clip(listShape)
                     .background(sheetCardColor(), listShape)
-                    .border(CandyStroke.Hairline, sheetDividerColor(), listShape)
+                    .border(CandyStroke.Hairline, sheetCardBorderColor(), listShape)
                     .verticalScroll(scrollState, enabled = draggingId == null),
             ) {
                 items.forEachIndexed { idx, storeId ->
@@ -208,6 +214,12 @@ internal fun StorePrioritySheet(
                             targetValue = if (isDragging) scheme.primary.copy(alpha = 0.30f) else scheme.primary.copy(alpha = 0f),
                             animationSpec = colorSpec,
                             label = "priorityRowBorder",
+                        )
+                        val dark = LocalDarkTheme.current
+                        val dragShadowAlpha by androidx.compose.animation.core.animateFloatAsState(
+                            targetValue = if (isDragging) (if (dark) 0.32f else 0.10f) else 0f,
+                            animationSpec = if (motion) tween(io.candy.tick.ui.common.Motion.MICRO) else androidx.compose.animation.core.snap(),
+                            label = "priorityDragShadow",
                         )
                         val badgeBg by animateColorAsState(
                             targetValue = if (isDragging) scheme.primary else scheme.primaryContainer,
@@ -281,6 +293,19 @@ internal fun StorePrioritySheet(
                                 }
                                 // 高亮块向内微缩 4dp×3dp，与 12dp 外框走 12-4=8dp 同心圆角并避让外层 0.5dp 描边
                                 .padding(horizontal = 4.dp, vertical = 3.dp)
+                                .then(
+                                    if (dragShadowAlpha > 0.001f) {
+                                        Modifier.dropShadow(
+                                            shape = dragRowShape,
+                                            shadow = Shadow(
+                                                radius = 6.dp,
+                                                spread = 0.dp,
+                                                color = Color.Black.copy(alpha = dragShadowAlpha),
+                                                offset = DpOffset(0.dp, 2.dp),
+                                            ),
+                                        )
+                                    } else Modifier,
+                                )
                                 .clip(dragRowShape)
                                 .background(rowBg, dragRowShape)
                                 .then(

@@ -1,5 +1,6 @@
 package io.candy.tick.ui.list
 
+import io.candy.tick.ui.common.FeatherBrushCache
 import io.candy.tick.ui.common.drawSearchHeaderVeil
 import io.candy.tick.ui.common.topFeatherProgress
 import io.candy.tick.ui.theme.CandySpacing
@@ -807,6 +808,7 @@ fun ListScreen(
                 }
                 }
                 // 顶栏/搜索框统一 L0 不变色 + 下沿 20dp 柔和羽化，下拉刷新期间自动关闭羽化避免遮挡指示器
+                val headerFeatherCache = remember { FeatherBrushCache() }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -833,6 +835,7 @@ fun ListScreen(
                                 veilAlpha = 1f,
                                 solidHeightPx = size.height,
                                 scrollProgress = scrollProgress,
+                                brushCache = headerFeatherCache,
                             )
                         },
                 ) {
