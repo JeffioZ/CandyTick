@@ -45,6 +45,7 @@ fun LinkText(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     showIcon: Boolean = false,
     spaceAfter: Dp = 0.dp,
     alignInk: Boolean = false,
@@ -53,8 +54,14 @@ fun LinkText(
     // Count the parent's trailing gap once. The visible surface stays centred between
     // its neighbours even when a large font makes the tap target taller than 48dp.
     val inset = maxOf(8.dp, spaceAfter)
+    val tint = if (enabled) {
+        MiuixTheme.colorScheme.primaryVariant
+    } else {
+        MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.42f)
+    }
     CompactTextAction(
         onClick = onClick,
+        enabled = enabled,
         // offset(x) 按「起始侧」镜像，RTL 下同样是朝文字流起点外扩
         modifier = if (alignInk) modifier.offset(x = -TextActionInset) else modifier,
         hitAreaPadding = PaddingValues(top = inset, bottom = inset - spaceAfter),
@@ -65,7 +72,7 @@ fun LinkText(
             Icon(
                 imageVector = ImageVector.vectorResource(R.drawable.ic_external_link),
                 contentDescription = null,
-                tint = MiuixTheme.colorScheme.primaryVariant,
+                tint = tint,
                 modifier = Modifier.size(14.dp),
             )
         }
@@ -74,7 +81,7 @@ fun LinkText(
             style = MiuixTheme.textStyles.footnote1.copy(
                 textDecoration = TextDecoration.Underline,
             ),
-            color = MiuixTheme.colorScheme.primaryVariant,
+            color = tint,
         )
     }
 }

@@ -192,6 +192,10 @@ internal fun LazyListScope.historyPlaceholders(tab: DetailTab, count: Int, motio
     }
 }
 
+internal val LocalDetailEmptyMinHeight = androidx.compose.runtime.compositionLocalOf {
+    androidx.compose.ui.unit.Dp.Unspecified
+}
+
 private enum class HistoryFooterState { Idle, Paging, Retrying, Failed, Empty, Changed, End }
 
 @Composable
@@ -231,7 +235,12 @@ internal fun LazyItemScope.HistoryFooter(
         phase
     }
     val motionEnabled = rememberMotionEnabled()
-    val emptySpace = Modifier.fillParentMaxHeight(0.45f)
+    val emptyMinHeight = LocalDetailEmptyMinHeight.current
+    val emptySpace = if (emptyMinHeight != androidx.compose.ui.unit.Dp.Unspecified) {
+        Modifier.height(emptyMinHeight)
+    } else {
+        Modifier.fillParentMaxHeight(0.45f)
+    }
     AnimatedContent(
         targetState = shownPhase to displayedCount,
         contentKey = { it.first },

@@ -29,7 +29,7 @@ internal object StoreHttp {
     private const val READ_TIMEOUT_S = 20L
     private const val WRITE_TIMEOUT_S = 15L
     private const val CALL_TIMEOUT_S = 30L
-    const val DEFAULT_MAX_RETRIES = 2
+    const val DEFAULT_MAX_RETRIES = 0
     val DEFAULT_RETRY_DELAYS_MS = longArrayOf(500L, 1500L)
     const val DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
     const val DEFAULT_MAX_GUNZIP_BYTES = 16 * 1024 * 1024

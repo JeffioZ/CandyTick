@@ -639,6 +639,11 @@
     <string name="store_available_count">%1$d 个应用可更新</string>
     <string name="store_incomplete_source_count">%1$d 个来源未查完</string>
     <string name="store_check_details">检查详情</string>
+    <string name="store_check_view_details">查看检查详情</string>
+    <string name="store_check_incomplete_single_source">%1$s 未能完成检查，请检查网络后重试。</string>
+    <string name="store_check_incomplete_multi_sources">有 %1$d 个应用商店未能完成检查，请检查网络后重试。</string>
+    <string name="store_check_incomplete_generic">部分检查未能完成，请检查网络后重试。</string>
+    <string name="store_permission_open_settings">前往设置</string>
     <string name="store_pending_review">待复查</string>
     <plurals name="store_pending_candidate_count">
         <item quantity="other">%1$d 个应用待复查</item>

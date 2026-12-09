@@ -421,7 +421,7 @@ internal fun StoreCheckSummaryCard(
 }
 
 @Composable
-private fun storeCheckProgressLabel(progress: StoreCheckProgress?): String {
+internal fun storeCheckProgressLabel(progress: StoreCheckProgress?): String {
     if (progress == null) return stringResource(R.string.store_checking_empty_title)
     val runningNames = progress.runningStoreIds
         .take(2)
@@ -890,11 +890,12 @@ internal fun StoreCheckDetailsSheet(
                 label = "storeCheckRecheckAction",
             ) {
                 Box(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    // 顶部进度卡已完整承载检查进度与旋转指示，底部按钮在检查期间仅保持静态禁用，避免同浮层双转圈
                     io.candy.tick.ui.common.PrimaryButton(
                         text = stringResource(
                             if (lastRecheckIsIncomplete) R.string.store_check_action_recheck else R.string.store_check_action_start,
                         ),
-                        busyText = if (checking) stringResource(R.string.store_checking_empty_title) else null,
+                        enabled = !checking,
                         leadingIcon = R.drawable.ic_refresh,
                         onClick = {
                             checkingFromSheet = true

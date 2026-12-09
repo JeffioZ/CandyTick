@@ -515,6 +515,12 @@ internal fun LazyListScope.readmeSection(
         // 无缓存且明确无 README（404 / 空仓库）
         doc == null && state.readmeNotFound && !state.readmeLoading -> {
             item(key = "readme:empty", contentType = DetailViewModel.DetailTab.README) {
+                val emptyMinHeight = LocalDetailEmptyMinHeight.current
+                val emptyHeightMod = if (emptyMinHeight != androidx.compose.ui.unit.Dp.Unspecified) {
+                    Modifier.heightIn(min = emptyMinHeight)
+                } else {
+                    Modifier.fillParentMaxHeight(0.45f)
+                }
                 StatusPage(
                     icon = ImageVector.vectorResource(R.drawable.ic_book_open),
                     isError = false,
@@ -522,7 +528,7 @@ internal fun LazyListScope.readmeSection(
                     subtitle = stringResource(R.string.readme_empty_subtitle),
                     actionLabel = if (inSubDoc) stringResource(R.string.readme_back_to_main) else null,
                     onAction = if (inSubDoc) onResetToMain else null,
-                    modifier = contentModifier.fillParentMaxHeight(0.45f).fillMaxWidth().padding(vertical = 12.dp),
+                    modifier = contentModifier.then(emptyHeightMod).fillMaxWidth().padding(vertical = 12.dp),
                 )
             }
         }
@@ -531,6 +537,12 @@ internal fun LazyListScope.readmeSection(
         doc == null && state.readmeError != null && !state.readmeLoading -> {
             val err: SourceError = state.readmeError
             item(key = "readme:error", contentType = DetailViewModel.DetailTab.README) {
+                val emptyMinHeight = LocalDetailEmptyMinHeight.current
+                val emptyHeightMod = if (emptyMinHeight != androidx.compose.ui.unit.Dp.Unspecified) {
+                    Modifier.heightIn(min = emptyMinHeight)
+                } else {
+                    Modifier.fillParentMaxHeight(0.45f)
+                }
                 val title = state.readmeTargetPath?.let {
                     stringResource(R.string.readme_subdoc_load_failed, it)
                 } ?: stringResource(R.string.readme_load_failed)
@@ -542,7 +554,7 @@ internal fun LazyListScope.readmeSection(
                     onAction = onRetry,
                     secondaryActionLabel = if (inSubDoc) stringResource(R.string.readme_back_to_main) else null,
                     onSecondaryAction = if (inSubDoc) onResetToMain else null,
-                    modifier = contentModifier.fillParentMaxHeight(0.45f).fillMaxWidth().padding(vertical = 12.dp),
+                    modifier = contentModifier.then(emptyHeightMod).fillMaxWidth().padding(vertical = 12.dp),
                 )
             }
         }

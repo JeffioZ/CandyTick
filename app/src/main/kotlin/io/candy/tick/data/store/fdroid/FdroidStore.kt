@@ -104,7 +104,7 @@ class FdroidStore(
                 .apply { if (etag != null) header("If-None-Match", etag) }.build()
             val part = File.createTempFile("index-v2-", ".part", dir)
             try {
-                val download = StoreHttp.execute(request, indexClient, maxRetries = 1) { response ->
+                val download = StoreHttp.execute(request, indexClient) { response ->
                     if (response.code == 304 && etag != null) return@execute null
                     if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
                     response.body.byteStream().use { input ->

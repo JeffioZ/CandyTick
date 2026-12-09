@@ -228,7 +228,6 @@ class SamsungStore(
                 StoreHttp.execute(
                     request = request,
                     httpClient = samsungClient,
-                    maxRetries = 1,
                     retryDelaysMs = retryDelaysMs,
                 ) { response ->
                     if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))

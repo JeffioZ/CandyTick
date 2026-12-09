@@ -173,8 +173,10 @@ internal fun InstalledFilterBar(
                     indication = null,
                     role = androidx.compose.ui.semantics.Role.Button,
                     onClick = onOpenFilter,
-                ),
-            contentAlignment = Alignment.CenterStart,
+                )
+                // 在 48dp 热区内让胶囊略偏下（下 5dp + CardGap 10dp = 15dp，上 11dp + Tab 6dp = 17dp），消除上紧下松
+                .padding(bottom = 5.dp),
+            contentAlignment = Alignment.BottomStart,
         ) {
             Row(
                 modifier = Modifier
@@ -225,8 +227,9 @@ internal fun InstalledFilterBar(
                     indication = null,
                     role = androidx.compose.ui.semantics.Role.Button,
                     onClick = onOpenSort,
-                ),
-            contentAlignment = Alignment.Center,
+                )
+                .padding(bottom = 5.dp),
+            contentAlignment = Alignment.BottomCenter,
         ) {
             Row(
                 modifier = Modifier

@@ -1,5 +1,6 @@
 package io.candy.tick.ui.store
 
+import io.candy.tick.util.openAppSettings
 import io.candy.tick.util.runQuietly
 import android.content.Intent
 import android.net.Uri
@@ -43,6 +44,7 @@ import io.candy.tick.ui.theme.LocalCandySemanticColors
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -164,8 +166,21 @@ fun StoreUpdatesScreen(
     var query by rememberSaveable { mutableStateOf("") }
     val installer = app.container.installManager
     var canInstall by remember(installer) { mutableStateOf(installer.canRequestInstalls()) }
-    androidx.lifecycle.compose.LifecycleResumeEffect(installer) {
+    var appListPermissionDenied by remember(context) {
+        mutableStateOf(io.candy.tick.data.store.needsInstalledAppsPermission(context))
+    }
+    androidx.lifecycle.compose.LifecycleResumeEffect(installer, context) {
         canInstall = installer.canRequestInstalls()
+        val prevDenied = appListPermissionDenied
+        val nowDenied = io.candy.tick.data.store.needsInstalledAppsPermission(context)
+        appListPermissionDenied = nowDenied
+        if (prevDenied && !nowDenied &&
+            vm.uiState.value.enabledStores.isNotEmpty() &&
+            !vm.checking.value &&
+            !vm.refreshing.value
+        ) {
+            vm.refresh()
+        }
         onPauseOrDispose { }
     }
     val batch = remember(state.updatable, state.autoInstall, canInstall) { state.batchPlan(canInstall) }
@@ -347,8 +362,17 @@ fun StoreUpdatesScreen(
         containerColor = Color.Transparent,
         topBar = {
             val endActionsContent: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+                // 「刷新（仅可更新）」与「搜索（仅已安装）」互斥，共享同一固定 48dp 主槽位原地变身，
+                // 彻底消除两枚独立 AnimatedVisibility 同步收放造成的左右挤压晃动；切至「已忽略」时再平滑收起
+                val primaryTopAction = when {
+                    searchAllowed -> "search"
+                    state.enabledStores.isNotEmpty() && currentTab == StoreFilterTab.UPDATABLE -> "refresh"
+                    else -> null
+                }
+                var lastPrimaryTopAction by remember { mutableStateOf(primaryTopAction) }
+                if (primaryTopAction != null) lastPrimaryTopAction = primaryTopAction
                 AnimatedVisibility(
-                    visible = searchAllowed,
+                    visible = primaryTopAction != null,
                     enter = if (motionEnabled) {
                         expandHorizontally(tween(Motion.PRESS, easing = Motion.Decelerate), expandFrom = Alignment.Start, clip = false) +
                             fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS))
@@ -358,51 +382,73 @@ fun StoreUpdatesScreen(
                             shrinkHorizontally(tween(Motion.PRESS, delayMillis = Motion.PRESS, easing = Motion.Decelerate), shrinkTowards = Alignment.Start, clip = false)
                     } else ExitTransition.None,
                 ) {
-                    PressIconButton(
-                        onClick = { if (showSearch) closeSearch() else showSearch = true },
-                        contentDescription = stringResource(if (showSearch) R.string.close_search else R.string.action_search),
-                        containerColor = Color.Unspecified,
-                        outlined = true,
-                    ) {
-                        AnimatedContent(
-                            targetState = showSearch,
-                            transitionSpec = {
-                                if (motionEnabled) {
-                                    (
-                                        fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2)) +
-                                            scaleIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2, easing = Motion.Decelerate), initialScale = 0.78f) togetherWith
-                                            fadeOut(tween(Motion.PRESS)) +
-                                            scaleOut(tween(Motion.PRESS), targetScale = 0.78f)
-                                        ).using(null)
-                                } else {
-                                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                    AnimatedContent(
+                        targetState = lastPrimaryTopAction,
+                        transitionSpec = {
+                            if (motionEnabled) {
+                                (
+                                    fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2)) +
+                                        scaleIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2, easing = Motion.Decelerate), initialScale = 0.84f) togetherWith
+                                        fadeOut(tween(Motion.PRESS)) +
+                                        scaleOut(tween(Motion.PRESS), targetScale = 0.84f)
+                                    ).using(null)
+                            } else {
+                                (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                            }
+                        },
+                        label = "storePrimaryTopAction",
+                    ) { action ->
+                        when (action) {
+                            "search" -> PressIconButton(
+                                onClick = { if (showSearch) closeSearch() else showSearch = true },
+                                contentDescription = stringResource(if (showSearch) R.string.close_search else R.string.action_search),
+                                containerColor = Color.Unspecified,
+                                outlined = true,
+                            ) {
+                                AnimatedContent(
+                                    targetState = showSearch,
+                                    transitionSpec = {
+                                        if (motionEnabled) {
+                                            (
+                                                fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2)) +
+                                                    scaleIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2, easing = Motion.Decelerate), initialScale = 0.78f) togetherWith
+                                                    fadeOut(tween(Motion.PRESS)) +
+                                                    scaleOut(tween(Motion.PRESS), targetScale = 0.78f)
+                                                ).using(null)
+                                        } else {
+                                            (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                                        }
+                                    },
+                                    label = "storeSearchToggle",
+                                ) { active ->
+                                    Icon(
+                                        imageVector = ImageVector.vectorResource(if (active) R.drawable.ic_back else R.drawable.ic_search),
+                                        contentDescription = null,
+                                        tint = if (active) scheme.primaryVariant else scheme.onBackground,
+                                        modifier = Modifier.size(24.dp),
+                                    )
                                 }
-                            },
-                            label = "storeSearchToggle",
-                        ) { active ->
-                            Icon(
-                                imageVector = ImageVector.vectorResource(if (active) R.drawable.ic_back else R.drawable.ic_search),
-                                contentDescription = null,
-                                tint = if (active) scheme.primaryVariant else scheme.onBackground,
-                                modifier = Modifier.size(24.dp),
-                            )
+                            }
+                            "refresh" -> {
+                                // 检查详情浮层打开时，背景顶栏图标停止视觉旋转（仍保留 busy 防重入），将焦点收敛到浮层进度卡
+                                val topBarSpinning = checking && !showCheckDetails
+                                PressIconButton(
+                                    onClick = { vm.refresh(showCheckDone) },
+                                    contentDescription = stringResource(if (checking) R.string.store_checking_empty_title else R.string.store_recheck_now),
+                                    busy = checking,
+                                    containerColor = Color.Unspecified,
+                                    outlined = true,
+                                ) {
+                                    Icon(
+                                        imageVector = ImageVector.vectorResource(R.drawable.ic_refresh),
+                                        contentDescription = null,
+                                        tint = if (topBarSpinning) scheme.primaryVariant else scheme.onBackground,
+                                        modifier = Modifier.refreshRotation(topBarSpinning),
+                                    )
+                                }
+                            }
+                            else -> Unit
                         }
-                    }
-                }
-                if (state.enabledStores.isNotEmpty()) {
-                    PressIconButton(
-                        onClick = { vm.refresh(showCheckDone) },
-                        contentDescription = stringResource(if (checking) R.string.store_checking_empty_title else R.string.store_recheck_now),
-                        busy = checking,
-                        containerColor = Color.Unspecified,
-                        outlined = true,
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_refresh),
-                            contentDescription = null,
-                            tint = if (checking) scheme.primaryVariant else scheme.onBackground,
-                            modifier = Modifier.refreshRotation(checking),
-                        )
                     }
                 }
                 AnimatedVisibility(
@@ -541,11 +587,15 @@ fun StoreUpdatesScreen(
                             }
                         }
                     }
-                    HorizontalPager(
-                        state = pagerState,
-                        beyondViewportPageCount = 1,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                    ) { page ->
+                    BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        // 在 CandyPullToRefresh 外层锁定稳定视口高度：下拉时上方状态卡与下方居中空态 1:1 刚体同步位移，
+                        // 消除 fillParentMaxHeight 随下拉动态缩水导致的“上快下慢”拉扯感
+                        val pagerViewportHeight = maxHeight
+                        HorizontalPager(
+                            state = pagerState,
+                            beyondViewportPageCount = 1,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { page ->
                         val pageTab = StoreFilterTab.entries[page]
                         val pageListState = listStates[page]
                         val pageItems = when (pageTab) {
@@ -553,12 +603,26 @@ fun StoreUpdatesScreen(
                             StoreFilterTab.ALL_INSTALLED -> filteredAllInstalled
                             StoreFilterTab.SKIPPED -> state.skipped
                         }
-                        val hasPullRefresh = pageTab == StoreFilterTab.UPDATABLE
-                        val pagePullState = if (hasPullRefresh) rememberPullToRefreshState() else null
-                        val listTopPad = if (pageTab == StoreFilterTab.ALL_INSTALLED) 0.dp else 4.dp
+                        val pagePullState = rememberPullToRefreshState()
+                        val backgroundChecking = checking && !showCheckDetails
+                        val hideSummaryForEmptyError = pageTab == StoreFilterTab.UPDATABLE &&
+                            pageItems.isEmpty() &&
+                            (appListPermissionDenied || state.lastCheckComplete == false)
+                        val listTopPad = if (
+                            pageTab == StoreFilterTab.ALL_INSTALLED ||
+                            (pageTab == StoreFilterTab.SKIPPED && state.skipped.isNotEmpty())
+                        ) 0.dp else 4.dp
                         val pageListContent: @Composable () -> Unit = {
-                            val initialScanPending = pageItems.isEmpty() && checking && state.lastCheckComplete == null &&
-                                (pageTab == StoreFilterTab.UPDATABLE || (pageTab == StoreFilterTab.ALL_INSTALLED && query.isBlank()))
+                            val awaitingLocalScan = !state.installedLoaded && state.lastCheckComplete != null
+                            // 上次 0 更新时（!hasCachedUpdates）冷启动首帧直出最终态，零空白零闪变；
+                            // 仅在首次扫描、上次有缓存更新待核对或已安装列表尚未读完时走 100ms 宽限期
+                            val initialScanPending = pageItems.isEmpty() && when (pageTab) {
+                                StoreFilterTab.UPDATABLE ->
+                                    (checking && state.lastCheckComplete == null) || (awaitingLocalScan && state.hasCachedUpdates)
+                                StoreFilterTab.ALL_INSTALLED ->
+                                    query.isBlank() && ((checking && state.lastCheckComplete == null) || awaitingLocalScan)
+                                StoreFilterTab.SKIPPED -> awaitingLocalScan
+                            }
                             val showInitialSkeleton = firstPagePlaceholderReady(initialScanPending)
                             val skeletonPulse = if (initialScanPending && showInitialSkeleton) {
                                 rememberSkeletonPulseState(motionEnabled)
@@ -580,66 +644,85 @@ fun StoreUpdatesScreen(
                                     )
                                     .topEdgeFeather(
                                         progress = { topFeatherProgress(pageListState) },
-                                        enabled = pagePullState == null || pagePullState.refreshState == top.yukonga.miuix.kmp.basic.RefreshState.Idle,
+                                        enabled = pagePullState.refreshState == top.yukonga.miuix.kmp.basic.RefreshState.Idle,
                                     ),
                             ) {
                                 if (pageTab == StoreFilterTab.UPDATABLE) {
+                                    // 可更新为空且处于缺权限/检查未完成失败态（含原地重试中）时，隐藏顶部重复汇总卡；
+                                    // 常驻槽位 + AnimatedVisibility 确保重试成功切回时平滑展开，无瞬跳
+                                    val showSummaryCard = !hideSummaryForEmptyError
                                     item(key = "check_summary") {
-                                        val semantic = LocalCandySemanticColors.current
-                                        val summaryActionEntry: Pair<String, (@Composable (Boolean) -> Unit)?> = when {
-                                            downloadingPackages.isNotEmpty() -> {
-                                                "cancel_all" to { actionEnabled ->
-                                                    StoreSummaryActionPill(
-                                                        text = stringResource(R.string.store_cancel_all_short),
-                                                        containerColor = semantic.errorContainer,
-                                                        contentColor = semantic.error,
-                                                        borderColor = semantic.error.copy(alpha = 0.28f),
-                                                        enabled = actionEnabled,
-                                                        onClick = {
-                                                            val canceled = vm.cancelAllDownloads(downloadingPackages)
-                                                            if (canceled > 0) {
-                                                                Feedback.show(
-                                                                    resources.getQuantityString(
-                                                                        R.plurals.store_cancel_all_downloads_toast,
-                                                                        canceled,
-                                                                        canceled,
-                                                                    ),
-                                                                )
-                                                            }
-                                                        },
-                                                    )
+                                        androidx.compose.animation.AnimatedVisibility(
+                                            visible = showSummaryCard,
+                                            enter = if (motionEnabled) {
+                                                expandVertically(
+                                                    tween(Motion.PANEL, easing = Motion.Decelerate),
+                                                    expandFrom = Alignment.Top,
+                                                ) + fadeIn(tween(Motion.PANEL, easing = Motion.Decelerate))
+                                            } else EnterTransition.None,
+                                            exit = if (motionEnabled) {
+                                                shrinkVertically(
+                                                    tween(Motion.PANEL, easing = Motion.Decelerate),
+                                                    shrinkTowards = Alignment.Top,
+                                                ) + fadeOut(tween(Motion.MICRO, easing = Motion.Decelerate))
+                                            } else ExitTransition.None,
+                                        ) {
+                                            val semantic = LocalCandySemanticColors.current
+                                            val summaryActionEntry: Pair<String, (@Composable (Boolean) -> Unit)?> = when {
+                                                downloadingPackages.isNotEmpty() -> {
+                                                    "cancel_all" to { actionEnabled ->
+                                                        StoreSummaryActionPill(
+                                                            text = stringResource(R.string.store_cancel_all_short),
+                                                            containerColor = semantic.errorContainer,
+                                                            contentColor = semantic.error,
+                                                            borderColor = semantic.error.copy(alpha = 0.28f),
+                                                            enabled = actionEnabled,
+                                                            onClick = {
+                                                                val canceled = vm.cancelAllDownloads(downloadingPackages)
+                                                                if (canceled > 0) {
+                                                                    Feedback.show(
+                                                                        resources.getQuantityString(
+                                                                            R.plurals.store_cancel_all_downloads_toast,
+                                                                            canceled,
+                                                                            canceled,
+                                                                        ),
+                                                                    )
+                                                                }
+                                                            },
+                                                        )
+                                                    }
                                                 }
-                                            }
-                                            batch.count > 0 -> {
-                                                "update_all" to { actionEnabled ->
-                                                    StoreSummaryActionPill(
-                                                        text = stringResource(R.string.store_update_all_count, batch.count),
-                                                        containerColor = scheme.primary,
-                                                        contentColor = scheme.onPrimary,
-                                                        tabularDigits = true,
-                                                        darkHighLuminance = true,
-                                                        enabled = actionEnabled,
-                                                        onClick = {
-                                                            if (batch.downloads.isNotEmpty() && vm.shouldPromptMetered(batch.estimatedBytes ?: 0L)) {
-                                                                pendingBatch = batch
-                                                            } else {
-                                                                startBatch(batch, meteredConfirmed = false)
-                                                            }
-                                                        },
-                                                    )
+                                                batch.count > 0 -> {
+                                                    "update_all" to { actionEnabled ->
+                                                        StoreSummaryActionPill(
+                                                            text = stringResource(R.string.store_update_all_count, batch.count),
+                                                            containerColor = scheme.primary,
+                                                            contentColor = scheme.onPrimary,
+                                                            tabularDigits = true,
+                                                            darkHighLuminance = true,
+                                                            enabled = actionEnabled,
+                                                            onClick = {
+                                                                if (batch.downloads.isNotEmpty() && vm.shouldPromptMetered(batch.estimatedBytes ?: 0L)) {
+                                                                    pendingBatch = batch
+                                                                } else {
+                                                                    startBatch(batch, meteredConfirmed = false)
+                                                                }
+                                                            },
+                                                        )
+                                                    }
                                                 }
+                                                else -> "info" to null
                                             }
-                                            else -> "info" to null
-                                        }
-                                        Box(modifier = tabJump.pageModifier(page)) {
-                                            StoreCheckSummaryCard(
-                                                state = state,
-                                                checking = checking,
-                                                progressFlow = vm.checkProgress,
-                                                onDetails = { showCheckDetails = true },
-                                                trailingActionKey = summaryActionEntry.first,
-                                                trailingAction = summaryActionEntry.second,
-                                            )
+                                            Box(modifier = tabJump.pageModifier(page)) {
+                                                StoreCheckSummaryCard(
+                                                    state = state,
+                                                    checking = checking,
+                                                    progressFlow = vm.checkProgress,
+                                                    onDetails = { showCheckDetails = true },
+                                                    trailingActionKey = summaryActionEntry.first,
+                                                    trailingAction = summaryActionEntry.second,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -648,8 +731,7 @@ fun StoreUpdatesScreen(
                                     item(key = "skipped_actions") {
                                         Row(
                                             modifier = tabJump.pageModifier(page)
-                                                .fillMaxWidth()
-                                                .padding(vertical = 2.dp),
+                                                .fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         ) {
@@ -711,7 +793,7 @@ fun StoreUpdatesScreen(
                                             )
                                         }
                                     }
-                                } else if (pageItems.isEmpty() && (pageTab != StoreFilterTab.UPDATABLE || state.lastCheckComplete == true || (!checking && state.lastCheckComplete == false))) {
+                                } else if (pageItems.isEmpty() && (pageTab != StoreFilterTab.UPDATABLE || appListPermissionDenied || state.lastCheckComplete != null)) {
                                     item(key = "empty_tab") {
                                         val jumpMod = tabJump.pageModifier(page)
                                         val emptyMod = if (motionEnabled && pageTab == StoreFilterTab.ALL_INSTALLED) {
@@ -722,58 +804,141 @@ fun StoreUpdatesScreen(
                                             )
                                         } else jumpMod
                                         when (pageTab) {
-                                            StoreFilterTab.UPDATABLE -> if (state.lastCheckComplete == false && !checking) {
+                                            StoreFilterTab.UPDATABLE -> {
+                                                val emptyMode = when {
+                                                    appListPermissionDenied -> "permission"
+                                                    state.lastCheckComplete == false -> "incomplete"
+                                                    else -> "up_to_date"
+                                                }
+                                                val updatableEmptyMinHeight = (pagerViewportHeight - bottomPad - extraBottomPadding)
+                                                    .coerceAtLeast(0.dp) * 0.68f
+                                                AnimatedContent(
+                                                    targetState = emptyMode,
+                                                    transitionSpec = {
+                                                        if (motionEnabled) {
+                                                            (fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith
+                                                                fadeOut(tween(Motion.PRESS))).using(null)
+                                                        } else {
+                                                            (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                                                        }
+                                                    },
+                                                    label = "updatableEmptyMode",
+                                                    modifier = jumpMod.fillMaxWidth().heightIn(min = updatableEmptyMinHeight),
+                                                ) { mode ->
+                                                    when (mode) {
+                                                        "permission" -> {
+                                                            val checkProgress by vm.checkProgress.collectAsStateWithLifecycle()
+                                                            StatusPage(
+                                                                isError = true,
+                                                                title = stringResource(R.string.store_permission_needed),
+                                                                subtitle = if (backgroundChecking) {
+                                                                    storeCheckProgressLabel(checkProgress)
+                                                                } else {
+                                                                    stringResource(R.string.store_permission_settings)
+                                                                },
+                                                                subtitleMinLines = 2,
+                                                                actionLabel = stringResource(R.string.store_permission_open_settings),
+                                                                onAction = {
+                                                                    context.openAppSettings(
+                                                                        Intent(
+                                                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                                            Uri.fromParts("package", context.packageName, null),
+                                                                        ),
+                                                                    )
+                                                                },
+                                                                actionBusyText = if (backgroundChecking) stringResource(R.string.store_checking_empty_title) else null,
+                                                                secondaryActionLabel = stringResource(R.string.retry),
+                                                                onSecondaryAction = { vm.refresh(showCheckDone) },
+                                                                secondaryActionEnabled = !checking,
+                                                                modifier = Modifier.fillMaxWidth().heightIn(min = updatableEmptyMinHeight),
+                                                            )
+                                                        }
+                                                        "incomplete" -> {
+                                                            val checkProgress by vm.checkProgress.collectAsStateWithLifecycle()
+                                                            val failedCount = state.failedStores.size
+                                                            val singleFailedName = if (failedCount == 1) {
+                                                                state.failedStores.keys.firstOrNull()
+                                                                    ?.let { StoreCatalog.descriptorOf(it) }
+                                                                    ?.let { stringResource(it.nameRes) }
+                                                            } else null
+                                                            val incompleteSubtitle = when {
+                                                                backgroundChecking -> storeCheckProgressLabel(checkProgress)
+                                                                singleFailedName != null -> stringResource(
+                                                                    R.string.store_check_incomplete_single_source,
+                                                                    singleFailedName,
+                                                                )
+                                                                failedCount >= 2 -> stringResource(
+                                                                    R.string.store_check_incomplete_multi_sources,
+                                                                    failedCount,
+                                                                )
+                                                                else -> stringResource(R.string.store_check_incomplete_generic)
+                                                            }
+                                                            StatusPage(
+                                                                isError = true,
+                                                                title = stringResource(R.string.store_check_incomplete),
+                                                                subtitle = incompleteSubtitle,
+                                                                subtitleMinLines = 2,
+                                                                actionLabel = stringResource(R.string.retry),
+                                                                onAction = { vm.refresh(showCheckDone) },
+                                                                actionBusyText = if (backgroundChecking) stringResource(R.string.store_checking_empty_title) else null,
+                                                                secondaryActionLabel = stringResource(R.string.store_check_view_details),
+                                                                onSecondaryAction = { showCheckDetails = true },
+                                                                secondaryActionEnabled = !checking,
+                                                                modifier = Modifier.fillMaxWidth().heightIn(min = updatableEmptyMinHeight),
+                                                            )
+                                                        }
+                                                        else -> StatusPage(
+                                                            icon = ImageVector.vectorResource(R.drawable.ic_check_circle),
+                                                            title = stringResource(R.string.store_empty_updatable_title),
+                                                            subtitle = stringResource(R.string.store_empty_updatable_desc),
+                                                            modifier = Modifier.fillMaxWidth().heightIn(min = updatableEmptyMinHeight),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            StoreFilterTab.ALL_INSTALLED -> {
+                                                val installedEmptyMinHeight = (pagerViewportHeight - bottomPad - extraBottomPadding)
+                                                    .coerceAtLeast(0.dp) * 0.68f
+                                                if (
+                                                    installedFilter == AllInstalledFilter.SYSTEM &&
+                                                    !state.includeSystemApps &&
+                                                    query.isBlank()
+                                                ) {
+                                                    StatusPage(
+                                                        icon = ImageVector.vectorResource(R.drawable.ic_package),
+                                                        title = stringResource(R.string.store_system_apps_off_title),
+                                                        subtitle = stringResource(R.string.store_system_apps_off_desc),
+                                                        actionLabel = stringResource(R.string.store_open_settings),
+                                                        onAction = onOpenStoreSettings,
+                                                        modifier = emptyMod.fillMaxWidth().heightIn(min = installedEmptyMinHeight),
+                                                    )
+                                                } else if (query.isNotBlank()) {
+                                                    StatusPage(
+                                                        icon = ImageVector.vectorResource(R.drawable.ic_search),
+                                                        title = stringResource(R.string.picker_no_match),
+                                                        subtitle = stringResource(R.string.store_search_empty_hint),
+                                                        actionLabel = stringResource(R.string.search_clear),
+                                                        onAction = clearSearch,
+                                                        modifier = emptyMod.fillMaxWidth().heightIn(min = installedEmptyMinHeight),
+                                                    )
+                                                } else {
+                                                    StatusPage(
+                                                        icon = ImageVector.vectorResource(R.drawable.ic_package),
+                                                        title = stringResource(R.string.store_empty_all),
+                                                        modifier = emptyMod.fillMaxWidth().heightIn(min = installedEmptyMinHeight),
+                                                    )
+                                                }
+                                            }
+                                            StoreFilterTab.SKIPPED -> {
+                                                val skippedEmptyMinHeight = (pagerViewportHeight - bottomPad - extraBottomPadding)
+                                                    .coerceAtLeast(0.dp) * 0.75f
                                                 StatusPage(
-                                                    isError = true,
-                                                    title = stringResource(R.string.store_check_incomplete),
-                                                    subtitle = stringResource(R.string.store_check_retry_hint),
-                                                    actionLabel = stringResource(R.string.retry),
-                                                    onAction = { vm.refresh(showCheckDone) },
-                                                    modifier = jumpMod.fillParentMaxHeight(0.60f).fillMaxWidth(),
-                                                )
-                                            } else {
-                                                StatusPage(
-                                                    icon = ImageVector.vectorResource(R.drawable.ic_check_circle),
-                                                    title = stringResource(R.string.store_empty_updatable_title),
-                                                    subtitle = stringResource(R.string.store_empty_updatable_desc),
-                                                    modifier = jumpMod.fillParentMaxHeight(0.60f).fillMaxWidth(),
+                                                    icon = ImageVector.vectorResource(R.drawable.ic_hide),
+                                                    title = stringResource(R.string.store_empty_skipped),
+                                                    subtitle = stringResource(R.string.store_empty_skipped_desc),
+                                                    modifier = jumpMod.fillMaxWidth().heightIn(min = skippedEmptyMinHeight),
                                                 )
                                             }
-                                            StoreFilterTab.ALL_INSTALLED -> if (
-                                                installedFilter == AllInstalledFilter.SYSTEM &&
-                                                !state.includeSystemApps &&
-                                                query.isBlank()
-                                            ) {
-                                                StatusPage(
-                                                    icon = ImageVector.vectorResource(R.drawable.ic_package),
-                                                    title = stringResource(R.string.store_system_apps_off_title),
-                                                    subtitle = stringResource(R.string.store_system_apps_off_desc),
-                                                    actionLabel = stringResource(R.string.store_open_settings),
-                                                    onAction = onOpenStoreSettings,
-                                                    modifier = emptyMod.fillParentMaxHeight(0.68f).fillMaxWidth(),
-                                                )
-                                            } else if (query.isNotBlank()) {
-                                                StatusPage(
-                                                    icon = ImageVector.vectorResource(R.drawable.ic_search),
-                                                    title = stringResource(R.string.picker_no_match),
-                                                    subtitle = stringResource(R.string.store_search_empty_hint),
-                                                    actionLabel = stringResource(R.string.search_clear),
-                                                    onAction = clearSearch,
-                                                    modifier = emptyMod.fillParentMaxHeight(0.68f).fillMaxWidth(),
-                                                )
-                                            } else {
-                                                StatusPage(
-                                                    icon = ImageVector.vectorResource(R.drawable.ic_package),
-                                                    title = stringResource(R.string.store_empty_all),
-                                                    modifier = emptyMod.fillParentMaxHeight(0.68f).fillMaxWidth(),
-                                                )
-                                            }
-                                            StoreFilterTab.SKIPPED -> StatusPage(
-                                                icon = ImageVector.vectorResource(R.drawable.ic_hide),
-                                                title = stringResource(R.string.store_empty_skipped),
-                                                subtitle = stringResource(R.string.store_empty_skipped_desc),
-                                                modifier = jumpMod.fillParentMaxHeight(0.75f).fillMaxWidth(),
-                                            )
                                         }
                                     }
                                 } else {
@@ -864,23 +1029,26 @@ fun StoreUpdatesScreen(
                                 }
                             }
                         }
-                        if (pagePullState != null) {
-                            CandyPullToRefresh(
-                                requestState = vm.refreshing,
-                                refreshing = { it },
-                                onRefresh = { if (!checking) vm.refresh(showCheckDone) },
-                                pullToRefreshState = pagePullState,
-                                topAppBarScrollBehavior = null,
-                                topOffset = 0.dp,
-                                observeExternalRefresh = pagerState.currentPage == page,
-                                active = pagerState.settledPage == page,
-                                modifier = Modifier.fillMaxSize(),
-                            ) {
-                                pageListContent()
-                            }
-                        } else {
+                        val (pullRequestState, onPullRefresh) = when (pageTab) {
+                            StoreFilterTab.UPDATABLE -> vm.refreshing to { if (!checking) vm.refresh(showCheckDone) }
+                            StoreFilterTab.ALL_INSTALLED -> vm.installedRefreshing to { vm.refreshInstalledApps() }
+                            StoreFilterTab.SKIPPED -> vm.skippedRefreshing to { vm.refreshSkippedApps() }
+                        }
+                        CandyPullToRefresh(
+                            requestState = pullRequestState,
+                            refreshing = { it },
+                            onRefresh = onPullRefresh,
+                            pullToRefreshState = pagePullState,
+                            topAppBarScrollBehavior = null,
+                            topOffset = 0.dp,
+                            // 仅允许用户手指手动下拉拉出「正在刷新」圆圈，点按钮/重试/浮层重查不重复拽出下拉头
+                            observeExternalRefresh = false,
+                            active = pagerState.settledPage == page,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
                             pageListContent()
                         }
+                    }
                     }
                 }
         }

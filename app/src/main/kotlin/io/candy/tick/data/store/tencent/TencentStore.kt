@@ -50,7 +50,7 @@ class TencentStore : StoreSource {
             .header("User-Agent", TencentProtocol.USER_AGENT)
             .post(body)
             .build()
-        return StoreHttp.execute(request, maxRetries = 1, retryDns = false) { response ->
+        return StoreHttp.execute(request, retryDns = false) { response ->
             if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
             TencentProtocol.parseDetail(StoreHttp.readTextBounded(response), packageName)
         }

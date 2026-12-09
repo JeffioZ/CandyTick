@@ -53,7 +53,7 @@ class AppchinaStore : StoreSource {
             .get()
             .build()
         return StoreHttp.runCatchingCancellable {
-            StoreHttp.execute(req, maxRetries = 1, retryDns = false) { resp ->
+            StoreHttp.execute(req, retryDns = false) { resp ->
                 if (!resp.isSuccessful) throw SourceException(SourceError.Http(resp.code))
                 AppchinaProtocol.parseDetailPage(StoreHttp.readTextBounded(resp), fallback)
             }
@@ -68,7 +68,7 @@ class AppchinaStore : StoreSource {
             .header("Accept", "application/json")
             .get()
             .build()
-        return StoreHttp.execute(req, maxRetries = 1, retryDns = false) { resp ->
+        return StoreHttp.execute(req, retryDns = false) { resp ->
             if (resp.code == 404) return@execute null
             if (!resp.isSuccessful) throw SourceException(SourceError.Http(resp.code))
             AppchinaProtocol.parseSearchMatch(StoreHttp.readTextBounded(resp), packageName)

@@ -26,6 +26,7 @@ import io.candy.tick.data.store.StoreCheckProgress
 import io.candy.tick.data.store.StoreDownloadHost
 import io.candy.tick.data.store.StoreTaskState
 import io.candy.tick.data.store.StoreUpdateChecker
+import io.candy.tick.util.runQuietly
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -85,6 +86,8 @@ data class StoreUpdatesUiState(
     val skipped: List<StoreUpdateRowItem> = emptyList(),
     val lastCheckedAt: Instant? = null,
     val refreshing: Boolean = false,
+    val installedLoaded: Boolean = true,
+    val hasCachedUpdates: Boolean = false,
     val signatures: Map<String, StoreSignatureRecord> = emptyMap(),
     val lastCheckComplete: Boolean? = null,
     val failedStores: Map<String, String?> = emptyMap(),
@@ -139,6 +142,10 @@ class StoreUpdatesViewModel(
     val checking: StateFlow<Boolean> = checker.checking
     /** 与 refresh() 主线程同步更新，供下拉刷新头同步回读，避免 uiState 异步合流导致刷新头先收起再重弹。 */
     val refreshing: StateFlow<Boolean> = refreshingFlow.asStateFlow()
+    private val installedRefreshingFlow = MutableStateFlow(false)
+    val installedRefreshing: StateFlow<Boolean> = installedRefreshingFlow.asStateFlow()
+    private val skippedRefreshingFlow = MutableStateFlow(false)
+    val skippedRefreshing: StateFlow<Boolean> = skippedRefreshingFlow.asStateFlow()
     private val _singleCheckPackage = MutableStateFlow<String?>(null)
     val singleCheckPackage: StateFlow<String?> = _singleCheckPackage.asStateFlow()
 
@@ -199,6 +206,60 @@ class StoreUpdatesViewModel(
         }
     }
 
+    /** 仅重扫本机已安装应用列表并与本地状态核对，不发商店网络请求、不干扰「可更新」检查态。 */
+    fun refreshInstalledApps() {
+        if (!installedRefreshingFlow.compareAndSet(expect = false, update = true)) return
+        viewModelScope.launch {
+            val startedAt = SystemClock.elapsedRealtime()
+            try {
+                runQuietly {
+                    val prefs = stateStore.state.value.settings.storePrefs
+                    val scan = installedCache.refresh(prefs.includeSystemApps)
+                    checker.reconcileInstalledApps(scan)
+                }
+            } finally {
+                val remaining = MIN_LOCAL_REFRESH_DISPLAY_MS - (SystemClock.elapsedRealtime() - startedAt)
+                if (remaining > 0L) delay(remaining)
+                installedRefreshingFlow.value = false
+            }
+        }
+    }
+
+    /** 仅刷新「已忽略」页签：重扫本机状态清理已卸载/已升级项，并对当前已忽略应用精准复查是否有更高版本。 */
+    fun refreshSkippedApps() {
+        if (!skippedRefreshingFlow.compareAndSet(expect = false, update = true)) return
+        viewModelScope.launch {
+            val startedAt = SystemClock.elapsedRealtime()
+            try {
+                var scanned: InstalledAppScan? = null
+                runQuietly {
+                    val prefs = stateStore.state.value.settings.storePrefs
+                    scanned = installedCache.refresh(prefs.includeSystemApps).also {
+                        checker.reconcileInstalledApps(it)
+                    }
+                }
+                val latestScan = scanned
+                if (latestScan != null) {
+                    val latestPrefs = stateStore.state.value.settings.storePrefs
+                    val skippedApps = latestScan.apps.filter { local ->
+                        val skippedThrough = latestPrefs.skippedVersions[local.packageName]
+                        skippedThrough != null &&
+                            skippedThrough > local.versionCode &&
+                            local.packageName !in latestPrefs.excludedPackages &&
+                            (latestPrefs.includeSystemApps || !local.isSystemApp)
+                    }
+                    for (local in skippedApps) {
+                        runQuietly { checker.checkSingleApp(local) }
+                    }
+                }
+            } finally {
+                val remaining = MIN_LOCAL_REFRESH_DISPLAY_MS - (SystemClock.elapsedRealtime() - startedAt)
+                if (remaining > 0L) delay(remaining)
+                skippedRefreshingFlow.value = false
+            }
+        }
+    }
+
     private fun buildUiState(
         prefs: StorePreferences,
         storeState: StoreState,
@@ -249,7 +310,9 @@ class StoreUpdatesViewModel(
             allInstalled = rows,
             skipped = rows.filter { it.isSkipped },
             lastCheckedAt = storeState.lastCheckedAt,
-            refreshing = refreshing || (installed == null && storeState.lastCheckComplete != null),
+            refreshing = refreshing,
+            installedLoaded = installed != null,
+            hasCachedUpdates = updates.values.any { it.candidates.isNotEmpty() },
             signatures = sigs,
             lastCheckComplete = if (storeState.lastCheckComplete == true && installed?.complete == false) false else storeState.lastCheckComplete,
             failedStores = storeState.lastFailedStoreIds.filter { it in prefs.enabledStores }
@@ -425,5 +488,6 @@ class StoreUpdatesViewModel(
 
     companion object {
         private const val MIN_REFRESH_DISPLAY_MS = 700L
+        private const val MIN_LOCAL_REFRESH_DISPLAY_MS = 380L
     }
 }

@@ -644,6 +644,11 @@
     </plurals>
     <string name="repo_download_target_mismatch">This APK doesn’t match the linked app. Choose the correct file in the release list.</string>
     <string name="store_check_incomplete">Update check incomplete</string>
+    <string name="store_check_incomplete_single_source">%1$s couldn’t finish checking. Check your connection and try again.</string>
+    <string name="store_check_incomplete_multi_sources">%1$d app stores couldn’t finish checking. Check your connection and try again.</string>
+    <string name="store_check_incomplete_generic">Some checks couldn’t complete. Check your connection and try again.</string>
+    <string name="store_permission_open_settings">Open settings</string>
+    <string name="store_check_view_details">View check summary</string>
     <string name="store_not_checked_yet">Not checked yet</string>
     <string name="store_check_retry_hint">Check your connection and make sure CandyTick can read your app list, then try again.</string>
     <string name="store_no_eligible_source">No enabled source supports this app</string>

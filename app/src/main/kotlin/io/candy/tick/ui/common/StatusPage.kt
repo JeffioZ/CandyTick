@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -117,12 +118,15 @@ fun StatusPage(
     isError: Boolean = false,
     compact: Boolean = false,
     subtitle: String? = null,
+    subtitleMinLines: Int = 1,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     actionEnabled: Boolean = true,
+    actionBusyText: String? = null,
     primaryAction: Boolean = !compact,
     secondaryActionLabel: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
+    secondaryActionEnabled: Boolean = true,
 ) {
     val scheme = MiuixTheme.colorScheme
     val semantic = LocalCandySemanticColors.current
@@ -173,25 +177,43 @@ fun StatusPage(
             if (subtitle != null) {
                 Text(
                     text = subtitle,
-                    style = if (compact) MiuixTheme.textStyles.footnote1 else MiuixTheme.textStyles.body2,
+                    style = (if (compact) MiuixTheme.textStyles.footnote1 else MiuixTheme.textStyles.body2)
+                        .copy(
+                            lineBreak = LineBreak.Heading,
+                            fontFeatureSettings = "tnum",
+                        ),
                     color = scheme.onBackgroundVariant,
                     textAlign = TextAlign.Center,
+                    minLines = subtitleMinLines,
+                    modifier = Modifier.widthIn(max = 300.dp),
                 )
             }
         }
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(if (compact) 10.dp else 16.dp))
             if (primaryAction) {
-                PrimaryButton(text = actionLabel, onClick = onAction, enabled = actionEnabled)
+                PrimaryButton(
+                    text = actionLabel,
+                    onClick = onAction,
+                    enabled = actionEnabled,
+                    busyText = actionBusyText,
+                )
             } else {
-                SecondaryButton(text = actionLabel, onClick = onAction, enabled = actionEnabled)
+                SecondaryButton(
+                    text = actionLabel,
+                    onClick = onAction,
+                    enabled = actionEnabled,
+                    busyText = actionBusyText,
+                )
             }
         }
         if (secondaryActionLabel != null && onSecondaryAction != null) {
-            Spacer(Modifier.height(4.dp))
+            // 相邻可点击热区保留 ≥ 8dp 净距（DESIGN.md §6.4）
+            Spacer(Modifier.height(8.dp))
             LinkText(
                 text = secondaryActionLabel,
                 onClick = onSecondaryAction,
+                enabled = secondaryActionEnabled,
                 alignment = Alignment.Center,
             )
         }
@@ -246,16 +268,22 @@ fun ErrorBanner(
     val panel = lerp(scheme.surfaceContainer, containerBase, 0.72f)
     val buttonColor = lerp(panel, accentColor, 0.12f)
     val bannerShape = RoundedCornerShape(CandyRadius.Card)
+    val tokenAction = onConfigureToken?.takeIf { limited != null }
     BoxWithConstraints(
         modifier.fillMaxWidth().padding(vertical = 6.dp)
             .background(panel, bannerShape)
             .border(CandyStroke.Hairline, accentColor.copy(alpha = 0.24f), bannerShape)
-            .padding(start = 16.dp, end = 16.dp - BannerButtonInset, top = 8.dp, bottom = 8.dp),
+            // 底部存在 48dp CompactTextAction 时其下缘已含 ~15dp 透明留白，收掉外层 8dp 避免上紧下松
+            .padding(
+                start = 16.dp,
+                end = 16.dp - BannerButtonInset,
+                top = 8.dp,
+                bottom = if (tokenAction != null) 0.dp else 8.dp,
+            ),
     ) {
         // 左徽章（32+12=44dp）+ 两枚按钮（96dp）+ 间隔（8dp）= 148dp；大字体或窄窗时操作钮换行靠右。
         val minTextWidth = 156.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
         val narrowLayout = maxWidth - 148.dp < minTextWidth
-        val tokenAction = onConfigureToken?.takeIf { limited != null }
         Column(Modifier.fillMaxWidth()) {
             if (narrowLayout) {
                 Row(
@@ -292,7 +320,8 @@ fun ErrorBanner(
                     ErrorBannerActions(onRetry, onDismiss, buttonColor, accentColor)
                 }
                 if (tokenAction != null) {
-                    Box(modifier = Modifier.padding(start = 44.dp)) {
+                    // 抵消 CompactTextAction 左侧 6dp 墨迹内衬，使「配置令牌」文字左缘与上方标题（44dp）严格对齐
+                    Box(modifier = Modifier.padding(start = 44.dp - TextActionInset)) {
                         CompactTextAction(onClick = tokenAction, surface = panel) {
                             Text(
                                 text = stringResource(R.string.action_configure_token),

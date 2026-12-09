@@ -98,9 +98,10 @@ private fun Modifier.statusSemantics(label: String?, busy: Boolean): Modifier =
 /** Hide brief operations during navigation. Once visible, allow one readable beat. */
 @Composable
 internal fun <T : Any> rememberBusyValue(value: T?): T? {
-    var shown by remember { mutableStateOf<T?>(null) }
+    // 复挂首帧已处于忙碌态（如切页签/返回页面）时直接落稳显示，不先闪 300ms 空闲文案再切忙碌
+    var shown by remember { mutableStateOf(value) }
     if (value != null || shown != null) {
-        var shownAt by remember { mutableLongStateOf(0L) }
+        var shownAt by remember { mutableLongStateOf(if (value != null) SystemClock.uptimeMillis() else 0L) }
         LaunchedEffect(value) {
             if (value == null) {
                 waitForMinimumDisplay(shownAt)

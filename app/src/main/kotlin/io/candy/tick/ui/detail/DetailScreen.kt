@@ -860,20 +860,28 @@ fun DetailScreen(
             return@Scaffold
         }
         val bottomPad = padding.calculateBottomPadding()
-        io.candy.tick.ui.common.CandyPullToRefresh(
-            requestState = vm.state,
-            refreshing = { it.refreshing },
-            onRefresh = {
-                pullFrame = vm.state.value
-                vm.refresh()
-            },
-            pullToRefreshState = pullState,
-            topAppBarScrollBehavior = scrollBehavior,
-            topOffset = 0.dp,
+        androidx.compose.foundation.layout.BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = topPad),
         ) {
+            // 在 CandyPullToRefresh 外层锁定稳定视口高度，下拉时头卡/Tab 与下方空态 1:1 刚体同步位移
+            val detailEmptyMinHeight = (maxHeight - bottomPad).coerceAtLeast(0.dp) * 0.45f
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalDetailEmptyMinHeight provides detailEmptyMinHeight,
+            ) {
+                io.candy.tick.ui.common.CandyPullToRefresh(
+                    requestState = vm.state,
+                    refreshing = { it.refreshing },
+                    onRefresh = {
+                        pullFrame = vm.state.value
+                        vm.refresh()
+                    },
+                    pullToRefreshState = pullState,
+                    topAppBarScrollBehavior = scrollBehavior,
+                    topOffset = 0.dp,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
             val density = LocalDensity.current
             val tabsStuck by remember {
                 derivedStateOf {
@@ -1271,6 +1279,8 @@ fun DetailScreen(
                         )
                     }
                 }
+            }
+        }
             }
         }
     }

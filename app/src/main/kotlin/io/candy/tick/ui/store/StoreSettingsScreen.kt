@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -329,22 +330,26 @@ fun StoreSettingsScreen(
                             }
                         }
 
-                        // 右侧「数据说明」热区自带 48dp 高度，上下已各含 15dp 视觉留白；top=8dp/bottom=0dp 与标准分组 20dp/8dp 视觉等距
+                        // 在 48dp 热区内让文字靠下留 8dp 底距（上约 22dp / 下 8dp），与下方「其他应用商店」20dp/8dp 视觉齐平，且右缘对齐卡片
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalAlignment = Alignment.Bottom,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 12.dp, end = 0.dp, top = 8.dp, bottom = 0.dp),
+                                .padding(start = 12.dp, end = 0.dp, top = 0.dp, bottom = 0.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.store_settings_oem_stores_section),
                                 style = MiuixTheme.textStyles.subtitle,
                                 color = scheme.onBackgroundVariant,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(bottom = 8.dp),
                             )
                             io.candy.tick.ui.common.CompactTextAction(
                                 onClick = { showPrivacySheet = true },
-                                alignment = Alignment.CenterEnd,
+                                modifier = Modifier.offset(x = io.candy.tick.ui.common.TextActionInset),
+                                hitAreaPadding = PaddingValues(bottom = 3.dp),
+                                alignment = Alignment.BottomEnd,
                                 spacing = 4.dp,
                             ) {
                                 Icon(
