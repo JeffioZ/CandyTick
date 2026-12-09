@@ -15,8 +15,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
@@ -223,6 +228,20 @@ internal fun Modifier.topEdgeFeather(
 }
 
 /**
+ * 追踪当前正在展示（含退场动画期）的业务底部弹层数量，供全局 `UpdateSheet` 避让，避免并发叠层产生双重遮罩。
+ */
+internal object CandySheetTracker {
+    private val activeTokens = LinkedHashSet<Any>()
+    var activeCount by mutableIntStateOf(0)
+        private set
+
+    fun setActive(token: Any, active: Boolean) {
+        val changed = if (active) activeTokens.add(token) else activeTokens.remove(token)
+        if (changed) activeCount = activeTokens.size
+    }
+}
+
+/**
  * 全应用底部弹层统一封装（基于 miuix-ui 0.9.5-rc04 `OverlayBottomSheet`）：
  * - 统一采用 L3 实底表面（`surfaceContainerHighest`）+ `20dp` 顶圆角 + `windowDimming` 遮罩；
  * - 显式处理底部导航栏与软键盘避让（DESIGN.md §6.3），彻底停用 `GlassBottomSheet`。
@@ -236,8 +255,40 @@ internal fun CandySheet(
     startAction: @Composable (() -> Unit)? = null,
     onDismissFinished: (() -> Unit)? = null,
     toastClearance: Dp = 0.dp,
+    trackOccupancy: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val releaseOccupancy: (() -> Unit)? = if (trackOccupancy) {
+        val occupancyToken = remember { Any() }
+        var trackedShown by remember { mutableStateOf(false) }
+        val latestShow by rememberUpdatedState(show)
+        DisposableEffect(occupancyToken) {
+            onDispose { CandySheetTracker.setActive(occupancyToken, false) }
+        }
+        LaunchedEffect(show) {
+            if (show) {
+                trackedShown = true
+                CandySheetTracker.setActive(occupancyToken, true)
+            } else if (trackedShown) {
+                // 正常路径在 onDismissFinished 退场结束时释放，这里留 600ms 兜底防异常路径遗留计数
+                kotlinx.coroutines.delay(600L)
+                if (!latestShow) {
+                    trackedShown = false
+                    CandySheetTracker.setActive(occupancyToken, false)
+                }
+            }
+        }
+        remember(occupancyToken) {
+            {
+                if (!latestShow) {
+                    trackedShown = false
+                    CandySheetTracker.setActive(occupancyToken, false)
+                }
+            }
+        }
+    } else {
+        null
+    }
     if (toastClearance > 0.dp) {
         val clearanceToken = remember { Any() }
         DisposableEffect(show, toastClearance) {
@@ -297,7 +348,10 @@ internal fun CandySheet(
         renderInRootScaffold = true,
         allowDismiss = onDismissRequest != null,
         onDismissRequest = onDismissRequest ?: {},
-        onDismissFinished = onDismissFinished,
+        onDismissFinished = {
+            releaseOccupancy?.invoke()
+            onDismissFinished?.invoke()
+        },
     ) {
         Column(
             modifier = Modifier

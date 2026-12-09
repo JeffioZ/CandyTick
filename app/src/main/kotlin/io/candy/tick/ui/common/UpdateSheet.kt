@@ -161,18 +161,31 @@ fun UpdateSheet(
         }
     }
 
-    // 后台自动发现可比正式版新版或冷启动已有待安装新版包：每版本自动弹一次
-    LaunchedEffect(contentTag, state::class) {
-        if (release != null && release.tag != dismissedTag && !release.incomparable && !release.isPrerelease) {
-            show = true
-        } else if (
-            downloaded != null &&
-            downloaded.tag != dismissedTag &&
-            localVersion != null &&
-            (VersionCompare.compare(downloaded.tag, localVersion) ?: 0) > 0
-        ) {
-            show = true
+    var deferredBySheet by remember { mutableStateOf(false) }
+    val otherSheetsActive = CandySheetTracker.activeCount > 0
+    val motion = rememberMotionEnabled()
+    val shouldAutoShow =
+        (release != null && release.tag != dismissedTag && !release.incomparable && !release.isPrerelease) ||
+            (downloaded != null &&
+                downloaded.tag != dismissedTag &&
+                localVersion != null &&
+                (VersionCompare.compare(downloaded.tag, localVersion) ?: 0) > 0)
+    // 后台自动发现可比正式版新版或冷启动已有待安装新版包：每版本自动弹一次；
+    // 若当前有其他浮层打开，延后到其完全退场并留短暂呼吸停顿后再弹出，避免双重遮罩叠层与突兀接续。
+    LaunchedEffect(shouldAutoShow, otherSheetsActive) {
+        if (!shouldAutoShow) {
+            deferredBySheet = false
+            return@LaunchedEffect
         }
+        if (otherSheetsActive) {
+            deferredBySheet = true
+            return@LaunchedEffect
+        }
+        if (deferredBySheet) {
+            if (motion) kotlinx.coroutines.delay(280L)
+            deferredBySheet = false
+        }
+        show = true
     }
 
     val matchedMeta = releaseMeta?.takeIf { it.tag == contentTag }
@@ -264,6 +277,7 @@ fun UpdateSheet(
         },
         onDismissFinished = { scope.launch { scroll.scrollTo(0) } },
         toastClearance = 56.dp,
+        trackOccupancy = false,
         startAction = {
             SheetScrollToTopTitle(
                 text = sheetTitle,
