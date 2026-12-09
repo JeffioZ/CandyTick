@@ -141,13 +141,21 @@ private class CardPressNode(
 @Composable
 fun rememberRowPressTint(
     surface: Color = MiuixTheme.colorScheme.surfaceContainer,
+    holdMillis: Long = Motion.PRESS.toLong(),
+    fadeOutMillis: Int = Motion.MICRO,
 ): Pair<MutableInteractionSource, Color> {
     val source = remember { MutableInteractionSource() }
     val amount = remember { Animatable(0f) }
     var focused by remember { mutableStateOf(false) }
     val motionEnabled = rememberMotionEnabled()
-    LaunchedEffect(source, motionEnabled) {
-        collectPressTint(source, amount, animated = motionEnabled) { focused = it }
+    LaunchedEffect(source, motionEnabled, holdMillis, fadeOutMillis) {
+        collectPressTint(
+            source = source,
+            amount = amount,
+            animated = motionEnabled,
+            holdMillis = holdMillis,
+            fadeOutMillis = fadeOutMillis,
+        ) { focused = it }
     }
     val scheme = MiuixTheme.colorScheme
     val maxAlpha = pressTint(LocalDarkTheme.current)
@@ -165,6 +173,8 @@ internal suspend fun collectPressTint(
     source: InteractionSource,
     amount: Animatable<Float, AnimationVector1D>,
     animated: Boolean = true,
+    holdMillis: Long = Motion.PRESS.toLong(),
+    fadeOutMillis: Int = Motion.MICRO,
     onFocusChange: (Boolean) -> Unit,
 ) {
     val activeFocus = mutableSetOf<FocusInteraction.Focus>()
@@ -182,8 +192,8 @@ internal suspend fun collectPressTint(
                 } else {
                     amount.snapTo(1f)
                     withFrameNanos { }
-                    delay(Motion.PRESS.toLong())
-                    amount.animateTo(0f, tween(Motion.MICRO))
+                    if (holdMillis > 0L) delay(holdMillis)
+                    amount.animateTo(0f, tween(fadeOutMillis))
                 }
             }
             is PressInteraction.Cancel -> amount.snapTo(0f)

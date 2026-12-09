@@ -833,16 +833,13 @@ internal fun StoreCheckDetailsSheet(
                                 .height(CandyStroke.Hairline)
                                 .background(dividerColor),
                         )
-                        val manageIndication = io.candy.tick.ui.common.rememberInsetRowIndication(
-                            cornerRadius = CandyRadius.Compact,
-                        )
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
                                 .clickable(
                                     interactionSource = null,
-                                    indication = manageIndication,
+                                    indication = androidx.compose.foundation.LocalIndication.current,
                                     role = Role.Button,
                                     onClick = onManageSources,
                                 )

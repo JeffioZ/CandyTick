@@ -7,7 +7,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -157,6 +156,7 @@ internal fun RepoCard(
                 val pillAbsorbsRelease = updatable && showHeaderUnread && unreadRelease
                 val leftUnreadRelease = showHeaderUnread && unreadRelease && !pillAbsorbsRelease
                 val leftUnreadCommit = showHeaderUnread && unreadCommit
+                val expandIndication = io.candy.tick.ui.common.rememberImmediatePressIndication()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -171,7 +171,7 @@ internal fun RepoCard(
                         // 收起和展开共用同一对留白，留白也响应展开操作。
                         .padding(vertical = 4.dp)
                         .clip(RoundedCornerShape(CandyRadius.Inner))
-                        .indication(expandPress, LocalIndication.current)
+                        .indication(expandPress, expandIndication)
                         .padding(horizontal = 8.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

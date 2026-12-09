@@ -116,7 +116,6 @@ fun OpenSourceLicensesScreen(
                 ) {
                     LicenseEntryRow(
                         entry = OpenSourceCatalog.selfEntry,
-                        inGroup = false,
                         onClick = { openEntry(OpenSourceCatalog.selfEntry) },
                     )
                 }
@@ -171,34 +170,27 @@ private fun LicenseRowDivider() {
 @Composable
 private fun LicenseEntryRow(
     entry: OpenSourceEntry,
-    inGroup: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val defaultIndication = androidx.compose.foundation.LocalIndication.current
-    val rowIndication = if (inGroup) io.candy.tick.ui.common.rememberInsetRowIndication(cornerRadius = CandyRadius.Control) else defaultIndication
-    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides rowIndication) {
-        BasicComponent(
-            modifier = Modifier.fillMaxWidth(),
-            title = entry.name,
-            summary = stringResource(entry.summaryRes),
-            endActions = {
-                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides defaultIndication) {
-                    val spdx = entry.license?.spdx
-                    if (spdx != null) {
-                        Spacer(Modifier.width(12.dp))
-                        LicensePill(spdx = spdx, accent = entry.isSelf)
-                    }
-                }
-            },
-            onClick = onClick,
-            insideMargin = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 12.dp,
-                bottom = 12.dp,
-            ),
-        )
-    }
+    BasicComponent(
+        modifier = Modifier.fillMaxWidth(),
+        title = entry.name,
+        summary = stringResource(entry.summaryRes),
+        endActions = {
+            val spdx = entry.license?.spdx
+            if (spdx != null) {
+                Spacer(Modifier.width(12.dp))
+                LicensePill(spdx = spdx, accent = entry.isSelf)
+            }
+        },
+        onClick = onClick,
+        insideMargin = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 12.dp,
+            bottom = 12.dp,
+        ),
+    )
 }
 
 @Composable

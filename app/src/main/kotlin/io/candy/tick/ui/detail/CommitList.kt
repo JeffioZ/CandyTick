@@ -221,9 +221,7 @@ private fun CommitSegmentedRow(
     val showTopDivider = position == CommitRowPosition.MIDDLE || position == CommitRowPosition.LAST
     val isSingle = position == CommitRowPosition.SINGLE
     val singlePress = if (isSingle) rememberRowPressTint() else null
-    val insetIndication = if (!isSingle) {
-        io.candy.tick.ui.common.rememberInsetRowIndication(cornerRadius = CandyRadius.Control)
-    } else null
+    val groupIndication = if (!isSingle) LocalIndication.current else null
     val motion = rememberMotionEnabled()
 
     val outlineColor = scheme.outline
@@ -301,16 +299,6 @@ private fun CommitSegmentedRow(
                         }
                     }
                 },
-            )
-            .combinedClickable(
-                interactionSource = singlePress?.first,
-                indication = insetIndication,
-                role = Role.Button,
-                onClickLabel = stringResource(R.string.open_in_browser),
-                onLongClickLabel = stringResource(R.string.action_copy_item, shaLabel),
-                // combinedClickable 已内置长按 LongPress 触觉，此处不再二次触发避免双震
-                onLongClick = { copyTextWithFeedback(context, shaLabel, commit.sha) },
-                onClick = { links.openUri("$htmlBase/commit/${commit.sha}") },
             ),
     ) {
         if (showTopDivider) {
@@ -319,6 +307,16 @@ private fun CommitSegmentedRow(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .combinedClickable(
+                    interactionSource = singlePress?.first,
+                    indication = groupIndication,
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.open_in_browser),
+                    onLongClickLabel = stringResource(R.string.action_copy_item, shaLabel),
+                    // combinedClickable 已内置长按 LongPress 触觉，此处不再二次触发避免双震
+                    onLongClick = { copyTextWithFeedback(context, shaLabel, commit.sha) },
+                    onClick = { links.openUri("$htmlBase/commit/${commit.sha}") },
+                )
                 .padding(start = 14.dp, top = 11.dp, end = 14.dp, bottom = 5.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -387,12 +385,13 @@ private fun CommitSegmentedRow(
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
+                            val ellipsisIndication = io.candy.tick.ui.common.rememberImmediatePressIndication()
                             Box(
                                 modifier = Modifier
                                     .clip(ellipsisShape)
                                     .background(ellipsisBg, ellipsisShape)
                                     .then(ellipsisBorder)
-                                    .indication(ellipsisPress, LocalIndication.current)
+                                    .indication(ellipsisPress, ellipsisIndication)
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
                                 contentAlignment = Alignment.Center,
                             ) {

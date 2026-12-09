@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.data.model.SyncFrequency
 import io.candy.tick.ui.common.Motion
-import io.candy.tick.ui.common.rememberInsetRowIndication
 import io.candy.tick.ui.common.statusTextTransition
 import io.candy.tick.ui.theme.CandyCard
 import io.candy.tick.ui.theme.CandyRadius
@@ -141,87 +138,78 @@ internal fun SettingRow(
     value: String? = null,
     valueMonospace: Boolean = false,
     animateEnd: Boolean = true,
-    inGroup: Boolean = true,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val motionEnabled = io.candy.tick.ui.common.rememberMotionEnabled()
-    val defaultIndication = LocalIndication.current
-    val rowIndication = if (inGroup) rememberInsetRowIndication(cornerRadius = CandyRadius.Control) else defaultIndication
-    CompositionLocalProvider(LocalIndication provides rowIndication) {
-        BasicComponent(
-            modifier = modifier.fillMaxWidth(),
-            title = title,
-            summary = summary,
-            startAction = {
-                CompositionLocalProvider(LocalIndication provides defaultIndication) {
-                    IconChip(icon = icon, tone = iconTone)
+    BasicComponent(
+        modifier = modifier.fillMaxWidth(),
+        title = title,
+        summary = summary,
+        startAction = {
+            IconChip(icon = icon, tone = iconTone)
+        },
+        endActions = {
+            if (!animateEnd) {
+                if (trailing != null || value != null) Spacer(Modifier.width(12.dp))
+                when {
+                    trailing != null -> trailing()
+                    value != null -> Text(
+                        text = value,
+                        style = if (valueMonospace) MonoTokenStyle else MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onBackgroundVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-            },
-            endActions = {
-                CompositionLocalProvider(LocalIndication provides defaultIndication) {
-                    if (!animateEnd) {
-                        if (trailing != null || value != null) Spacer(Modifier.width(12.dp))
-                        when {
-                            trailing != null -> trailing()
-                            value != null -> Text(
-                                text = value,
+            } else {
+                val lastTrailing = remember { arrayOfNulls<(@Composable () -> Unit)>(1) }
+                if (trailing != null) lastTrailing[0] = trailing
+                val endKey = when {
+                    trailing != null -> "trailing"
+                    value != null -> "value:$value"
+                    else -> "empty"
+                }
+                AnimatedContent(
+                    targetState = endKey,
+                    contentAlignment = Alignment.CenterEnd,
+                    transitionSpec = {
+                        statusTextTransition(
+                            motion = motionEnabled,
+                            sizeTransform = SizeTransform(clip = false) { _, _ ->
+                                if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
+                            },
+                        )
+                    },
+                    label = "settingRowEnd",
+                ) { key ->
+                    when {
+                        key == "empty" -> Unit
+                        key == "trailing" -> lastTrailing[0]?.let { slot ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Spacer(Modifier.width(12.dp))
+                                slot()
+                            }
+                        }
+                        key.startsWith("value:") -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = key.removePrefix("value:"),
                                 style = if (valueMonospace) MonoTokenStyle else MiuixTheme.textStyles.body2,
                                 color = MiuixTheme.colorScheme.onBackgroundVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                    } else {
-                        val lastTrailing = remember { arrayOfNulls<(@Composable () -> Unit)>(1) }
-                        if (trailing != null) lastTrailing[0] = trailing
-                        val endKey = when {
-                            trailing != null -> "trailing"
-                            value != null -> "value:$value"
-                            else -> "empty"
-                        }
-                        AnimatedContent(
-                            targetState = endKey,
-                            contentAlignment = Alignment.CenterEnd,
-                            transitionSpec = {
-                                statusTextTransition(
-                                    motion = motionEnabled,
-                                    sizeTransform = SizeTransform(clip = false) { _, _ ->
-                                        if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
-                                    },
-                                )
-                            },
-                            label = "settingRowEnd",
-                        ) { key ->
-                            when {
-                                key == "empty" -> Unit
-                                key == "trailing" -> lastTrailing[0]?.let { slot ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Spacer(Modifier.width(12.dp))
-                                        slot()
-                                    }
-                                }
-                                key.startsWith("value:") -> Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Spacer(Modifier.width(12.dp))
-                                    Text(
-                                        text = key.removePrefix("value:"),
-                                        style = if (valueMonospace) MonoTokenStyle else MiuixTheme.textStyles.body2,
-                                        color = MiuixTheme.colorScheme.onBackgroundVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
-            },
-            onClick = onClick,
-            insideMargin = PaddingValues(
-                start = RowSideInset, end = RowSideInset, top = 12.dp, bottom = 12.dp,
-            ),
-        )
-    }
+            }
+        },
+        onClick = onClick,
+        insideMargin = PaddingValues(
+            start = RowSideInset, end = RowSideInset, top = 12.dp, bottom = 12.dp,
+        ),
+    )
 }
 
 @Composable
@@ -233,7 +221,6 @@ internal fun SwitchRow(
     iconTone: SettingIconTone = SettingIconTone.NEUTRAL,
     summary: String? = null,
     enabled: Boolean = true,
-    inGroup: Boolean = true,
 ) {
     SettingRow(
         modifier = Modifier.switchSemantics(checked, enabled).alpha(if (enabled) 1f else 0.6f),
@@ -242,7 +229,6 @@ internal fun SwitchRow(
         icon = icon,
         iconTone = iconTone,
         animateEnd = false,
-        inGroup = inGroup,
         onClick = if (enabled) { { onChange(!checked) } } else null,
         trailing = {
             Switch(

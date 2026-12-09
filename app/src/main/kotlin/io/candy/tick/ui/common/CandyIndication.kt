@@ -46,9 +46,11 @@ class CandyIndication(
     private val insetX: Dp = 0.dp,
     private val insetY: Dp = 0.dp,
     private val cornerRadius: Dp = 0.dp,
+    private val holdMillis: Long = Motion.PRESS.toLong(),
+    private val fadeOutMillis: Int = Motion.MICRO,
 ) : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode =
-        Node(interactionSource, color, maxAlpha, animated, insetX, insetY, cornerRadius)
+        Node(interactionSource, color, maxAlpha, animated, insetX, insetY, cornerRadius, holdMillis, fadeOutMillis)
 
     override fun hashCode(): Int {
         var result = color.hashCode()
@@ -57,6 +59,8 @@ class CandyIndication(
         result = 31 * result + insetX.hashCode()
         result = 31 * result + insetY.hashCode()
         result = 31 * result + cornerRadius.hashCode()
+        result = 31 * result + holdMillis.hashCode()
+        result = 31 * result + fadeOutMillis
         return result
     }
 
@@ -67,7 +71,9 @@ class CandyIndication(
             other.animated == animated &&
             other.insetX == insetX &&
             other.insetY == insetY &&
-            other.cornerRadius == cornerRadius
+            other.cornerRadius == cornerRadius &&
+            other.holdMillis == holdMillis &&
+            other.fadeOutMillis == fadeOutMillis
 
     private class Node(
         private val source: InteractionSource,
@@ -77,6 +83,8 @@ class CandyIndication(
         private val insetX: Dp,
         private val insetY: Dp,
         private val cornerRadius: Dp,
+        private val holdMillis: Long,
+        private val fadeOutMillis: Int,
     ) : Modifier.Node(),
         DrawModifierNode {
         private var amount = Animatable(0f)
@@ -84,7 +92,13 @@ class CandyIndication(
 
         override fun onAttach() {
             coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                collectPressTint(HoldAsPress(source), amount, animated = animated) { focused = it }
+                collectPressTint(
+                    source = HoldAsPress(source),
+                    amount = amount,
+                    animated = animated,
+                    holdMillis = holdMillis,
+                    fadeOutMillis = fadeOutMillis,
+                ) { focused = it }
             }
         }
 
@@ -122,8 +136,26 @@ class CandyIndication(
 }
 
 /**
- * 分组卡片内行项专用的内缩同心按压反馈（绘制层内缩，不缩减 48dp 触控热区）：
- * 与外卡 0.5dp 描边及行间 0.5dp 分隔线自然隔开 3dp 呼吸缝，四角同心圆角（16dp卡→12dp，12dp浮层卡→8dp）。
+ * 原地展开/收起触发行专用的即时退场按压反馈：松手保留一帧确认后即以 150ms 平滑淡出（去掉 80ms 驻留），
+ * 避免与紧邻展开的面板/加载占位块黏连出「慢半拍」观感，同时保持顺滑退场节奏。
+ */
+@Composable
+internal fun rememberImmediatePressIndication(): CandyIndication {
+    val color = MiuixTheme.colorScheme.onBackground
+    val dark = LocalDarkTheme.current
+    val motionEnabled = rememberMotionEnabled()
+    return remember(color, dark, motionEnabled) {
+        CandyIndication(
+            color = color,
+            maxAlpha = pressTint(dark),
+            animated = motionEnabled,
+            holdMillis = 0L,
+        )
+    }
+}
+
+/**
+ * 卡内次级平铺行专用的内缩圆角按压反馈（绘制层内缩，不缩减 48dp 触控热区）。
  */
 @Composable
 internal fun rememberInsetRowIndication(

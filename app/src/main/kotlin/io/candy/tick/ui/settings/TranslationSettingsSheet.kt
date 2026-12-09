@@ -415,13 +415,18 @@ internal fun TranslationSettingsSheet(
                 val expandStateDesc = stringResource(
                     if (advancedOpen) R.string.a11y_expanded else R.string.a11y_collapsed,
                 )
+                val expandIndication = io.candy.tick.ui.common.rememberImmediatePressIndication()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(CandyRadius.Inner))
                         .semantics { stateDescription = expandStateDesc }
-                        .clickable(role = Role.Button) { advancedOpen = !advancedOpen }
+                        .clickable(
+                            interactionSource = null,
+                            indication = expandIndication,
+                            role = Role.Button,
+                        ) { advancedOpen = !advancedOpen }
                         .padding(horizontal = 4.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

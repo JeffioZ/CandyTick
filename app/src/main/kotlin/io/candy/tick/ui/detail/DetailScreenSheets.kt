@@ -266,7 +266,6 @@ internal fun DetailMoreActionsSheet(
                         titleColor = semantic.error,
                         iconTint = semantic.error,
                         badgeBg = dangerBadgeBg,
-                        inGroup = false,
                         onClick = onRemove,
                     )
                 }
@@ -293,39 +292,32 @@ private fun DetailSheetActionRow(
     titleColor: androidx.compose.ui.graphics.Color,
     iconTint: androidx.compose.ui.graphics.Color,
     badgeBg: androidx.compose.ui.graphics.Color,
-    inGroup: Boolean = true,
     onClick: () -> Unit,
 ) {
     val badgeShape = RoundedCornerShape(CandyRadius.Inner)
-    val defaultIndication = androidx.compose.foundation.LocalIndication.current
-    val rowIndication = if (inGroup) io.candy.tick.ui.common.rememberInsetRowIndication(cornerRadius = CandyRadius.Compact) else defaultIndication
-    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides rowIndication) {
-        top.yukonga.miuix.kmp.basic.BasicComponent(
-            modifier = Modifier.fillMaxWidth(),
-            title = title,
-            titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(color = titleColor),
-            startAction = {
-                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides defaultIndication) {
-                    Box(
-                        modifier = Modifier
-                            // end=4dp 配合 BasicComponent 默认 8dp 凑齐 12dp 图文间距，与 DetailSheetDivider(start=60dp) 对齐
-                            .padding(end = 4.dp)
-                            .size(34.dp)
-                            .clip(badgeShape)
-                            .background(badgeBg),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(icon),
-                            contentDescription = null,
-                            tint = iconTint,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            },
-            onClick = onClick,
-            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        )
-    }
+    top.yukonga.miuix.kmp.basic.BasicComponent(
+        modifier = Modifier.fillMaxWidth(),
+        title = title,
+        titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(color = titleColor),
+        startAction = {
+            Box(
+                modifier = Modifier
+                    // end=4dp 配合 BasicComponent 默认 8dp 凑齐 12dp 图文间距，与 DetailSheetDivider(start=60dp) 对齐
+                    .padding(end = 4.dp)
+                    .size(34.dp)
+                    .clip(badgeShape)
+                    .background(badgeBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = ImageVector.vectorResource(icon),
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        },
+        onClick = onClick,
+        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+    )
 }

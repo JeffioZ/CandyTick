@@ -730,7 +730,7 @@ private fun ReleaseNotesToggleHeader(
         animationSpec = tween(if (motion) Motion.PANEL else 0, easing = Motion.Decelerate),
         label = "notesChevron",
     )
-    val (pressSrc, pressColor) = rememberRowPressTint()
+    val (pressSrc, pressColor) = rememberRowPressTint(holdMillis = 0L)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -785,7 +785,7 @@ private fun AssetsAccordionHeader(
         animationSpec = tween(if (motion) Motion.PANEL else 0, easing = Motion.Decelerate),
         label = "assetsChevron",
     )
-    val (pressSrc, pressColor) = rememberRowPressTint()
+    val (pressSrc, pressColor) = rememberRowPressTint(holdMillis = 0L)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -848,7 +848,7 @@ private fun OtherAssetsToggleRow(
         animationSpec = tween(if (motion) Motion.PANEL else 0, easing = Motion.Decelerate),
         label = "otherAssetsChevron",
     )
-    val (pressSrc, pressColor) = rememberRowPressTint()
+    val (pressSrc, pressColor) = rememberRowPressTint(holdMillis = 0L)
     Row(
         modifier = Modifier
             .fillMaxWidth()
