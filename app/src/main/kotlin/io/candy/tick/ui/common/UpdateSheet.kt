@@ -109,12 +109,18 @@ fun UpdateSheet(
     val releaseMeta by selfUpdater.releaseMeta.collectAsStateWithLifecycle()
     val localChangelog by selfUpdater.localChangelog.collectAsStateWithLifecycle()
     val localVersion = remember(selfUpdater) { selfUpdater.localVersionName() }
+    val buildNumber = stringResource(R.string.app_build_number).trim()
     val localTagLabel = remember(localVersion) {
         localVersion
             ?.substringBefore('+')
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?.let { "v${VersionCompare.displayVersion(it)}" }
+    }
+    val localTagWithBuild = remember(localTagLabel, buildNumber) {
+        localTagLabel?.let { label ->
+            if (buildNumber.isNotEmpty()) "$label ($buildNumber)" else label
+        }
     }
 
     val upToDateMsg = stringResource(R.string.version_local_current)
@@ -260,8 +266,8 @@ fun UpdateSheet(
         }
     }
 
-    val sheetSubtitle = if (hasUpgrade && localTagLabel != null) {
-        stringResource(R.string.self_update_current_version_subtitle, localTagLabel)
+    val sheetSubtitle = if (hasUpgrade && localTagWithBuild != null) {
+        stringResource(R.string.self_update_current_version_subtitle, localTagWithBuild)
     } else null
 
     // show 直通（勿用 if 包裹）：退场动画依赖组件持续组合（与全 App 弹层同一约定）
@@ -305,9 +311,12 @@ fun UpdateSheet(
             val bannerTag = if (hasUpgrade) {
                 contentTag
             } else {
-                loadedLocal?.tag
+                val localBannerTag = loadedLocal?.tag
                     ?: (localChangelog as? SelfUpdater.LocalChangelog.Empty)?.tag
                     ?: localTagLabel
+                localBannerTag?.let { tag ->
+                    if (buildNumber.isNotEmpty()) "$tag ($buildNumber)" else tag
+                }
             }
             val bannerMeta = when {
                 hasUpgrade -> {

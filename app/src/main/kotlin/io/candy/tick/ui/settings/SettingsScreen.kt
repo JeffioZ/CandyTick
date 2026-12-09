@@ -708,11 +708,15 @@ fun SettingsScreen(
             }
 
             item(key = "footer") {
+                val buildNumber = stringResource(R.string.app_build_number).trim()
                 val versionTag = state.localVersion
                     ?.substringBefore('+')
                     ?.trim()
                     ?.takeIf { it.isNotEmpty() }
-                    ?.let { "v${VersionCompare.displayVersion(it)}" }
+                    ?.let { v ->
+                        val display = "v${VersionCompare.displayVersion(v)}"
+                        if (buildNumber.isNotEmpty()) "$display ($buildNumber)" else display
+                    }
                 val footerText = if (versionTag != null) {
                     "${stringResource(R.string.app_name)} · $versionTag"
                 } else {

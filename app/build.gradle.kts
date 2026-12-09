@@ -1,3 +1,12 @@
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.Optional
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -175,5 +184,125 @@ kotlin {
 tasks.configureEach {
     if (name.contains("lintVital", ignoreCase = true) && name.contains("LocalRelease")) {
         enabled = false
+    }
+}
+
+// ── 编译号（方案 1B）：主号 = Git 提交数，本地打包按当前 commit 自增子号（换 commit 归零） ──
+abstract class GenerateBuildNumberTask : DefaultTask() {
+    @get:Internal
+    abstract val repoDir: DirectoryProperty
+
+    @get:Internal
+    abstract val localSeqFile: RegularFileProperty
+
+    @get:Input
+    abstract val ciBuild: Property<Boolean>
+
+    @get:Input
+    abstract val tagRelease: Property<Boolean>
+
+    @get:Input
+    @get:Optional
+    abstract val ciRunNumber: Property<String>
+
+    @get:Input
+    abstract val incrementLocalSeq: Property<Boolean>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    private fun runGit(vararg args: String): String? = runCatching {
+        val nullDevice = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) "NUL" else "/dev/null"
+        val process = ProcessBuilder(listOf("git", "-c", "safe.directory=*") + args)
+            .directory(repoDir.get().asFile)
+            .apply {
+                // 隔离全局/系统 gitconfig，避免受限环境读取用户主目录配置失败
+                environment()["GIT_CONFIG_GLOBAL"] = nullDevice
+                environment()["GIT_CONFIG_NOSYSTEM"] = "1"
+            }
+            .redirectErrorStream(true)
+            .start()
+        val out = process.inputStream.bufferedReader().readText().trim()
+        if (process.waitFor() == 0 && out.isNotEmpty()) out else null
+    }.getOrNull()
+
+    private fun resolveBuildNumber(): String {
+        val count = runGit("rev-list", "--count", "HEAD")?.takeIf { it.all(Char::isDigit) } ?: return ""
+        if (ciBuild.get()) {
+            if (tagRelease.get()) return count
+            val runNumber = ciRunNumber.orNull?.trim()?.takeIf { it.isNotEmpty() }
+            return if (runNumber != null) "$count·ci$runNumber" else count
+        }
+        val headSha = runGit("rev-parse", "HEAD") ?: return count
+        val seqFile = localSeqFile.get().asFile
+        val nextSeq = synchronized(LOCAL_SEQ_LOCK) {
+            val existing = if (seqFile.isFile) {
+                val parts = seqFile.readText().trim().split(Regex("\\s+"))
+                if (parts.size >= 2 && parts[0] == headSha) {
+                    parts[1].toIntOrNull()?.takeIf { it > 0 } ?: 0
+                } else {
+                    0
+                }
+            } else {
+                0
+            }
+            if (incrementLocalSeq.get()) {
+                val incremented = existing + 1
+                seqFile.parentFile?.mkdirs()
+                seqFile.writeText("$headSha $incremented\n")
+                incremented
+            } else {
+                existing
+            }
+        }
+        return if (nextSeq > 0) "$count.$nextSeq" else count
+    }
+
+    @TaskAction
+    fun generate() {
+        val buildNumber = resolveBuildNumber()
+        val escaped = buildNumber
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+        val content = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <resources>
+                <string name="app_build_number" translatable="false">$escaped</string>
+            </resources>
+        """.trimIndent() + "\n"
+        val outFile = outputDir.get().asFile.resolve("values/build_number.xml")
+        if (outFile.isFile && outFile.readText() == content) return
+        outFile.parentFile.mkdirs()
+        outFile.writeText(content)
+    }
+
+    companion object {
+        private val LOCAL_SEQ_LOCK = Any()
+    }
+}
+
+val isPackagingInvocation = gradle.startParameter.taskNames.any { taskName ->
+    val simple = taskName.substringAfterLast(':')
+    simple.equals("build", ignoreCase = true) ||
+        simple.startsWith("assemble", ignoreCase = true) ||
+        simple.startsWith("bundle", ignoreCase = true) ||
+        simple.startsWith("install", ignoreCase = true)
+}
+
+androidComponents {
+    onVariants { variant ->
+        val capName = variant.name.replaceFirstChar { it.uppercaseChar() }
+        val genTask = tasks.register<GenerateBuildNumberTask>("generate${capName}BuildNumber") {
+            repoDir.set(rootProject.layout.projectDirectory)
+            localSeqFile.set(rootProject.layout.projectDirectory.file(".gradle/local-build-seq.txt"))
+            ciBuild.set(providers.environmentVariable("GITHUB_ACTIONS").map { it.equals("true", ignoreCase = true) }.orElse(false))
+            tagRelease.set(providers.environmentVariable("GITHUB_REF_TYPE").map { it == "tag" }.orElse(false))
+            ciRunNumber.set(providers.environmentVariable("GITHUB_RUN_NUMBER"))
+            incrementLocalSeq.set(isPackagingInvocation)
+            outputs.upToDateWhen { false }
+            outputs.cacheIf { false }
+        }
+        variant.sources.res?.addGeneratedSourceDirectory(genTask, GenerateBuildNumberTask::outputDir)
     }
 }
