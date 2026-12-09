@@ -300,9 +300,23 @@ private fun DiscoverCategoryPage(
                     contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp + extraBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
                 ) {
+                    val placementSpec = tween<androidx.compose.ui.unit.IntOffset>(Motion.PHASE, easing = Motion.Decelerate)
+                    val fadeInSpec = tween<Float>(Motion.MICRO, easing = Motion.Decelerate)
+                    val fadeOutSpec = tween<Float>(Motion.MICRO)
+
                     if (pageState.isStale) {
                         item(key = "discover-stale") {
-                            Box(modifier = Modifier.padding(horizontal = CandySpacing.ScreenHorizontal)) {
+                            Box(
+                                modifier = Modifier
+                                    .then(
+                                        if (motion) Modifier.animateItem(
+                                            fadeInSpec = fadeInSpec,
+                                            placementSpec = placementSpec,
+                                            fadeOutSpec = fadeOutSpec,
+                                        ) else Modifier,
+                                    )
+                                    .padding(horizontal = CandySpacing.ScreenHorizontal),
+                            ) {
                                 InlineErrorRow(
                                     message = stringResource(R.string.add_discover_stale_hint),
                                     onRetry = { onRetry(true) },
@@ -314,7 +328,11 @@ private fun DiscoverCategoryPage(
                     }
 
                     item(key = "discover-random-header") {
-                        Box(modifier = Modifier.padding(horizontal = CandySpacing.ScreenHorizontal)) {
+                        Box(
+                            modifier = Modifier
+                                .then(if (motion) Modifier.animateItem(fadeInSpec = null, placementSpec = placementSpec, fadeOutSpec = null) else Modifier)
+                                .padding(horizontal = CandySpacing.ScreenHorizontal),
+                        ) {
                             RandomHeaderRow(
                                 shuffleEnabled = !pageState.randomLoading,
                                 rotationDegrees = { shuffleRotation.value },
@@ -345,6 +363,7 @@ private fun DiscoverCategoryPage(
                         val showRandomSkeleton = pageState.randomLoading && pageState.randomPicks.isEmpty()
                         AnimatedContent(
                             targetState = Triple(showRandomSkeleton, shuffleGeneration, pageState.randomPicks),
+                            modifier = if (motion) Modifier.animateItem(fadeInSpec = null, placementSpec = placementSpec, fadeOutSpec = null) else Modifier,
                             transitionSpec = {
                                 val spec = when {
                                     !motion -> EnterTransition.None togetherWith ExitTransition.None
@@ -415,7 +434,11 @@ private fun DiscoverCategoryPage(
                     }
 
                     item(key = "discover-trending-header") {
-                        Box(modifier = Modifier.padding(horizontal = CandySpacing.ScreenHorizontal)) {
+                        Box(
+                            modifier = Modifier
+                                .then(if (motion) Modifier.animateItem(fadeInSpec = null, placementSpec = placementSpec, fadeOutSpec = null) else Modifier)
+                                .padding(horizontal = CandySpacing.ScreenHorizontal),
+                        ) {
                             TrendingHeaderRow(loading = pageState.loading)
                         }
                     }
@@ -424,7 +447,17 @@ private fun DiscoverCategoryPage(
                         items = pageState.trending,
                         key = { _, info -> "trending-${category.name}-${info.githubId}" },
                     ) { index, info ->
-                        Box(modifier = Modifier.padding(horizontal = CandySpacing.ScreenHorizontal)) {
+                        Box(
+                            modifier = Modifier
+                                .then(
+                                    if (motion) Modifier.animateItem(
+                                        fadeInSpec = fadeInSpec,
+                                        placementSpec = placementSpec,
+                                        fadeOutSpec = fadeOutSpec,
+                                    ) else Modifier,
+                                )
+                                .padding(horizontal = CandySpacing.ScreenHorizontal),
+                        ) {
                             RepoResultCard(
                                 info = info,
                                 linkedPackage = discoverPackages[info.githubId],
