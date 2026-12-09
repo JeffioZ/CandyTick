@@ -4,7 +4,6 @@ import kotlinx.coroutines.launch
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -34,15 +33,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -65,6 +64,7 @@ import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.theme.LocalDarkTheme
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -418,8 +418,11 @@ internal fun StorePrioritySheet(
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                DragHandleGlyph(
-                                    color = handleTint,
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_drag_handle),
+                                    contentDescription = null,
+                                    tint = handleTint,
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         }
@@ -436,23 +439,6 @@ internal fun StorePrioritySheet(
                     Feedback.show(resetToast)
                 },
                 modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
-}
-
-@Composable
-private fun DragHandleGlyph(color: androidx.compose.ui.graphics.Color) {
-    Canvas(modifier = Modifier.size(width = 18.dp, height = 14.dp)) {
-        val stroke = 1.8.dp.toPx()
-        val ys = listOf(stroke / 2f, size.height / 2f, size.height - stroke / 2f)
-        for (y in ys) {
-            drawLine(
-                color = color,
-                start = Offset(0f, y),
-                end = Offset(size.width, y),
-                strokeWidth = stroke,
-                cap = StrokeCap.Round,
             )
         }
     }

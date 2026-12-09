@@ -426,7 +426,7 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_dynamic_color),
                         summary = stringResource(R.string.settings_dynamic_color_summary),
                         checked = visualDynamic,
-                        icon = ImageVector.vectorResource(R.drawable.ic_theme),
+                        icon = ImageVector.vectorResource(R.drawable.ic_palette),
                         onChange = { next ->
                             visualDynamic = next
                             dynamicJob?.cancel()

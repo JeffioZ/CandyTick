@@ -246,14 +246,24 @@ internal fun InstalledFilterBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                val sortFlip by androidx.compose.animation.core.animateFloatAsState(
+                    targetValue = if (sortAscending) 180f else 0f,
+                    animationSpec = androidx.compose.animation.core.tween(
+                        durationMillis = if (motion) io.candy.tick.ui.common.Motion.PANEL else 0,
+                        easing = io.candy.tick.ui.common.Motion.Decelerate,
+                    ),
+                    label = "storeSortIconFlip",
+                )
                 Icon(
                     imageVector = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_sort),
                     contentDescription = null,
                     tint = sortFg,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier
+                        .size(14.dp)
+                        .graphicsLayer { rotationX = sortFlip },
                 )
                 Text(
-                    text = if (isCustomSort) "$sortShortLabel ${if (sortAscending) "↑" else "↓"}" else sortShortLabel,
+                    text = sortShortLabel,
                     style = LabelStrongStyle,
                     color = sortFg,
                     maxLines = 1,

@@ -436,7 +436,7 @@ fun StoreSettingsScreen(
                                 } else {
                                     stringResource(R.string.store_settings_excluded_short, prefs.excludedPackages.size)
                                 },
-                                icon = ImageVector.vectorResource(R.drawable.ic_close_circle),
+                                icon = ImageVector.vectorResource(R.drawable.ic_hide),
                                 iconTone = if (prefs.excludedPackages.isNotEmpty()) SettingIconTone.WARNING else SettingIconTone.NEUTRAL,
                                 onClick = { showExcludedSheet = true },
                             )
