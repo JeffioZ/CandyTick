@@ -4,6 +4,7 @@ import io.candy.tick.ui.common.statusTextTransition
 
 import io.candy.tick.util.runQuietly
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
@@ -509,6 +510,127 @@ private fun ActionSourceCard(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/**
+ * 全局原地导入订阅浮层：挂在根 Scaffold 内，供首页空态直接唤起，
+ * 导入后原地呈现新仓库列表，避免为了弹一个浮层强行切去设置页。
+ */
+@Composable
+fun GlobalImportSheet(
+    show: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    val app = context.applicationContext as io.candy.tick.CandyTickApp
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val clipboard = remember(context) {
+        context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+    }
+    fun showImportResult(added: Int) {
+        val msg = when {
+            added < 0 -> resources.getString(R.string.import_failed)
+            added == 0 -> resources.getString(R.string.import_no_new)
+            else -> resources.getQuantityString(R.plurals.import_result, added, added)
+        }
+        io.candy.tick.ui.common.Feedback.show(msg, isError = added < 0, errorCode = if (added < 0) "E-IMPORT" else null)
+        if (added > 0) {
+            app.container.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                runQuietly { app.container.repoRepository.warmupUnsyncedAfterImport() }
+            }
+        }
+    }
+    val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) scope.launch {
+            val added = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    context.contentResolver.openInputStream(uri)?.use { app.container.repoRepository.importState(it) } ?: -1
+                } catch (_: java.io.IOException) { -1 }
+                catch (_: SecurityException) { -1 }
+            }
+            showImportResult(added)
+        }
+    }
+    ImportSourceDialog(
+        show = show,
+        onFromFile = {
+            onDismiss()
+            runCatching {
+                importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+            }.onFailure {
+                io.candy.tick.ui.common.Feedback.show(resources.getString(R.string.file_picker_unavailable), isError = true, errorCode = "E-PICK")
+            }
+        },
+        onFromClipboard = {
+            onDismiss()
+            scope.launch {
+                val text = runCatching { clipboard.primaryClip?.getItemAt(0)?.text?.toString() }.getOrNull()
+                val added = if (text.isNullOrBlank()) -1 else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    app.container.repoRepository.importState(text)
+                }
+                showImportResult(added)
+            }
+        },
+        onDismiss = onDismiss,
+    )
+}
+
+/**
+ * 全局原地 Token 配置浮层：挂在根 Scaffold 内（与 UpdateSheet 同级），供首页/详情/更新弹层直接唤起，
+ * 避免为了配一个 Token 把用户强行切走去设置页。
+ */
+@Composable
+fun GlobalTokenSheet(
+    show: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val app = context.applicationContext as io.candy.tick.CandyTickApp
+    val vm: SettingsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "globalTokenSheet") {
+        SettingsViewModel(
+            repository = app.container.repoRepository,
+            githubApi = app.container.githubApi,
+            selfUpdater = app.container.selfUpdater,
+            cacheManager = app.container.cacheManager,
+            reconcileStoreDownloads = { app.container.storeDownloadHost.reconcileFiles() },
+            translationKeyStore = app.container.translationKeyStore,
+            translator = app.container.translator,
+            clearExtraMemoryCaches = {
+                app.container.clearStoreIndexMemoryCaches()
+                io.candy.tick.ui.detail.clearReadmeHeightCache()
+                io.candy.tick.ui.detail.clearDetailHistoryCache()
+            },
+        )
+    }
+    val state by vm.state.collectAsStateWithLifecycle()
+    val links = androidx.compose.ui.platform.LocalUriHandler.current
+    var tokenVisible by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    // 仅在 false -> true 上升沿重置草稿，避免旋转屏幕/切换语言重建时清空用户正在输入的 Token
+    var wasShown by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(show) {
+        if (show && !wasShown) {
+            vm.resetTokenDraft()
+            tokenVisible = false
+        }
+        wasShown = show
+    }
+    TokenDialog(
+        show = show,
+        state = state,
+        tokenVisible = tokenVisible,
+        onToggleVisible = { tokenVisible = !tokenVisible },
+        onTokenInput = vm::onTokenInput,
+        onSaveAndTest = vm::saveAndTestToken,
+        onRefreshRateLimit = { force, onFailed -> vm.refreshRateLimit(force = force, onFailed = onFailed) },
+        onOpenHelp = { links.openUri("https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens") },
+        onDismiss = {
+            onDismiss()
+            vm.resetTokenDraft()
+        },
+    )
 }
 
 /**

@@ -244,7 +244,7 @@ internal fun BranchPickerSheet(
                         showingLoading -> Box(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             contentAlignment = Alignment.Center,
-                        ) { LoadingDots(dotSize = 5.dp) }
+                        ) { LoadingDots(size = 18.dp) }
                         state.branchesFailed && branches.isEmpty() -> StatusPage(
                             isError = true, compact = true,
                             title = stringResource(R.string.branches_load_failed),

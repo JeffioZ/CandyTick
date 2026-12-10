@@ -264,9 +264,9 @@ internal fun LazyItemScope.HistoryFooter(
                 HistoryFooterState.Paging -> Box(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     contentAlignment = Alignment.Center,
-                ) { LoadingDots(dotSize = 5.dp) }
+                ) { LoadingDots(size = 18.dp) }
                 HistoryFooterState.Retrying -> Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                    LoadingDots(dotSize = 5.dp)
+                    LoadingDots(size = 18.dp)
                 }
                 HistoryFooterState.Failed -> {
                     val message = stringResource(if (commits) R.string.commits_load_failed else R.string.releases_load_failed)

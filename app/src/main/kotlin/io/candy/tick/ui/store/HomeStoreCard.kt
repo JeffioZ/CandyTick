@@ -176,9 +176,9 @@ internal fun HomeStoreCard(
                     ) { (isChecking, text, isEmphasized) ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            if (isChecking) LoadingDots(contentDescription = null)
+                            if (isChecking) LoadingDots(size = 12.dp, contentDescription = null)
                             Text(
                                 text = text,
                                 style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),

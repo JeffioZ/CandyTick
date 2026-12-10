@@ -3,6 +3,7 @@ package io.candy.tick.ui.common
 import androidx.annotation.PluralsRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,6 +29,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
@@ -51,7 +53,7 @@ internal fun InlineErrorRow(
     message: String,
     onRetry: (() -> Unit)?,
     retryEnabled: Boolean = true,
-    showRetryLabel: Boolean = false,
+    retrying: Boolean = false,
     announce: Boolean = true,
     actionLabel: String? = null,
     isWarning: Boolean = false,
@@ -60,11 +62,15 @@ internal fun InlineErrorRow(
     val errorBg = if (isWarning) semantic.warningContainer else semantic.errorContainer
     val errorFg = if (isWarning) semantic.warning else semantic.onErrorContainer
     val iconTint = if (isWarning) semantic.warning else semantic.error
+    val hasLabelAction = onRetry != null && actionLabel != null
     Row(
-        // 圆角与内衬同卡内按压块（10dp 圆角、8dp 内衬）：图标落在所在卡片的文字线上
+        // 圆角与内衬同卡内按压块（10dp 圆角）：左 10dp；右侧胶囊 10dp、右侧图标钮 48dp 热区含 10dp 内衬 + 0dp 外衬 = 10dp 严格对称
         modifier = Modifier.fillMaxWidth()
             .background(errorBg, RoundedCornerShape(CandyRadius.Inner))
-            .padding(start = 10.dp, end = if (onRetry == null) 10.dp else 4.dp),
+            .padding(
+                start = 10.dp,
+                end = if (onRetry == null || hasLabelAction) 10.dp else 0.dp,
+            ),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -83,20 +89,50 @@ internal fun InlineErrorRow(
             style = MiuixTheme.textStyles.footnote1,
             color = errorFg,
         )
-        if (onRetry != null && (showRetryLabel || actionLabel != null)) {
-            CompactTextAction(onClick = onRetry, enabled = retryEnabled, surface = errorBg) {
-                Text(
-                    text = actionLabel ?: stringResource(R.string.retry),
-                    style = SectionLabelStyle,
-                    color = errorFg.copy(alpha = if (retryEnabled) 1f else 0.38f),
-                )
-            }
+        if (hasLabelAction) {
+            ErrorBannerActionPill(
+                text = actionLabel,
+                containerColor = lerp(errorBg, errorFg, 0.12f),
+                contentColor = errorFg,
+                enabled = retryEnabled && !retrying,
+                onClick = onRetry,
+            )
         } else if (onRetry != null) {
-            ErrorBannerButton(
-                R.drawable.ic_refresh, R.string.retry, lerp(errorBg, errorFg, 0.09f), errorFg,
-                onRetry, enabled = retryEnabled,
+            InlineRetryButton(
+                color = lerp(errorBg, errorFg, 0.09f),
+                iconTint = errorFg,
+                onClick = onRetry,
+                enabled = retryEnabled,
+                retrying = retrying,
             )
         }
+    }
+}
+
+@Composable
+private fun InlineRetryButton(
+    color: Color,
+    iconTint: Color,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    retrying: Boolean = false,
+) {
+    val activeSpin = rememberMinDwellBusy(retrying)
+    PressIconButton(
+        onClick = onClick,
+        enabled = enabled,
+        busy = activeSpin,
+        contentDescription = stringResource(R.string.retry),
+        containerColor = color,
+        // 保持 48dp 最小触控热区，10dp 内衬收出 28dp 视觉圆（配 16dp 图标）
+        tintInset = 10.dp,
+    ) {
+        Icon(
+            imageVector = ImageVector.vectorResource(R.drawable.ic_refresh),
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(16.dp).refreshRotation(activeSpin),
+        )
     }
 }
 
@@ -240,8 +276,9 @@ fun FooterText(@PluralsRes countLabel: Int, count: Int, modifier: Modifier = Mod
 }
 
 private val BannerButtonInset = 6.dp
+private val BannerPillTouchInset = 9.dp
 
-/** 首页和详情共用的刷新提示。已知恢复时间优先于缓存说明。 */
+/** 首页和详情共用的刷新提示。已知恢复时间优先于缓存说明；点刷新钮原地旋转不触发下拉头。 */
 @Composable
 fun ErrorBanner(
     error: SourceError,
@@ -249,6 +286,7 @@ fun ErrorBanner(
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    retrying: Boolean = false,
     onConfigureToken: (() -> Unit)? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -267,69 +305,88 @@ fun ErrorBanner(
     val titleColor = if (isWarningTone) semantic.warning else semantic.onErrorContainer
     val panel = lerp(scheme.surfaceContainer, containerBase, 0.72f)
     val buttonColor = lerp(panel, accentColor, 0.12f)
+    val pillColor = lerp(panel, accentColor, 0.15f)
     val bannerShape = RoundedCornerShape(CandyRadius.Card)
     val tokenAction = onConfigureToken?.takeIf { limited != null }
+    val horizontalPad = 14.dp
     BoxWithConstraints(
         modifier.fillMaxWidth().padding(vertical = 6.dp)
             .background(panel, bannerShape)
             .border(CandyStroke.Hairline, accentColor.copy(alpha = 0.24f), bannerShape)
-            // 底部存在 48dp CompactTextAction 时其下缘已含 ~15dp 透明留白，收掉外层 8dp 避免上紧下松
-            .padding(
-                start = 16.dp,
-                end = 16.dp - BannerButtonInset,
-                top = 8.dp,
-                bottom = if (tokenAction != null) 0.dp else 8.dp,
-            ),
+            // 左 14dp，右 8dp + 6dp 按钮内衬 = 14dp 严格对称
+            .padding(start = horizontalPad, end = horizontalPad - BannerButtonInset),
     ) {
         // 左徽章（32+12=44dp）+ 两枚按钮（96dp）+ 间隔（8dp）= 148dp；大字体或窄窗时操作钮换行靠右。
         val minTextWidth = 156.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
         val narrowLayout = maxWidth - 148.dp < minTextWidth
-        Column(Modifier.fillMaxWidth()) {
+        // 纵向留白按场景严格对称：
+        // - 窄屏折行：顶 12dp、底 6dp + 按钮 6dp 内衬 = 12dp
+        // - 常规带轻胶囊：顶 8dp + 标题 4dp = 12dp、底 3dp + 胶囊 9dp 透明热区 = 12dp
+        // - 常规无胶囊：上下均 10dp
+        val topPad = when {
+            narrowLayout -> 12.dp
+            tokenAction != null -> 8.dp
+            else -> 10.dp
+        }
+        val bottomPad = when {
+            narrowLayout -> 6.dp
+            tokenAction != null -> 12.dp - BannerPillTouchInset
+            else -> 10.dp
+        }
+        Column(Modifier.fillMaxWidth().padding(top = topPad, bottom = bottomPad)) {
             if (narrowLayout) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(end = BannerButtonInset),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = if (tokenAction != null) Alignment.Top else Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    ErrorBannerBadge(buttonColor, accentColor)
+                    ErrorBannerBadge(
+                        buttonColor,
+                        accentColor,
+                        modifier = if (tokenAction != null) Modifier.padding(top = 2.dp) else Modifier,
+                    )
                     ErrorBannerMessage(title, hint, titleColor, Modifier.weight(1f))
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (tokenAction != null) {
-                        CompactTextAction(onClick = tokenAction, surface = panel) {
-                            Text(
-                                text = stringResource(R.string.action_configure_token),
-                                style = SectionLabelStyle,
-                                color = accentColor,
-                            )
-                        }
+                        ErrorBannerActionPill(
+                            text = stringResource(R.string.action_configure_token),
+                            containerColor = pillColor,
+                            contentColor = accentColor,
+                            onClick = tokenAction,
+                        )
                     } else {
                         Spacer(Modifier.width(1.dp))
                     }
-                    ErrorBannerActions(onRetry, onDismiss, buttonColor, accentColor)
+                    ErrorBannerActions(onRetry, onDismiss, buttonColor, accentColor, retrying = retrying)
+                }
+            } else if (tokenAction != null) {
+                Row(verticalAlignment = Alignment.Top) {
+                    ErrorBannerBadge(buttonColor, accentColor, modifier = Modifier.padding(top = 6.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f).padding(top = 4.dp, end = 6.dp)) {
+                        ErrorBannerMessage(title, hint, titleColor, Modifier.fillMaxWidth())
+                        // 1dp + 胶囊上方 9dp 透明热区 = 10dp 视觉间距
+                        Spacer(Modifier.height(10.dp - BannerPillTouchInset))
+                        ErrorBannerActionPill(
+                            text = stringResource(R.string.action_configure_token),
+                            containerColor = pillColor,
+                            contentColor = accentColor,
+                            onClick = tokenAction,
+                        )
+                    }
+                    ErrorBannerActions(onRetry, onDismiss, buttonColor, accentColor, retrying = retrying)
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ErrorBannerBadge(buttonColor, accentColor)
                     Spacer(Modifier.width(12.dp))
-                    ErrorBannerMessage(title, hint, titleColor, Modifier.weight(1f).padding(end = 8.dp))
-                    ErrorBannerActions(onRetry, onDismiss, buttonColor, accentColor)
-                }
-                if (tokenAction != null) {
-                    // 抵消 CompactTextAction 左侧 6dp 墨迹内衬，使「配置令牌」文字左缘与上方标题（44dp）严格对齐
-                    Box(modifier = Modifier.padding(start = 44.dp - TextActionInset)) {
-                        CompactTextAction(onClick = tokenAction, surface = panel) {
-                            Text(
-                                text = stringResource(R.string.action_configure_token),
-                                style = SectionLabelStyle,
-                                color = accentColor,
-                            )
-                        }
-                    }
+                    ErrorBannerMessage(title, hint, titleColor, Modifier.weight(1f).padding(end = 6.dp))
+                    ErrorBannerActions(onRetry, onDismiss, buttonColor, accentColor, retrying = retrying)
                 }
             }
         }
@@ -337,9 +394,9 @@ fun ErrorBanner(
 }
 
 @Composable
-private fun ErrorBannerBadge(color: Color, iconTint: Color) {
+private fun ErrorBannerBadge(color: Color, iconTint: Color, modifier: Modifier = Modifier) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(32.dp)
             .clip(RoundedCornerShape(CandyRadius.Inner))
             .background(color),
@@ -365,8 +422,40 @@ private fun ErrorBannerMessage(title: String, hint: String?, titleColor: Color, 
             color = titleColor,
         )
         if (hint != null) {
-            Text(text = hint, style = MiuixTheme.textStyles.footnote1, color = scheme.onBackgroundVariant)
+            Text(
+                text = hint,
+                style = MiuixTheme.textStyles.footnote1.copy(lineBreak = LineBreak.Heading),
+                color = scheme.onBackgroundVariant,
+            )
         }
+    }
+}
+
+@Composable
+private fun ErrorBannerActionPill(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    val (pressSrc, pressColor) = rememberRowPressTint(surface = containerColor)
+    val shape = RoundedCornerShape(CandyRadius.Badge)
+    // clickable 在纵向 9dp 透明热区之前：视觉胶囊 30dp 紧凑利落，触控热区完整达到 48dp
+    Box(
+        modifier = Modifier
+            .clickable(enabled = enabled, interactionSource = pressSrc, indication = null, role = Role.Button, onClick = onClick)
+            .padding(vertical = BannerPillTouchInset)
+            .clip(shape)
+            .background(if (enabled) pressColor else containerColor.copy(alpha = 0.5f), shape)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = SectionLabelStyle,
+            color = contentColor.copy(alpha = if (enabled) 1f else 0.38f),
+        )
     }
 }
 
@@ -376,10 +465,11 @@ private fun ErrorBannerActions(
     onDismiss: () -> Unit,
     color: Color,
     iconTint: Color,
+    retrying: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Row(modifier) {
-        ErrorBannerButton(R.drawable.ic_refresh, R.string.retry, color, iconTint, onRetry)
+        ErrorBannerButton(R.drawable.ic_refresh, R.string.retry, color, iconTint, onRetry, spinning = retrying)
         ErrorBannerButton(R.drawable.ic_close, R.string.banner_dismiss, color, iconTint, onDismiss)
     }
 }
@@ -392,10 +482,13 @@ private fun ErrorBannerButton(
     iconTint: Color,
     onClick: () -> Unit,
     enabled: Boolean = true,
+    spinning: Boolean = false,
 ) {
+    val activeSpin = if (icon == R.drawable.ic_refresh) rememberMinDwellBusy(spinning) else false
     PressIconButton(
         onClick = onClick,
         enabled = enabled,
+        busy = activeSpin,
         contentDescription = stringResource(label),
         containerColor = color,
         tintInset = BannerButtonInset,
@@ -404,7 +497,7 @@ private fun ErrorBannerButton(
             imageVector = ImageVector.vectorResource(icon),
             contentDescription = null,
             tint = iconTint,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(18.dp).then(if (icon == R.drawable.ic_refresh) Modifier.refreshRotation(activeSpin) else Modifier),
         )
     }
 }

@@ -120,6 +120,7 @@ class ListViewModel(
     data class UiState(
         val items: List<RepoListItem> = emptyList(),
         val refreshing: Boolean = false,
+        val bannerRetrying: Boolean = false,
         val sortOrder: SortOrder = SortOrder(),
         val query: String = "",
         val banner: SourceError? = null,
@@ -138,6 +139,7 @@ class ListViewModel(
     private val query = savedState.getStateFlow("query", "")
     private val refreshing = MutableStateFlow(false)
     internal val manualRefresh: StateFlow<Boolean> = refreshing
+    private val bannerRetrying = MutableStateFlow(false)
     private val refreshingCards = MutableStateFlow<Set<Long>>(emptySet())
     internal val manualCardRefresh: StateFlow<Set<Long>> = refreshingCards
     private val banner = MutableStateFlow<SourceError?>(null)
@@ -185,7 +187,7 @@ class ListViewModel(
                     status.refreshedReleases.forEach { (id, check) -> applyReleaseSuccess(id, check) }
                     awaitExpandedPreviews()
                 }
-                if (status is SyncStatus.Running && refreshing.value) titleSync.pullOwnedRun = status
+                if (status is SyncStatus.Running && (refreshing.value || bannerRetrying.value)) titleSync.pullOwnedRun = status
                 homeSync.value = status
             }
         }
@@ -272,8 +274,13 @@ class ListViewModel(
     /** A network batch writes each repo separately. Display each result, but rank existing rows
      * against the last settled batch until both manual refresh and automatic sync have finished. */
     private var settledRows: Map<Long, RepoListItem>? = null
-    private val batchRunning get() = refreshing.value || syncStatus.value is SyncStatus.Running
-    private val orderRows = combine(repository.state, installedVersions, refreshing, syncStatus) { _, versions, _, _ ->
+    private val batchRunning get() = refreshing.value || bannerRetrying.value || syncStatus.value is SyncStatus.Running
+    private val orderRows = combine(
+        repository.state,
+        installedVersions,
+        combine(refreshing, bannerRetrying) { pull, retry -> pull || retry },
+        syncStatus,
+    ) { _, versions, _, _ ->
         // A batch may start or end during the read. Only promote a snapshot bracketed by idle states.
         val alreadyRunning = batchRunning
         val stored = repository.state.value
@@ -295,10 +302,13 @@ class ListViewModel(
             updatableIds = items.filter { it.updateAvailable }.mapTo(mutableSetOf()) { it.repo.id },
         )
     }
-    private val feedback = combine(refreshing, banner) { loading, error -> loading to error }
-    val state: StateFlow<UiState> = combine(ordered, feedback, expanded, cards) { list, (loading, error), expandedIds, previews ->
+    private val feedback = combine(refreshing, bannerRetrying, banner) { loading, retrying, error ->
+        Triple(loading, retrying, error)
+    }
+    val state: StateFlow<UiState> = combine(ordered, feedback, expanded, cards) { list, (loading, retrying, error), expandedIds, previews ->
         list.copy(
             refreshing = loading,
+            bannerRetrying = retrying,
             banner = error,
             expanded = expandedIds,
             cards = previews,
@@ -352,9 +362,14 @@ class ListViewModel(
         }
     }
 
-    /** 下拉刷新：单仓库失败只做角标，全部失败才出横幅（旧数据保留） */
-    fun refresh(checkAppUpdates: Boolean = true) {
-        if (!refreshing.compareAndSet(false, true)) return
+    /** 下拉刷新或横幅原地重试：单仓库失败只做角标，全部失败才出横幅（旧数据保留） */
+    fun refresh(checkAppUpdates: Boolean = true, fromBanner: Boolean = false) {
+        if (refreshing.value || bannerRetrying.value) return
+        if (fromBanner) {
+            if (!bannerRetrying.compareAndSet(false, true)) return
+        } else {
+            if (!refreshing.compareAndSet(false, true)) return
+        }
         val appContainer = (context.applicationContext as CandyTickApp).container
         if (checkAppUpdates && appContainer.appStateStore.state.value.settings.storePrefs.isActive) {
             // Explicit pulls bypass the store cooldown and run independently of repository sync.
@@ -370,6 +385,7 @@ class ListViewModel(
         }
         if (repository.state.value.repos.isEmpty()) {
             refreshing.value = false
+            bannerRetrying.value = false
             return
         }
         viewModelScope.launch {
@@ -400,6 +416,7 @@ class ListViewModel(
             } finally {
                 refreshingCards.value = emptySet()
                 refreshing.value = false
+                bannerRetrying.value = false
             }
         }
     }

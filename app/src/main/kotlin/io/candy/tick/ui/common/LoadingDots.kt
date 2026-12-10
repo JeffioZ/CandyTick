@@ -18,7 +18,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,43 +46,81 @@ import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.PI
-import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.pow
 
 /** 短抖动不点亮；与下拉刷新头的最短驻留共用同一档时长 */
 private val BusyRevealDelayMillis = Motion.PROGRESS.toLong()
+private const val LoadingDotsCycleMillis = 950
+private const val LoadingDotsAlphaFloor = 0.28f
 
-/** Pass a null description when adjacent text already describes the operation. */
+/** 关闭系统动画时的固定阶梯透明度（顺时针 TL / TR / BR / BL），避免四点等亮被误读为网格菜单图标 */
+private val StaticDotAlphas = floatArrayOf(0.64f, 0.28f, 0.42f, 1.0f)
+
+/** C1 连续的 A/B 折中亮度曲线：18% 平滑亮起 + 82% 柔和拖尾衰减 */
+private fun hybridDotIntensity(distance: Float): Float {
+    val decaySpan = 0.82f
+    return if (distance <= decaySpan) {
+        val t = distance / decaySpan
+        val wave = 0.5f + 0.5f * cos(t * PI).toFloat()
+        wave.coerceAtLeast(0f).pow(1.35f)
+    } else {
+        val t = (distance - decaySpan) / (1f - decaySpan)
+        0.5f - 0.5f * cos(t * PI).toFloat()
+    }
+}
+
+/**
+ * 2×2 四点顺时针流光加载指示器（纯亮度调制，无位移/缩放抖动）。
+ *
+ * 尺寸口径：
+ * - `12.dp`：紧凑行内（`footnote2` / 卡片副文 / 翻译胶囊）
+ * - `13.dp`：`SyncDots` 顶栏槽位（视觉外框精确对齐 `16.dp` Phosphor 勾叉圆圈的 `13.dp` 实际外径）
+ * - `14.dp`（默认）：按钮内联（对齐 `18.dp` 按钮图标墨量）、标准行内与 `16.dp` 行高槽位
+ * - `18.dp`：独立等待位点（分页底栏、弹窗/整页居中加载）
+ *
+ * Pass a null description when adjacent text already describes the operation.
+ */
 @Composable
 fun LoadingDots(
     modifier: Modifier = Modifier,
     color: Color = MiuixTheme.colorScheme.primaryVariant,
-    dotSize: Dp = 4.dp, // 行内伴随 4dp；独立等待位点用 5dp（用户正盯着它等）
+    size: Dp = 14.dp,
     contentDescription: String? = stringResource(R.string.loading),
 ) {
     val phase = if (rememberMotionEnabled()) {
         rememberInfiniteTransition(label = "loadingDots").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
-            label = "wave",
+            animationSpec = infiniteRepeatable(tween(LoadingDotsCycleMillis, easing = LinearEasing)),
+            label = "chase",
         )
     } else null
-    val gap = 3.dp
     Canvas(
         modifier = modifier
             .statusSemantics(contentDescription, busy = true)
-            .size(width = dotSize * 3 + gap * 2, height = dotSize * 2.25f),
+            .size(size),
     ) {
         val fraction = phase?.value
-        val diameter = dotSize.toPx()
-        val step = diameter + gap.toPx()
-        repeat(3) { index ->
-            val wave = if (fraction == null) 0f else sin((fraction - index / 3f) * 2 * PI).toFloat()
+        val box = this.size.minDimension
+        val diameter = box * 0.42f
+        val gap = box * 0.16f
+        val radius = diameter / 2f
+        val offset = (diameter + gap) / 2f
+        repeat(4) { index ->
+            val alpha = if (fraction == null) {
+                StaticDotAlphas[index]
+            } else {
+                val distance = ((fraction - index * 0.25f) % 1f + 1f) % 1f
+                LoadingDotsAlphaFloor + (1f - LoadingDotsAlphaFloor) * hybridDotIntensity(distance)
+            }
+            val cx = center.x + if (index == 1 || index == 2) offset else -offset
+            val cy = center.y + if (index == 2 || index == 3) offset else -offset
             drawCircle(
                 color = color,
-                radius = diameter / 2,
-                center = Offset(center.x + (index - 1) * step, center.y - diameter * 0.625f * wave),
-                alpha = if (fraction == null) 0.8f else 0.725f + 0.275f * wave,
+                radius = radius,
+                center = Offset(cx, cy),
+                alpha = alpha,
             )
         }
     }
@@ -154,7 +191,7 @@ private sealed interface SyncDotVisual {
     data object ExtraRunning : SyncDotVisual
 }
 
-/** 渲染字形键：商店检查与仓库同步共用同一 Busy 槽，交接时不重置三点波形 */
+/** 渲染字形键：商店检查与仓库同步共用同一 Busy 槽，交接时不重置四点轮转 */
 private sealed interface SyncDotGlyph {
     data object Idle : SyncDotGlyph
     data object Busy : SyncDotGlyph
@@ -162,7 +199,7 @@ private sealed interface SyncDotGlyph {
 }
 
 /**
- * 首页标题右侧的三点与完成／失败符。
+ * 首页标题右侧的四点加载与完成／失败符。
  * 固定宽度占位槽（宽度由调用方的 modifier 给）——槽常在，标题再长 dots 也不会被挤出/挤进 actions 区；
  * 300ms 延迟防闪（短抖动不点亮），结束后停一拍再收；无更新卡片时可复用显示商店检查进行中状态。
  */
@@ -254,7 +291,7 @@ fun SyncDots(
             transitionSpec = {
                 val spec = when {
                     !motionEnabled -> EnterTransition.None togetherWith ExitTransition.None
-                    // 三点 → ✓/✕：三点先快退，结果图标错峰微缩淡入，避免同位重影发糊
+                    // 四点 → ✓/✕：四点先快退，结果图标错峰微缩淡入，避免同位重影发糊
                     initialState is SyncDotGlyph.Busy && targetState is SyncDotGlyph.Done -> {
                         val enterDelay = 60
                         (fadeIn(tween(Motion.MICRO, delayMillis = enterDelay, easing = Motion.Decelerate)) +
@@ -263,7 +300,7 @@ fun SyncDots(
                                 initialScale = 0.78f,
                             )) togetherWith fadeOut(tween(Motion.PRESS))
                     }
-                    // ✓/✕ → 三点（衔接商店检查）：结果图标先快退，三点错峰淡入不重叠
+                    // ✓/✕ → 四点（衔接商店检查）：结果图标先快退，四点错峰淡入不重叠
                     initialState is SyncDotGlyph.Done && targetState is SyncDotGlyph.Busy -> {
                         fadeIn(tween(Motion.MICRO, delayMillis = 60, easing = Motion.Decelerate)) togetherWith
                             fadeOut(tween(Motion.PRESS))
@@ -280,7 +317,8 @@ fun SyncDots(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 when (status) {
                     SyncDotGlyph.Idle -> Unit
-                    SyncDotGlyph.Busy -> LoadingDots(contentDescription = null)
+                    // 13dp 外框与下方 16dp Phosphor 圆圈图标的实际外径（208/256 * 16 = 13dp）完全等大
+                    SyncDotGlyph.Busy -> LoadingDots(size = 13.dp, contentDescription = null)
                     is SyncDotGlyph.Done -> {
                         val icon = when {
                             status.done.allFailed -> R.drawable.ic_close_circle

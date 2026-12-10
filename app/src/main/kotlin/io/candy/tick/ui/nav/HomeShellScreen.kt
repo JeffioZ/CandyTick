@@ -98,6 +98,8 @@ internal fun HomeShellScreen(
     onOpenDetail: (Long) -> Unit,
     onOpenStoreSettings: () -> Unit,
     onOpenLicenses: () -> Unit,
+    onOpenTokenSettings: () -> Unit = {},
+    onOpenImport: () -> Unit = {},
     onOpenRepoFromDiscover: (RepoInfo, Boolean) -> Unit,
     onOpenDirectPreview: (String, String) -> Unit,
 ) {
@@ -108,8 +110,6 @@ internal fun HomeShellScreen(
     var storeReselect by rememberSaveable { mutableIntStateOf(0) }
     var discoverReselect by rememberSaveable { mutableIntStateOf(0) }
     var settingsReselect by rememberSaveable { mutableIntStateOf(0) }
-    var settingsImportNonce by rememberSaveable { mutableIntStateOf(0) }
-    var settingsTokenNonce by rememberSaveable { mutableIntStateOf(0) }
     val stateHolder = rememberSaveableStateHolder()
 
     BackHandler(enabled = selectedTab != HomeNavTab.REPOS) {
@@ -182,14 +182,8 @@ internal fun HomeShellScreen(
                         onAdd = { selectedTab = HomeNavTab.DISCOVER },
                         onOpenDetail = onOpenDetail,
                         onOpenSettings = { selectedTab = HomeNavTab.SETTINGS },
-                        onOpenImport = {
-                            settingsImportNonce++
-                            selectedTab = HomeNavTab.SETTINGS
-                        },
-                        onOpenTokenSettings = {
-                            settingsTokenNonce++
-                            selectedTab = HomeNavTab.SETTINGS
-                        },
+                        onOpenImport = onOpenImport,
+                        onOpenTokenSettings = onOpenTokenSettings,
                         onOpenStoreUpdates = { selectedTab = HomeNavTab.STORE },
                         embeddedInBottomNav = true,
                         reselectSignal = reposReselect,
@@ -211,8 +205,6 @@ internal fun HomeShellScreen(
                     )
                     HomeNavTab.SETTINGS -> SettingsScreen(
                         onBack = null,
-                        importTriggerNonce = settingsImportNonce,
-                        tokenTriggerNonce = settingsTokenNonce,
                         reselectSignal = settingsReselect,
                         onOpenStoreSettings = onOpenStoreSettings,
                         onOpenLicenses = onOpenLicenses,

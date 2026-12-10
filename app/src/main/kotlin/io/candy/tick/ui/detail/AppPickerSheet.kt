@@ -197,7 +197,7 @@ fun AppPickerSheet(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    LoadingDots(dotSize = 5.dp)
+                    LoadingDots(size = 18.dp)
                 }
                 "permission" -> StatusPage(
                     isError = true,

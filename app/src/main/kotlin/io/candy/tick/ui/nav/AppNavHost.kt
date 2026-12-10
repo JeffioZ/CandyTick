@@ -85,6 +85,8 @@ data object RouteOpenSourceLicenses : AppRoute
 fun AppNavHost(
     pendingTarget: AppRoute? = null,
     onNavConsumed: (AppRoute) -> Unit = {},
+    onOpenTokenSettings: () -> Unit = {},
+    onOpenImport: () -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as CandyTickApp
     // 冷启动：初始栈直达目标（返回语义：目标 → 首页 → 桌面）
@@ -193,6 +195,8 @@ fun AppNavHost(
                                 onOpenDetail = { openFromHome(RouteDetail(it)) },
                                 onOpenStoreSettings = { openFromHome(RouteStoreSettings) },
                                 onOpenLicenses = { openFromHome(RouteOpenSourceLicenses) },
+                                onOpenTokenSettings = onOpenTokenSettings,
+                                onOpenImport = onOpenImport,
                                 onOpenRepoFromDiscover = { info, subscribed ->
                                     val next: AppRoute = if (subscribed) {
                                         RouteDetail(info.githubId)
@@ -243,7 +247,7 @@ fun AppNavHost(
                             is RouteDetail -> DetailScreen(
                                 target = DetailTarget.Tracked(k.repoId),
                                 onBack = { goBackFrom(k) },
-                                onOpenTokenSettings = { openOrPopTo(RouteSettings(focusToken = true)) },
+                                onOpenTokenSettings = onOpenTokenSettings,
                                 onRemoved = {
                                     backStack.removeAll {
                                         (it is RouteDetail && it.repoId == k.repoId) ||
@@ -261,7 +265,7 @@ fun AppNavHost(
                                     provider = k.provider,
                                 ),
                                 onBack = { goBackFrom(k) },
-                                onOpenTokenSettings = { openOrPopTo(RouteSettings(focusToken = true)) },
+                                onOpenTokenSettings = onOpenTokenSettings,
                                 onRemoved = {
                                     backStack.removeAll {
                                         it == k || (k.repoId > 0L && it is RouteDetail && it.repoId == k.repoId)

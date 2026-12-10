@@ -370,7 +370,7 @@ private fun SearchContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    LoadingDots(dotSize = 5.dp, contentDescription = null)
+                    LoadingDots(size = 18.dp, contentDescription = null)
                     Text(
                         text = stringResource(R.string.add_resolving_repo),
                         style = MiuixTheme.textStyles.footnote1,
@@ -423,7 +423,7 @@ private fun SearchContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    LoadingDots(dotSize = 5.dp, contentDescription = null)
+                    LoadingDots(size = 18.dp, contentDescription = null)
                     Text(
                         text = stringResource(R.string.add_searching),
                         style = MiuixTheme.textStyles.footnote1,

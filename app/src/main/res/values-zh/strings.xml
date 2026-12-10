@@ -78,7 +78,7 @@
     <string name="banner_old_data_kept">仍可查看上次同步的仓库信息</string>
     <string name="banner_dismiss">关闭提示</string>
     <string name="banner_rate_limit_title">GitHub 请求已达上限</string>
-    <string name="banner_retry_after">%1$s可重试 · 设置中配置令牌可提升限额</string>
+    <string name="banner_retry_after">%1$s恢复\n配置令牌可立即提升限额</string>
     <string name="card_updatable">可更新</string>
     <string name="collapse_all">收起全部</string>
     <string name="card_last_push">最近活动：%1$s</string>

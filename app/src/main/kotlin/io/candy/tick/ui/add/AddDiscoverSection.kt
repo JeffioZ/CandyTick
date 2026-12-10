@@ -326,7 +326,7 @@ private fun DiscoverCategoryPage(
                                 InlineErrorRow(
                                     message = stringResource(R.string.add_discover_stale_hint),
                                     onRetry = { onRetry(true) },
-                                    showRetryLabel = true,
+                                    retrying = pageState.loading,
                                     isWarning = true,
                                 )
                             }
@@ -554,7 +554,7 @@ private fun TrendingHeaderRow(loading: Boolean = false) {
             enter = if (motion) fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) else EnterTransition.None,
             exit = if (motion) fadeOut(tween(Motion.PRESS)) else ExitTransition.None,
         ) {
-            LoadingDots(dotSize = 4.dp)
+            LoadingDots()
         }
     }
 }

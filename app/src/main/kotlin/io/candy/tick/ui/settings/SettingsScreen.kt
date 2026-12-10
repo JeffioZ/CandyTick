@@ -192,6 +192,8 @@ fun SettingsScreen(
     LaunchedEffect(importTriggerNonce) {
         if (importTriggerNonce > lastHandledImportNonce) {
             listState.scrollToItem(DATA_GROUP_INDEX)
+            // 等底栏 Tab 淡入转场（Motion.MICRO）落定后再弹浮层，避免切页与遮罩撞车
+            if (motionEnabled) kotlinx.coroutines.delay(io.candy.tick.ui.common.Motion.MICRO.toLong())
             showImportDialog = true
             lastHandledImportNonce = importTriggerNonce
         }
@@ -212,6 +214,7 @@ fun SettingsScreen(
     var lastHandledTokenNonce by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(tokenTriggerNonce) {
         if (tokenTriggerNonce > lastHandledTokenNonce) {
+            if (motionEnabled) kotlinx.coroutines.delay(io.candy.tick.ui.common.Motion.MICRO.toLong())
             vm.resetTokenDraft()
             tokenVisible = false
             showTokenDialog = true

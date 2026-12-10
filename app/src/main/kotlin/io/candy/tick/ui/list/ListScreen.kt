@@ -210,9 +210,9 @@ fun ListScreen(
             if (it is DragInteraction.Stop) keepReadingOrder = false
         }
     }
-    fun refresh(checkAppUpdates: Boolean = true) {
+    fun refresh(checkAppUpdates: Boolean = true, fromBanner: Boolean = false) {
         keepReadingOrder = false
-        vm.refresh(checkAppUpdates)
+        vm.refresh(checkAppUpdates, fromBanner = fromBanner)
     }
     // Ranking runs off the main thread. During dismissal only hand over rows for the final choice.
     val holdOrder = sortSheet?.open == true || state.sortOrder != vm.storedSortOrder
@@ -388,14 +388,14 @@ fun ListScreen(
                                 Spacer(Modifier.width(6.dp))
                                 // 离开时连同最短显示时长和退出动画一并结束，快速返回也不带回上一帧。
                                 val pullOwnsStoreCheck = state.items.isEmpty() && canPullWithoutRepos
-                                androidx.compose.runtime.key(vm.titleSync.interruptedRun, vm.titleSync.pullOwnedRun, state.refreshing) {
+                                androidx.compose.runtime.key(vm.titleSync.interruptedRun, vm.titleSync.pullOwnedRun, state.refreshing, state.bannerRetrying) {
                                     io.candy.tick.ui.common.SyncDots(
                                         modifier = Modifier.width(18.dp),
                                         running = (syncStatus as? SyncStatus.Running)?.takeIf {
-                                            !state.refreshing && vm.titleSync.shouldAnimate(it)
+                                            !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldAnimate(it)
                                         },
-                                        done = syncResult?.takeIf { !state.refreshing && vm.titleSync.shouldAnimate(it.run) },
-                                        extraBusy = !embeddedInBottomNav && checkingApps && !storeCardVisible && !state.refreshing && !pullOwnsStoreCheck,
+                                        done = syncResult?.takeIf { !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldAnimate(it.run) },
+                                        extraBusy = !embeddedInBottomNav && checkingApps && !storeCardVisible && !state.refreshing && !state.bannerRetrying && !pullOwnsStoreCheck,
                                         extraBusyLabel = stringResource(R.string.store_checking_empty_title),
                                     )
                                 }
@@ -742,8 +742,9 @@ fun ListScreen(
                                         ErrorBanner(
                                             error = error,
                                             hasSavedDetails = state.items.any { it.error != null && it.snapshot != null },
-                                            onRetry = { refresh(checkAppUpdates = false) },
+                                            onRetry = { refresh(checkAppUpdates = false, fromBanner = true) },
                                             onDismiss = vm::clearBanner,
+                                            retrying = state.bannerRetrying,
                                             onConfigureToken = { leaveHome(onOpenTokenSettings) },
                                             modifier = Modifier.padding(top = 6.dp),
                                         )
@@ -782,8 +783,8 @@ fun ListScreen(
                                     item = item,
                                     extras = extras,
                                     expanded = item.repo.id in state.expanded,
-                                    manualRefreshing = !state.refreshing && item.repo.id in refreshingCards,
-                                    listRefreshing = state.refreshing,
+                                    manualRefreshing = !state.refreshing && !state.bannerRetrying && item.repo.id in refreshingCards,
+                                    listRefreshing = state.refreshing || state.bannerRetrying,
                                     isChanged = item.snapshot?.activity?.hasUnread == true,
                                     updatable = item.repo.id in state.updatableIds,
                                     onToggle = { vm.toggleExpand(item.repo.id) },

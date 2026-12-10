@@ -324,7 +324,7 @@ private fun ReleaseCard(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                LoadingDots(dotSize = 4.5.dp, contentDescription = null)
+                                LoadingDots(size = 12.dp, contentDescription = null)
                                 Text(
                                     text = stringResource(R.string.detail_translating),
                                     style = MiuixTheme.textStyles.footnote2,

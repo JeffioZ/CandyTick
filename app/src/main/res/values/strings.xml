@@ -80,7 +80,7 @@
     <string name="banner_old_data_kept">Saved details are still available</string>
     <string name="banner_dismiss">Dismiss notice</string>
     <string name="banner_rate_limit_title">GitHub rate limit reached</string>
-    <string name="banner_retry_after">Try again %1$s · A token in Settings raises the limit</string>
+    <string name="banner_retry_after">Resets %1$s\nAdd a token to raise the limit</string>
     <string name="card_updatable">Update available</string>
     <string name="collapse_all">Collapse all</string>
     <string name="card_last_push">Last active %1$s</string>

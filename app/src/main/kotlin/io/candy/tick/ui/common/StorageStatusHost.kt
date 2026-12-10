@@ -98,7 +98,7 @@ internal fun StorageStatusHost(store: AppStateStore, content: @Composable () -> 
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .padding(horizontal = 12.dp, vertical = 4.dp),
             ) {
-                InlineErrorRow(message, onRetry = retry, retryEnabled = showBanner && !retrying, showRetryLabel = true)
+                InlineErrorRow(message, onRetry = retry, retryEnabled = showBanner, retrying = retrying)
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth().recalculateWindowInsets()) { content() }

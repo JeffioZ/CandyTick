@@ -859,7 +859,7 @@ fun DetailScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    io.candy.tick.ui.common.LoadingDots(dotSize = 5.dp)
+                    io.candy.tick.ui.common.LoadingDots(size = 18.dp)
                 }
             }
             return@Scaffold
@@ -1007,8 +1007,9 @@ fun DetailScreen(
                                     error = error,
                                     modifier = Modifier.padding(top = 10.dp),
                                     hasSavedDetails = state.snapshot != null,
-                                    onRetry = vm::refresh,
+                                    onRetry = { vm.refresh(fromBanner = true) },
                                     onDismiss = vm::dismissBanner,
+                                    retrying = state.bannerBusy,
                                     onConfigureToken = onOpenTokenSettings,
                                 )
                             }

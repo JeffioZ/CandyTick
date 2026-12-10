@@ -214,8 +214,8 @@ internal fun RepoCard(
                         ) { refreshing ->
                             if (refreshing) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    io.candy.tick.ui.common.LoadingDots(contentDescription = null)
-                                    Spacer(Modifier.width(5.dp))
+                                    io.candy.tick.ui.common.LoadingDots(size = 12.dp, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
                                     Text(
                                         text = stringResource(R.string.card_refreshing),
                                         style = MiuixTheme.textStyles.footnote2,
@@ -619,7 +619,7 @@ private fun ExpandedDetails(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                io.candy.tick.ui.common.LoadingDots(dotSize = 5.dp, contentDescription = null)
+                io.candy.tick.ui.common.LoadingDots(contentDescription = null)
                 Text(
                     text = stringResource(R.string.card_refreshing),
                     style = MiuixTheme.textStyles.footnote1,
@@ -630,14 +630,13 @@ private fun ExpandedDetails(
                 message = extras.error?.let { io.candy.tick.ui.common.sourceErrorText(it) }
                     ?: stringResource(R.string.card_details_failed),
                 onRetry = onRetry,
-                showRetryLabel = true,
                 announce = false,
             )
             showInitialLoading -> androidx.compose.foundation.layout.Box(
                 modifier = Modifier.height(16.dp), // 与替换后的提交行等高，加载→内容不跳
                 contentAlignment = Alignment.CenterStart,
             ) {
-                io.candy.tick.ui.common.LoadingDots(dotSize = 5.dp, contentDescription = null)
+                io.candy.tick.ui.common.LoadingDots(contentDescription = null)
             }
             else -> {
                 extras?.commits?.take(3)?.forEachIndexed { index, commit ->

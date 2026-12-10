@@ -93,6 +93,7 @@ class DetailViewModel(
         val addingSubscription: Boolean = false,
         val snapshot: RepoSnapshot? = null,
         val manualRefresh: Boolean = false,
+        val bannerRetrying: Boolean = false,
         val snapshotLoading: Boolean = false,
         val banner: SourceError? = null,
         /** 源已明确不可访问（404/Token 无权）：徽章与首页同口径翻「不可访问」，成功刷新即复位 */
@@ -146,11 +147,17 @@ class DetailViewModel(
 
         val syncing: Boolean get() = snapshotLoading || commitsReloading || releasesReloading || readmeReloading
         val refreshing: Boolean get() = manualRefresh && syncing
+        val bannerBusy: Boolean get() = bannerRetrying && syncing
 
-        /** A pull joins the active refresh and releases the header as the last request settles. */
-        internal fun withManualRefresh(requested: Boolean = manualRefresh): UiState {
+        /** A pull or banner retry joins the active refresh and releases as the last request settles. */
+        internal fun withManualRefresh(
+            requested: Boolean = manualRefresh,
+            fromBanner: Boolean = bannerRetrying,
+        ): UiState {
             val active = requested && syncing
-            return if (manualRefresh == active) this else copy(manualRefresh = active)
+            val bannerActive = fromBanner && syncing
+            return if (manualRefresh == active && bannerRetrying == bannerActive) this
+            else copy(manualRefresh = active, bannerRetrying = bannerActive)
         }
 
         internal fun forNewBranch(): UiState = copy(
@@ -905,7 +912,7 @@ class DetailViewModel(
 
     /** The header and active pages are independent. Start each once for this visit,
      * keeping previous results visible until their replacements arrive. */
-    fun refresh(silent: Boolean = false) {
+    fun refresh(silent: Boolean = false, fromBanner: Boolean = false) {
         val cur = _state.value
         if (!cur.isTracked && cur.previewInfo == null) {
             loadInitialPreview()
@@ -913,7 +920,7 @@ class DetailViewModel(
         }
         if (!silent && cur.requestedRelease != null) _state.update { it.copy(requestedRelease = null) }
         if ((pendingPull ?: _state.value).syncing) {
-            // A user pull can take over the requests already started on entry.
+            // A user pull or banner retry can take over the requests already started on entry.
             if (!silent && pendingPull == null) updateHistory {
                 val commits = commitCursor.takeHeldPage()
                 val releases = releaseCursor.takeHeldPage()
@@ -926,7 +933,7 @@ class DetailViewModel(
                     releases = releases?.rows ?: it.releases, releasesEnd = releases?.end ?: it.releasesEnd,
                     releasesFailed = releases == null && it.releasesFailed, releasesError = if (releases == null) it.releasesError else null, releasesLoading = releases == null && it.releasesLoading,
                     releasesPagingPaused = releases == null && it.releasesPagingPaused,
-                ).withManualRefresh(requested = true)
+                ).withManualRefresh(requested = !fromBanner, fromBanner = fromBanner)
             }
             return
         }
@@ -944,9 +951,10 @@ class DetailViewModel(
         }
         updateHistory {
             it.copy(
-                manualRefresh = !silent,
+                manualRefresh = !silent && !fromBanner,
+                bannerRetrying = !silent && fromBanner,
                 snapshotLoading = true,
-                banner = null,
+                banner = if (fromBanner) it.banner else null,
                 readmeReloading = shouldReloadReadme,
                 commitsLoading = false, commitsReloading = shouldReloadCommits, commitsPagingPaused = false,
                 releasesLoading = false, releasesReloading = shouldReloadReleases, releasesPagingPaused = false,
@@ -1282,7 +1290,7 @@ class DetailViewModel(
         }
     }
 
-    fun dismissBanner() = _state.update { it.copy(banner = null) }
+    fun dismissBanner() = _state.update { it.copy(banner = null, bannerRetrying = false) }
 }
 
 private data class HistoryPage<T>(val rows: List<T>, val end: Boolean)
