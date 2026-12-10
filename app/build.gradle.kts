@@ -1,6 +1,9 @@
 import org.gradle.api.DefaultTask
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedComponentResult
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
@@ -282,6 +285,112 @@ abstract class GenerateBuildNumberTask : DefaultTask() {
     }
 }
 
+// ── 开源许可依赖版本自动注入：构建期从 runtimeClasspath 解析真实版本，避免手写漂移 ──
+abstract class GenerateDependencyVersionsTask : DefaultTask() {
+    @get:Input
+    abstract val composeBomVersion: Property<String>
+
+    @get:Input
+    abstract val resolvedVersions: MapProperty<String, String>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val versions = resolvedVersions.get()
+        fun pick(vararg coordinates: String): String =
+            coordinates.firstNotNullOfOrNull { versions[it]?.takeIf(String::isNotBlank) }.orEmpty()
+
+        fun escape(raw: String): String = raw
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+
+        val entries = linkedMapOf(
+            "COMPOSE_BOM" to composeBomVersion.get().trim(),
+            "ANDROIDX_CORE_KTX" to pick("androidx.core:core-ktx"),
+            "ANDROIDX_ACTIVITY_COMPOSE" to pick("androidx.activity:activity-compose"),
+            "ANDROIDX_LIFECYCLE" to pick(
+                "androidx.lifecycle:lifecycle-runtime-compose",
+                "androidx.lifecycle:lifecycle-runtime-compose-android",
+                "androidx.lifecycle:lifecycle-viewmodel-compose",
+            ),
+            "ANDROIDX_NAVIGATION3" to pick(
+                "androidx.navigation3:navigation3-runtime",
+                "androidx.navigation3:navigation3-runtime-android",
+            ),
+            "ANDROIDX_SPLASHSCREEN" to pick("androidx.core:core-splashscreen"),
+            "ANDROIDX_ANNOTATION" to pick(
+                "androidx.annotation:annotation",
+                "androidx.annotation:annotation-jvm",
+            ),
+            "AUTOLINK" to pick("org.nibor.autolink:autolink"),
+            "COMMONMARK" to pick("org.commonmark:commonmark"),
+            "JBCRYPT" to pick("org.mindrot:jbcrypt"),
+            "KOTLIN" to pick("org.jetbrains.kotlin:kotlin-stdlib"),
+            "KOTLINX_COROUTINES" to pick(
+                "org.jetbrains.kotlinx:kotlinx-coroutines-android",
+                "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm",
+                "org.jetbrains.kotlinx:kotlinx-coroutines-core",
+            ),
+            "KOTLINX_SERIALIZATION" to pick(
+                "org.jetbrains.kotlinx:kotlinx-serialization-json",
+                "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm",
+            ),
+            "MIUIX" to pick(
+                "top.yukonga.miuix.kmp:miuix-ui",
+                "top.yukonga.miuix.kmp:miuix-ui-android",
+            ),
+            "OKHTTP" to pick(
+                "com.squareup.okhttp3:okhttp",
+                "com.squareup.okhttp3:okhttp-android",
+                "com.squareup.okhttp3:okhttp-jvm",
+            ),
+            "OKIO" to pick(
+                "com.squareup.okio:okio",
+                "com.squareup.okio:okio-jvm",
+            ),
+        )
+
+        val content = buildString {
+            appendLine("package io.candy.tick.ui.settings")
+            appendLine()
+            appendLine("internal object GeneratedDependencyVersions {")
+            entries.forEach { (key, value) ->
+                appendLine("    const val $key: String = \"${escape(value)}\"")
+            }
+            appendLine("}")
+        }
+
+        val outFile = outputDir.get().asFile.resolve("io/candy/tick/ui/settings/GeneratedDependencyVersions.kt")
+        if (outFile.isFile && outFile.readText() == content) return
+        outFile.parentFile.mkdirs()
+        outFile.writeText(content)
+    }
+}
+
+fun collectResolvedModuleVersions(root: ResolvedComponentResult): Map<String, String> {
+    val result = LinkedHashMap<String, String>()
+    val visited = HashSet<String>()
+    val queue = ArrayDeque<ResolvedComponentResult>()
+    queue.add(root)
+    while (queue.isNotEmpty()) {
+        val current = queue.removeFirst()
+        val id = current.id
+        val key = id.displayName
+        if (!visited.add(key)) continue
+        if (id is ModuleComponentIdentifier && id.version.isNotBlank()) {
+            result.putIfAbsent("${id.group}:${id.module}", id.version)
+        }
+        current.dependencies.forEach { dep ->
+            if (dep is org.gradle.api.artifacts.result.ResolvedDependencyResult) {
+                queue.add(dep.selected)
+            }
+        }
+    }
+    return result
+}
+
 val isPackagingInvocation = gradle.startParameter.taskNames.any { taskName ->
     val simple = taskName.substringAfterLast(':')
     simple.equals("build", ignoreCase = true) ||
@@ -304,5 +413,13 @@ androidComponents {
             outputs.cacheIf { false }
         }
         variant.sources.res?.addGeneratedSourceDirectory(genTask, GenerateBuildNumberTask::outputDir)
+
+        val genVersionsTask = tasks.register<GenerateDependencyVersionsTask>("generate${capName}DependencyVersions") {
+            composeBomVersion.set(libs.versions.composeBom)
+            resolvedVersions.set(
+                variant.runtimeConfiguration.incoming.resolutionResult.rootComponent.map(::collectResolvedModuleVersions),
+            )
+        }
+        variant.sources.kotlin?.addGeneratedSourceDirectory(genVersionsTask, GenerateDependencyVersionsTask::outputDir)
     }
 }

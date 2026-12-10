@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,7 +41,6 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.candy.tick.R
 import io.candy.tick.ui.common.CandyBrandMark
 import io.candy.tick.ui.common.CandySheet
@@ -377,26 +377,51 @@ private fun LicenseDetailSheet(
                     .background(sheetCardColor(), detailCardShape)
                     .border(CandyStroke.Hairline, sheetCardBorderColor(), detailCardShape),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (active.badgeText.isNotEmpty()) {
-                        LicensePill(text = active.badgeText)
-                    }
-                    Text(
-                        text = stringResource(active.summaryRes),
-                        style = MiuixTheme.textStyles.body2,
-                        color = scheme.onSurfaceContainer,
-                    )
-                    if (active.copyright.isNotBlank()) {
+                SelectionContainer {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val hasLicense = active.license != null
+                        val hasVersion = active.version.isNotBlank()
+                        val hasSourceSlug = !hasLicense && active.sourceSlug.isNotBlank()
+                        if (hasLicense || hasVersion || hasSourceSlug) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                active.license?.let { LicensePill(text = it.spdx) }
+                                if (hasVersion) {
+                                    Text(
+                                        text = active.version,
+                                        style = MonoTokenStyle,
+                                        color = scheme.onSurfaceContainerVariant,
+                                    )
+                                }
+                                if (hasSourceSlug) {
+                                    Text(
+                                        text = active.sourceSlug,
+                                        style = MonoTokenStyle,
+                                        color = scheme.onSurfaceContainerVariant,
+                                    )
+                                }
+                            }
+                        }
                         Text(
-                            text = active.copyright,
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = scheme.onSurfaceContainerVariant,
+                            text = stringResource(active.summaryRes),
+                            style = MiuixTheme.textStyles.body2,
+                            color = scheme.onSurfaceContainer,
                         )
+                        if (active.copyright.isNotBlank()) {
+                            Text(
+                                text = active.copyright,
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = scheme.onSurfaceContainerVariant,
+                            )
+                        }
                     }
                 }
 
@@ -421,12 +446,52 @@ private fun LicenseDetailSheet(
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                 ) {
                     SelectionContainer {
-                        Text(
-                            text = bodyText,
-                            style = MiuixTheme.textStyles.footnote1.copy(lineHeight = 20.sp),
-                            color = scheme.onSurfaceContainer,
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                        )
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            if (active.moduleVersions.isNotEmpty()) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    active.moduleVersions.forEach { item ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = item.module,
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = scheme.onSurfaceContainerVariant,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                text = item.version,
+                                                style = MonoTokenStyle,
+                                                color = scheme.onSurfaceContainer,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(CandyStroke.Hairline)
+                                        .background(sheetDividerColor()),
+                                )
+                            }
+                            Text(
+                                text = bodyText,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = scheme.onSurfaceContainer,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
             }

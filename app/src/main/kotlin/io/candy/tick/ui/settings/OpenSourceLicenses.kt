@@ -11,12 +11,19 @@ internal enum class LicenseType(val spdx: String) {
     ISC("ISC"),
 }
 
+internal data class LibraryVersionItem(
+    val module: String,
+    val version: String,
+)
+
 internal data class OpenSourceEntry(
     val id: String,
     val name: String,
     @param:StringRes val summaryRes: Int,
     val license: LicenseType? = null,
-    val badgeText: String = license?.spdx.orEmpty(),
+    val version: String = "",
+    val moduleVersions: List<LibraryVersionItem> = emptyList(),
+    val sourceSlug: String = "",
     val copyright: String = "",
     val url: String,
     val isSelf: Boolean = false,
@@ -24,6 +31,9 @@ internal data class OpenSourceEntry(
 )
 
 internal object OpenSourceCatalog {
+
+    private fun versionItem(module: String, version: String): LibraryVersionItem? =
+        version.takeIf(String::isNotBlank)?.let { LibraryVersionItem(module = module, version = it) }
 
     val selfEntry = OpenSourceEntry(
         id = "candytick",
@@ -42,6 +52,15 @@ internal object OpenSourceCatalog {
             name = "AndroidX & Jetpack Compose",
             summaryRes = R.string.license_desc_androidx,
             license = LicenseType.APACHE_2_0,
+            moduleVersions = listOfNotNull(
+                versionItem("Compose BOM", GeneratedDependencyVersions.COMPOSE_BOM),
+                versionItem("Core KTX", GeneratedDependencyVersions.ANDROIDX_CORE_KTX),
+                versionItem("Activity Compose", GeneratedDependencyVersions.ANDROIDX_ACTIVITY_COMPOSE),
+                versionItem("Lifecycle", GeneratedDependencyVersions.ANDROIDX_LIFECYCLE),
+                versionItem("Navigation 3", GeneratedDependencyVersions.ANDROIDX_NAVIGATION3),
+                versionItem("SplashScreen", GeneratedDependencyVersions.ANDROIDX_SPLASHSCREEN),
+                versionItem("Annotation", GeneratedDependencyVersions.ANDROIDX_ANNOTATION),
+            ),
             copyright = "Copyright © The Android Open Source Project",
             url = "https://github.com/androidx/androidx",
         ),
@@ -50,6 +69,7 @@ internal object OpenSourceCatalog {
             name = "autolink-java",
             summaryRes = R.string.license_desc_autolink,
             license = LicenseType.MIT,
+            version = GeneratedDependencyVersions.AUTOLINK,
             copyright = "Copyright © 2015 Robin Stocker",
             url = "https://github.com/robinst/autolink-java",
         ),
@@ -58,6 +78,7 @@ internal object OpenSourceCatalog {
             name = "CommonMark-Java",
             summaryRes = R.string.license_desc_commonmark,
             license = LicenseType.BSD_2_CLAUSE,
+            version = GeneratedDependencyVersions.COMMONMARK,
             copyright = "Copyright © 2015, Atlassian Pty Ltd",
             url = "https://github.com/commonmark/commonmark-java",
         ),
@@ -66,6 +87,7 @@ internal object OpenSourceCatalog {
             name = "jBCrypt",
             summaryRes = R.string.license_desc_jbcrypt,
             license = LicenseType.ISC,
+            version = GeneratedDependencyVersions.JBCRYPT,
             copyright = "Copyright © 2006 Damien Miller",
             url = "https://github.com/jeremyh/jBCrypt",
         ),
@@ -74,6 +96,11 @@ internal object OpenSourceCatalog {
             name = "Kotlin & kotlinx",
             summaryRes = R.string.license_desc_kotlin,
             license = LicenseType.APACHE_2_0,
+            moduleVersions = listOfNotNull(
+                versionItem("Kotlin", GeneratedDependencyVersions.KOTLIN),
+                versionItem("Coroutines", GeneratedDependencyVersions.KOTLINX_COROUTINES),
+                versionItem("Serialization", GeneratedDependencyVersions.KOTLINX_SERIALIZATION),
+            ),
             copyright = "Copyright © JetBrains s.r.o. and Kotlin contributors",
             url = "https://github.com/JetBrains/kotlin",
         ),
@@ -82,6 +109,7 @@ internal object OpenSourceCatalog {
             name = "Miuix",
             summaryRes = R.string.license_desc_miuix,
             license = LicenseType.APACHE_2_0,
+            version = GeneratedDependencyVersions.MIUIX,
             copyright = "Copyright © YuKongA & compose-miuix-ui contributors",
             url = "https://github.com/compose-miuix-ui/miuix",
         ),
@@ -90,6 +118,10 @@ internal object OpenSourceCatalog {
             name = "OkHttp & Okio",
             summaryRes = R.string.license_desc_okhttp,
             license = LicenseType.APACHE_2_0,
+            moduleVersions = listOfNotNull(
+                versionItem("OkHttp", GeneratedDependencyVersions.OKHTTP),
+                versionItem("Okio", GeneratedDependencyVersions.OKIO),
+            ),
             copyright = "Copyright © 2019 Square, Inc.",
             url = "https://github.com/square/okhttp",
         ),
@@ -119,7 +151,7 @@ internal object OpenSourceCatalog {
             name = "Trove",
             summaryRes = R.string.license_desc_trove,
             license = null,
-            badgeText = "BeiChen-CN/Trove",
+            sourceSlug = "BeiChen-CN/Trove",
             url = "https://github.com/BeiChen-CN/Trove",
             creditNoteRes = R.string.license_credit_trove_note,
         ),
