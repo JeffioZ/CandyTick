@@ -19,7 +19,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,7 +81,6 @@ import io.candy.tick.ui.common.rememberRowPressTint
 import io.candy.tick.ui.theme.BadgeNumericStyle
 import io.candy.tick.ui.theme.CandyCard
 import io.candy.tick.ui.theme.CandyRadius
-import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.theme.MonoTokenStyle
 import io.candy.tick.ui.theme.SectionLabelStyle
@@ -696,15 +694,14 @@ private fun ReleaseBadgePill(
 ) {
     val scheme = MiuixTheme.colorScheme
     val semantic = LocalCandySemanticColors.current
-    val (bgColor, fgColor, borderCol) = when (kind) {
-        ReleaseBadgeKind.LATEST -> Triple(scheme.primaryContainer, scheme.onPrimaryContainer, scheme.primary.copy(alpha = 0.24f))
-        ReleaseBadgeKind.PRERELEASE -> Triple(semantic.warningContainer, semantic.warning, semantic.warning.copy(alpha = 0.28f))
-        ReleaseBadgeKind.INSTALLED -> Triple(semantic.successContainer, semantic.success, null)
+    val (bgColor, fgColor) = when (kind) {
+        ReleaseBadgeKind.LATEST -> scheme.primaryContainer to scheme.onPrimaryContainer
+        ReleaseBadgeKind.PRERELEASE -> semantic.warningContainer to semantic.warning
+        ReleaseBadgeKind.INSTALLED -> semantic.successContainer to semantic.success
     }
     Box(
         modifier = Modifier
             .background(bgColor, CircleShape)
-            .then(if (borderCol != null) Modifier.border(CandyStroke.Hairline, borderCol, CircleShape) else Modifier)
             .padding(horizontal = 7.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center,
     ) {

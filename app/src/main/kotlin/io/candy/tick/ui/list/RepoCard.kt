@@ -5,7 +5,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -40,15 +39,14 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onVisibilityChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -61,7 +59,6 @@ import io.candy.tick.ui.common.StatusBadge
 import io.candy.tick.ui.common.VersionStatusLine
 import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.theme.CandyRadius
-import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.theme.MonoTokenStyle
 import top.yukonga.miuix.kmp.basic.Icon
@@ -109,12 +106,6 @@ internal fun RepoCard(
     }
     val unreadRelease = !snapshot?.activity?.unreadReleaseTags.isNullOrEmpty()
     val unreadCommit = !snapshot?.activity?.unreadCommitShas.isNullOrEmpty()
-    val unread = when {
-        unreadRelease && unreadCommit -> stringResource(R.string.card_unread_both)
-        unreadRelease -> stringResource(R.string.card_unread_release)
-        unreadCommit -> stringResource(R.string.card_unread_commit)
-        else -> null
-    }
     io.candy.tick.ui.common.PressableCard(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
@@ -156,6 +147,20 @@ internal fun RepoCard(
                 val pillAbsorbsRelease = updatable && showHeaderUnread && unreadRelease
                 val leftUnreadRelease = showHeaderUnread && unreadRelease && !pillAbsorbsRelease
                 val leftUnreadCommit = showHeaderUnread && unreadCommit
+                val hasTimeLabel = item.activityAt != null
+                // 仅向 TalkBack 补充视觉上未直接以文字显出的未读维度（如圆点/胶囊吸收态），避免与子 Text 重复朗读
+                val unreadReleaseInText = (hasTimeLabel && !item.releaseIsLatest && leftUnreadRelease) ||
+                    (!hasTimeLabel && leftUnreadRelease)
+                val unreadCommitInText = (hasTimeLabel && item.releaseIsLatest && leftUnreadCommit) ||
+                    (!hasTimeLabel && leftUnreadCommit)
+                val hiddenUnreadRelease = showHeaderUnread && unreadRelease && !unreadReleaseInText
+                val hiddenUnreadCommit = showHeaderUnread && unreadCommit && !unreadCommitInText
+                val unreadA11y = when {
+                    hiddenUnreadRelease && hiddenUnreadCommit -> stringResource(R.string.card_unread_both)
+                    hiddenUnreadRelease -> stringResource(R.string.card_unread_release)
+                    hiddenUnreadCommit -> stringResource(R.string.card_unread_commit)
+                    else -> null
+                }
                 val expandIndication = io.candy.tick.ui.common.rememberImmediatePressIndication()
                 Row(
                     modifier = Modifier
@@ -167,7 +172,7 @@ internal fun RepoCard(
                             interactionSource = expandPress,
                             indication = null,
                         ) { onToggle() }
-                        .semantics { if (unread != null) stateDescription = unread }
+                        .semantics { if (unreadA11y != null) stateDescription = unreadA11y }
                         // 收起和展开共用同一对留白，留白也响应展开操作。
                         .padding(vertical = 4.dp)
                         .clip(RoundedCornerShape(CandyRadius.Inner))
@@ -228,18 +233,28 @@ internal fun RepoCard(
                                     !item.releaseIsLatest && leftUnreadRelease -> R.string.card_unread_release
                                     else -> null
                                 }
-                                // 左侧 12dp 单槽位：未读时统一显示 6dp 实心圆点（主色新版本 / 中性深灰新提交），已读或胶囊接管时原地切为微图标
+                                // 左侧 12dp 单槽位：严格归属紧邻的主事件——主事件本身有未读且未被右侧胶囊接管时显示 6dp 实心圆点，
+                                // 其余情况（含右侧 [ ● 可更新 ] 接管新版未读，或仅附加另一类未读时）保持中性语义微图标，
+                                // 避免「灰点修饰蓝字」或与右侧胶囊形成双圆点竞争。
                                 val leadingGlyph = when {
+                                    timeLabel != null && item.releaseIsLatest -> if (leftUnreadRelease) {
+                                        CardLeadingGlyph.DOT_RELEASE
+                                    } else {
+                                        CardLeadingGlyph.ICON_RELEASE_MUTED
+                                    }
+                                    timeLabel != null -> when {
+                                        leftUnreadCommit -> CardLeadingGlyph.DOT_COMMIT
+                                        item.snapshot?.lastCommitDate != null -> CardLeadingGlyph.ICON_COMMIT_MUTED
+                                        else -> CardLeadingGlyph.NONE
+                                    }
                                     leftUnreadRelease -> CardLeadingGlyph.DOT_RELEASE
                                     leftUnreadCommit -> CardLeadingGlyph.DOT_COMMIT
-                                    item.releaseIsLatest && pillAbsorbsRelease -> CardLeadingGlyph.ICON_RELEASE_MINT
-                                    item.releaseIsLatest -> CardLeadingGlyph.ICON_RELEASE_MUTED
-                                    item.snapshot?.lastCommitDate != null -> CardLeadingGlyph.ICON_COMMIT_MUTED
                                     else -> CardLeadingGlyph.NONE
                                 }
                                 val microDuration = if (motionEnabled) Motion.MICRO else 0
+                                // 右侧 [ ● 可更新 ] 接管新版未读后，左侧时间回落中性色，整行保持唯一钴蓝视觉焦点。
                                 val mainEmphasizedRelease = (timeLabel == null && leftUnreadRelease) ||
-                                    (timeLabel != null && item.releaseIsLatest && (leftUnreadRelease || pillAbsorbsRelease))
+                                    (timeLabel != null && item.releaseIsLatest && leftUnreadRelease)
                                 val mainEmphasizedCommit = (timeLabel == null && !leftUnreadRelease && leftUnreadCommit) ||
                                     (timeLabel != null && !item.releaseIsLatest && leftUnreadCommit)
                                 val targetMainTint = when {
@@ -264,61 +279,9 @@ internal fun RepoCard(
                                         else -> null
                                     }
                                 } else null
-                                val annotated = when {
-                                    timeLabel != null -> buildAnnotatedString {
-                                        withStyle(
-                                            SpanStyle(
-                                                color = mainTint,
-                                                fontWeight = if (mainEmphasizedRelease) FontWeight.Medium else null,
-                                            ),
-                                        ) {
-                                            append(timeLabel)
-                                        }
-                                        if (otherUnread != null && otherUnreadText != null) {
-                                            withStyle(SpanStyle(color = scheme.onSurfaceContainerVariant)) {
-                                                append(" · ")
-                                            }
-                                            val isRel = otherUnread == R.string.card_unread_release
-                                            withStyle(
-                                                SpanStyle(
-                                                    color = if (isRel) scheme.primaryVariant else scheme.onSurfaceSecondary,
-                                                    fontWeight = if (isRel) FontWeight.Medium else null,
-                                                ),
-                                            ) {
-                                                append(noBreakPhrase(otherUnreadText))
-                                            }
-                                        }
-                                    }
-                                    fallbackBoth != null -> buildAnnotatedString {
-                                        val parts = fallbackBoth.split(" · ", limit = 2)
-                                        if (parts.size == 2) {
-                                            withStyle(SpanStyle(color = scheme.primaryVariant, fontWeight = FontWeight.Medium)) {
-                                                append(noBreakPhrase(parts[0]))
-                                            }
-                                            withStyle(SpanStyle(color = scheme.onSurfaceContainerVariant)) {
-                                                append(" · ")
-                                            }
-                                            withStyle(SpanStyle(color = scheme.onSurfaceSecondary)) {
-                                                append(noBreakPhrase(parts[1]))
-                                            }
-                                        } else {
-                                            withStyle(SpanStyle(color = scheme.primaryVariant, fontWeight = FontWeight.Medium)) {
-                                                append(fallbackBoth)
-                                            }
-                                        }
-                                    }
-                                    fallbackSingle != null -> buildAnnotatedString {
-                                        withStyle(
-                                            SpanStyle(
-                                                color = mainTint,
-                                                fontWeight = if (mainEmphasizedRelease) FontWeight.Medium else null,
-                                            ),
-                                        ) {
-                                            append(fallbackSingle)
-                                        }
-                                    }
-                                    else -> null
-                                }
+                                val statusTextStyle = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum")
+                                val firstLineHeightDp = with(LocalDensity.current) { statusTextStyle.lineHeight.toDp() }
+                                val leadingTopPad = ((firstLineHeightDp - 12.dp) / 2f).coerceAtLeast(0.dp)
                                 val showSlot = leadingGlyph != CardLeadingGlyph.NONE
                                 var lastGlyph by remember { mutableStateOf(leadingGlyph) }
                                 if (showSlot) lastGlyph = leadingGlyph
@@ -332,10 +295,11 @@ internal fun RepoCard(
                                     animationSpec = androidx.compose.animation.core.tween(microDuration),
                                     label = "cardLeadingSlotAlpha",
                                 )
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(verticalAlignment = Alignment.Top) {
                                     if (slotWidth > 0.dp) {
                                         Box(
                                             modifier = Modifier
+                                                .padding(top = leadingTopPad)
                                                 .width(slotWidth)
                                                 .height(12.dp)
                                                 .alpha(slotAlpha),
@@ -361,12 +325,6 @@ internal fun RepoCard(
                                                                 .size(6.dp)
                                                                 .background(scheme.onSurfaceSecondary, CircleShape),
                                                         )
-                                                        CardLeadingGlyph.ICON_RELEASE_MINT -> Icon(
-                                                            imageVector = ImageVector.vectorResource(R.drawable.ic_tag),
-                                                            contentDescription = null,
-                                                            tint = scheme.primaryVariant,
-                                                            modifier = Modifier.size(12.dp),
-                                                        )
                                                         CardLeadingGlyph.ICON_RELEASE_MUTED -> Icon(
                                                             imageVector = ImageVector.vectorResource(R.drawable.ic_tag),
                                                             contentDescription = null,
@@ -386,18 +344,98 @@ internal fun RepoCard(
                                         }
                                         Spacer(Modifier.width(slotWidth * 0.5f))
                                     }
-                                    if (annotated != null) {
-                                        Text(
-                                            text = annotated,
-                                            style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+                                    // 同行用「 · 」连接，折行时自动隐藏中点并严格左对齐；避免逐字插 \u2060 导致 OEM 可变字体字重/字距异常，
+                                    // 整行统一沿用 footnote2（Medium）恒定字重，靠色阶拉开主次，切换时无横向位移。
+                                    when {
+                                        timeLabel != null && otherUnread != null && otherUnreadText != null -> {
+                                            val isRel = otherUnread == R.string.card_unread_release
+                                            InlineSeparatedPair(
+                                                first = {
+                                                    Text(
+                                                        text = timeLabel,
+                                                        style = statusTextStyle,
+                                                        color = mainTint,
+                                                    )
+                                                },
+                                                separator = {
+                                                    Text(
+                                                        text = " · ",
+                                                        style = statusTextStyle,
+                                                        color = scheme.onSurfaceContainerVariant,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        modifier = Modifier.clearAndSetSemantics {},
+                                                    )
+                                                },
+                                                second = {
+                                                    Text(
+                                                        text = otherUnreadText,
+                                                        style = statusTextStyle,
+                                                        color = if (isRel) scheme.primaryVariant else scheme.onSurfaceSecondary,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                    )
+                                                },
+                                            )
+                                        }
+                                        timeLabel != null -> Text(
+                                            text = timeLabel,
+                                            style = statusTextStyle,
+                                            color = mainTint,
+                                        )
+                                        fallbackBoth != null -> {
+                                            val parts = fallbackBoth.split(" · ", limit = 2)
+                                            if (parts.size == 2) {
+                                                InlineSeparatedPair(
+                                                    first = {
+                                                        Text(
+                                                            text = parts[0],
+                                                            style = statusTextStyle,
+                                                            color = scheme.primaryVariant,
+                                                            maxLines = 1,
+                                                            softWrap = false,
+                                                        )
+                                                    },
+                                                    separator = {
+                                                        Text(
+                                                            text = " · ",
+                                                            style = statusTextStyle,
+                                                            color = scheme.onSurfaceContainerVariant,
+                                                            maxLines = 1,
+                                                            softWrap = false,
+                                                            modifier = Modifier.clearAndSetSemantics {},
+                                                        )
+                                                    },
+                                                    second = {
+                                                        Text(
+                                                            text = parts[1],
+                                                            style = statusTextStyle,
+                                                            color = scheme.onSurfaceSecondary,
+                                                            maxLines = 1,
+                                                            softWrap = false,
+                                                        )
+                                                    },
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = fallbackBoth,
+                                                    style = statusTextStyle,
+                                                    color = scheme.primaryVariant,
+                                                )
+                                            }
+                                        }
+                                        fallbackSingle != null -> Text(
+                                            text = fallbackSingle,
+                                            style = statusTextStyle,
+                                            color = mainTint,
                                         )
                                     }
                                 }
                             }
                         }
                     }
-                    // 「可更新」直显标识（轻主色描边胶囊）：展开与收起态始终常驻，保持头部稳定不跳动；
-                    // 有未读新版且折叠态时，胶囊内左侧自带实心主色圆点 [ ● 可更新 ]，避免与左侧文字重复。
+                    // 「可更新」直显标识（无描边纯软胶囊，与 StatusBadge / BranchChip 保持一致，避免与描边按钮混淆）：
+                    // 展开与收起态始终常驻，保持头部稳定不跳动；有未读新版且折叠态时，胶囊内自带实心主色圆点 [ ● 可更新 ]。
                     androidx.compose.animation.AnimatedVisibility(
                         visible = updatable,
                         enter = if (motionEnabled) androidx.compose.animation.fadeIn(
@@ -424,7 +462,6 @@ internal fun RepoCard(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .background(scheme.primaryContainer, CircleShape)
-                                    .border(CandyStroke.Hairline, scheme.primary.copy(alpha = 0.28f), CircleShape)
                                     .padding(horizontal = 8.dp, vertical = 2.dp),
                             ) {
                                 Box(
@@ -447,7 +484,7 @@ internal fun RepoCard(
                     val chevronRotation by androidx.compose.animation.core.animateFloatAsState(
                         targetValue = if (expanded) 180f else 0f,
                         animationSpec = androidx.compose.animation.core.tween(
-                            durationMillis = if (io.candy.tick.ui.common.rememberMotionEnabled()) Motion.PANEL else 0,
+                            durationMillis = if (motionEnabled) Motion.PANEL else 0,
                             easing = Motion.Decelerate,
                         ),
                         label = "expandChevronRotation",
@@ -749,18 +786,55 @@ private enum class CardLeadingGlyph {
     NONE,
     DOT_RELEASE,
     DOT_COMMIT,
-    ICON_RELEASE_MINT,
     ICON_RELEASE_MUTED,
     ICON_COMMIT_MUTED,
 }
 
-/** Keep short trailing unread phrases (e.g. "有新版本" / "New release") intact when a narrow row wraps. */
-private fun noBreakPhrase(text: String): String = buildString(text.length * 2) {
-    for (i in text.indices) {
-        val ch = text[i]
-        append(if (ch == ' ') '\u00A0' else ch)
-        if (i < text.lastIndex && ch != ' ' && text[i + 1] != ' ') {
-            append('\u2060')
+/**
+ * 同行展示 `first + separator + second`；当宽度不足需要折行时自动隐藏 `separator`，
+ * 让 `second` 与 `first` 严格左对齐，避免次行出现孤立前导中点。
+ */
+@Composable
+private fun InlineSeparatedPair(
+    first: @Composable () -> Unit,
+    separator: @Composable () -> Unit,
+    second: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Layout(
+        content = {
+            first()
+            separator()
+            second()
+        },
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val firstPlaceable = measurables[0].measure(loose)
+        val sepPlaceable = measurables[1].measure(loose)
+        val secondPlaceable = measurables[2].measure(loose)
+        val singleLineWidth = firstPlaceable.width + sepPlaceable.width + secondPlaceable.width
+        // first 自身已折成多行时不再尝试同行拼接，避免次项垂直居中挂在多行右侧
+        val fitsOneLine = singleLineWidth <= constraints.maxWidth &&
+            firstPlaceable.height <= sepPlaceable.height + 2
+        if (fitsOneLine) {
+            val width = singleLineWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
+            val height = maxOf(firstPlaceable.height, sepPlaceable.height, secondPlaceable.height)
+                .coerceIn(constraints.minHeight, constraints.maxHeight)
+            layout(width, height) {
+                firstPlaceable.placeRelative(0, (height - firstPlaceable.height) / 2)
+                sepPlaceable.placeRelative(firstPlaceable.width, (height - sepPlaceable.height) / 2)
+                secondPlaceable.placeRelative(firstPlaceable.width + sepPlaceable.width, (height - secondPlaceable.height) / 2)
+            }
+        } else {
+            val width = maxOf(firstPlaceable.width, secondPlaceable.width)
+                .coerceIn(constraints.minWidth, constraints.maxWidth)
+            val height = (firstPlaceable.height + secondPlaceable.height)
+                .coerceIn(constraints.minHeight, constraints.maxHeight)
+            layout(width, height) {
+                firstPlaceable.placeRelative(0, 0)
+                secondPlaceable.placeRelative(0, firstPlaceable.height)
+            }
         }
     }
 }

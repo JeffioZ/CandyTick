@@ -105,7 +105,7 @@
     <!-- 版本行 -->
     <string name="version_latest_only">最新版本：%1$s</string>
     <string name="version_line">已是最新 · %1$s</string>
-    <string name="version_local_updatable">有新版本</string>
+    <string name="version_local_updatable">可更新</string>
     <string name="version_local_current">已是最新</string>
     <string name="version_release_label">最新版本</string>
     <string name="version_installed_label">本机版本</string>

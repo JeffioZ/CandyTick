@@ -305,7 +305,7 @@ private fun VersionStatusPill(
     val scheme = MiuixTheme.colorScheme
     val semantic = io.candy.tick.ui.theme.LocalCandySemanticColors.current
     val (bgColor, fgColor) = when (tone) {
-        VersionStatusTone.UPDATABLE -> scheme.primaryContainer to scheme.primaryVariant
+        VersionStatusTone.UPDATABLE -> scheme.primaryContainer to scheme.onPrimaryContainer
         VersionStatusTone.CURRENT -> semantic.successContainer to semantic.success
         VersionStatusTone.LOCAL_NEWER -> semantic.warningContainer to semantic.warning
         VersionStatusTone.NEUTRAL -> (if (onSecondarySurface) scheme.surface else scheme.surfaceContainerHigh) to scheme.onBackgroundVariant
