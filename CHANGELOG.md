@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[0.9.0-rc.4]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-rc.4
 [0.9.0-rc.3]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-rc.3
 [0.9.0-rc.2]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-rc.2
 [0.9.0-rc.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-rc.1
@@ -41,6 +42,23 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [0.9.0-rc.4] - 2026-12-10
+
+### 新增
+
+- 开源许可详情浮层展示第三方开源库版本（构建期自动解析，涵盖传递依赖）：单版本库显示在协议标签旁，多模块组合库在正文滚动区顶部按模块列出，均支持长按复制；同时将 Trove 致谢条目的仓库标识从协议胶囊样式中独立出来。
+
+### 优化
+
+- 统一页面加载指示为 2×2 点阵动效，错误与限流提示横幅支持原地重试并调整限流提示分行文案；GitHub 令牌配置与订阅导入浮层收口为全局弹层，可在触发位置直接打开。
+- 升级界面组件库 Miuix 至 `0.9.5-rc06`。
+
+### English summary
+
+- Added automatically resolved dependency versions to open-source license detail sheets (including transitive libraries): single-version entries appear beside the license pill and multi-module entries list sub-modules above the license text, with text selection enabled; separated Trove's repository slug from the license pill style.
+- Adopted a unified 2×2 loading-dot indicator, added in-place retry to error banners with clearer two-line rate-limit copy, and promoted GitHub token and subscription import dialogs to global sheets accessible directly from prompts.
+- Updated Miuix to `0.9.5-rc06`.
 
 ## [0.9.0-rc.3] - 2026-12-10
 
