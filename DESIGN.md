@@ -3,7 +3,7 @@
 > **版本状态：** 现行设计系统基线（`main` 分支）  
 > **目标平台：** Android 原生（API 29–37，Jetpack Compose + Navigation 3 + `miuix-ui 0.9.5-rc05`）  
 > **设计模式：** `Operate`（列表/追踪/更新/设置）+ `Read`（README/发布说明/提交记录）  
-> **目标风格：** **克制极简的现代原生工具风（Restrained Precision Native Utility）** — 高留白、清晰实底色阶层级、0.5dp 极细描边、轻量化阴影与精密等宽数字排版。
+> **目标风格：** **克制的原生工具风格（Restrained Precision Native Utility）** — 充足留白、清晰的实底色阶层级、0.5dp 极细描边、轻量阴影与等宽数字排版。
 
 ---
 
@@ -17,14 +17,14 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 
 ### 1.2 WebView 与全应用统一实底体系（铁律）
 1. **硬件加速 WebView 不可替换：** 详情页 README Tab **必须保留硬件加速 `WebView`**（`ReadmeWebView` 跨 Tab 复用与高度缓存机制），以保障长文档、GFM 表格与重度 HTML 混排的渲染质量与内存安全；**严禁**切换软件渲染（防止爆内存/白屏），**严禁**替换为原生 Markdown 库。
-2. **全应用停用实时模糊与液态玻璃采样：** 由于 Chromium 硬件合成层与 `miuix-blur` 的 `LayerBackdrop`（离屏 `GraphicsLayer` 采样）存在底层冲突，且全 App 优先追求绝对一致的视觉秩序，本轮改版在应用层与主题/容器配置中**彻底停用实时渐进模糊与液态玻璃**：
+2. **全应用停用实时模糊与液态玻璃采样：** 由于 Chromium 硬件合成层与 `miuix-blur` 的 `LayerBackdrop`（离屏 `GraphicsLayer` 采样）存在底层冲突，且全应用以一致的视觉层级为优先，在应用层与主题/容器配置中**统一停用实时渐进模糊与液态玻璃**：
    - 不再挂载根级或页级 `rememberLayerBackdrop` / `Modifier.layerBackdrop`。
    - 不再使用 `miuix-glass` 的 `GlassBottomSheet`、`GlassTopAppBar` 或 `Modifier.drawBackdrop` / `progressiveBlur` / `blur`。
    - 不做 PixelCopy 快照等脆弱补丁。
-   - 所有页面顶栏、内容卡片、底部弹层、对话框与提示胶囊，在 API 29–37 与全路由（含 README WebView 页）均采用**100% 一致的统一实底体系**。
+   - 所有页面顶栏、内容卡片、底部弹层、对话框与提示胶囊，在 API 29–37 与全路由（含 README WebView 页）均采用**统一的实底表面体系**。
 3. **实底质感三要素：**
    - **Surface 色阶层级（Tonal Hierarchy）：** 通过 4 级低饱和中性实底区分画布、卡片、抬升区与浮层，而非依靠透明度或模糊。
-   - **极细描边（Hairline Stroke）：** 以 `0.5dp` 低对比度边框界定卡片、输入框与浮层边界，替代粗糙的厚重投影。
+   - **极细描边（Hairline Stroke）：** 以 `0.5dp` 低对比度边框界定卡片、输入框与浮层边界，替代厚重投影。
    - **轻阴影（Whispered Elevation）：** 仅用于 L3 浮动覆盖层（提示胶囊、弹出菜单、浮层上沿），浅色用低透明冷灰影、深色靠亮度阶梯与极细顶缘微亮边区分。
 
 ---
@@ -32,8 +32,8 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 ## 2. 配色与多态（Color & Polymorphism）
 
 ### 2.1 视觉性格与静态默认色板（Mineral Cobalt）
-彻底抛弃旧配色，建立冷静、精密、工具感强的 **Mineral Cobalt（矿物钴蓝 + 冷灰中性阶梯）** 默认色板：
-- **品牌主色：** 沉稳高辨识度的钴蓝（非泛滥紫蓝渐变、非高饱和荧光色），在工具界面的大量中性留白中只用于**主要动作、当前选中态、可用更新提示与链接**，确保全屏彩色占比克制在 10% 以内。
+默认采用冷静克制的 **Mineral Cobalt（矿物钴蓝 + 冷灰中性阶梯）** 色板：
+- **品牌主色：** 沉稳、高辨识度的钴蓝（不使用紫蓝渐变或高饱和荧光色），在工具界面的大量中性留白中只用于**主要动作、当前选中态、可用更新提示与链接**，确保全屏彩色占比克制在 10% 以内。
 - **中性底色：** 浅色采用带极微冷调的瓷白/浅灰底，避免刺眼纯白满屏；深色采用低眩光炭墨灰阶（`#0F1115` 起步，非纯黑 `#000000` 避免 OLED 拖影与过强对比），卡片与浮层逐级提亮。
 
 ### 2.2 四级中性实底表面阶梯（Surface Ladder）
@@ -162,8 +162,8 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 ## 5. 过渡与动效规范（Motion & Transitions）
 
 ### 5.1 动效原则
-- **克制、指向明确、零炫技：** 动效只用来解释空间关系（页面层级、面板展开、状态相变），不拖慢高频操作。
-- **物理真实、无多余回弹：** 界面元素以快速起步、平稳落位（Decelerate）为主，拒绝 Q 弹晃动。
+- **克制、指向明确：** 动效仅用于表达空间关系（页面层级、面板展开、状态切换），不拖慢高频操作。
+- **物理真实、无多余回弹：** 界面元素以快速起步、平稳落位（Decelerate）为主，避免多余回弹和晃动。
 
 ### 5.2 统一时长与缓动阶梯（`Motion` Token）
 
@@ -178,7 +178,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 
 ### 5.3 核心交互动效细则
 1. **页面切换与预测性返回（Navigation 3）：**
-   - 前进：新页 100% 不透明自右侧滑入（`+100% → 0`），旧页向左 25% 视差退让（`0 → -25%`），全程无交叉透明，彻底杜绝两页顶栏叠字。
+   - 前进：新页 100% 不透明自右侧滑入（`+100% → 0`），旧页向左 25% 视差退让（`0 → -25%`），全程无交叉透明，避免两页顶栏叠字。
    - 返回：严格镜像（顶页滑出右侧，下层页从 `-25% → 0` 归位）。
    - **预测性返回（`predictivePopTransitionSpec`）：** 强制使用 `LinearEasing` 逐帧跟手，确保位移与手指严格 1:1 对应。
 2. **弹窗与底部抽屉：**
@@ -197,7 +197,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 ## 6. 品牌标识与 Android 工程细节
 
 ### 6.1 品牌标识与自适应图标（Adaptive Icon）
-- **品牌几何符号：** 围绕「Candy（糖果/模块颗粒）」与「Tick（精准脉动/版本对勾）」重塑极简几何标识——由**克制圆角几何外环与居中精准刻度/对勾核**构成，摒弃高光拟物与复杂多层径向模糊渐变，在 24dp 通知小图标到 108dp 桌面图标全尺寸下均保持锐利清晰。
+- **品牌几何符号：** 围绕「Candy（糖果/模块颗粒）」与「Tick（刻度/版本对勾）」构建几何标识——由**圆角几何外环与居中刻度/对勾**构成，不使用高光拟物与复杂多层径向模糊渐变，在 24dp 通知小图标到 108dp 桌面图标尺寸下均保持清晰。
 - **Android Adaptive Icon 规格：**
   - 画布固定 `108×108dp`（`viewportWidth="108"`, `viewportHeight="108"`）。
   - 系统裁剪视口 `72×72dp`；**核心图形严格控制在居中 `66dp` 直径安全圆内**（半径 `≤ 33dp`，距画布边 `≥ 21dp`），确保在圆形、方圆（Squircle）、圆角矩形、水滴等所有 OEM 桌面遮罩下均无裁切。
@@ -206,7 +206,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 
 ### 6.2 启动屏衔接（SplashScreen）
 - 依托 `androidx.core:core-splashscreen:1.2.0`（`Theme.CandyTick.Splash`）。
-- `windowSplashScreenBackground` 严格等于对应模式的 **L0 `Background`**（浅色 `#F4F6F9`、深色 `#0F1115`），与首帧 Compose 首页底色像素级一致，彻底消除冷启动闪白或底色跳变。
+- `windowSplashScreenBackground` 严格等于对应模式的 **L0 `Background`**（浅色 `#F4F6F9`、深色 `#0F1115`），与首帧 Compose 首页底色完全一致，避免冷启动闪白或底色跳变。
 - `windowSplashScreenAnimatedIcon` 使用独立静态实色矢量 `@drawable/ic_splash_logo`（浅/深色分套，与桌面图标前景同源带轻羽微浮投影，避免与系统启动缩放产生动效冲突）。
 - 退场动画：真冷启动执行 `200ms` 整屏同步平滑淡出 + 图标微呼吸缩放（`1.0 → 1.04`，`DecelerateInterpolator`）；后台被杀冷重建（`savedInstanceState != null`）与低动效模式下直接 `provider.remove()` 零延迟直达，并安全判空 `iconView` 兼容 OEM 空开屏场景。
 
@@ -220,7 +220,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 
 ### 6.4 触控热区、间距网格与圆角体系
 - **间距基准：** 严格使用 `4dp` 基准网格（页面左右边距 `16dp`、卡片间距 `10dp–12dp`、仓库/商店/添加预览卡片内边距统一 `horizontal = 16dp, top/vertical = 12dp`、区块间距 `20dp–24dp`）；首页与详情页统一采用 `48dp`（圆角 `12dp`）仓库头像，`RepoIdentityHeader` 右侧列统一 `spacedBy(6.dp)`，全站微状态胶囊统一 `vertical = 2dp`（`20dp` 等高体系）；四套视觉选择器弹层采用 `14dp` 内圆角 + `5dp` 边距 = `19dp` 外圆角同心几何。
-- **圆角体系（实底几何秩序）：**
+- **圆角体系：**
   - 大容器/底部弹层顶角：`20dp`
   - 常规卡片（`Card`）/ 对话框：`16dp`
   - 输入框 / 按钮 / 分段器容器：`12dp`
@@ -236,7 +236,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 | **主题入口** | `MiuixTheme(colors, textStyles, content)` 或 `MiuixTheme(controller: ThemeController, textStyles, content)`；`ColorSchemeMode`（含 `MonetSystem/Light/Dark`） | 静态 `MiuixTheme(colors = ...)` **不会自动同步 `LocalContentColor`**，必须在 `CandyTickTheme` 中手动 `CompositionLocalProvider(LocalContentColor provides colors.onBackground)` 及统一 `LocalIndication` |
 | **页面脚手架与顶栏** | `Scaffold`、`SmallTopAppBar`、`TopAppBar`、`MiuixScrollBehavior`、`rememberTopAppBarState` | **禁用 `GlassTopAppBar` 与 `topBarProgressiveBlur`**；全应用 7 页顶栏统一为 **L0 实底不变色 + 20dp `topEdgeFeather` 顶缘渐隐羽化**（不再变色或加 `0.5dp` 底边线） |
 | **卡片与表面** | `Card(colors = CardDefaults.defaultColors(...), cornerRadius = 16.dp)`、`Surface`、`HorizontalDivider`、`VerticalDivider` | 默认 `Card` 无边框，统一在应用层 `CandyCard` 封装中叠加 `0.5dp` `outline` 极细描边（深浅主题自适应）以强化实底清晰度 |
-| **浮层与弹窗** | `OverlayBottomSheet` / `WindowBottomSheet`、`OverlayDialog` / `WindowDialog`、`OverlayListPopup` / `WindowListPopup` | **彻底禁用 `GlassBottomSheet` 与 `LayerBackdrop`**；应用层 `CandySheet` 统一基于 `OverlayBottomSheet` 的纯实底 L3 容器（`containerColor = L3` + 顶部 `0.5dp` 描边 + 轻阴影），深色浮层内卡片使用 L1 `#171A20`（`sheetCardColor()`）拉开层次 |
+| **浮层与弹窗** | `OverlayBottomSheet` / `WindowBottomSheet`、`OverlayDialog` / `WindowDialog`、`OverlayListPopup` / `WindowListPopup` | **禁用 `GlassBottomSheet` 与 `LayerBackdrop`**；应用层 `CandySheet` 统一基于 `OverlayBottomSheet` 的纯实底 L3 容器（`containerColor = L3` + 顶部 `0.5dp` 描边 + 轻阴影），深色浮层内卡片使用 L1 `#171A20`（`sheetCardColor()`）拉开层次 |
 | **输入与表单** | `TextField`（支持 `String` / `TextFieldValue` / `TextFieldState`）、`SearchBar`、`Switch`、`Checkbox`、`RadioButton`、`Slider` | `miuix` 原生 `TextField` 未聚焦时描边为 `0dp`，保留应用层 `CandyTextField` 封装并读取 `MiuixTheme.colorScheme.outline` 绘制 `0.5dp` 未聚焦描边与 `1.5dp` `Primary` 聚焦描边 |
 | **导航与页签** | `TabRow`、`TabRowWithContour`、`NavigationBar`、`NavigationRail`、`BreadcrumbBar` | 分段 Tab 采用实底轨道（L2）+ 实底滑块（L1/L3 + 轻描边）；`HomeShellScreen` 承载底部导航栏（订阅 / 商店 / 发现 / 设置，商店总开关关闭时自动收敛为三栏），选中胶囊采用 `56×28dp` 中心微扩 + 统一 Regular 线框主色平滑变色，常规触摸按压仅对图标做等比微缩放与轻度压暗（零灰底闪烁），低动效与键盘聚焦保留胶囊轻底色反馈，重复点击当前 Tab 平滑滚回顶部 |
 | **按钮与反馈** | `Button`、`TextButton`、`IconButton`、`PullToRefresh`、`LinearProgressIndicator`、`CircularProgressIndicator`、`InfiniteProgressIndicator`、`SnackbarHost` / `Snackbar`、`Badge`、`ScrollBar` | `FeedbackHost` 保留现有独立实现，已收敛为纯实底 L3 + `0.5dp` 描边 + 轻阴影；高亮主色按钮（`PrimaryButton` / `DangerButton` / `StoreSummaryActionPill`）在深色下覆写为 `CandyIndication(Color.Black, 0.14f)` 压暗 |
