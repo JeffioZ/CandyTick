@@ -448,7 +448,7 @@
     <string name="license_desc_autolink">Automatic URL linking in Markdown</string>
     <string name="license_desc_jbcrypt">BCrypt hashing</string>
     <string name="license_desc_obtainium">Inspiration for version comparison and APK selection</string>
-    <string name="license_credit_obtainium_note">CandyTick’s version normalization, comparison, and multi-APK selection rules draw inspiration from Obtainium (GPL-3.0). All implementation in CandyTick is written independently in Kotlin.</string>
+    <string name="license_credit_obtainium_note">CandyTick’s version normalization, comparison, and multi-APK selection rules reference Obtainium (GPL-3.0), with all code written independently in Kotlin.</string>
     <string name="license_desc_trove">Reference for app store update protocols</string>
     <string name="license_credit_trove_note">Parts of CandyTick’s app store update-checking protocols reference Trove (BeiChen-CN/Trove). Thanks to the author for sharing their work.</string>
     <string name="settings_cache_summary">Downloaded packages and cached data</string>
@@ -755,7 +755,7 @@
     <string name="readme_download_not_found">Package not found in releases. Opening in browser…</string>
     <string name="settings_translation_row">Translation service</string>
     <string name="settings_translation_summary_unset">Translate README, description &amp; release notes</string>
-    <string name="settings_translation_hint">Optional. Add an OpenAI-compatible API key to translate repository descriptions, READMEs, and release notes. The key is encrypted on-device, excluded from backups, and sent only to your chosen provider.</string>
+    <string name="settings_translation_hint">Optional. Add an OpenAI-compatible API key to translate repository descriptions, READMEs, and release notes. The key is encrypted on-device and excluded from backups; translation requests are sent only to your chosen provider.</string>
     <string name="translation_key_hint">Paste API key</string>
     <string name="translation_base_url_hint">Base URL</string>
     <string name="translation_model_hint">Model name</string>

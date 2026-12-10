@@ -22,7 +22,7 @@
 
 </div>
 
-> **System requirements:** Android 10 (API 29) or later. Lightweight universal ARM APK compatible with most Android phones and tablets.
+> **System requirements:** Android 10 (API 29) or later. Universal ARM APK compatible with most Android phones and tablets.
 
 ## 🏠 Home
 
@@ -80,7 +80,7 @@ Sort five ways — recent activity, available updates, activity level, and more 
 
 CandyTick requires no account and stores your subscriptions locally on your phone. The GitHub API allows up to 60 anonymous requests per hour; adding a [GitHub token](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) in Settings typically raises that limit to 5,000 per hour (tokens are encrypted locally and excluded from backups and exports).
 
-When checking for app updates, CandyTick reads your installed app list locally to match repositories and compare versions (without collecting unrelated analytics) and sends the package names of the apps it checks to the online stores you enable; some stores also receive details such as the installed app version and your phone model. For F-Droid and IzzyOnDroid, CandyTick downloads the app catalog and compares versions on your phone.
+When checking for app updates, CandyTick reads your installed app list locally to match repositories and compare versions (without collecting unrelated analytics). It sends the package names of checked apps to the online stores you enable, and some stores also receive details such as the installed app version and your phone model. For F-Droid and IzzyOnDroid, CandyTick downloads the app catalog and compares versions on your phone.
 
 Translation is off by default. Only after you configure your own OpenAI-compatible API key in Settings and turn translation on does CandyTick send text on the current page to your chosen endpoint (API keys are encrypted locally via AndroidKeyStore and excluded from backups and exports).
 
