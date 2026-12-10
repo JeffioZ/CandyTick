@@ -603,14 +603,24 @@ fun StoreUpdatesScreen(
                         ) 0.dp else 4.dp
                         val pageListContent: @Composable () -> Unit = {
                             val awaitingLocalScan = !state.installedLoaded && state.lastCheckComplete != null
+                            // 从「尚未检查 + 空列表」（如设置里开关商店返回）发起检查时，将骨架与顶部汇总卡锁定到整轮 checking 结束，
+                            // 避免结果先写入 stateStore 导致骨架提前撤掉、下方先硬切出内容/空态而上方卡片还在转圈的二段跳变。
+                            var checkingFromEmptyUnchecked by remember { mutableStateOf(false) }
+                            val isEmptyUncheckedScan = pageTab == StoreFilterTab.UPDATABLE && checking && (
+                                (state.lastCheckComplete == null && pageItems.isEmpty()) || checkingFromEmptyUnchecked
+                            )
+                            androidx.compose.runtime.SideEffect {
+                                checkingFromEmptyUnchecked = isEmptyUncheckedScan
+                            }
                             // 上次 0 更新时（!hasCachedUpdates）冷启动首帧直出最终态，零空白零闪变；
                             // 仅在首次扫描、上次有缓存更新待核对或已安装列表尚未读完时走 100ms 宽限期
-                            val initialScanPending = pageItems.isEmpty() && when (pageTab) {
+                            val initialScanPending = when (pageTab) {
                                 StoreFilterTab.UPDATABLE ->
-                                    (checking && state.lastCheckComplete == null) || (awaitingLocalScan && state.hasCachedUpdates)
+                                    isEmptyUncheckedScan || (pageItems.isEmpty() && awaitingLocalScan && state.hasCachedUpdates)
                                 StoreFilterTab.ALL_INSTALLED ->
-                                    query.isBlank() && ((checking && state.lastCheckComplete == null) || awaitingLocalScan)
-                                StoreFilterTab.SKIPPED -> awaitingLocalScan
+                                    !appListPermissionDenied && pageItems.isEmpty() && query.isBlank() &&
+                                        ((checking && state.lastCheckComplete == null) || awaitingLocalScan)
+                                StoreFilterTab.SKIPPED -> pageItems.isEmpty() && awaitingLocalScan
                             }
                             val showInitialSkeleton = firstPagePlaceholderReady(initialScanPending)
                             val skeletonPulse = if (initialScanPending && showInitialSkeleton) {
@@ -663,7 +673,7 @@ fun StoreUpdatesScreen(
                                                     )
                                                 }
                                             }
-                                            batch.count > 0 -> {
+                                            !isEmptyUncheckedScan && batch.count > 0 -> {
                                                 "pill" to { isCurrent ->
                                                     StoreSummaryActionPill(
                                                         text = stringResource(R.string.store_update_all_count, batch.count),
@@ -690,6 +700,7 @@ fun StoreUpdatesScreen(
                                                 checking = checking,
                                                 progressFlow = vm.checkProgress,
                                                 onDetails = { showCheckDetails = true },
+                                                initialScanning = isEmptyUncheckedScan,
                                                 trailingActionKey = summaryActionEntry.first,
                                                 trailingAction = summaryActionEntry.second,
                                             )
@@ -756,23 +767,42 @@ fun StoreUpdatesScreen(
                                 if (initialScanPending) {
                                     if (showInitialSkeleton) {
                                         items(4, key = { "store_skeleton_${pageTab.name}_$it" }) { index ->
+                                            val skeletonMod = tabJump.pageModifier(page).then(
+                                                if (!motionEnabled) Modifier
+                                                else Modifier.animateItem(
+                                                    fadeInSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
+                                                    fadeOutSpec = tween(Motion.PRESS),
+                                                    placementSpec = null,
+                                                ),
+                                            )
                                             StoreAppSkeletonCard(
+                                                index = index,
                                                 pulseState = skeletonPulse,
                                                 announceLoading = index == 0,
-                                                modifier = tabJump.pageModifier(page),
+                                                showThirdLine = pageTab == StoreFilterTab.UPDATABLE,
+                                                showTrailingAction = pageTab != StoreFilterTab.ALL_INSTALLED,
+                                                modifier = skeletonMod,
                                             )
                                         }
                                     }
-                                } else if (pageItems.isEmpty() && (pageTab != StoreFilterTab.UPDATABLE || appListPermissionDenied || state.lastCheckComplete != null)) {
+                                } else if (pageItems.isEmpty() && (pageTab != StoreFilterTab.UPDATABLE || (state.lastCheckComplete == true && !appListPermissionDenied))) {
                                     item(key = "empty_tab") {
                                         val jumpMod = tabJump.pageModifier(page)
-                                        val emptyMod = if (motionEnabled && pageTab == StoreFilterTab.ALL_INSTALLED) {
+                                        val emptyMod = if (!motionEnabled) {
+                                            jumpMod
+                                        } else if (pageTab == StoreFilterTab.ALL_INSTALLED) {
                                             jumpMod.animateItem(
                                                 fadeInSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
                                                 fadeOutSpec = null,
                                                 placementSpec = null,
                                             )
-                                        } else jumpMod
+                                        } else {
+                                            jumpMod.animateItem(
+                                                fadeInSpec = tween(Motion.PHASE, delayMillis = Motion.PRESS / 2, easing = Motion.Decelerate),
+                                                fadeOutSpec = tween(Motion.PRESS),
+                                                placementSpec = null,
+                                            )
+                                        }
                                         when (pageTab) {
                                             StoreFilterTab.UPDATABLE -> {
                                                 val updatableEmptyMinHeight = (pagerViewportHeight - bottomPad - extraBottomPadding)
@@ -781,13 +811,30 @@ fun StoreUpdatesScreen(
                                                     icon = ImageVector.vectorResource(R.drawable.ic_check_circle),
                                                     title = stringResource(R.string.store_empty_updatable_title),
                                                     subtitle = stringResource(R.string.store_empty_updatable_desc),
-                                                    modifier = jumpMod.fillMaxWidth().heightIn(min = updatableEmptyMinHeight),
+                                                    modifier = emptyMod.fillMaxWidth().heightIn(min = updatableEmptyMinHeight),
                                                 )
                                             }
                                             StoreFilterTab.ALL_INSTALLED -> {
                                                 val installedEmptyMinHeight = (pagerViewportHeight - bottomPad - extraBottomPadding)
                                                     .coerceAtLeast(0.dp) * 0.68f
-                                                if (
+                                                if (appListPermissionDenied && query.isBlank()) {
+                                                    StatusPage(
+                                                        isError = true,
+                                                        title = stringResource(R.string.store_permission_needed),
+                                                        subtitle = stringResource(R.string.store_permission_settings),
+                                                        subtitleMinLines = 2,
+                                                        actionLabel = stringResource(R.string.store_permission_open_settings),
+                                                        onAction = {
+                                                            context.openAppSettings(
+                                                                Intent(
+                                                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                                    Uri.fromParts("package", context.packageName, null),
+                                                                ),
+                                                            )
+                                                        },
+                                                        modifier = emptyMod.fillMaxWidth().heightIn(min = installedEmptyMinHeight),
+                                                    )
+                                                } else if (
                                                     installedFilter == AllInstalledFilter.SYSTEM &&
                                                     !state.includeSystemApps &&
                                                     query.isBlank()
@@ -824,7 +871,7 @@ fun StoreUpdatesScreen(
                                                     icon = ImageVector.vectorResource(R.drawable.ic_hide),
                                                     title = stringResource(R.string.store_empty_skipped),
                                                     subtitle = stringResource(R.string.store_empty_skipped_desc),
-                                                    modifier = jumpMod.fillMaxWidth().heightIn(min = skippedEmptyMinHeight),
+                                                    modifier = emptyMod.fillMaxWidth().heightIn(min = skippedEmptyMinHeight),
                                                 )
                                             }
                                         }
@@ -933,33 +980,22 @@ fun StoreUpdatesScreen(
                         // 「可更新」正常态有确定性汇总进度卡，下拉释放后立即收起交棒给进度卡；
                         // 空错态无汇总卡，保留下拉头作为手动下拉时的唯一转圈焦点。
                         val holdPullHeader = !(pageTab == StoreFilterTab.UPDATABLE && activeEmptyErrorKind == null)
-                        // 仅对存在真实刷新对象的状态开放下拉：已忽略空态（0 项可查）与系统应用未开启态（结果恒为 0）禁下拉；
+                        // 仅对存在真实刷新对象的状态开放下拉：无应用列表权限态（无权扫描，返回设置自动复查）、
+                        // 已忽略空态（0 项可查）与系统应用未开启态（结果恒为 0）禁下拉；
                         // 已安装搜索无结果仍保留下拉，方便刚从外部装完应用后顺手重扫本机列表。
                         val pullEnabled = when (pageTab) {
-                            StoreFilterTab.UPDATABLE -> true
+                            StoreFilterTab.UPDATABLE -> activeEmptyErrorKind != "permission"
                             StoreFilterTab.ALL_INSTALLED ->
-                                !(installedFilter == AllInstalledFilter.SYSTEM && !state.includeSystemApps && query.isBlank())
+                                !(appListPermissionDenied && pageItems.isEmpty()) &&
+                                    !(installedFilter == AllInstalledFilter.SYSTEM && !state.includeSystemApps && query.isBlank())
                             StoreFilterTab.SKIPPED -> state.skipped.isNotEmpty()
                         }
-                        val movableListContent = remember {
+                        val movablePageBody = remember {
                             androidx.compose.runtime.movableContentOf<@Composable () -> Unit> { content ->
                                 content()
                             }
                         }
-                        if (pullEnabled) {
-                        CandyPullToRefresh(
-                            requestState = pullRequestState,
-                            refreshing = { it },
-                            onRefresh = onPullRefresh,
-                            pullToRefreshState = pagePullState,
-                            topAppBarScrollBehavior = null,
-                            topOffset = 0.dp,
-                            // 仅允许用户手指手动下拉拉出「正在刷新」圆圈，点按钮/重试/浮层重查不重复拽出下拉头
-                            observeExternalRefresh = false,
-                            holdRefreshingHeader = holdPullHeader,
-                            active = pagerState.settledPage == page,
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
+                        val pageBody: @Composable () -> Unit = {
                             if (pageTab == StoreFilterTab.UPDATABLE) {
                                 val enterSlidePx = with(LocalDensity.current) { 10.dp.roundToPx() }
                                 AnimatedContent(
@@ -1039,12 +1075,6 @@ fun StoreUpdatesScreen(
                                                             },
                                                             actionEnabled = !keepErrorBusy,
                                                             actionBusyText = if (buttonOwnsBusy) stringResource(R.string.store_checking_empty_title) else null,
-                                                            secondaryActionLabel = stringResource(R.string.retry),
-                                                            onSecondaryAction = {
-                                                                pullTriggeredCheck = false
-                                                                vm.refresh(showCheckDone)
-                                                            },
-                                                            secondaryActionEnabled = !checking && activeEmptyErrorKind != null,
                                                             modifier = Modifier.fillMaxWidth().heightIn(min = emptyErrorMinHeight),
                                                         )
                                                     }
@@ -1093,12 +1123,28 @@ fun StoreUpdatesScreen(
                                     }
                                 }
                             } else {
-                                movableListContent(pageListContent)
+                                pageListContent()
                             }
                         }
+                        if (pullEnabled) {
+                            CandyPullToRefresh(
+                                requestState = pullRequestState,
+                                refreshing = { it },
+                                onRefresh = onPullRefresh,
+                                pullToRefreshState = pagePullState,
+                                topAppBarScrollBehavior = null,
+                                topOffset = 0.dp,
+                                // 仅允许用户手指手动下拉拉出「正在刷新」圆圈，点按钮/重试/浮层重查不重复拽出下拉头
+                                observeExternalRefresh = false,
+                                holdRefreshingHeader = holdPullHeader,
+                                active = pagerState.settledPage == page,
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                movablePageBody(pageBody)
+                            }
                         } else {
                             Box(modifier = Modifier.fillMaxSize()) {
-                                movableListContent(pageListContent)
+                                movablePageBody(pageBody)
                             }
                         }
                     }
@@ -1362,16 +1408,37 @@ private fun StoreSummaryActionPill(
     }
 }
 
-/** 商店更新首次无缓存扫描骨架卡（与 StoreAppCard 同尺寸结构，共享呼吸时钟遵循 DESIGN.md §4.2） */
+/** 商店更新首次无缓存扫描骨架卡（与各页签 StoreAppCard 同尺寸结构，共享呼吸时钟遵循 DESIGN.md §4.2） */
 @Composable
 private fun StoreAppSkeletonCard(
+    index: Int,
     pulseState: androidx.compose.runtime.State<Float>?,
     announceLoading: Boolean,
+    showThirdLine: Boolean,
+    showTrailingAction: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val baseColor = skeletonBaseColor()
     val staticAlpha = skeletonStaticAlpha()
     val loadingDesc = stringResource(R.string.store_checking_empty_title)
+    val titleWidth = when (index % 4) {
+        0 -> 0.50f
+        1 -> 0.62f
+        2 -> 0.44f
+        else -> 0.56f
+    }
+    val subWidth = when (index % 4) {
+        0 -> 0.74f
+        1 -> 0.64f
+        2 -> 0.78f
+        else -> 0.68f
+    }
+    val metaWidth = when (index % 4) {
+        0 -> 0.56f
+        1 -> 0.66f
+        2 -> 0.48f
+        else -> 0.60f
+    }
     CandyCard(
         modifier = modifier
             .fillMaxWidth()
@@ -1401,11 +1468,11 @@ private fun StoreAppSkeletonCard(
             )
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(if (showThirdLine) 7.dp else 8.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(0.52f)
+                        .fillMaxWidth(titleWidth)
                         .heightIn(min = 14.dp)
                         .drawBehind {
                             drawRoundRect(
@@ -1416,7 +1483,7 @@ private fun StoreAppSkeletonCard(
                 )
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(0.74f)
+                        .fillMaxWidth(subWidth)
                         .heightIn(min = 11.dp)
                         .drawBehind {
                             drawRoundRect(
@@ -1425,17 +1492,32 @@ private fun StoreAppSkeletonCard(
                             )
                         },
                 )
+                if (showThirdLine) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(metaWidth)
+                            .heightIn(min = 10.dp)
+                            .drawBehind {
+                                drawRoundRect(
+                                    color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha),
+                                    cornerRadius = CornerRadius(io.candy.tick.ui.theme.CandyRadius.Compact.toPx()),
+                                )
+                            },
+                    )
+                }
             }
-            Box(
-                modifier = Modifier
-                    .size(width = 64.dp, height = 34.dp)
-                    .drawBehind {
-                        drawRoundRect(
-                            color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha),
-                            cornerRadius = CornerRadius(io.candy.tick.ui.theme.CandyRadius.Control.toPx()),
-                        )
-                    },
-            )
+            if (showTrailingAction) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 64.dp, height = 34.dp)
+                        .drawBehind {
+                            drawRoundRect(
+                                color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha),
+                                cornerRadius = CornerRadius(io.candy.tick.ui.theme.CandyRadius.Control.toPx()),
+                            )
+                        },
+                )
+            }
         }
     }
 }

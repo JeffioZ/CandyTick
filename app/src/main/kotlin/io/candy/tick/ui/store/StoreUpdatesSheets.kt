@@ -203,13 +203,14 @@ internal fun StoreCheckSummaryCard(
     checking: Boolean,
     progressFlow: kotlinx.coroutines.flow.StateFlow<StoreCheckProgress?>,
     onDetails: () -> Unit,
+    initialScanning: Boolean = false,
     trailingActionKey: Any = "info",
     trailingAction: (@Composable (enabled: Boolean) -> Unit)? = null,
 ) {
     val progress by progressFlow.collectAsStateWithLifecycle()
     val scheme = MiuixTheme.colorScheme
-    val available = state.availableCount
-    val pending = state.pendingCandidateCount
+    val available = if (initialScanning) 0 else state.availableCount
+    val pending = if (initialScanning) 0 else state.pendingCandidateCount
     var lastProgress by remember { mutableStateOf<StoreCheckProgress?>(null) }
     SideEffect {
         if (!checking) lastProgress = null
@@ -217,10 +218,13 @@ internal fun StoreCheckSummaryCard(
     }
     val displayedProgress = progress ?: lastProgress
     val staticTitle = when {
+        initialScanning -> stringResource(R.string.store_checking_empty_title)
         available > 0 -> null
         pending > 0 -> pluralStringResource(R.plurals.store_pending_candidate_count, pending, pending)
         state.lastCheckComplete == false -> stringResource(R.string.store_check_incomplete)
-        state.lastCheckComplete == null -> stringResource(R.string.store_not_checked_yet)
+        state.lastCheckComplete == null -> stringResource(
+            if (checking) R.string.store_checking_empty_title else R.string.store_not_checked_yet,
+        )
         else -> stringResource(R.string.store_check_complete)
     }
     val titleMode = if (available > 0) "available" else staticTitle.orEmpty()

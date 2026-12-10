@@ -3,6 +3,9 @@ package io.candy.tick.ui.detail
 import androidx.compose.animation.togetherWith
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Alignment
@@ -50,9 +53,11 @@ import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.rememberAppIcon
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
+import io.candy.tick.data.store.needsInstalledAppsPermission
 import io.candy.tick.util.appDisplayName
 import io.candy.tick.util.launcherEntries
 import io.candy.tick.util.labelOf
+import io.candy.tick.util.openAppSettings
 
 private data class AppOption(
     val packageName: String,
@@ -88,9 +93,21 @@ fun AppPickerSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    var appListPermissionDenied by remember(context) {
+        mutableStateOf(needsInstalledAppsPermission(context))
+    }
     val visit = if (show) remember(context) { AppPickerVisit() } else null
     var displayed by remember { mutableStateOf<AppPickerVisit?>(null) }
     val visible by rememberUpdatedState(show)
+    androidx.lifecycle.compose.LifecycleResumeEffect(show, context) {
+        val prevDenied = appListPermissionDenied
+        val nowDenied = needsInstalledAppsPermission(context)
+        appListPermissionDenied = nowDenied
+        if (show && prevDenied && !nowDenied) {
+            visit?.let { it.retry++ }
+        }
+        onPauseOrDispose { }
+    }
     LaunchedEffect(visit, visit?.retry) {
         if (visit == null) return@LaunchedEffect
         visit.result = null
@@ -154,6 +171,7 @@ fun AppPickerSheet(
         ) {
         val phase = when {
             result == null -> "loading"
+            appListPermissionDenied && (result.isFailure || apps.isEmpty()) -> "permission"
             result.isFailure -> "error"
             apps.isEmpty() -> "empty"
             else -> "list"
@@ -181,13 +199,35 @@ fun AppPickerSheet(
                 ) {
                     LoadingDots(dotSize = 5.dp)
                 }
+                "permission" -> StatusPage(
+                    isError = true,
+                    compact = true,
+                    title = stringResource(R.string.store_permission_needed),
+                    subtitle = stringResource(R.string.store_permission_settings),
+                    actionLabel = stringResource(R.string.store_permission_open_settings),
+                    onAction = {
+                        context.openAppSettings(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", context.packageName, null),
+                            ),
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (page.fullHeight) Modifier.fillMaxSize() else Modifier)
+                        .verticalScroll(rememberScrollState()).wrapContentHeight().padding(vertical = 24.dp),
+                )
                 "error" -> StatusPage(
                     isError = true,
                     compact = true,
                     title = stringResource(R.string.apps_load_failed),
                     actionLabel = stringResource(R.string.retry),
                     onAction = { page.retry++ },
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).wrapContentHeight(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (page.fullHeight) Modifier.fillMaxSize() else Modifier)
+                        .verticalScroll(rememberScrollState()).wrapContentHeight().padding(vertical = 24.dp),
                 )
                 "empty" -> StatusPage(
                     icon = ImageVector.vectorResource(R.drawable.ic_package),
