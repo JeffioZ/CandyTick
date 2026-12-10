@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
@@ -70,8 +72,10 @@ private val TabThumbRadius = TabTrackRadius - TabInset
 private val TabThumbShape = RoundedCornerShape(TabThumbRadius)
 private val UnreadPipRadius = 3.dp // 6dp 整数直径，全密度正圆并与首页 RepoCard 6dp 对齐
 private val UnreadPipStroke = 1.5.dp // 6dp 空心环配 1.5dp 描边，3dp 内孔清透不糊
-private val UnreadPipTopCenter = 10.dp // 距 3dp 滑块顶缘 4dp，稳居 14dp+ 行盒上方不压字
-private val UnreadPipEndCenter = 8.dp // 距滑块右缘 5dp，与 9dp 滑块圆角同心呼应
+private val UnreadPipGap = 2.5.dp // 紧贴标签右上肩，412dp/宽屏下不漂移进邻格空隙
+private val UnreadPipShoulderOffset = 2.dp // 对齐字形光学顶肩（位于行盒上沿略偏下）
+private val UnreadPipMinTopCenter = 10.dp // 1.3× 大字体下顶缘安全钳制（距 3dp 滑块顶缘 ≥4dp）
+private val UnreadPipMinEndCenter = 8.dp // 窄屏/大字体下右缘安全钳制（距滑块右缘 ≥5dp，绝不越界）
 private const val UnreadExitDurationMs = 110
 private const val UnreadHaloDurationMs = 520
 
@@ -289,6 +293,8 @@ private fun DetailTab(
     // 仅在 draw 阶段读动画值（零重组）；优先复用 DetailScreen 提升的共享时钟，吸顶切换不断层
     val dotProgress = unreadProgress ?: rememberUnreadIndicatorProgress(unread, motion)
     val hasUnreadLabel = unread && unreadStateLabel != null
+    // 记录居中内容行实际尺寸（仅在 draw 阶段读取，零重组；语言热切换或字号变化时自动触发重绘）
+    val contentSize = remember { mutableStateOf(IntSize.Zero) }
     Box(
         modifier
             .selectable(selected = isSelected, interactionSource = source, indication = null, role = Role.Tab) {
@@ -306,11 +312,32 @@ private fun DetailTab(
                 val p = dotProgress.value
                 val h = unreadHalo?.value ?: 0f
                 if (p > 0.001f || (h > 0.001f && h < 0.999f)) {
-                    val endOffset = UnreadPipEndCenter.toPx()
-                    val cx = if (layoutDirection == LayoutDirection.Ltr) size.width - endOffset else endOffset
-                    val cy = UnreadPipTopCenter.toPx()
-                    val center = Offset(cx, cy)
                     val baseRadius = UnreadPipRadius.toPx()
+                    val minEndCenter = UnreadPipMinEndCenter.toPx()
+                    val minTopCenter = UnreadPipMinTopCenter.toPx()
+                    val measured = contentSize.value
+                    val contentW = measured.width.toFloat()
+                    val contentH = measured.height.toFloat()
+                    val cx = if (contentW > 0f) {
+                        val gap = UnreadPipGap.toPx()
+                        val offsetPx = contentOffsetX.toPx()
+                        if (layoutDirection == LayoutDirection.Ltr) {
+                            val rowRight = size.width / 2f + offsetPx + contentW / 2f
+                            (rowRight + gap + baseRadius).coerceAtMost(size.width - minEndCenter)
+                        } else {
+                            val rowLeft = size.width / 2f - offsetPx - contentW / 2f
+                            (rowLeft - gap - baseRadius).coerceAtLeast(minEndCenter)
+                        }
+                    } else {
+                        if (layoutDirection == LayoutDirection.Ltr) size.width - minEndCenter else minEndCenter
+                    }
+                    val cy = if (contentH > 0f) {
+                        val rowTop = (size.height - contentH) / 2f
+                        (rowTop + UnreadPipShoulderOffset.toPx()).coerceAtLeast(minTopCenter)
+                    } else {
+                        minTopCenter
+                    }
+                    val center = Offset(cx, cy)
                     if (h > 0.001f && h < 0.999f) {
                         val haloRadius = baseRadius * (0.9f + 1.7f * h)
                         val haloAlpha = unreadColor.alpha * 0.65f * (1f - h)
@@ -356,6 +383,7 @@ private fun DetailTab(
     ) {
         Row(
             modifier = Modifier
+                .onSizeChanged { contentSize.value = it }
                 .offset(x = contentOffsetX)
                 .graphicsLayer {
                     val amount = press.value
