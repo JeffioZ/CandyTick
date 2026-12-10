@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[0.9.0-rc.3]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-rc.3
 [0.9.0-rc.2]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-rc.2
 [0.9.0-rc.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-rc.1
 [0.9.0-beta.12]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.12
@@ -40,6 +41,27 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [0.9.0-rc.3] - 2026-12-10
+
+### 新增
+
+- 版本信息新增基于提交记录的构建号（Build Number）并在界面展示，方便区分不同测试构建。
+
+### 优化
+
+- 统一详情页页签与首页卡片的未读标识：新版本用 `6dp` 钴蓝实心圆点，新提交用 `6dp` 空心描边环；详情页未读点改为锚定在文字右上肩位并加边界钳制，兼顾宽屏归属感与大字体防溢出，同时补充非对称进退场、新版本到达单次微光环、吸顶动效连续性、按压同步微缩与 TalkBack 去重。
+- 调整首页仓库卡片状态行与柔和状态胶囊，统一详情页与商店更新页的下载进度布局及操作状态过渡。
+- 收敛刷新状态的单一视觉焦点并禁用空态下的无效下拉，平顺化商店更新页的权限提示、骨架屏切换与空错态重试过渡。
+- 调整开源许可页与详情浮层布局，润色应用内中英文界面文案与文档表述。
+
+### English summary
+
+- Added a commit-based build number (with local sequence support) and displayed it in the app UI to distinguish test builds.
+- Unified unread indicators across Home repo cards and Detail tabs (`6dp` solid cobalt dot for releases, `6dp` hollow ring for commits); anchored detail tab pips to a clamped upper-right text shoulder with asymmetric enter/exit motion, one-shot arrival halo, sticky-tab animation continuity, press-scale sync, and deduplicated TalkBack labels.
+- Refined repo card status rows, soft status pills, download progress layouts, and store action transitions.
+- Unified single-focus refresh indicators, disabled no-op pulls on empty states, and smoothed store permission, skeleton, and retry transitions.
+- Polished the open-source licenses screen, detail sheet layout, and Chinese/English UI and documentation copy.
 
 ## [0.9.0-rc.2] - 2026-12-10
 
