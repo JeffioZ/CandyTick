@@ -1,20 +1,21 @@
 package io.candy.tick.ui.settings
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -29,26 +30,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.candy.tick.R
+import io.candy.tick.ui.common.CandyBrandMark
 import io.candy.tick.ui.common.CandySheet
 import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.SecondaryScrollToTopBar
 import io.candy.tick.ui.common.SheetScrollToTopTitle
+import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.ui.common.sheetCardBorderColor
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
-import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.topEdgeFeather
 import io.candy.tick.ui.common.topFeatherProgress
 import io.candy.tick.ui.theme.CandyCard
@@ -57,7 +62,7 @@ import io.candy.tick.ui.theme.CandySpacing
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.MonoTokenStyle
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -118,16 +123,11 @@ fun OpenSourceLicensesScreen(
             ),
         ) {
             item(key = "self") {
-                CandyCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
-                ) {
-                    LicenseEntryRow(
-                        entry = OpenSourceCatalog.selfEntry,
-                        onClick = { openEntry(OpenSourceCatalog.selfEntry) },
-                    )
-                }
+                SelfLicenseHeaderCard(
+                    entry = OpenSourceCatalog.selfEntry,
+                    onClick = { openEntry(OpenSourceCatalog.selfEntry) },
+                    modifier = Modifier.padding(top = 12.dp),
+                )
             }
 
             item(key = "libraries") {
@@ -165,6 +165,77 @@ fun OpenSourceLicensesScreen(
     )
 }
 
+/** 顶部本应用开源声明头卡：以品牌符号建立身份锚点，协议标签与下方第三方保持统一中性色。 */
+@Composable
+private fun SelfLicenseHeaderCard(
+    entry: OpenSourceEntry,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val brandBoxShape = RoundedCornerShape(CandyRadius.Inner)
+
+    CandyCard(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 68.dp)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(brandBoxShape)
+                    .background(scheme.surfaceContainerHigh, brandBoxShape)
+                    .border(CandyStroke.Hairline, scheme.outline, brandBoxShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                CandyBrandMark(size = 24.dp)
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = entry.name,
+                    style = MiuixTheme.textStyles.title4,
+                    color = scheme.onSurfaceContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(entry.summaryRes),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = scheme.onSurfaceContainerVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                entry.license?.spdx?.let { LicensePill(text = it) }
+                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = scheme.onSurfaceContainerVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun LicenseRowDivider() {
     Box(
@@ -181,47 +252,74 @@ private fun LicenseEntryRow(
     entry: OpenSourceEntry,
     onClick: () -> Unit,
 ) {
-    BasicComponent(
-        modifier = Modifier.fillMaxWidth(),
-        title = entry.name,
-        summary = stringResource(entry.summaryRes),
-        endActions = {
-            val spdx = entry.license?.spdx
-            if (spdx != null) {
-                Spacer(Modifier.width(12.dp))
-                LicensePill(spdx = spdx, accent = entry.isSelf)
-            }
-        },
-        onClick = onClick,
-        insideMargin = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = 12.dp,
-            bottom = 12.dp,
-        ),
-    )
+    val scheme = MiuixTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = entry.name,
+                style = MiuixTheme.textStyles.headline1,
+                color = scheme.onSurfaceContainer,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(entry.summaryRes),
+                style = MiuixTheme.textStyles.footnote1,
+                color = scheme.onSurfaceContainerVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            entry.license?.spdx?.let { LicensePill(text = it) }
+            Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = scheme.onSurfaceContainerVariant,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
 }
 
+/** 全页与详情浮层统一的等宽中性协议标签（遵循 DESIGN.md 20dp 等高微胶囊体系）。 */
 @Composable
-private fun LicensePill(spdx: String, accent: Boolean = false) {
+private fun LicensePill(text: String) {
     val scheme = MiuixTheme.colorScheme
-    val bg = if (accent) scheme.primaryContainer else scheme.surfaceContainerHigh
-    val fg = if (accent) scheme.onPrimaryContainer else scheme.onBackgroundVariant
+    val shape = RoundedCornerShape(CandyRadius.Badge)
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(CandyRadius.Badge))
-            .background(bg)
-            .padding(horizontal = 7.dp, vertical = 3.dp),
+            .clip(shape)
+            .background(scheme.surfaceContainerHigh, shape)
+            .border(CandyStroke.Hairline, scheme.outline, shape)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
     ) {
         Text(
-            text = spdx,
-            style = MonoTokenStyle.copy(
-                fontSize = MiuixTheme.textStyles.footnote2.fontSize,
-                lineHeight = MiuixTheme.textStyles.footnote2.lineHeight,
-                fontWeight = if (accent) FontWeight.SemiBold else FontWeight.Normal,
-            ),
-            color = fg,
+            text = text,
+            style = MonoTokenStyle,
+            color = scheme.onSurfaceContainerVariant,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -234,6 +332,7 @@ private fun LicenseDetailSheet(
     onOpenUrl: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val scheme = MiuixTheme.colorScheme
     val scroll = rememberScrollState()
     // 退场动画期间保留最后一次展示的条目，防止关闭瞬间标题与正文闪空
     var cachedEntry by remember { mutableStateOf(entry) }
@@ -261,102 +360,86 @@ private fun LicenseDetailSheet(
         val creditNote = active.creditNoteRes?.let { stringResource(it) }
         val bodyText = creditNote ?: remember(active.id) { OpenSourceCatalog.licenseBody(active) }
 
-        BoxWithConstraints(
+        // 三段式无嵌套滚动结构：外层先保底部主按钮与顶部元信息头，剩余空间全给正文滚动区（最高 360dp）
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(top = 6.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            val reservedChrome = 168.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-            val maxBodyHeight = minOf(340.dp, (maxHeight - reservedChrome).coerceAtLeast(104.dp))
-
+            val detailCardShape = RoundedCornerShape(CandyRadius.Control)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .weight(1f, fill = false)
+                    .clip(detailCardShape)
+                    .background(sheetCardColor(), detailCardShape)
+                    .border(CandyStroke.Hairline, sheetCardBorderColor(), detailCardShape),
             ) {
-                // 单张 12dp 浮层卡（与全站浮层内卡统一）：上段固定摘要头 + 细分隔线 + 下段自适应可滚动正文
-                val detailCardShape = RoundedCornerShape(CandyRadius.Control)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(detailCardShape)
-                        .background(sheetCardColor(), detailCardShape)
-                        .border(CandyStroke.Hairline, sheetCardBorderColor(), detailCardShape),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        if (active.badgeText.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(CandyRadius.Badge))
-                                    .background(MiuixTheme.colorScheme.primaryContainer)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                            ) {
-                                Text(
-                                    text = active.badgeText,
-                                    style = MonoTokenStyle.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                    color = MiuixTheme.colorScheme.onPrimaryContainer,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        Text(
-                            text = stringResource(active.summaryRes),
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onBackgroundVariant,
-                        )
+                    if (active.badgeText.isNotEmpty()) {
+                        LicensePill(text = active.badgeText)
                     }
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp)
-                            .height(CandyStroke.Hairline)
-                            .background(sheetDividerColor()),
+                    Text(
+                        text = stringResource(active.summaryRes),
+                        style = MiuixTheme.textStyles.body2,
+                        color = scheme.onSurfaceContainer,
                     )
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = maxBodyHeight)
-                            .candyScrollBar(
-                                state = scroll,
-                                trackPadding = PaddingValues(vertical = 8.dp),
-                            )
-                            .verticalScroll(scroll)
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                    ) {
-                        SelectionContainer {
-                            Text(
-                                text = bodyText,
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurface,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
+                    if (active.copyright.isNotBlank()) {
+                        Text(
+                            text = active.copyright,
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = scheme.onSurfaceContainerVariant,
+                        )
                     }
                 }
 
-                PrimaryButton(
-                    text = stringResource(
-                        if (active.isSelf) R.string.licenses_view_full_on_github
-                        else R.string.licenses_open_project_home,
-                    ),
-                    leadingIcon = R.drawable.ic_external_link,
-                    onClick = { onOpenUrl(active.url) },
-                    modifier = Modifier.fillMaxWidth(),
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp)
+                        .height(CandyStroke.Hairline)
+                        .background(sheetDividerColor()),
                 )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .heightIn(max = 360.dp)
+                        .candyScrollBar(
+                            state = scroll,
+                            trackPadding = PaddingValues(vertical = 8.dp),
+                        )
+                        .verticalScroll(scroll)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    SelectionContainer {
+                        Text(
+                            text = bodyText,
+                            style = MiuixTheme.textStyles.footnote1.copy(lineHeight = 20.sp),
+                            color = scheme.onSurfaceContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
             }
+
+            PrimaryButton(
+                text = stringResource(
+                    if (active.isSelf) R.string.licenses_view_full_on_github
+                    else R.string.licenses_open_project_home,
+                ),
+                leadingIcon = R.drawable.ic_external_link,
+                onClick = { onOpenUrl(active.url) },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
