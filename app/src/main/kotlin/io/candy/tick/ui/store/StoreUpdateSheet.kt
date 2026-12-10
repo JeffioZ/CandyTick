@@ -1,6 +1,6 @@
 package io.candy.tick.ui.store
 
-import android.text.format.Formatter
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -65,11 +65,13 @@ import io.candy.tick.data.store.StoreDownloadFailure
 import io.candy.tick.data.store.StoreTaskState
 import io.candy.tick.ui.common.AppIconImage
 import io.candy.tick.ui.common.CandySheet
+import io.candy.tick.ui.common.DownloadProgress
 import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.LinkText
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.SecondaryButton
+import io.candy.tick.ui.common.downloadActionTransition
 import io.candy.tick.ui.common.longPressCopy
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.rememberRowPressTint
@@ -79,6 +81,7 @@ import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
+import io.candy.tick.util.CountFormat
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -364,12 +367,11 @@ internal fun DeleteDownloadedApkButton(
     onClick: () -> Unit,
     label: String? = null,
 ) {
-    val context = LocalContext.current
     val semantic = LocalCandySemanticColors.current
     val (press, pressColor) = rememberRowPressTint(surface = sheetCardColor())
     val shape = RoundedCornerShape(CandyRadius.Control)
     val text = label ?: if (bytes > 0L) {
-        stringResource(R.string.store_delete_apk_size, Formatter.formatShortFileSize(context, bytes))
+        stringResource(R.string.store_delete_apk_size, CountFormat.formatBytes(bytes))
     } else {
         stringResource(R.string.store_delete_apk)
     }
@@ -420,6 +422,7 @@ internal fun StoreUpdateSheet(
     onDismiss: () -> Unit,
     onDismissFinished: () -> Unit = {},
     onDownload: (LocalInstalledApp, StoreReleaseInfo, Boolean) -> Unit,
+    onCancelDownload: () -> Unit = {},
     onInstallReady: (String, StoreTaskState.ReadyToInstall) -> Unit,
     singleChecking: Boolean,
     checkingThisApp: Boolean,
@@ -497,7 +500,7 @@ internal fun StoreUpdateSheet(
         val scheme = MiuixTheme.colorScheme
         val semantic = LocalCandySemanticColors.current
         val sheetInnerShape = RoundedCornerShape(CandyRadius.Control)
-        val sizeText = if (selected.sizeBytes > 0L) Formatter.formatShortFileSize(context, selected.sizeBytes) else ""
+        val sizeText = if (selected.sizeBytes > 0L) CountFormat.formatBytes(selected.sizeBytes) else ""
         fun signatureOf(candidate: StoreReleaseInfo) = io.candy.tick.data.store.StoreUpdateChecker.validSignatureVerdict(
             signatures["${current.local.packageName}|${candidate.storeId}"],
             current.local.signatureSha256, candidate,
@@ -679,7 +682,7 @@ internal fun StoreUpdateSheet(
                                 SignatureVerdict.DIFFERENT -> stringResource(R.string.store_sig_different_short)
                                 else -> stringResource(R.string.store_sig_verify_after_download)
                             }
-                            val candSize = if (cand.sizeBytes > 0L) Formatter.formatShortFileSize(context, cand.sizeBytes) + " · " else ""
+                            val candSize = if (cand.sizeBytes > 0L) CountFormat.formatBytes(cand.sizeBytes) + " · " else ""
                             val radioMotion = io.candy.tick.ui.common.rememberMotionEnabled()
                             val radioTitleColor by animateColorAsState(
                                 targetValue = if (isSelected) scheme.primaryVariant else scheme.onSurfaceContainer,
@@ -792,27 +795,68 @@ internal fun StoreUpdateSheet(
                 ready != null -> R.drawable.ic_package
                 else -> R.drawable.ic_download
             }
+            val activeDownload = (current.task as? StoreTaskState.Downloading)?.takeIf { it.storeId == selected.storeId }
+            val activeVerifying = (current.task as? StoreTaskState.Verifying)?.takeIf { it.storeId == selected.storeId }
+            val activeInstalling = (current.task as? StoreTaskState.Installing)?.takeIf { it.storeId == selected.storeId }
+            val anyTaskBusy = current.task is StoreTaskState.Downloading ||
+                current.task is StoreTaskState.Verifying ||
+                current.task is StoreTaskState.Installing
+            val sheetActionPhase = when {
+                activeDownload != null || activeVerifying != null -> "progress"
+                else -> "button"
+            }
+            val sheetMotion = rememberMotionEnabled()
             Column(modifier = Modifier.fillMaxWidth()) {
-                PrimaryButton(
-                    text = btnLabel,
-                    busyText = if (needsReview && checkingThisApp) stringResource(R.string.store_checking_empty_title) else null,
-                    leadingIcon = btnIcon,
-                    enabled = if (needsReview) !singleChecking else !isIncompatible,
-                    onClick = {
-                        if (needsReview) {
-                            onCheckSingle()
-                        } else if (ready != null) {
-                            onInstallReady(current.local.packageName, ready)
-                            onDismiss()
-                        } else if (!askMeteredConfirm && needsMeteredConsent) {
-                            askMeteredConfirm = true
-                        } else {
-                            onDownload(current.local, selected, askMeteredConfirm)
-                            onDismiss()
-                        }
-                    },
+                AnimatedContent(
+                    targetState = Triple(sheetActionPhase, activeDownload, activeVerifying),
+                    contentKey = { it.first },
+                    transitionSpec = { downloadActionTransition(duration = if (sheetMotion) Motion.PHASE else 0, clip = true) },
                     modifier = Modifier.fillMaxWidth(),
-                )
+                    label = "storeSheetPrimaryAction",
+                ) { (phase, dl, verifying) ->
+                    val currentPhase = phase == sheetActionPhase
+                    when (phase) {
+                        "progress" -> DownloadProgress(
+                            progress = if (dl != null && !dl.resolving) dl.fraction else null,
+                            bytesRead = dl?.bytesRead ?: 0L,
+                            totalBytes = dl?.totalBytes?.takeIf { it > 0L } ?: selected.sizeBytes.coerceAtLeast(0L),
+                            resolving = dl?.resolving == true,
+                            verifying = verifying != null,
+                            onCancel = { if (currentPhase) onCancelDownload() },
+                            onSheet = true,
+                        )
+
+                        else -> PrimaryButton(
+                            text = btnLabel,
+                            busyText = when {
+                                activeInstalling != null -> stringResource(R.string.store_installing)
+                                needsReview && checkingThisApp -> stringResource(R.string.store_checking_empty_title)
+                                else -> null
+                            },
+                            leadingIcon = btnIcon,
+                            enabled = when {
+                                anyTaskBusy -> false
+                                needsReview -> !singleChecking
+                                else -> !isIncompatible
+                            },
+                            onClick = {
+                                if (!currentPhase) return@PrimaryButton
+                                if (needsReview) {
+                                    onCheckSingle()
+                                } else if (ready != null) {
+                                    onInstallReady(current.local.packageName, ready)
+                                    onDismiss()
+                                } else if (!askMeteredConfirm && needsMeteredConsent) {
+                                    askMeteredConfirm = true
+                                } else {
+                                    onDownload(current.local, selected, askMeteredConfirm)
+                                    onDismiss()
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
                 if (isStoreRestricted) {
                     val selectedStoreName = StoreCatalog.descriptorOf(selected.storeId)?.let { stringResource(it.nameRes) }
                         ?: selected.storeId

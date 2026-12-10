@@ -36,6 +36,7 @@ import io.candy.tick.data.RepoDownloadState
 import io.candy.tick.data.model.statusAt
 import io.candy.tick.ui.common.AppIconResult
 import io.candy.tick.ui.common.downloadActionTransition
+import io.candy.tick.ui.common.revealActionTransition
 import io.candy.tick.ui.common.DownloadProgress
 import io.candy.tick.ui.common.InlineErrorRow
 import io.candy.tick.ui.common.LinkedRepoAvatar
@@ -351,7 +352,17 @@ internal fun HeaderCard(
                             targetState = Triple(updateSlotPhase, updatePhase, state.download),
                             modifier = Modifier.fillMaxWidth(),
                             contentKey = { it.first },
-                            transitionSpec = { downloadActionTransition(duration = actionDuration, clip = true) },
+                            transitionSpec = {
+                                if (initialState.first == null || targetState.first == null) {
+                                    revealActionTransition(
+                                        motion = motionEnabled,
+                                        entering = targetState.first != null,
+                                        clip = true,
+                                    )
+                                } else {
+                                    downloadActionTransition(duration = actionDuration, clip = true)
+                                }
+                            },
                             label = "updatePhase",
                         ) { (slotPhase, exactPhase, transfer) ->
                             if (slotPhase == null) return@AnimatedContent
@@ -366,10 +377,16 @@ internal fun HeaderCard(
                                         message = downloadFailureText(transfer as? RepoDownloadState.Failed),
                                         onRetry = { if (actionCurrent) onDownloadUpdate() },
                                     )
-                                    "progress" -> DownloadProgress(
-                                        progress = (transfer as RepoDownloadState.Active).progress,
-                                        onCancel = { if (actionCurrent) onCancelDownload() },
-                                    )
+                                    "progress" -> {
+                                        val active = transfer as RepoDownloadState.Active
+                                        DownloadProgress(
+                                            progress = active.progress,
+                                            bytesRead = active.bytesRead,
+                                            totalBytes = active.totalBytes,
+                                            verifying = active.verifying,
+                                            onCancel = { if (actionCurrent) onCancelDownload() },
+                                        )
+                                    }
                                     "button" -> {
                                         val isInstall = exactPhase == "install"
                                         PrimaryButton(

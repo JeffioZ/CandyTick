@@ -274,7 +274,9 @@
     <string name="download_incomplete">文件没有下载完整</string>
     <string name="download_save_failed">文件保存失败</string>
     <string name="download_progress_percent">%1$d%%</string>
-    <string name="download_in_progress">正在下载</string>
+    <string name="download_progress_bytes_only">已下载 %1$s</string>
+    <string name="download_in_progress">正在下载…</string>
+    <string name="download_verifying">核对中…</string>
 
     <string name="cancel">取消</string>
     <string name="install_apk">安装</string>

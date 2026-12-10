@@ -493,13 +493,11 @@ fun UpdateSheet(
 
                             phase is SelfUpdater.State.Downloading -> DownloadProgress(
                                 progress = phase.progress,
-                                sizeBytes = activeSizeBytes ?: 0L,
+                                bytesRead = phase.bytesRead,
+                                totalBytes = phase.totalBytes.takeIf { it > 0L } ?: activeSizeBytes ?: 0L,
+                                verifying = phase.verifying,
                                 onCancel = { selfUpdater.cancelDownload() },
-                                trackColor = if (io.candy.tick.ui.theme.LocalDarkTheme.current) {
-                                    MiuixTheme.colorScheme.surfaceContainer
-                                } else {
-                                    MiuixTheme.colorScheme.surfaceContainerHigh
-                                },
+                                onSheet = true,
                             )
 
                             phase is SelfUpdater.State.Downloaded -> {

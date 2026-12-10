@@ -35,6 +35,9 @@ sealed interface RepoDownloadState {
         override val assetName: String,
         val progress: Float?,
         val fromHeader: Boolean = false, // 头部入口下载：进度只在头部显示，卡片不重复
+        val bytesRead: Long = 0L,
+        val totalBytes: Long = 0L,
+        val verifying: Boolean = false,
     ) : RepoDownloadState
 
     /** 下载链路上本地环节的失败：界面按资源出文案，不透出异常原文 */
@@ -156,7 +159,15 @@ class RepoDownloadHost(
         val fileId = java.util.UUID.randomUUID().toString()
         val dest = File(dir, "$fileId.$extension")
         val part = File(dir, "$fileId.part")
-        val active = RepoDownloadState.Active(release.tagName, asset.name, if (asset.size > 0) 0f else null, fromHeader)
+        val initialTotal = asset.size.coerceAtLeast(0L)
+        val active = RepoDownloadState.Active(
+            releaseKey = release.tagName,
+            assetName = asset.name,
+            progress = if (initialTotal > 0L) 0f else null,
+            fromHeader = fromHeader,
+            bytesRead = 0L,
+            totalBytes = initialTotal,
+        )
         val job: Job
         synchronized(jobs) {
             if (jobs[repoId]?.isActive == true) return
@@ -167,12 +178,24 @@ class RepoDownloadHost(
                 try {
                     githubApi.download(asset, part) { p ->
                         _states.update { states ->
-                            if (jobGens[repoId] == gen && states[repoId] is RepoDownloadState.Active) {
-                                states + (repoId to active.copy(progress = p))
+                            val cur = states[repoId] as? RepoDownloadState.Active
+                            if (jobGens[repoId] == gen && cur != null) {
+                                val effectiveTotal = p.totalBytes.takeIf { it > 0L } ?: cur.totalBytes
+                                states + (repoId to cur.copy(
+                                    progress = p.fraction,
+                                    bytesRead = p.bytesRead,
+                                    totalBytes = effectiveTotal,
+                                ))
                             } else states
                         }
                     }
                     if (jobGens[repoId] != gen) return@launch
+                    _states.update { states ->
+                        val cur = states[repoId] as? RepoDownloadState.Active
+                        if (jobGens[repoId] == gen && cur != null) {
+                            states + (repoId to cur.copy(verifying = true))
+                        } else states
+                    }
                     if (asset.size > 0 && part.length() != asset.size) throw IncompleteDownload()
                     if (!part.renameTo(dest)) throw SaveFailed()
                     val pkg = if (extension == "apk") {

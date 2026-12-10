@@ -505,9 +505,14 @@ private fun ReleaseDownloadActionArea(
             when (phase) {
                 "progress" -> {
                     val active = transfer as RepoDownloadState.Active
+                    val totalBytes = active.totalBytes.takeIf { it > 0L }
+                        ?: candidates.find { it.name == active.assetName }?.size
+                        ?: 0L
                     DownloadProgress(
                         progress = active.progress,
-                        sizeBytes = candidates.find { it.name == active.assetName }?.size ?: 0L,
+                        bytesRead = active.bytesRead,
+                        totalBytes = totalBytes,
+                        verifying = active.verifying,
                         onCancel = { if (current) onCancelDownload() },
                     )
                 }

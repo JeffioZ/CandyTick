@@ -1,6 +1,5 @@
 package io.candy.tick.ui.store
 
-import android.text.format.Formatter
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -361,11 +360,8 @@ internal fun StoreCheckSummaryCard(
                     contentAlignment = Alignment.CenterEnd,
                     transitionSpec = {
                         if (motion) {
-                            (
-                                fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2)) +
-                                    scaleIn(tween(Motion.PHASE, easing = Motion.Decelerate), initialScale = 0.92f) togetherWith
-                                    fadeOut(tween(Motion.PRESS))
-                                ).using(SizeTransform(clip = false) { _, _ -> tween(Motion.PHASE, easing = Motion.Decelerate) })
+                            (fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith fadeOut(tween(Motion.PRESS)))
+                                .using(SizeTransform(clip = false) { _, _ -> tween(Motion.PHASE, easing = Motion.Decelerate) })
                         } else {
                             (EnterTransition.None togetherWith ExitTransition.None).using(null)
                         }
@@ -406,13 +402,13 @@ internal fun StoreCheckSummaryCard(
                     .padding(start = 14.dp, end = 14.dp, bottom = 3.dp),
                 label = "storeCheckBarVisibility",
             ) {
-                val ratio by animateFloatAsState(
+                val ratio = animateFloatAsState(
                     targetValue = displayProgressRatio,
                     animationSpec = if (motion) tween(Motion.PROGRESS, easing = LinearEasing) else snap(),
                     label = "storeCheckBar",
                 )
                 LinearProgressIndicator(
-                    progress = ratio,
+                    progress = { ratio.value },
                     modifier = Modifier.fillMaxWidth().height(2.dp),
                 )
             }
@@ -919,7 +915,7 @@ internal fun StoreCheckDetailsSheet(
                 val clearLabel = if (displayBytes > 0L) {
                     stringResource(
                         R.string.store_clear_cached_apks_size,
-                        Formatter.formatShortFileSize(context, displayBytes),
+                        io.candy.tick.util.CountFormat.formatBytes(displayBytes),
                     )
                 } else {
                     stringResource(R.string.store_clear_cached_apks)

@@ -295,7 +295,9 @@
     <string name="download_incomplete">Download incomplete</string>
     <string name="download_save_failed">Couldn’t save the file</string>
     <string name="download_progress_percent">%1$d%%</string>
+    <string name="download_progress_bytes_only">Downloaded %1$s</string>
     <string name="download_in_progress">Downloading…</string>
+    <string name="download_verifying">Verifying…</string>
 
     <string name="cancel">Cancel</string>
     <string name="install_apk">Install</string>

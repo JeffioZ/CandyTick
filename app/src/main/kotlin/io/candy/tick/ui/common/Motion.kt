@@ -87,6 +87,28 @@ internal fun <S> AnimatedContentTransitionScope<S>.downloadActionTransition(
 }
 
 /**
+ * 0dp ↔ 内容空间揭示动效（如商店卡片底部进度区展开/收起、头卡从无更新态展开）：
+ * 无 enterDelay 空窗与 scaleIn 缩弹，高度与淡入 0ms 同步推进，退场快于进场（80ms vs 150ms）。
+ */
+internal fun <S> AnimatedContentTransitionScope<S>.revealActionTransition(
+    motion: Boolean,
+    entering: Boolean,
+    clip: Boolean = true,
+): ContentTransform {
+    if (!motion) {
+        return (EnterTransition.None togetherWith ExitTransition.None).using(
+            SizeTransform(clip = clip) { _, _ -> snap() },
+        )
+    }
+    val enter = fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate))
+    val exit = fadeOut(tween(Motion.PRESS))
+    val sizeDuration = if (entering) Motion.PANEL else Motion.PHASE
+    return (enter togetherWith exit).using(
+        SizeTransform(clip = clip) { _, _ -> tween(sizeDuration, easing = Motion.Decelerate) },
+    )
+}
+
+/**
  * 同位状态文案错峰切换（Fade-through）：
  * 旧文案先以 PRESS(80ms) 快退，新文案错峰 PRESS/2(40ms) 后以 MICRO(150ms, Decelerate) 淡入，
  * 避免新旧汉字在同位重叠产生重影，且默认不触发容器尺寸抖动；关闭系统动画时立即硬切。

@@ -2,7 +2,6 @@ package io.candy.tick.ui.common
 
 import android.content.Context
 import android.net.ConnectivityManager
-import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,11 +14,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.data.model.MeteredDownloadPolicy
+import io.candy.tick.util.CountFormat
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -48,7 +47,6 @@ fun MeteredDownloadConfirmSheet(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
     val scheme = MiuixTheme.colorScheme
     // 退场动画期间保留最后一次展示的体积与批量标识，避免关闭瞬间正文闪跳
     var cachedSizeBytes by remember { mutableStateOf(sizeBytes) }
@@ -68,8 +66,8 @@ fun MeteredDownloadConfirmSheet(
     ) {
         val bytes = displayBytes ?: 0L
         val msg = when {
-            bytes > 0L && displayIsBatch -> stringResource(R.string.store_metered_confirm_all, Formatter.formatShortFileSize(context, bytes))
-            bytes > 0L -> stringResource(R.string.store_metered_confirm, Formatter.formatShortFileSize(context, bytes))
+            bytes > 0L && displayIsBatch -> stringResource(R.string.store_metered_confirm_all, CountFormat.formatBytes(bytes))
+            bytes > 0L -> stringResource(R.string.store_metered_confirm, CountFormat.formatBytes(bytes))
             else -> stringResource(R.string.store_metered_confirm_unknown)
         }
         Column(

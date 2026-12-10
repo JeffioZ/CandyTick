@@ -5,9 +5,9 @@ import io.candy.tick.util.runQuietly
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -124,6 +124,7 @@ import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.copyTextWithFeedback
 import io.candy.tick.ui.common.refreshRotation
 import io.candy.tick.ui.common.rememberMotionEnabled
+import io.candy.tick.ui.common.statusTextTransition
 import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.ui.common.topEdgeFeather
 import io.candy.tick.ui.common.topFeatherProgress
@@ -669,14 +670,14 @@ fun StoreUpdatesScreen(
                                         val semantic = LocalCandySemanticColors.current
                                         val summaryActionEntry: Pair<String, (@Composable (Boolean) -> Unit)?> = when {
                                             downloadingPackages.isNotEmpty() -> {
-                                                "cancel_all" to { actionEnabled ->
+                                                "pill" to { isCurrent ->
                                                     StoreSummaryActionPill(
                                                         text = stringResource(R.string.store_cancel_all_short),
                                                         containerColor = semantic.errorContainer,
                                                         contentColor = semantic.error,
                                                         borderColor = semantic.error.copy(alpha = 0.28f),
-                                                        enabled = actionEnabled,
                                                         onClick = {
+                                                            if (!isCurrent) return@StoreSummaryActionPill
                                                             val canceled = vm.cancelAllDownloads(downloadingPackages)
                                                             if (canceled > 0) {
                                                                 Feedback.show(
@@ -692,15 +693,15 @@ fun StoreUpdatesScreen(
                                                 }
                                             }
                                             batch.count > 0 -> {
-                                                "update_all" to { actionEnabled ->
+                                                "pill" to { isCurrent ->
                                                     StoreSummaryActionPill(
                                                         text = stringResource(R.string.store_update_all_count, batch.count),
                                                         containerColor = scheme.primary,
                                                         contentColor = scheme.onPrimary,
                                                         tabularDigits = true,
                                                         darkHighLuminance = true,
-                                                        enabled = actionEnabled,
                                                         onClick = {
+                                                            if (!isCurrent) return@StoreSummaryActionPill
                                                             if (batch.downloads.isNotEmpty() && vm.shouldPromptMetered(batch.estimatedBytes ?: 0L)) {
                                                                 pendingBatch = batch
                                                             } else {
@@ -905,9 +906,7 @@ fun StoreUpdatesScreen(
                                                         )
                                                     }
                                                 io.candy.tick.data.model.InstalledAppSortMode.APK_SIZE ->
-                                                    row.local.apkSizeBytes.takeIf { it > 0L }?.let { bytes ->
-                                                        android.text.format.Formatter.formatShortFileSize(context, bytes)
-                                                    }
+                                                    row.local.apkSizeBytes.takeIf { it > 0L }?.let(io.candy.tick.util.CountFormat::formatBytes)
                                             }
                                         } else null
                                         StoreAppCard(
@@ -1104,6 +1103,7 @@ fun StoreUpdatesScreen(
         shouldPromptMetered = vm::shouldPromptMetered,
         onDismiss = { sheetPackage = null },
         onDownload = vm::startUpdate,
+        onCancelDownload = { sheetItem?.let { vm.cancelDownload(it.local.packageName) } },
         onInstallReady = vm::installReady,
         singleChecking = singleCheckPackage != null || checking,
         checkingThisApp = singleCheckPackage != null && singleCheckPackage == sheetPackage,
@@ -1149,7 +1149,7 @@ fun StoreUpdatesScreen(
             vm.deleteDownloaded(pkg) { freed ->
                 if (freed > 0L) {
                     Feedback.show(
-                        resources.getString(R.string.store_apk_deleted, Formatter.formatShortFileSize(context, freed)),
+                        resources.getString(R.string.store_apk_deleted, io.candy.tick.util.CountFormat.formatBytes(freed)),
                     )
                 }
             }
@@ -1188,7 +1188,7 @@ fun StoreUpdatesScreen(
             vm.clearAllDownloaded { freed ->
                 if (freed > 0L) {
                     Feedback.show(
-                        resources.getString(R.string.store_apks_cleared, Formatter.formatShortFileSize(context, freed)),
+                        resources.getString(R.string.store_apks_cleared, io.candy.tick.util.CountFormat.formatBytes(freed)),
                     )
                 }
             }
@@ -1276,6 +1276,22 @@ private fun StoreSummaryActionPill(
     val pressSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
     val motion = rememberMotionEnabled()
+    val colorSpec = if (motion) tween<Color>(Motion.PHASE, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
+    val animatedBg by androidx.compose.animation.animateColorAsState(
+        targetValue = containerColor,
+        animationSpec = colorSpec,
+        label = "storeSummaryPillBg",
+    )
+    val animatedFg by androidx.compose.animation.animateColorAsState(
+        targetValue = contentColor,
+        animationSpec = colorSpec,
+        label = "storeSummaryPillFg",
+    )
+    val animatedBorder by androidx.compose.animation.animateColorAsState(
+        targetValue = borderColor ?: Color.Transparent,
+        animationSpec = colorSpec,
+        label = "storeSummaryPillBorder",
+    )
     val pillIndication = if (darkHighLuminance && dark) {
         remember(motion) { io.candy.tick.ui.common.CandyIndication(color = Color.Black, maxAlpha = 0.14f, animated = motion) }
     } else {
@@ -1297,26 +1313,34 @@ private fun StoreSummaryActionPill(
             modifier = Modifier
                 .heightIn(min = 34.dp)
                 .clip(CircleShape)
-                .background(containerColor, CircleShape)
-                .then(
-                    if (borderColor != null) Modifier.border(CandyStroke.Hairline, borderColor, CircleShape)
-                    else Modifier
-                )
+                .background(animatedBg, CircleShape)
+                .border(CandyStroke.Hairline, animatedBorder, CircleShape)
                 .indication(pressSrc, pillIndication)
+                .animateContentSize(
+                    animationSpec = if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),
+                )
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = text,
-                style = if (tabularDigits) {
-                    io.candy.tick.ui.theme.SectionLabelStyle.copy(fontFeatureSettings = "tnum")
-                } else {
-                    io.candy.tick.ui.theme.SectionLabelStyle
-                },
-                color = contentColor,
-                maxLines = 1,
-                softWrap = false,
-            )
+            AnimatedContent(
+                targetState = text to tabularDigits,
+                contentKey = { it.first },
+                transitionSpec = { statusTextTransition(motion) },
+                contentAlignment = Alignment.Center,
+                label = "storeSummaryPillText",
+            ) { (shownText, shownTnum) ->
+                Text(
+                    text = shownText,
+                    style = if (shownTnum) {
+                        io.candy.tick.ui.theme.SectionLabelStyle.copy(fontFeatureSettings = "tnum")
+                    } else {
+                        io.candy.tick.ui.theme.SectionLabelStyle
+                    },
+                    color = animatedFg,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }

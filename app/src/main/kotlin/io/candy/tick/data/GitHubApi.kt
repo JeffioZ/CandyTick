@@ -546,8 +546,12 @@ class GitHubApi(
         }
     }
 
-    /** APK 下载：流式写文件 + 进度回调（下载保留语义由调用方管理文件生命周期） */
-    suspend fun download(asset: ApkAsset, dest: File, onProgress: (Float) -> Unit = {}): File =
+    /** APK 下载：流式写文件 + 进度回调（透传真实 bytesRead / totalBytes / fraction） */
+    suspend fun download(
+        asset: ApkAsset,
+        dest: File,
+        onProgress: (io.candy.tick.data.download.DownloadProgress) -> Unit = {},
+    ): File =
         withContext(Dispatchers.IO) {
             try {
                 // 磁盘预检：写一半 ENOSPC 体验最差；repo / 自更新 / 商店下载共用此口
@@ -570,7 +574,7 @@ class GitHubApi(
                             dest = dest,
                             expectedTotal = total,
                             context = downloadContext,
-                            onProgress = { progress -> progress.fraction?.let(onProgress) },
+                            onProgress = onProgress,
                         )
                     }
                 }

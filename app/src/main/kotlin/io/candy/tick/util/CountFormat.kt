@@ -19,6 +19,23 @@ object CountFormat {
         else -> "$bytes B"
     }
 
+    /** 紧凑下载进度体积：同为 MB 时省略前单位（54.0 / 128.5 MB），跨单位保留双单位（640 KB / 128.5 MB） */
+    fun formatByteProgress(bytesRead: Long, totalBytes: Long): String {
+        val clampedRead = bytesRead.coerceAtLeast(0L)
+        if (totalBytes <= 0L) return formatBytes(clampedRead)
+        val mb = 1024L * 1024L
+        return if (clampedRead >= mb && totalBytes >= mb) {
+            String.format(
+                java.util.Locale.US,
+                "%.1f / %.1f MB",
+                clampedRead / 1024f / 1024f,
+                totalBytes / 1024f / 1024f,
+            )
+        } else {
+            "${formatBytes(clampedRead)} / ${formatBytes(totalBytes)}"
+        }
+    }
+
     /** ≥100 或整数值去小数位，否则保留一位（Locale.US：小数点恒为「.」，GitHub 风格） */
     private fun trim(v: Double): String = when {
         v >= 100 -> v.toLong().toString()

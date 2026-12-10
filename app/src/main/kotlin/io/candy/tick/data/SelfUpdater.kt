@@ -51,7 +51,13 @@ class SelfUpdater(
             val isPrerelease: Boolean = false,
         ) : State
 
-        data class Downloading(val tag: String, val progress: Float?) : State
+        data class Downloading(
+            val tag: String,
+            val progress: Float?,
+            val bytesRead: Long = 0L,
+            val totalBytes: Long = 0L,
+            val verifying: Boolean = false,
+        ) : State
         data class Downloaded(val tag: String, val file: File) : State
         data class Failed(
             val reason: Reason,
@@ -379,13 +385,35 @@ class SelfUpdater(
         val job = currentCoroutineContext()[Job]
         activeDownloadJob = job
         return try {
-            _state.value = State.Downloading(available.tag, if (asset.size > 0) 0f else null)
+            val initialTotal = asset.size.coerceAtLeast(0L)
+            _state.value = State.Downloading(
+                tag = available.tag,
+                progress = if (initialTotal > 0L) 0f else null,
+                bytesRead = 0L,
+                totalBytes = initialTotal,
+            )
             updateDir.mkdirs()
             val temp = File.createTempFile("update-", ".part", updateDir)
             part = temp
-            githubApi.download(asset, temp) { progress ->
-                _state.value = State.Downloading(available.tag, progress)
+            githubApi.download(asset, temp) { p ->
+                val cur = _state.value as? State.Downloading
+                val effectiveTotal = p.totalBytes.takeIf { it > 0L } ?: cur?.totalBytes ?: initialTotal
+                _state.value = State.Downloading(
+                    tag = available.tag,
+                    progress = p.fraction,
+                    bytesRead = p.bytesRead,
+                    totalBytes = effectiveTotal,
+                )
             }
+            val doneBytes = temp.length()
+            val curTotal = (_state.value as? State.Downloading)?.totalBytes?.takeIf { it > 0L } ?: initialTotal
+            _state.value = State.Downloading(
+                tag = available.tag,
+                progress = if (curTotal > 0L) 1f else null,
+                bytesRead = doneBytes,
+                totalBytes = curTotal,
+                verifying = true,
+            )
             if (asset.size > 0 && temp.length() != asset.size) throw java.io.IOException("Incomplete update")
             val dest = File(updateDir, temp.nameWithoutExtension + ".apk")
             if (!temp.renameTo(dest)) throw java.io.IOException("Unable to publish update")
