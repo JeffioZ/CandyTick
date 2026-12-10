@@ -318,41 +318,51 @@ private fun DetailTab(
                     val measured = contentSize.value
                     val contentW = measured.width.toFloat()
                     val contentH = measured.height.toFloat()
-                    val cx = if (contentW > 0f) {
+                    val offsetPx = contentOffsetX.toPx()
+                    val rowCenterX = if (layoutDirection == LayoutDirection.Ltr) {
+                        size.width / 2f + offsetPx
+                    } else {
+                        size.width / 2f - offsetPx
+                    }
+                    val rowCenterY = size.height / 2f
+                    val baseCx = if (contentW > 0f) {
                         val gap = UnreadPipGap.toPx()
-                        val offsetPx = contentOffsetX.toPx()
                         if (layoutDirection == LayoutDirection.Ltr) {
-                            val rowRight = size.width / 2f + offsetPx + contentW / 2f
-                            (rowRight + gap + baseRadius).coerceAtMost(size.width - minEndCenter)
+                            (rowCenterX + contentW / 2f + gap + baseRadius).coerceAtMost(size.width - minEndCenter)
                         } else {
-                            val rowLeft = size.width / 2f - offsetPx - contentW / 2f
-                            (rowLeft - gap - baseRadius).coerceAtLeast(minEndCenter)
+                            (rowCenterX - contentW / 2f - gap - baseRadius).coerceAtLeast(minEndCenter)
                         }
                     } else {
                         if (layoutDirection == LayoutDirection.Ltr) size.width - minEndCenter else minEndCenter
                     }
-                    val cy = if (contentH > 0f) {
+                    val baseCy = if (contentH > 0f) {
                         val rowTop = (size.height - contentH) / 2f
                         (rowTop + UnreadPipShoulderOffset.toPx()).coerceAtLeast(minTopCenter)
                     } else {
                         minTopCenter
                     }
-                    val center = Offset(cx, cy)
+                    val pressAmount = press.value
+                    val pressScale = if (motion) 1f - 0.035f * pressAmount else 1f
+                    val pressAlpha = if (motion) 1f else 1f - 0.12f * pressAmount
+                    val center = Offset(
+                        x = rowCenterX + (baseCx - rowCenterX) * pressScale,
+                        y = rowCenterY + (baseCy - rowCenterY) * pressScale,
+                    )
                     if (h > 0.001f && h < 0.999f) {
-                        val haloRadius = baseRadius * (0.9f + 1.7f * h)
-                        val haloAlpha = unreadColor.alpha * 0.65f * (1f - h)
+                        val haloRadius = baseRadius * (0.9f + 1.7f * h) * pressScale
+                        val haloAlpha = unreadColor.alpha * 0.65f * (1f - h) * pressAlpha
                         drawCircle(
                             color = unreadColor.copy(alpha = haloAlpha),
                             radius = haloRadius,
                             center = center,
-                            style = Stroke(width = UnreadPipStroke.toPx()),
+                            style = Stroke(width = UnreadPipStroke.toPx() * pressScale),
                         )
                     }
                     if (p > 0.001f) {
-                        val radius = baseRadius * p
-                        val tint = unreadColor.copy(alpha = unreadColor.alpha * p)
+                        val radius = baseRadius * p * pressScale
+                        val tint = unreadColor.copy(alpha = unreadColor.alpha * p * pressAlpha)
                         if (unreadHollow) {
-                            val strokePx = UnreadPipStroke.toPx() * p
+                            val strokePx = UnreadPipStroke.toPx() * p * pressScale
                             val strokeRadius = (radius - strokePx / 2f).coerceAtLeast(0f)
                             if (strokeRadius > 0f) {
                                 drawCircle(
