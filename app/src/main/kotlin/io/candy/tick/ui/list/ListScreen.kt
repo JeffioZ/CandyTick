@@ -232,7 +232,8 @@ fun ListScreen(
     // 刷新结束才切到最新，经后台线程回到界面要几帧）。先等下拉刷新收尾、行位移动画走完，
     // 下拉头实际回到原位后才弹。
     val pullState = rememberPullToRefreshState()
-    val canPullWithoutRepos = storePrefs.isActive && state.query.isBlank()
+    // 仅独立模式（非底栏）下空页仍展示 HomeStoreCard 时允许下拉刷新；底栏模式下空订阅页无可刷内容
+    val canPullWithoutRepos = !embeddedInBottomNav && storePrefs.isActive && state.query.isBlank()
     val currentPull by rememberUpdatedState(pullState.takeIf { state.items.isNotEmpty() || canPullWithoutRepos })
     val currentRows by rememberUpdatedState(rows)
     LaunchedEffect(syncResult) {
@@ -394,7 +395,7 @@ fun ListScreen(
                                             !state.refreshing && vm.titleSync.shouldAnimate(it)
                                         },
                                         done = syncResult?.takeIf { !state.refreshing && vm.titleSync.shouldAnimate(it.run) },
-                                        extraBusy = checkingApps && !storeCardVisible && !state.refreshing && !pullOwnsStoreCheck,
+                                        extraBusy = !embeddedInBottomNav && checkingApps && !storeCardVisible && !state.refreshing && !pullOwnsStoreCheck,
                                         extraBusyLabel = stringResource(R.string.store_checking_empty_title),
                                     )
                                 }
@@ -667,6 +668,8 @@ fun ListScreen(
                             topAppBarScrollBehavior = null,
                             modifier = Modifier.fillMaxSize(),
                             topOffset = contentTopPad,
+                            // 仅响应用户在该页手动下拉，避免后台商店检查自动拽出刷新头
+                            observeExternalRefresh = false,
                             content = emptyHome,
                         )
                     } else {
@@ -779,8 +782,8 @@ fun ListScreen(
                                     item = item,
                                     extras = extras,
                                     expanded = item.repo.id in state.expanded,
-                                    manualRefreshing = item.repo.id in refreshingCards ||
-                                        (state.refreshing && extras?.load == ListViewModel.CardLoad.BACKGROUND),
+                                    manualRefreshing = !state.refreshing && item.repo.id in refreshingCards,
+                                    listRefreshing = state.refreshing,
                                     isChanged = item.snapshot?.activity?.hasUnread == true,
                                     updatable = item.repo.id in state.updatableIds,
                                     onToggle = { vm.toggleExpand(item.repo.id) },

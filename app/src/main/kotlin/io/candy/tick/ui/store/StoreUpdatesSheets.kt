@@ -388,12 +388,18 @@ internal fun StoreCheckSummaryCard(
             val activeProgress = displayedProgress?.takeIf { checking && it.total > 0 }
             val currentProgressRatio = activeProgress?.let { (it.completed.toFloat() / it.total).coerceIn(0f, 1f) }
             var lastProgressRatio by remember { mutableFloatStateOf(0f) }
+            var hadDeterminateInRun by remember { mutableStateOf(false) }
             androidx.compose.runtime.SideEffect {
-                if (currentProgressRatio != null) lastProgressRatio = currentProgressRatio
+                if (currentProgressRatio != null) {
+                    lastProgressRatio = currentProgressRatio
+                    hadDeterminateInRun = true
+                } else if (checking && displayedProgress == null) {
+                    hadDeterminateInRun = false
+                }
             }
             val displayProgressRatio = currentProgressRatio ?: lastProgressRatio
             androidx.compose.animation.AnimatedVisibility(
-                visible = activeProgress != null,
+                visible = checking,
                 enter = if (motion) fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) else EnterTransition.None,
                 exit = if (motion) fadeOut(tween(Motion.MICRO)) else ExitTransition.None,
                 modifier = Modifier
@@ -402,15 +408,23 @@ internal fun StoreCheckSummaryCard(
                     .padding(start = 14.dp, end = 14.dp, bottom = 3.dp),
                 label = "storeCheckBarVisibility",
             ) {
-                val ratio = animateFloatAsState(
-                    targetValue = displayProgressRatio,
-                    animationSpec = if (motion) tween(Motion.PROGRESS, easing = LinearEasing) else snap(),
-                    label = "storeCheckBar",
-                )
-                LinearProgressIndicator(
-                    progress = { ratio.value },
-                    modifier = Modifier.fillMaxWidth().height(2.dp),
-                )
+                // 松手后至首家商店上报进度前的本机扫描期先走不定流动条；退场淡出期保持确定进度条不回闪
+                if (activeProgress != null || hadDeterminateInRun) {
+                    val ratio = animateFloatAsState(
+                        targetValue = displayProgressRatio,
+                        animationSpec = if (motion) tween(Motion.PROGRESS, easing = LinearEasing) else snap(),
+                        label = "storeCheckBar",
+                    )
+                    LinearProgressIndicator(
+                        progress = { ratio.value },
+                        modifier = Modifier.fillMaxWidth().height(2.dp),
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        progress = null,
+                        modifier = Modifier.fillMaxWidth().height(2.dp),
+                    )
+                }
             }
         }
     }
@@ -456,8 +470,14 @@ internal fun StoreCheckDetailsSheet(
     val activeProgress = liveProgress?.takeIf { checking && it.total > 0 }
     val currentDetailProgressRatio = activeProgress?.let { (it.completed.toFloat() / it.total).coerceIn(0f, 1f) }
     var lastProgressRatio by remember { mutableFloatStateOf(0f) }
+    var hadDetailDeterminateInRun by remember { mutableStateOf(false) }
     androidx.compose.runtime.SideEffect {
-        if (currentDetailProgressRatio != null) lastProgressRatio = currentDetailProgressRatio
+        if (currentDetailProgressRatio != null) {
+            lastProgressRatio = currentDetailProgressRatio
+            hadDetailDeterminateInRun = true
+        } else if (checking && liveProgress == null) {
+            hadDetailDeterminateInRun = false
+        }
     }
 
     val isIncomplete = !checking && state.lastCheckComplete == false
@@ -513,21 +533,12 @@ internal fun StoreCheckDetailsSheet(
         else -> stringResource(R.string.store_check_start_hint)
     }
 
-    // 在浮层内点「重新检查」进入检查态时，保留按钮过渡到 busy 态直至检查结束再平滑收起；
-    // 通过 LaunchedEffect(checking) 监听真实状态切换，避免点击后首帧 checking 仍为 false 时被误清
-    var checkingFromSheet by remember(show) { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(checking) {
-        if (!checking) checkingFromSheet = false
-    }
-    var lastRecheckIsIncomplete by remember(show) { mutableStateOf(isIncomplete) }
+    // 曾完成过检查（无论成功或部分失败）均显示「重新检查」，从未检查时显示「开始检查」；
+    // 浮层常驻此按钮以保障去顶栏刷新钮后 TalkBack/键盘用户的可达性
+    var hasCheckedBefore by remember(show) { mutableStateOf(state.lastCheckComplete != null) }
     androidx.compose.runtime.SideEffect {
-        if (isIncomplete) {
-            lastRecheckIsIncomplete = true
-        } else if (!checking && state.lastCheckComplete == null) {
-            lastRecheckIsIncomplete = false
-        }
+        if (!checking) hasCheckedBefore = state.lastCheckComplete != null
     }
-    val showRecheckAction = isIncomplete || (!checking && state.lastCheckComplete == null) || (checking && checkingFromSheet)
 
     var cachedBytes by remember { mutableLongStateOf(state.downloadedCacheBytes) }
     androidx.compose.runtime.SideEffect {
@@ -652,7 +663,7 @@ internal fun StoreCheckDetailsSheet(
                         }
                     }
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = activeProgress != null,
+                        visible = checking,
                         enter = if (motion) fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) else EnterTransition.None,
                         exit = if (motion) fadeOut(tween(Motion.PRESS)) else ExitTransition.None,
                         modifier = Modifier
@@ -661,16 +672,23 @@ internal fun StoreCheckDetailsSheet(
                             .padding(start = 14.dp, end = 14.dp, bottom = 3.dp),
                         label = "storeCheckSheetBarVisibility",
                     ) {
-                        val displayProgressRatio = currentDetailProgressRatio ?: lastProgressRatio
-                        val ratio = animateFloatAsState(
-                            targetValue = displayProgressRatio,
-                            animationSpec = if (motion) tween(Motion.PROGRESS, easing = LinearEasing) else snap(),
-                            label = "storeCheckSheetBar",
-                        )
-                        LinearProgressIndicator(
-                            progress = { ratio.value },
-                            modifier = Modifier.fillMaxWidth().height(2.dp),
-                        )
+                        if (activeProgress != null || hadDetailDeterminateInRun) {
+                            val displayProgressRatio = currentDetailProgressRatio ?: lastProgressRatio
+                            val ratio = animateFloatAsState(
+                                targetValue = displayProgressRatio,
+                                animationSpec = if (motion) tween(Motion.PROGRESS, easing = LinearEasing) else snap(),
+                                label = "storeCheckSheetBar",
+                            )
+                            LinearProgressIndicator(
+                                progress = { ratio.value },
+                                modifier = Modifier.fillMaxWidth().height(2.dp),
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                progress = null,
+                                modifier = Modifier.fillMaxWidth().height(2.dp),
+                            )
+                        }
                     }
                 }
 
@@ -873,33 +891,18 @@ internal fun StoreCheckDetailsSheet(
                 }
             }
 
-            // 3. 吸底按需行动区：异常/未检查时提供「重新检查」，有缓存安装包时提供清理
-            // 顶部 12dp 间距放进 AnimatedVisibility 内部，随 expand/shrink 一并丝滑收放，避免末帧跳变
-            AnimatedVisibility(
-                visible = showRecheckAction,
-                enter = if (motion) {
-                    expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
-                } else EnterTransition.None,
-                exit = if (motion) {
-                    shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
-                } else ExitTransition.None,
-                label = "storeCheckRecheckAction",
-            ) {
-                Box(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                    // 顶部进度卡已完整承载检查进度与旋转指示，底部按钮在检查期间仅保持静态禁用，避免同浮层双转圈
-                    io.candy.tick.ui.common.PrimaryButton(
-                        text = stringResource(
-                            if (lastRecheckIsIncomplete) R.string.store_check_action_recheck else R.string.store_check_action_start,
-                        ),
-                        enabled = !checking,
-                        leadingIcon = R.drawable.ic_refresh,
-                        onClick = {
-                            checkingFromSheet = true
-                            onRetryCheck()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+            // 3. 吸底行动区：常驻「重新检查 / 开始检查」（保障无障碍与非下拉重查入口），有缓存安装包时附带清理
+            Box(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                // 顶部进度卡已完整承载检查进度与旋转指示，底部按钮在检查期间仅保持静态禁用，避免同浮层双转圈
+                io.candy.tick.ui.common.PrimaryButton(
+                    text = stringResource(
+                        if (hasCheckedBefore) R.string.store_check_action_recheck else R.string.store_check_action_start,
+                    ),
+                    enabled = !checking,
+                    leadingIcon = R.drawable.ic_refresh,
+                    onClick = onRetryCheck,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             AnimatedVisibility(

@@ -122,7 +122,6 @@ import io.candy.tick.ui.common.SecondaryScrollToTopBar
 import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.copyTextWithFeedback
-import io.candy.tick.ui.common.refreshRotation
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.statusTextTransition
 import io.candy.tick.ui.common.scrollToTop
@@ -361,17 +360,19 @@ fun StoreUpdatesScreen(
     LaunchedEffect(hasSecondaryMoreActions) {
         if (!hasSecondaryMoreActions) showMoreSheet = false
     }
+    // 记录本次「可更新」检查是否由手动下拉手势触发：供空错态按触发源收敛单一状态焦点
+    var pullTriggeredCheck by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = Modifier.imePadding(),
         containerColor = Color.Transparent,
         topBar = {
             val endActionsContent: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-                // 「刷新（仅可更新）」与「搜索（仅已安装）」互斥，共享同一固定 48dp 主槽位原地变身，
-                // 彻底消除两枚独立 AnimatedVisibility 同步收放造成的左右挤压晃动；切至「已忽略」时再平滑收起
+                // 「更多（仅可更新有可忽略项）」与「搜索（仅已安装）」互斥，共享同一固定 48dp 槽位原地变身；
+                // 刷新统一由下拉手势与检查详情浮层承接（与订阅/详情页一致），避免与进度卡叠加多重转圈
                 val primaryTopAction = when {
                     searchAllowed -> "search"
-                    state.enabledStores.isNotEmpty() && currentTab == StoreFilterTab.UPDATABLE -> "refresh"
+                    hasSecondaryMoreActions -> "more"
                     else -> null
                 }
                 var lastPrimaryTopAction by remember { mutableStateOf(primaryTopAction) }
@@ -434,50 +435,20 @@ fun StoreUpdatesScreen(
                                     )
                                 }
                             }
-                            "refresh" -> {
-                                // 检查详情浮层打开时，背景顶栏图标停止视觉旋转（仍保留 busy 防重入），将焦点收敛到浮层进度卡
-                                val topBarSpinning = checking && !showCheckDetails
-                                PressIconButton(
-                                    onClick = { vm.refresh(showCheckDone) },
-                                    contentDescription = stringResource(if (checking) R.string.store_checking_empty_title else R.string.store_recheck_now),
-                                    busy = checking,
-                                    containerColor = Color.Unspecified,
-                                    outlined = true,
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_refresh),
-                                        contentDescription = null,
-                                        tint = if (topBarSpinning) scheme.primaryVariant else scheme.onBackground,
-                                        modifier = Modifier.refreshRotation(topBarSpinning),
-                                    )
-                                }
+                            "more" -> PressIconButton(
+                                onClick = { showMoreSheet = true },
+                                contentDescription = stringResource(R.string.store_more_actions),
+                                containerColor = Color.Unspecified,
+                                outlined = true,
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_more),
+                                    contentDescription = null,
+                                    tint = scheme.onBackground,
+                                )
                             }
                             else -> Unit
                         }
-                    }
-                }
-                AnimatedVisibility(
-                    visible = hasSecondaryMoreActions,
-                    enter = if (motionEnabled) {
-                        expandHorizontally(tween(Motion.PRESS, easing = Motion.Decelerate), expandFrom = Alignment.Start, clip = false) +
-                            fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS))
-                    } else EnterTransition.None,
-                    exit = if (motionEnabled) {
-                        fadeOut(tween(Motion.PRESS)) +
-                            shrinkHorizontally(tween(Motion.PRESS, delayMillis = Motion.PRESS, easing = Motion.Decelerate), shrinkTowards = Alignment.Start, clip = false)
-                    } else ExitTransition.None,
-                ) {
-                    PressIconButton(
-                        onClick = { showMoreSheet = true },
-                        contentDescription = stringResource(R.string.store_more_actions),
-                        containerColor = Color.Unspecified,
-                        outlined = true,
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_more),
-                            contentDescription = null,
-                            tint = scheme.onBackground,
-                        )
                     }
                 }
             }
@@ -493,7 +464,7 @@ fun StoreUpdatesScreen(
                     title = "",
                     color = Color.Transparent,
                     actions = {
-                        TopBarActionRow(minimum = 48.dp * 3) {
+                        TopBarActionRow(minimum = 48.dp * 2) {
                             ScrollToTopTitle(
                                 text = stringResource(R.string.store_updates_title),
                                 modifier = Modifier.weight(1f),
@@ -945,10 +916,37 @@ fun StoreUpdatesScreen(
                             }
                         }
                         val (pullRequestState, onPullRefresh) = when (pageTab) {
-                            StoreFilterTab.UPDATABLE -> vm.refreshing to { if (!checking) vm.refresh(showCheckDone) }
+                            StoreFilterTab.UPDATABLE -> vm.refreshing to {
+                                if (!checking) {
+                                    pullTriggeredCheck = true
+                                    vm.refresh(showCheckDone)
+                                }
+                            }
                             StoreFilterTab.ALL_INSTALLED -> vm.installedRefreshing to { vm.refreshInstalledApps() }
                             StoreFilterTab.SKIPPED -> vm.skippedRefreshing to { vm.refreshSkippedApps() }
                         }
+                        if (pageTab == StoreFilterTab.UPDATABLE) {
+                            LaunchedEffect(checking, activeEmptyErrorKind) {
+                                if (!checking && activeEmptyErrorKind != null) pullTriggeredCheck = false
+                            }
+                        }
+                        // 「可更新」正常态有确定性汇总进度卡，下拉释放后立即收起交棒给进度卡；
+                        // 空错态无汇总卡，保留下拉头作为手动下拉时的唯一转圈焦点。
+                        val holdPullHeader = !(pageTab == StoreFilterTab.UPDATABLE && activeEmptyErrorKind == null)
+                        // 仅对存在真实刷新对象的状态开放下拉：已忽略空态（0 项可查）与系统应用未开启态（结果恒为 0）禁下拉；
+                        // 已安装搜索无结果仍保留下拉，方便刚从外部装完应用后顺手重扫本机列表。
+                        val pullEnabled = when (pageTab) {
+                            StoreFilterTab.UPDATABLE -> true
+                            StoreFilterTab.ALL_INSTALLED ->
+                                !(installedFilter == AllInstalledFilter.SYSTEM && !state.includeSystemApps && query.isBlank())
+                            StoreFilterTab.SKIPPED -> state.skipped.isNotEmpty()
+                        }
+                        val movableListContent = remember {
+                            androidx.compose.runtime.movableContentOf<@Composable () -> Unit> { content ->
+                                content()
+                            }
+                        }
+                        if (pullEnabled) {
                         CandyPullToRefresh(
                             requestState = pullRequestState,
                             refreshing = { it },
@@ -958,6 +956,7 @@ fun StoreUpdatesScreen(
                             topOffset = 0.dp,
                             // 仅允许用户手指手动下拉拉出「正在刷新」圆圈，点按钮/重试/浮层重查不重复拽出下拉头
                             observeExternalRefresh = false,
+                            holdRefreshingHeader = holdPullHeader,
                             active = pagerState.settledPage == page,
                             modifier = Modifier.fillMaxSize(),
                         ) {
@@ -1014,8 +1013,10 @@ fun StoreUpdatesScreen(
                                                         lastProgressLabel = rawProgressLabel
                                                     }
                                                 }
-                                                // 重试成功切离失败页的 80ms 淡出期间保持「正在检查…」态，避免按钮瞬间闪回「重试」
+                                                // 重试成功切离失败页的 80ms 淡出期间保持「正在检查…」态，避免按钮瞬间闪回「重试」；
+                                                // 若本次由下拉手势触发，下拉头已承接旋转反馈，按钮仅静态禁用避免双转圈
                                                 val keepErrorBusy = backgroundChecking || activeEmptyErrorKind == null
+                                                val buttonOwnsBusy = keepErrorBusy && !pullTriggeredCheck
                                                 when (mode) {
                                                     "permission" -> {
                                                         StatusPage(
@@ -1036,9 +1037,13 @@ fun StoreUpdatesScreen(
                                                                     ),
                                                                 )
                                                             },
-                                                            actionBusyText = if (keepErrorBusy) stringResource(R.string.store_checking_empty_title) else null,
+                                                            actionEnabled = !keepErrorBusy,
+                                                            actionBusyText = if (buttonOwnsBusy) stringResource(R.string.store_checking_empty_title) else null,
                                                             secondaryActionLabel = stringResource(R.string.retry),
-                                                            onSecondaryAction = { vm.refresh(showCheckDone) },
+                                                            onSecondaryAction = {
+                                                                pullTriggeredCheck = false
+                                                                vm.refresh(showCheckDone)
+                                                            },
                                                             secondaryActionEnabled = !checking && activeEmptyErrorKind != null,
                                                             modifier = Modifier.fillMaxWidth().heightIn(min = emptyErrorMinHeight),
                                                         )
@@ -1068,8 +1073,12 @@ fun StoreUpdatesScreen(
                                                             subtitle = incompleteSubtitle,
                                                             subtitleMinLines = 2,
                                                             actionLabel = stringResource(R.string.retry),
-                                                            onAction = { vm.refresh(showCheckDone) },
-                                                            actionBusyText = if (keepErrorBusy) stringResource(R.string.store_checking_empty_title) else null,
+                                                            onAction = {
+                                                                pullTriggeredCheck = false
+                                                                vm.refresh(showCheckDone)
+                                                            },
+                                                            actionEnabled = !keepErrorBusy,
+                                                            actionBusyText = if (buttonOwnsBusy) stringResource(R.string.store_checking_empty_title) else null,
                                                             secondaryActionLabel = stringResource(R.string.store_check_view_details),
                                                             onSecondaryAction = { showCheckDetails = true },
                                                             secondaryActionEnabled = !checking && activeEmptyErrorKind != null,
@@ -1084,7 +1093,12 @@ fun StoreUpdatesScreen(
                                     }
                                 }
                             } else {
-                                pageListContent()
+                                movableListContent(pageListContent)
+                            }
+                        }
+                        } else {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                movableListContent(pageListContent)
                             }
                         }
                     }
@@ -1179,7 +1193,10 @@ fun StoreUpdatesScreen(
         state = state,
         checking = checking,
         progressFlow = vm.checkProgress,
-        onRetryCheck = { vm.refresh(showCheckDone) },
+        onRetryCheck = {
+            pullTriggeredCheck = false
+            vm.refresh(showCheckDone)
+        },
         onManageSources = {
             showCheckDetails = false
             onOpenStoreSettings()

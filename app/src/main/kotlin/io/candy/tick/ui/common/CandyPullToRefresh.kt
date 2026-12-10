@@ -39,26 +39,28 @@ internal fun <T> CandyPullToRefresh(
     modifier: Modifier = Modifier,
     topOffset: androidx.compose.ui.unit.Dp = 0.dp,
     observeExternalRefresh: Boolean = true,
+    holdRefreshingHeader: Boolean = true,
     active: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
     val latestRefreshing by androidx.compose.runtime.rememberUpdatedState(refreshing)
     val latestObserveExternal by androidx.compose.runtime.rememberUpdatedState(observeExternalRefresh)
+    val latestHoldHeader by androidx.compose.runtime.rememberUpdatedState(holdRefreshingHeader)
     val latestActive by androidx.compose.runtime.rememberUpdatedState(active)
     // 初始恒为 false：切走再切回页面时若后台仍在刷新，不重播一遍「下拉展开→刷新完成」动画
     var headerRefreshing by remember(requestState) { mutableStateOf(false) }
     // 最短显示：失败/304 来得快时刷新头一闪而过（loading 反馈要匹配等待、避免闪烁）。
     var busySince by remember(requestState) { mutableLongStateOf(0L) }
-    // 页面彻底切离可视区后静默复位刷新头，避免切回时重播「刷新完成」或残留错位
-    LaunchedEffect(active) {
-        if (!active) headerRefreshing = false
+    // 页面彻底切离可视区，或改为由页内高信息密度进度条接管时，静默复位刷新头
+    LaunchedEffect(active, holdRefreshingHeader) {
+        if (!active || !holdRefreshingHeader) headerRefreshing = false
     }
     LaunchedEffect(requestState) {
         var armed = !latestRefreshing(requestState.value)
         requestState.collect {
             if (latestRefreshing(it)) {
-                if (armed && latestObserveExternal && latestActive && !headerRefreshing) {
+                if (armed && latestObserveExternal && latestHoldHeader && latestActive && !headerRefreshing) {
                     busySince = android.os.SystemClock.elapsedRealtime()
                     headerRefreshing = true
                 }
@@ -78,8 +80,9 @@ internal fun <T> CandyPullToRefresh(
         onRefresh = {
             onRefresh()
             // 回读而非强制置 true：onRefresh 可能不产生状态发射（如刷新已在途被合并），
-            // 强制置 true 后 collector 无事件收尾 → 刷新头永久转圈
-            if (refreshing(requestState.value)) {
+            // 强制置 true 后 collector 无事件收尾 → 刷新头永久转圈；
+            // 当 holdRefreshingHeader = false 时仅借下拉手势触发，释放后立即收起交棒给页内进度条。
+            if (latestHoldHeader && refreshing(requestState.value)) {
                 busySince = android.os.SystemClock.elapsedRealtime()
                 headerRefreshing = true
             } else {

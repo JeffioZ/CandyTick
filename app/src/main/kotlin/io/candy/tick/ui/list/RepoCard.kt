@@ -87,6 +87,7 @@ internal fun RepoCard(
     onCommitSeen: (String, Set<String>) -> Unit,
     modifier: Modifier = Modifier,
     manualRefreshing: Boolean = false,
+    listRefreshing: Boolean = false,
     isChanged: Boolean = false,
     updatable: Boolean = false,
     onRetryExtras: (() -> Unit)? = null,
@@ -137,8 +138,9 @@ internal fun RepoCard(
                 // 从错误态点「重试」时由展开区就地承接加载态（避免无论有无缓存都跳去顶行双转圈）
                 var retryingFromError by remember(expanded) { mutableStateOf(false) }
                 // Keep cached content visible while the card shows an explicit repository refresh.
+                // 全列表下拉刷新期间由顶部下拉头统一表达，展开卡不再重复叠出「正在刷新…」点阵。
                 val refreshingLabel = io.candy.tick.ui.common.rememberMinDwellBusy(
-                    expanded && extras?.commits != null && !retryingFromError &&
+                    expanded && !listRefreshing && extras?.commits != null && !retryingFromError &&
                         (manualRefreshing || extras.load == ListViewModel.CardLoad.USER_REFRESH),
                 )
                 val showHeaderUnread = isChanged && !expanded
