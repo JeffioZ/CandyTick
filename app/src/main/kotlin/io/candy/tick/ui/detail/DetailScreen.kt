@@ -393,6 +393,11 @@ fun DetailScreen(
         }
     }
     val activity = state.snapshot?.activity
+    val unreadRelease = !activity?.unreadReleaseTags.isNullOrEmpty()
+    val unreadCommit = !activity?.unreadCommitShas.isNullOrEmpty()
+    val unreadReleaseProgress = rememberUnreadIndicatorProgress(unreadRelease, motion)
+    val unreadCommitProgress = rememberUnreadIndicatorProgress(unreadCommit, motion)
+    val unreadReleaseHalo = rememberUnreadArrivalHalo(unreadRelease, motion)
     LaunchedEffect(lifecycleOwner, releaseRequestId, tag, browsing, tab, entrySettled, obscured, tabMoving,
         activity?.unreadReleaseTags, activity?.unreadCommitShas) {
         if (!entrySettled || obscured || tabMoving) return@LaunchedEffect
@@ -1027,8 +1032,11 @@ fun DetailScreen(
                             DetailTabs(
                                 selected = tab,
                                 position = tabPosition,
-                                unreadRelease = !activity?.unreadReleaseTags.isNullOrEmpty(),
-                                unreadCommit = !activity?.unreadCommitShas.isNullOrEmpty(),
+                                unreadRelease = unreadRelease,
+                                unreadCommit = unreadCommit,
+                                unreadReleaseProgress = unreadReleaseProgress,
+                                unreadCommitProgress = unreadCommitProgress,
+                                unreadReleaseHalo = unreadReleaseHalo,
                                 onSelect = onSelectTab,
                                 modifier = Modifier.padding(
                                     top = tabsTopPadding,
@@ -1269,8 +1277,11 @@ fun DetailScreen(
                         DetailTabs(
                             selected = tab,
                             position = tabPosition,
-                            unreadRelease = !activity?.unreadReleaseTags.isNullOrEmpty(),
-                            unreadCommit = !activity?.unreadCommitShas.isNullOrEmpty(),
+                            unreadRelease = unreadRelease,
+                            unreadCommit = unreadCommit,
+                            unreadReleaseProgress = unreadReleaseProgress,
+                            unreadCommitProgress = unreadCommitProgress,
+                            unreadReleaseHalo = unreadReleaseHalo,
                             onSelect = onSelectTab,
                             modifier = Modifier.padding(
                                 top = tabsTopPadding,

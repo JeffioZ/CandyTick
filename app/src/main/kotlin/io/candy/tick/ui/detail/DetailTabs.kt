@@ -2,7 +2,7 @@ package io.candy.tick.ui.detail
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -36,12 +36,14 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -66,6 +68,61 @@ private val TabTrackRadius = io.candy.tick.ui.theme.CandyRadius.Control
 private val TabTrackShape = RoundedCornerShape(TabTrackRadius)
 private val TabThumbRadius = TabTrackRadius - TabInset
 private val TabThumbShape = RoundedCornerShape(TabThumbRadius)
+private val UnreadPipRadius = 3.dp // 6dp 整数直径，全密度正圆并与首页 RepoCard 6dp 对齐
+private val UnreadPipStroke = 1.5.dp // 6dp 空心环配 1.5dp 描边，3dp 内孔清透不糊
+private val UnreadPipTopCenter = 10.dp // 距 3dp 滑块顶缘 4dp，稳居 14dp+ 行盒上方不压字
+private val UnreadPipEndCenter = 8.dp // 距滑块右缘 5dp，与 9dp 滑块圆角同心呼应
+private const val UnreadExitDurationMs = 110
+private const val UnreadHaloDurationMs = 520
+
+/**
+ * 详情页页签未读显隐进度：入场 220ms Decelerate（0→1），已读退场 110ms 干脆收至 0；
+ * 提升到 DetailScreen 与 tabPosition 同级持有，避免吸顶切换双实例时动效断层。
+ */
+@Composable
+internal fun rememberUnreadIndicatorProgress(unread: Boolean, motion: Boolean): State<Float> {
+    val progress = remember { Animatable(if (unread) 1f else 0f) }
+    LaunchedEffect(unread, motion) {
+        val target = if (unread) 1f else 0f
+        when {
+            !motion -> progress.snapTo(target)
+            unread -> progress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(io.candy.tick.ui.common.Motion.PANEL, easing = io.candy.tick.ui.common.Motion.Decelerate),
+            )
+            else -> progress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(UnreadExitDurationMs, easing = FastOutLinearInEasing),
+            )
+        }
+    }
+    return progress.asState()
+}
+
+/**
+ * 版本未读在屏新到达（false → true）时的单次非循环微光环（520ms）；
+ * 首屏初始已有未读不触发，关闭系统动效时静默跳过。
+ */
+@Composable
+internal fun rememberUnreadArrivalHalo(unread: Boolean, motion: Boolean): State<Float> {
+    var wasUnread by remember { mutableStateOf(unread) }
+    val halo = remember { Animatable(0f) }
+    LaunchedEffect(unread, motion) {
+        val arrived = unread && !wasUnread
+        wasUnread = unread
+        if (arrived && motion) {
+            halo.snapTo(0f)
+            halo.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(UnreadHaloDurationMs, easing = io.candy.tick.ui.common.Motion.Decelerate),
+            )
+            halo.snapTo(0f)
+        } else if (!unread || !motion) {
+            halo.snapTo(0f)
+        }
+    }
+    return halo.asState()
+}
 
 @Composable
 internal fun DetailTabs(
@@ -75,6 +132,9 @@ internal fun DetailTabs(
     modifier: Modifier = Modifier,
     unreadRelease: Boolean = false,
     unreadCommit: Boolean = false,
+    unreadReleaseProgress: State<Float>? = null,
+    unreadCommitProgress: State<Float>? = null,
+    unreadReleaseHalo: State<Float>? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
     val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
@@ -172,6 +232,9 @@ internal fun DetailTabs(
                 icon = if (showIcons) R.drawable.ic_tag else null,
                 label = releaseLabel,
                 unread = unreadRelease,
+                unreadProgress = unreadReleaseProgress,
+                unreadHalo = unreadReleaseHalo,
+                unreadHollow = false,
                 unreadColor = scheme.primaryVariant,
                 unreadStateLabel = stringResource(R.string.card_unread_release),
                 onClick = { onSelect(DetailViewModel.DetailTab.RELEASES) },
@@ -184,7 +247,9 @@ internal fun DetailTabs(
                 // The thin commit line carries less visual weight than its label.
                 contentOffsetX = if (showIcons) (-3).dp else 0.dp,
                 unread = unreadCommit,
-                unreadColor = scheme.onSurfaceSecondary,
+                unreadProgress = unreadCommitProgress,
+                unreadHollow = true,
+                unreadColor = scheme.onBackgroundVariant,
                 unreadStateLabel = stringResource(R.string.card_unread_commit),
                 onClick = { onSelect(DetailViewModel.DetailTab.COMMITS) },
                 modifier = Modifier.weight(1f).heightIn(min = tabHeight),
@@ -202,6 +267,9 @@ private fun DetailTab(
     modifier: Modifier,
     contentOffsetX: Dp = 0.dp,
     unread: Boolean = false,
+    unreadProgress: State<Float>? = null,
+    unreadHalo: State<Float>? = null,
+    unreadHollow: Boolean = false,
     unreadColor: Color = MiuixTheme.colorScheme.primaryVariant,
     unreadStateLabel: String? = null,
 ) {
@@ -218,16 +286,9 @@ private fun DetailTab(
         animationSpec = if (motion) tween(io.candy.tick.ui.common.Motion.MICRO) else snap(),
         label = "detailTabFg",
     )
-    // 仅在 draw 阶段读动画值（零重组），不占文字排版宽度，未读消退时图标与标签零位移
-    val dotProgress = animateFloatAsState(
-        targetValue = if (unread) 1f else 0f,
-        animationSpec = if (motion) {
-            tween(io.candy.tick.ui.common.Motion.MICRO, easing = io.candy.tick.ui.common.Motion.Decelerate)
-        } else {
-            snap()
-        },
-        label = "detailTabUnread",
-    )
+    // 仅在 draw 阶段读动画值（零重组）；优先复用 DetailScreen 提升的共享时钟，吸顶切换不断层
+    val dotProgress = unreadProgress ?: rememberUnreadIndicatorProgress(unread, motion)
+    val hasUnreadLabel = unread && unreadStateLabel != null
     Box(
         modifier
             .selectable(selected = isSelected, interactionSource = source, indication = null, role = Role.Tab) {
@@ -236,8 +297,53 @@ private fun DetailTab(
                 }
             }
             .semantics {
-                // 不覆写 stateDescription，保留 .selectable 原生「已选中/未选中」播报
-                if (unread && unreadStateLabel != null) contentDescription = "$label, $unreadStateLabel"
+                // 不覆写 stateDescription，保留 .selectable 原生「已选中/未选中」播报；
+                // 配合子 Text 去重，避免 TalkBack 重复读出两遍页签名称
+                if (hasUnreadLabel) contentDescription = "$label, $unreadStateLabel"
+            }
+            .drawWithContent {
+                drawContent()
+                val p = dotProgress.value
+                val h = unreadHalo?.value ?: 0f
+                if (p > 0.001f || (h > 0.001f && h < 0.999f)) {
+                    val endOffset = UnreadPipEndCenter.toPx()
+                    val cx = if (layoutDirection == LayoutDirection.Ltr) size.width - endOffset else endOffset
+                    val cy = UnreadPipTopCenter.toPx()
+                    val center = Offset(cx, cy)
+                    val baseRadius = UnreadPipRadius.toPx()
+                    if (h > 0.001f && h < 0.999f) {
+                        val haloRadius = baseRadius * (0.9f + 1.7f * h)
+                        val haloAlpha = unreadColor.alpha * 0.65f * (1f - h)
+                        drawCircle(
+                            color = unreadColor.copy(alpha = haloAlpha),
+                            radius = haloRadius,
+                            center = center,
+                            style = Stroke(width = UnreadPipStroke.toPx()),
+                        )
+                    }
+                    if (p > 0.001f) {
+                        val radius = baseRadius * p
+                        val tint = unreadColor.copy(alpha = unreadColor.alpha * p)
+                        if (unreadHollow) {
+                            val strokePx = UnreadPipStroke.toPx() * p
+                            val strokeRadius = (radius - strokePx / 2f).coerceAtLeast(0f)
+                            if (strokeRadius > 0f) {
+                                drawCircle(
+                                    color = tint,
+                                    radius = strokeRadius,
+                                    center = center,
+                                    style = Stroke(width = strokePx),
+                                )
+                            }
+                        } else {
+                            drawCircle(
+                                color = tint,
+                                radius = radius,
+                                center = center,
+                            )
+                        }
+                    }
+                }
             }
             .padding(vertical = TabInset)
             .then(
@@ -256,25 +362,6 @@ private fun DetailTab(
                     scaleX = if (motion) 1f - 0.035f * amount else 1f
                     scaleY = scaleX
                     alpha = if (motion) 1f else 1f - 0.12f * amount
-                }
-                .drawWithContent {
-                    drawContent()
-                    val p = dotProgress.value
-                    if (p > 0.001f) {
-                        val radius = 2.25.dp.toPx() * (0.4f + 0.6f * p)
-                        val gap = 1.dp.toPx()
-                        val cx = if (layoutDirection == LayoutDirection.Ltr) {
-                            size.width + gap + radius
-                        } else {
-                            -gap - radius
-                        }
-                        val cy = 1.dp.toPx() + radius
-                        drawCircle(
-                            color = unreadColor.copy(alpha = unreadColor.alpha * p),
-                            radius = radius,
-                            center = Offset(cx, cy),
-                        )
-                    }
                 },
             horizontalArrangement = Arrangement.spacedBy(TabIconGap),
             verticalAlignment = Alignment.CenterVertically,
@@ -297,6 +384,7 @@ private fun DetailTab(
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
+                modifier = if (hasUnreadLabel) Modifier.clearAndSetSemantics {} else Modifier,
             )
         }
     }

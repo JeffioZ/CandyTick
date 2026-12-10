@@ -5,6 +5,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -235,7 +236,7 @@ internal fun RepoCard(
                                     !item.releaseIsLatest && leftUnreadRelease -> R.string.card_unread_release
                                     else -> null
                                 }
-                                // 左侧 12dp 单槽位：严格归属紧邻的主事件——主事件本身有未读且未被右侧胶囊接管时显示 6dp 实心圆点，
+                                // 左侧 12dp 单槽位：严格归属紧邻的主事件——主事件本身有未读且未被右侧胶囊接管时显示 6dp 未读标识（新版本实心圆点 / 新提交空心环），
                                 // 其余情况（含右侧 [ ● 可更新 ] 接管新版未读，或仅附加另一类未读时）保持中性语义微图标，
                                 // 避免「灰点修饰蓝字」或与右侧胶囊形成双圆点竞争。
                                 val leadingGlyph = when {
@@ -325,7 +326,7 @@ internal fun RepoCard(
                                                         CardLeadingGlyph.DOT_COMMIT -> Box(
                                                             modifier = Modifier
                                                                 .size(6.dp)
-                                                                .background(scheme.onSurfaceSecondary, CircleShape),
+                                                                .border(1.5.dp, scheme.onSurfaceSecondary, CircleShape),
                                                         )
                                                         CardLeadingGlyph.ICON_RELEASE_MUTED -> Icon(
                                                             imageVector = ImageVector.vectorResource(R.drawable.ic_tag),
