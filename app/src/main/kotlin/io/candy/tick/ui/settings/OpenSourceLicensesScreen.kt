@@ -443,7 +443,7 @@ private fun LicenseDetailSheet(
                             trackPadding = PaddingValues(vertical = 8.dp),
                         )
                         .verticalScroll(scroll)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(start = 14.dp, end = 18.dp, top = 12.dp, bottom = 12.dp),
                 ) {
                     SelectionContainer {
                         Column(

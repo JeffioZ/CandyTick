@@ -5,6 +5,8 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -25,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
@@ -69,6 +72,17 @@ internal fun ReleaseNotesBody(
     val codePillColor = scheme.onSurface.copy(alpha = if (dark) 0.11f else 0.065f)
     var textLayout by remember(notes) { mutableStateOf<TextLayoutResult?>(null) }
     val uriHandler = rememberExternalUriHandler()
+    val layoutDirection = LocalLayoutDirection.current
+    val effectivePadding = if (maxHeight != null && showScrollBar) {
+        PaddingValues(
+            start = contentPadding.calculateStartPadding(layoutDirection),
+            top = contentPadding.calculateTopPadding(),
+            end = maxOf(contentPadding.calculateEndPadding(layoutDirection), 18.dp),
+            bottom = contentPadding.calculateBottomPadding(),
+        )
+    } else {
+        contentPadding
+    }
     Column {
         CompositionLocalProvider(LocalUriHandler provides uriHandler) {
             val textContent: @Composable () -> Unit = {
@@ -78,7 +92,7 @@ internal fun ReleaseNotesBody(
                     onTextLayout = { textLayout = it },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(contentPadding)
+                        .padding(effectivePadding)
                         .drawBehind {
                             val layout = textLayout ?: return@drawBehind
                             if (inlineCodeRanges.isEmpty()) return@drawBehind
@@ -168,6 +182,10 @@ internal fun ReleaseNotesBody(
             // 图标与正文左缘对齐（墨迹块的内衬用负偏移抵消）；按下时色块起点比正文左缘靠外 6dp
             LinkText(
                 text = stringResource(R.string.release_view_on_github),
+                modifier = Modifier.padding(
+                    start = contentPadding.calculateStartPadding(layoutDirection),
+                    end = contentPadding.calculateEndPadding(layoutDirection),
+                ),
                 showIcon = true,
                 alignInk = true,
                 spaceAfter = spaceAfter,

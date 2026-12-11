@@ -3,6 +3,10 @@ package io.candy.tick.ui.common
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -42,11 +46,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.candy.tick.R
 import io.candy.tick.data.SelfUpdater
@@ -89,6 +96,7 @@ private fun contentTagOf(state: SelfUpdater.State): String? = when (state) {
 }
 
 private sealed interface NotesSlotState {
+    data object Grace : NotesSlotState
     data object Loading : NotesSlotState
     data class Loaded(val tag: String, val markdown: String) : NotesSlotState
     data class Empty(val tag: String?) : NotesSlotState
@@ -333,6 +341,14 @@ fun UpdateSheet(
             }
 
             val notesShape = RoundedCornerShape(CandyRadius.Control)
+            val skeletonReady = io.candy.tick.ui.detail.firstPagePlaceholderReady(
+                show && notesSlotState is NotesSlotState.Loading,
+            )
+            val renderedNotesSlot = if (notesSlotState is NotesSlotState.Loading && !skeletonReady) {
+                NotesSlotState.Grace
+            } else {
+                notesSlotState
+            }
             val notesBlock: @Composable () -> Unit = {
                 Box(
                     modifier = Modifier
@@ -343,9 +359,10 @@ fun UpdateSheet(
                         .border(CandyStroke.Hairline, sheetCardBorderColor(), notesShape),
                 ) {
                     AnimatedContent(
-                        targetState = notesSlotState,
+                        targetState = renderedNotesSlot,
                         contentKey = { slot ->
                             when (slot) {
+                                NotesSlotState.Grace -> "grace"
                                 NotesSlotState.Loading -> "loading"
                                 is NotesSlotState.Loaded -> "loaded:${slot.tag}"
                                 is NotesSlotState.Empty -> "empty:${slot.tag}"
@@ -354,18 +371,47 @@ fun UpdateSheet(
                         },
                         modifier = Modifier.fillMaxSize(),
                         transitionSpec = {
-                            val enterDur = if (motionEnabled) Motion.PHASE else 0
-                            val exitDur = if (motionEnabled) Motion.MICRO else 0
-                            (fadeIn(tween(enterDur)) togetherWith fadeOut(tween(exitDur))).using(null)
+                            val spec = when {
+                                !motionEnabled || targetState is NotesSlotState.Grace -> {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                }
+                                initialState is NotesSlotState.Grace -> {
+                                    fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith ExitTransition.None
+                                }
+                                // 骨架→真实内容：正文 Decelerate 柔和淡入，骨架 80ms 快速退场避免灰影重叠
+                                initialState is NotesSlotState.Loading && targetState !is NotesSlotState.Loading -> {
+                                    fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith
+                                        fadeOut(tween(Motion.PRESS))
+                                }
+                                else -> {
+                                    fadeIn(tween(Motion.PHASE, delayMillis = Motion.PRESS, easing = Motion.Decelerate)) togetherWith
+                                        fadeOut(tween(Motion.PRESS))
+                                }
+                            }
+                            spec.using(
+                                if (shortBody) {
+                                    SizeTransform(clip = false) { _, _ ->
+                                        if (motionEnabled) tween(Motion.PHASE, easing = Motion.Decelerate) else snap()
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
                         },
                         label = "updateNotesSlot",
                     ) { slot ->
                         when (slot) {
+                            NotesSlotState.Grace -> Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(if (shortBody) Modifier.height(120.dp) else Modifier.fillMaxSize()),
+                            )
+
                             NotesSlotState.Loading -> UpdateChangelogSkeleton(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .then(if (shortBody) Modifier.height(120.dp) else Modifier.fillMaxSize())
-                                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
                             )
 
                             is NotesSlotState.Loaded -> ReleaseNotesBody(
@@ -760,32 +806,44 @@ private fun UpdateChangelogSkeleton(modifier: Modifier = Modifier) {
     val staticAlpha = skeletonStaticAlpha()
     val pulse = rememberSkeletonPulseState()
     val loadingDesc = stringResource(R.string.loading)
+    // 与 ReleaseNotesBody（16sp 分组标题 + 24sp 行高正文 + 块间空行）对齐节奏并随系统字号缩放
     androidx.compose.foundation.Canvas(
-        modifier.semantics { contentDescription = loadingDesc },
+        modifier.clearAndSetSemantics {
+            contentDescription = loadingDesc
+            progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+        },
     ) {
         val color = base.copy(alpha = pulse?.value ?: staticAlpha)
         val radius = androidx.compose.ui.geometry.CornerRadius(CandyRadius.Compact.toPx())
-        val heading = 14.dp.toPx()
-        val line = 10.dp.toPx()
-        val gap = 11.dp.toPx()
-        var y = 2.dp.toPx()
-        drawRoundRect(
-            color = color,
-            topLeft = androidx.compose.ui.geometry.Offset(0f, y),
-            size = androidx.compose.ui.geometry.Size(size.width * 0.44f, heading),
-            cornerRadius = radius,
-        )
-        y += heading + 14.dp.toPx()
-        val widths = floatArrayOf(0.94f, 0.86f, 0.68f, 0.90f, 0.56f)
-        for (w in widths) {
-            if (y + line > size.height) break
+        val rowStep = 24.sp.toPx()
+        val headingH = 14.sp.toPx()
+        val lineH = 11.sp.toPx()
+        val sectionGap = 14.sp.toPx()
+        var y = 0f
+
+        fun drawBar(widthFraction: Float, barHeight: Float): Boolean {
+            val top = y + (rowStep - barHeight) / 2f
+            if (top + barHeight > size.height) return false
             drawRoundRect(
                 color = color,
-                topLeft = androidx.compose.ui.geometry.Offset(0f, y),
-                size = androidx.compose.ui.geometry.Size(size.width * w, line),
+                topLeft = androidx.compose.ui.geometry.Offset(0f, top),
+                size = androidx.compose.ui.geometry.Size(size.width * widthFraction, barHeight),
                 cornerRadius = radius,
             )
-            y += line + gap
+            y += rowStep
+            return true
+        }
+
+        // 第一分组：短标题 + 3 行正文
+        if (!drawBar(0.22f, headingH)) return@Canvas
+        for (w in floatArrayOf(0.92f, 0.86f, 0.62f)) {
+            if (!drawBar(w, lineH)) return@Canvas
+        }
+        // 第二分组：块间留白 + 短标题 + 2 行正文
+        y += sectionGap
+        if (!drawBar(0.28f, headingH)) return@Canvas
+        for (w in floatArrayOf(0.90f, 0.74f)) {
+            if (!drawBar(w, lineH)) return@Canvas
         }
     }
 }

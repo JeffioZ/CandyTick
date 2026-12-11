@@ -295,7 +295,7 @@ private fun ReleaseCard(
                     Column(
                         modifier = Modifier
                             .graphicsLayer()
-                            .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 12.dp),
+                            .padding(top = 2.dp, bottom = 12.dp),
                     ) {
                         val bodyTranslating = translateEnabled &&
                             release.body.isNotBlank() &&
@@ -317,7 +317,7 @@ private fun ReleaseCard(
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .padding(bottom = 8.dp)
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
                                     .clip(RoundedCornerShape(CandyRadius.Badge))
                                     .background(scheme.primaryContainer)
                                     .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -354,6 +354,7 @@ private fun ReleaseCard(
                                 spaceAfter = 0.dp,
                                 // 右上角已有 ↗ 直达入口；仅当正文超长被截断预览时才在底部补完整日志入口
                                 showSource = false,
+                                contentPadding = PaddingValues(horizontal = 16.dp),
                                 showScrollBar = true,
                                 fadeColor = scheme.surfaceContainer,
                             )
