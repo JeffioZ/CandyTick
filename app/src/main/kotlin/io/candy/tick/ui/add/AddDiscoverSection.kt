@@ -121,6 +121,7 @@ internal fun AddDiscoverSection(
         onSelectCategory(categories[pagerState.settledPage])
     }
     val activeListState = listStates[pagerState.currentPage]
+    io.candy.tick.ui.common.DismissKeyboardOnDrag(activeListState.interactionSource)
     DisposableEffect(activeListState) {
         onActiveListStateChange(activeListState)
         onDispose { onReleaseListState(activeListState) }

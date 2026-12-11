@@ -419,6 +419,7 @@ private fun SearchContent(
                     ),
             )
             is AddContentPhase.SearchResults -> {
+                io.candy.tick.ui.common.DismissKeyboardOnDrag(phase.scroll.interactionSource)
                 val overscrollMotion = rememberMotionEnabled()
                 LazyColumn(
                     state = phase.scroll,

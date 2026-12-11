@@ -143,6 +143,17 @@ fun AppNavHost(
         }
     }
     val motionEnabled = rememberMotionEnabled()
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val currentRoute = backStack.lastOrNull()
+    val lastRoute = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(currentRoute) }
+    androidx.compose.runtime.LaunchedEffect(currentRoute) {
+        if (currentRoute != lastRoute.value) {
+            lastRoute.value = currentRoute
+            focusManager.clearFocus(force = true)
+            keyboard?.hide()
+        }
+    }
     // 大屏/折叠屏适配（单点规则，全部页面共用）：背景全宽 + 内容列限宽 640dp 居中——
     // 手机（<600dp）与现状零差异；折叠展开/平板的行长落回可读区间（65-75 字符）。
     // 顶栏随内容列对齐；转场位移以列宽为基准。新页面自动获得该形态，无需逐页适配

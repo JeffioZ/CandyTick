@@ -33,6 +33,7 @@ internal fun PickerList(
     onQueryChange: (String) -> Unit,
     content: LazyListScope.() -> Unit,
 ) {
+    DismissKeyboardOnDrag(state.interactionSource, enabled = searchable)
     val scrollSearch = LocalWindowInfo.current.containerDpSize.height < 480.dp
     val searchField: @Composable () -> Unit = {
         PickerSearchField(query, label, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {

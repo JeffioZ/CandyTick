@@ -289,8 +289,11 @@ fun DangerButton(
 }
 
 /**
- * 图标按钮统一封装：优先委托 Miuix 原生 [IconButton]（48dp 触控热区 + 原生 MiuixIndication，零自绘描边）；
- * 仅在需要长按回调时退回标准 `combinedClickable` 兼容长按语义。
+ * 图标按钮统一封装：优先委托 Miuix 原生 [IconButton]（零自绘描边 + 原生 MiuixIndication）：
+ * - `outlined = true`（顶栏圆形操作按钮）：采用 Miuix 推荐的 40dp 圆形实底（默认 `surfaceContainer`，
+ *   高亮态可传 `primaryContainer`）+ 外围 4dp 留白，保持 48dp 布局槽位与相邻按钮 8dp 视觉呼吸间距；
+ * - `outlined = false`（卡片/输入框内轻量图标）：48dp 透明热区；
+ * - 仅在需要长按回调时退回标准 `combinedClickable` 兼容长按语义。
  */
 @Composable
 fun PressIconButton(
@@ -300,7 +303,7 @@ fun PressIconButton(
     @Suppress("UNUSED_PARAMETER") tintInset: Dp = Dp.Unspecified,
     containerColor: Color = Color.Transparent,
     @Suppress("UNUSED_PARAMETER") border: BorderStroke? = null,
-    @Suppress("UNUSED_PARAMETER") outlined: Boolean = false,
+    outlined: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     enabled: Boolean = true,
@@ -308,20 +311,23 @@ fun PressIconButton(
     content: @Composable () -> Unit,
 ) {
     val canClick = enabled && !busy
+    val scheme = MiuixTheme.colorScheme
     val bgColor = when {
-        containerColor == Color.Unspecified -> Color.Transparent
-        containerColor == MiuixTheme.colorScheme.surfaceContainer -> Color.Transparent
+        outlined -> if (containerColor == Color.Unspecified) scheme.surfaceContainer else containerColor
+        containerColor == Color.Unspecified || containerColor == scheme.surfaceContainer -> Color.Transparent
         else -> containerColor
     }
+    val visualSize = if (outlined) 40.dp else 48.dp
     if (onLongClick == null) {
         IconButton(
             onClick = onClick,
             modifier = modifier
+                .then(if (outlined) Modifier.padding(4.dp) else Modifier)
                 .semantics { contentDescription?.let { this.contentDescription = it } }
                 .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.38f }),
             enabled = canClick,
-            minWidth = 48.dp,
-            minHeight = 48.dp,
+            minWidth = visualSize,
+            minHeight = visualSize,
             backgroundColor = bgColor,
         ) {
             content()
@@ -330,7 +336,8 @@ fun PressIconButton(
     }
     Box(
         modifier = modifier
-            .size(48.dp)
+            .then(if (outlined) Modifier.padding(4.dp) else Modifier)
+            .size(visualSize)
             .clip(CircleShape)
             .background(bgColor, CircleShape)
             .combinedClickable(

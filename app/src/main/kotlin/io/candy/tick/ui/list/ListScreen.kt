@@ -83,6 +83,7 @@ import kotlinx.coroutines.flow.transformLatest
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.candy.tick.CandyTickApp
+import io.candy.tick.ui.common.FocusOnOpen
 import io.candy.tick.R
 import io.candy.tick.ui.common.ErrorBanner
 import io.candy.tick.ui.common.ScrollToTopTitle
@@ -282,6 +283,7 @@ fun ListScreen(
     }
     val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
     var showSearch by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var pendingSearchFocus by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val searchVisibility = remember { MutableTransitionState(showSearch) }.apply { targetState = showSearch }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -291,6 +293,7 @@ fun ListScreen(
         focusManager.clearFocus(force = true)
         keyboard?.hide()
         vm.setQuery("")
+        pendingSearchFocus = false
         showSearch = false
     }
     androidx.activity.compose.BackHandler(enabled = showSearch, onBack = ::closeSearch)
@@ -456,7 +459,12 @@ fun ListScreen(
                                 Row {
                                     io.candy.tick.ui.common.PressIconButton(
                                         onClick = {
-                                            if (showSearch) closeSearch() else showSearch = true
+                                            if (showSearch) {
+                                                closeSearch()
+                                            } else {
+                                                pendingSearchFocus = true
+                                                showSearch = true
+                                            }
                                         },
                                         contentDescription = stringResource(
                                             if (showSearch) R.string.close_search else R.string.action_search,
@@ -659,6 +667,7 @@ fun ListScreen(
                         topAppBarScrollBehavior = scrollBehavior,
                         topOffset = contentTopPad,
                     ) {
+                        io.candy.tick.ui.common.DismissKeyboardOnDrag(listState.interactionSource, enabled = showSearch)
                         val listTopPad = contentTopPad
                         LazyColumn(
                             state = listState,
@@ -851,19 +860,12 @@ fun ListScreen(
                                     .focusRequester(searchFocus)
                                     .padding(horizontal = 16.dp, vertical = 6.dp),
                             )
-                            LaunchedEffect(showSearch) {
-                                if (showSearch) {
-                                    snapshotFlow {
-                                        transition.currentState == androidx.compose.animation.EnterExitState.Visible &&
-                                            transition.targetState == androidx.compose.animation.EnterExitState.Visible &&
-                                            !transition.isRunning
-                                    }.first { it }
-                                    androidx.compose.runtime.withFrameNanos { }
-                                    if (showSearch && lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED) {
-                                        searchFocus.requestFocus()
-                                    }
-                                }
-                            }
+                            FocusOnOpen(
+                                active = showSearch,
+                                pendingFocus = pendingSearchFocus,
+                                focusRequester = searchFocus,
+                                onFocusConsumed = { pendingSearchFocus = false },
+                            )
                         }
                     }
                 }

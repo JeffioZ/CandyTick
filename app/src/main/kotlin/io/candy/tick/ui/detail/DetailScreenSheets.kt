@@ -64,15 +64,11 @@ internal fun ReadmeDownloadSheet(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                top.yukonga.miuix.kmp.basic.Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(
-                        color = io.candy.tick.ui.common.sheetCardColor(),
-                    ),
-                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                ) {
+                io.candy.tick.ui.common.SheetCard {
                     androidx.compose.foundation.layout.Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -206,17 +202,13 @@ internal fun DetailMoreActionsSheet(
         onDismissFinished = onDismissFinished,
     ) {
         val semantic = LocalCandySemanticColors.current
-        val groupBg = io.candy.tick.ui.common.sheetCardColor()
         val dividerColor = io.candy.tick.ui.common.sheetDividerColor()
         androidx.compose.foundation.layout.Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (webUrl != null) {
-                top.yukonga.miuix.kmp.basic.Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(color = groupBg),
-                ) {
+                io.candy.tick.ui.common.SheetCard {
                     DetailSheetActionRow(
                         icon = R.drawable.ic_external_link,
                         title = stringResource(R.string.open_in_browser),
@@ -248,10 +240,7 @@ internal fun DetailMoreActionsSheet(
                 }
             }
             if (showRemove) {
-                top.yukonga.miuix.kmp.basic.Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(color = groupBg),
-                ) {
+                io.candy.tick.ui.common.SheetCard {
                     DetailSheetActionRow(
                         icon = R.drawable.ic_delete,
                         title = stringResource(R.string.detail_remove_repo),

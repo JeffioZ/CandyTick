@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.DpSize
 import io.candy.tick.ui.theme.CandyRadius
+import kotlinx.coroutines.flow.first
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -108,4 +109,55 @@ fun CandyTextField(
 
 private object EmptyKeyboardActionScope : KeyboardActionScope {
     override fun defaultKeyboardAction(imeAction: ImeAction) = Unit
+}
+
+/**
+ * 监听滚动容器的用户真实手指拖拽（`DragInteraction.Start`），开始拖动时失焦并收起软键盘；
+ * 程序化滚动（过滤结果重置、回顶等）不会触发，避免打断输入。
+ */
+@Composable
+internal fun DismissKeyboardOnDrag(
+    interactionSource: androidx.compose.foundation.interaction.InteractionSource,
+    enabled: Boolean = true,
+) {
+    if (!enabled) return
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(interactionSource) {
+        interactionSource.interactions.collect { interaction ->
+            if (interaction is androidx.compose.foundation.interaction.DragInteraction.Start) {
+                focusManager.clearFocus(force = true)
+                keyboard?.hide()
+            }
+        }
+    }
+}
+
+/**
+ * 内联搜索栏展开后的一次性自动获焦辅助：
+ * 仅在用户主动点开搜索（[pendingFocus] == true）且展开动画稳定后请求焦点并立刻消费标志，
+ * 避免失焦收起键盘后切底栏再返回、或配置变更重建时再次强行拉起焦点与软键盘。
+ */
+@Composable
+internal fun androidx.compose.animation.AnimatedVisibilityScope.FocusOnOpen(
+    active: Boolean,
+    pendingFocus: Boolean,
+    focusRequester: androidx.compose.ui.focus.FocusRequester,
+    onFocusConsumed: () -> Unit,
+) {
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(active, pendingFocus) {
+        if (active && pendingFocus) {
+            androidx.compose.runtime.snapshotFlow {
+                transition.currentState == androidx.compose.animation.EnterExitState.Visible &&
+                    transition.targetState == androidx.compose.animation.EnterExitState.Visible &&
+                    !transition.isRunning
+            }.first { it }
+            androidx.compose.runtime.withFrameNanos { }
+            onFocusConsumed()
+            if (active && lifecycleOwner.lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED) {
+                focusRequester.requestFocus()
+            }
+        }
+    }
 }

@@ -57,7 +57,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.snapshotFlow
 import io.candy.tick.ui.common.CandyTextField
 import io.candy.tick.ui.common.InputLimits
 import io.candy.tick.ui.common.TextFieldActionButton
@@ -98,11 +97,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.candy.tick.CandyTickApp
+import io.candy.tick.ui.common.FocusOnOpen
 import io.candy.tick.R
 import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.data.store.StoreSystemAppPolicy
@@ -240,11 +238,11 @@ fun StoreUpdatesScreen(
             listStates[pagerState.currentPage].scrollToTop(motionEnabled)
         }
     }
-    val lifecycleOwner = LocalLifecycleOwner.current
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val searchFocus = remember { FocusRequester() }
     var showSearch by rememberSaveable { mutableStateOf(false) }
+    var pendingSearchFocus by rememberSaveable { mutableStateOf(false) }
     val currentTab = StoreFilterTab.entries[pagerState.currentPage]
     val searchAllowed = currentTab == StoreFilterTab.ALL_INSTALLED &&
         (state.allInstalled.isNotEmpty() || showSearch)
@@ -255,6 +253,7 @@ fun StoreUpdatesScreen(
         focusManager.clearFocus(force = true)
         keyboard?.hide()
         query = ""
+        pendingSearchFocus = false
         showSearch = false
     }
     LaunchedEffect(currentTab) {
@@ -373,7 +372,14 @@ fun StoreUpdatesScreen(
                 }
                 when (primaryTopAction) {
                     "search" -> PressIconButton(
-                        onClick = { if (showSearch) closeSearch() else showSearch = true },
+                        onClick = {
+                            if (showSearch) {
+                                closeSearch()
+                            } else {
+                                pendingSearchFocus = true
+                                showSearch = true
+                            }
+                        },
                         contentDescription = stringResource(if (showSearch) R.string.close_search else R.string.action_search),
                         containerColor = Color.Unspecified,
                         outlined = true,
@@ -496,19 +502,12 @@ fun StoreUpdatesScreen(
                                 .focusRequester(searchFocus)
                                 .padding(horizontal = 16.dp, vertical = 6.dp),
                         )
-                        LaunchedEffect(searchActive) {
-                            if (searchActive) {
-                                snapshotFlow {
-                                    transition.currentState == androidx.compose.animation.EnterExitState.Visible &&
-                                        transition.targetState == androidx.compose.animation.EnterExitState.Visible &&
-                                        !transition.isRunning
-                                }.first { it }
-                                androidx.compose.runtime.withFrameNanos { }
-                                if (searchActive && lifecycleOwner.lifecycle.currentState == Lifecycle.State.RESUMED) {
-                                    searchFocus.requestFocus()
-                                }
-                            }
-                        }
+                        FocusOnOpen(
+                            active = searchActive,
+                            pendingFocus = pendingSearchFocus,
+                            focusRequester = searchFocus,
+                            onFocusConsumed = { pendingSearchFocus = false },
+                        )
                     }
                     BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         // 在 CandyPullToRefresh 外层锁定稳定视口高度：下拉时上方状态卡与下方居中空态 1:1 刚体同步位移，
@@ -573,6 +572,10 @@ fun StoreUpdatesScreen(
                             val skeletonPulse = if (initialScanPending && showInitialSkeleton) {
                                 rememberSkeletonPulseState(motionEnabled)
                             } else null
+                            io.candy.tick.ui.common.DismissKeyboardOnDrag(
+                                interactionSource = pageListState.interactionSource,
+                                enabled = showSearch,
+                            )
                             LazyColumn(
                                 state = pageListState,
                                 overscrollEffect = null,

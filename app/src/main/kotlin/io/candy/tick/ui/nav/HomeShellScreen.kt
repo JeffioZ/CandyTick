@@ -145,6 +145,8 @@ internal fun HomeShellScreen(
 
     val motion = rememberMotionEnabled()
     val density = LocalDensity.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     var measuredBarHeight by remember { mutableStateOf(BottomNavHeight) }
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
 
@@ -157,6 +159,8 @@ internal fun HomeShellScreen(
                 HomeNavTab.SETTINGS -> settingsReselect++
             }
         } else {
+            focusManager.clearFocus(force = true)
+            keyboard?.hide()
             selectedTab = tab
         }
     }
@@ -171,7 +175,14 @@ internal fun HomeShellScreen(
             }
         }
 
-        val effectiveBottomPadding: Dp = if (useRail || imeVisible) 0.dp else measuredBarHeight
+        val overlayActive = io.candy.tick.ui.common.CandySheetTracker.activeCount > 0
+        var showBottomBar by remember { mutableStateOf(!imeVisible) }
+        LaunchedEffect(imeVisible, overlayActive) {
+            if (!overlayActive) {
+                showBottomBar = !imeVisible
+            }
+        }
+        val effectiveBottomPadding: Dp = if (useRail || !showBottomBar) 0.dp else measuredBarHeight
 
         @Composable
         fun TabContent(modifier: Modifier = Modifier) {
@@ -241,7 +252,7 @@ internal fun HomeShellScreen(
             Box(modifier = Modifier.fillMaxSize()) {
                 TabContent(modifier = Modifier.fillMaxSize())
                 AnimatedVisibility(
-                    visible = !imeVisible,
+                    visible = showBottomBar,
                     enter = if (motion) {
                         slideInVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) { it } +
                             fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate))

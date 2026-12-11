@@ -1,22 +1,39 @@
 package io.candy.tick.ui.common
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,16 +47,34 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import io.candy.tick.R
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.DarkWindowDimming
 import io.candy.tick.ui.theme.LightWindowDimming
 import io.candy.tick.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.squircle.squircleBorder
@@ -325,6 +360,30 @@ private fun rememberOverlayOccupancyRelease(
 }
 
 /**
+ * 弹层显隐切换时统一清焦点并收起软键盘：
+ * - 打开时（false → true）：清掉底层页面输入框焦点，避免弹窗/抽屉被残留键盘顶起；
+ * - 关闭时（true → false）：清掉浮层内部输入框焦点，避免退场动画期间键盘悬空；
+ * - 初始挂载为 `show = false` 时不触发，避免干扰页面正常输入。
+ */
+@Composable
+private fun DismissKeyboardOnOverlayToggle(show: Boolean) {
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    var wasShown by remember { mutableStateOf(false) }
+    LaunchedEffect(show) {
+        if (show) {
+            wasShown = true
+            focusManager.clearFocus(force = true)
+            keyboard?.hide()
+        } else if (wasShown) {
+            wasShown = false
+            focusManager.clearFocus(force = true)
+            keyboard?.hide()
+        }
+    }
+}
+
+/**
  * 全应用轻量浮层弹窗统一封装（基于 miuix-ui 0.9.5-rc06 `OverlayDialog`）：
  * - 统一采用 L3 实底表面（`surfaceContainerHighest`）+ 色板冷墨遮罩（`DarkWindowDimming` / `LightWindowDimming`）；
  * - 自动纳入 [CandySheetTracker] 占位计数，避免与全局 `UpdateSheet` 并发叠层。
@@ -341,6 +400,7 @@ internal fun CandyDialog(
     content: @Composable () -> Unit,
 ) {
     val releaseOccupancy = rememberOverlayOccupancyRelease(show, trackOccupancy)
+    DismissKeyboardOnOverlayToggle(show)
     val scheme = MiuixTheme.colorScheme
     val dark = LocalDarkTheme.current
     OverlayDialog(
@@ -378,6 +438,7 @@ internal fun CandySheet(
     content: @Composable () -> Unit,
 ) {
     val releaseOccupancy = rememberOverlayOccupancyRelease(show, trackOccupancy)
+    DismissKeyboardOnOverlayToggle(show)
     if (toastClearance > 0.dp) {
         val clearanceToken = remember { Any() }
         DisposableEffect(show, toastClearance) {
@@ -417,6 +478,146 @@ internal fun CandySheet(
                 .imePadding(),
         ) {
             content()
+        }
+    }
+}
+
+/** 排序底部弹层单选项模型，供订阅列表排序与商店已安装排序共用。 */
+internal data class SortSheetOption<T>(
+    val value: T,
+    val title: String,
+    val summary: String,
+    val ascending: Boolean,
+)
+
+/**
+ * 全应用统一的排序底部弹层（基于 [CandySheet] 贴边抽屉 + [SheetCard] 描边卡片 + Miuix 原生 [top.yukonga.miuix.kmp.basic.BasicComponent]）：
+ * 消除订阅页与商店页排序弹层的重复实现，保证选中态、方向箭头旋转、无障碍语义与卡片风格完全一致。
+ */
+@Composable
+internal fun <T> CandySortSheet(
+    show: Boolean,
+    title: String,
+    options: List<SortSheetOption<T>>,
+    selectedValue: T,
+    directionHint: String,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+    onDismissFinished: (() -> Unit)? = null,
+) {
+    val scroll = rememberScrollState()
+    val motionEnabled = rememberMotionEnabled()
+    LaunchedEffect(show) {
+        if (show) scroll.scrollTo(0)
+    }
+    CandySheet(
+        show = show,
+        title = title,
+        onDismissRequest = onDismiss,
+        onDismissFinished = onDismissFinished,
+    ) {
+        val scheme = MiuixTheme.colorScheme
+        val selectedFill = sheetSelectedRowColor()
+        val selectedAccent = sheetSelectedAccentColor()
+        val dividerColor = sheetDividerColor()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp)
+                .heightIn(max = LocalWindowInfo.current.containerDpSize.height * 0.65f)
+                .verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SheetCard {
+                options.forEachIndexed { index, option ->
+                    val isCurrent = option.value == selectedValue
+                    val direction = stringResource(
+                        if (option.ascending) R.string.sort_ascending else R.string.sort_descending,
+                    )
+                    val reverseAction = stringResource(
+                        if (option.ascending) R.string.sort_use_descending else R.string.sort_use_ascending,
+                    )
+                    val rowBg by animateColorAsState(
+                        targetValue = if (isCurrent) selectedFill else selectedFill.copy(alpha = 0f),
+                        animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
+                        label = "sortRowBg",
+                    )
+                    val titleColor by animateColorAsState(
+                        targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
+                        animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
+                        label = "sortTitleColor",
+                    )
+                    BasicComponent(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .background(rowBg)
+                            .semantics(mergeDescendants = true) {
+                                selected = isCurrent
+                                if (isCurrent) {
+                                    stateDescription = direction
+                                    onClick(label = reverseAction, action = null)
+                                }
+                            },
+                        title = option.title,
+                        titleColor = BasicComponentDefaults.titleColor(color = titleColor),
+                        summary = option.summary,
+                        endActions = {
+                            var lastAscending by remember { mutableStateOf(option.ascending) }
+                            SideEffect { if (isCurrent) lastAscending = option.ascending }
+                            AnimatedVisibility(
+                                visible = isCurrent,
+                                enter = if (motionEnabled) {
+                                    fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
+                                        scaleIn(
+                                            tween(Motion.MICRO, easing = Motion.Decelerate),
+                                            initialScale = 0.85f,
+                                        )
+                                } else EnterTransition.None,
+                                exit = if (motionEnabled) {
+                                    fadeOut(tween(Motion.PRESS)) +
+                                        scaleOut(tween(Motion.PRESS), targetScale = 0.85f)
+                                } else ExitTransition.None,
+                            ) {
+                                val arrowRotation = animateFloatAsState(
+                                    targetValue = if (lastAscending) 90f else -90f,
+                                    animationSpec = if (motionEnabled) {
+                                        tween(durationMillis = Motion.PANEL, easing = Motion.Decelerate)
+                                    } else snap(),
+                                    label = "sortArrowRotation",
+                                )
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_back),
+                                    contentDescription = null,
+                                    tint = selectedAccent,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .graphicsLayer { rotationZ = arrowRotation.value },
+                                )
+                            }
+                        },
+                        onClick = { onSelect(option.value) },
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                    if (index < options.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = CandyStroke.Hairline,
+                            color = dividerColor,
+                        )
+                    }
+                }
+            }
+            Text(
+                text = directionHint,
+                style = MiuixTheme.textStyles.footnote1,
+                color = scheme.onSurfaceContainerVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

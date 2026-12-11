@@ -111,7 +111,7 @@ internal fun SettingRow(
                     Text(
                         text = value,
                         style = if (valueMonospace) MonoTokenStyle else MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onBackgroundVariant,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantActions,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -135,7 +135,7 @@ internal fun SettingRow(
                 value != null -> Text(
                     text = value,
                     style = if (valueMonospace) MonoTokenStyle else MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onBackgroundVariant,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantActions,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

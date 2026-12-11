@@ -98,7 +98,6 @@ internal fun StoreMoreSheet(
     onDismiss: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val groupBg = sheetCardColor()
 
     // 退场动画期间保留最后一次展开时的快照，防止点击批量操作后列表瞬间清空导致浮层高度塌缩
     val liveSnapshot = StoreMoreSnapshot(
@@ -118,10 +117,7 @@ internal fun StoreMoreSheet(
         onDismissRequest = onDismiss,
     ) {
         if (showSkipAll) {
-            top.yukonga.miuix.kmp.basic.Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(color = groupBg),
-            ) {
+            io.candy.tick.ui.common.SheetCard {
                 StoreSheetActionRow(
                     icon = R.drawable.ic_hide,
                     title = stringResource(R.string.store_skip_all),
@@ -775,119 +771,27 @@ internal fun StoreInstalledSortSheet(
     onSelect: (io.candy.tick.data.model.InstalledAppSortMode) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val motionEnabled = rememberMotionEnabled()
-    val scroll = rememberScrollState()
-    LaunchedEffect(show) {
-        if (show) scroll.scrollTo(0)
+    val options = installedSortOptions.map { (optionMode, titleRes) ->
+        val effectiveAscending = if (mode == optionMode) ascending else optionMode.defaultAscending
+        io.candy.tick.ui.common.SortSheetOption(
+            value = optionMode,
+            title = stringResource(titleRes),
+            summary = installedSortSummary(optionMode, effectiveAscending),
+            ascending = effectiveAscending,
+        )
     }
-    io.candy.tick.ui.common.CandyDialog(
+    io.candy.tick.ui.common.CandySortSheet(
         show = show,
         title = stringResource(R.string.sort_title),
-        onDismissRequest = onDismiss,
-    ) {
-        val scheme = MiuixTheme.colorScheme
-        val selectedFill = io.candy.tick.ui.common.sheetSelectedRowColor()
-        val selectedAccent = io.candy.tick.ui.common.sheetSelectedAccentColor()
-        val cardBg = io.candy.tick.ui.common.sheetCardColor()
-        val dividerColor = io.candy.tick.ui.common.sheetDividerColor()
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.65f)
-                .verticalScroll(scroll),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            top.yukonga.miuix.kmp.basic.Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(color = cardBg),
-            ) {
-                installedSortOptions.forEachIndexed { index, (optionMode, titleRes) ->
-                    val isCurrent = mode == optionMode
-                    val effectiveAscending = if (isCurrent) ascending else optionMode.defaultAscending
-                    val direction = stringResource(if (effectiveAscending) R.string.sort_ascending else R.string.sort_descending)
-                    val reverseAction = stringResource(if (effectiveAscending) R.string.sort_use_descending else R.string.sort_use_ascending)
-                    val rowBg by androidx.compose.animation.animateColorAsState(
-                        targetValue = if (isCurrent) selectedFill else selectedFill.copy(alpha = 0f),
-                        animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
-                        label = "storeSortRowBg",
-                    )
-                    val titleColor by androidx.compose.animation.animateColorAsState(
-                        targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
-                        animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
-                        label = "storeSortTitleColor",
-                    )
-                    top.yukonga.miuix.kmp.basic.BasicComponent(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .background(rowBg)
-                            .semantics(mergeDescendants = true) {
-                                selected = isCurrent
-                                if (isCurrent) {
-                                    stateDescription = direction
-                                    onClick(label = reverseAction, action = null)
-                                }
-                            },
-                        title = stringResource(titleRes),
-                        titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(color = titleColor),
-                        summary = installedSortSummary(optionMode, effectiveAscending),
-                        endActions = {
-                            var lastAscending by remember { mutableStateOf(effectiveAscending) }
-                            androidx.compose.runtime.SideEffect { if (isCurrent) lastAscending = effectiveAscending }
-                            AnimatedVisibility(
-                                visible = isCurrent,
-                                enter = if (motionEnabled) {
-                                    fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
-                                        scaleIn(tween(Motion.MICRO, easing = Motion.Decelerate), initialScale = 0.85f)
-                                } else EnterTransition.None,
-                                exit = if (motionEnabled) {
-                                    fadeOut(tween(Motion.PRESS)) +
-                                        androidx.compose.animation.scaleOut(tween(Motion.PRESS), targetScale = 0.85f)
-                                } else ExitTransition.None,
-                            ) {
-                                val arrowRotation = androidx.compose.animation.core.animateFloatAsState(
-                                    targetValue = if (lastAscending) 90f else -90f,
-                                    animationSpec = if (motionEnabled) {
-                                        tween(durationMillis = Motion.PANEL, easing = Motion.Decelerate)
-                                    } else snap(),
-                                    label = "storeSortArrowRotation",
-                                )
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_back),
-                                    contentDescription = null,
-                                    tint = selectedAccent,
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .graphicsLayer { rotationZ = arrowRotation.value },
-                                )
-                            }
-                        },
-                        onClick = { onSelect(optionMode) },
-                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    )
-                    if (index < installedSortOptions.lastIndex) {
-                        top.yukonga.miuix.kmp.basic.HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            thickness = CandyStroke.Hairline,
-                            color = dividerColor,
-                        )
-                    }
-                }
-            }
-            Text(
-                text = stringResource(R.string.sort_direction_hint),
-                style = MiuixTheme.textStyles.footnote1,
-                color = scheme.onSurfaceContainerVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-        }
-    }
+        options = options,
+        selectedValue = mode,
+        directionHint = stringResource(R.string.sort_direction_hint),
+        onSelect = onSelect,
+        onDismiss = onDismiss,
+    )
 }
 
-/** 商店「已安装」筛选弹层：与排序弹层同构（全量竖排 + 副标题说明 + 右侧精确数量 + 零横滑裁切）。 */
+/** 商店「已安装」筛选弹层：与排序弹层同构（贴边抽屉 + 描边分组卡片 + 全量竖排 + 副标题说明 + 右侧精确数量）。 */
 @Composable
 internal fun StoreInstalledFilterSheet(
     show: Boolean,
@@ -912,24 +816,22 @@ internal fun StoreInstalledFilterSheet(
             add(Triple(AllInstalledFilter.HEADLESS, R.string.store_filter_headless to R.string.store_filter_headless_desc, headlessCount))
         }
     }
-    io.candy.tick.ui.common.CandyDialog(
+    CandySheet(
         show = show,
         title = stringResource(R.string.store_filter_title),
         onDismissRequest = onDismiss,
     ) {
         val scheme = MiuixTheme.colorScheme
-        val cardBg = io.candy.tick.ui.common.sheetCardColor()
-        val dividerColor = io.candy.tick.ui.common.sheetDividerColor()
+        val dividerColor = sheetDividerColor()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp)
                 .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.65f)
                 .verticalScroll(scroll),
         ) {
-            top.yukonga.miuix.kmp.basic.Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(color = cardBg),
-            ) {
+            io.candy.tick.ui.common.SheetCard {
                 entries.forEachIndexed { index, (filter, resPair, count) ->
                     val isCurrent = filter == selected
                     top.yukonga.miuix.kmp.preference.RadioButtonPreference(

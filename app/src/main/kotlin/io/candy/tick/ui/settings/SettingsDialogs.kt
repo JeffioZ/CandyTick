@@ -139,17 +139,13 @@ internal fun CacheCleanupSheet(
         onDismissRequest = { if (!state.cleaning) onDismiss() },
     ) {
         val hasCache = !state.scanning && state.totalBytes > 0L
-        val cardBg = io.candy.tick.ui.common.sheetCardColor()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            top.yukonga.miuix.kmp.basic.Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(color = cardBg),
-            ) {
+            io.candy.tick.ui.common.SheetCard {
                 CacheCategoryRow(
                     iconRes = R.drawable.ic_package,
                     title = stringResource(R.string.settings_cache_apk),
@@ -299,7 +295,6 @@ internal fun ActionGridSheet(
         onDismissRequest = onDismiss,
     ) {
         val scheme = MiuixTheme.colorScheme
-        val groupBg = io.candy.tick.ui.common.sheetCardColor()
         val dividerColor = io.candy.tick.ui.common.sheetDividerColor()
         Column(
             modifier = Modifier
@@ -307,10 +302,7 @@ internal fun ActionGridSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            top.yukonga.miuix.kmp.basic.Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(color = groupBg),
-            ) {
+            io.candy.tick.ui.common.SheetCard {
                 actions.forEachIndexed { index, item ->
                     top.yukonga.miuix.kmp.basic.BasicComponent(
                         modifier = Modifier.fillMaxWidth(),
