@@ -4,11 +4,17 @@ import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -22,13 +28,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -37,14 +44,40 @@ import io.candy.tick.R
 import io.candy.tick.data.model.SyncStatus
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.pow
 
 /** 短抖动不点亮；与下拉刷新头的最短驻留共用同一档时长 */
 private val BusyRevealDelayMillis = Motion.PROGRESS.toLong()
+private const val LoadingDotsCycleMillis = 950
+private const val LoadingDotsAlphaFloor = 0.28f
+
+/** 关闭系统动画时的固定阶梯透明度（顺时针 TL / TR / BR / BL），避免四点等亮被误读为网格菜单图标 */
+private val StaticDotAlphas = floatArrayOf(0.64f, 0.28f, 0.42f, 1.0f)
+
+/** C1 连续的 A/B 折中亮度曲线：18% 平滑亮起 + 82% 柔和拖尾衰减 */
+private fun hybridDotIntensity(distance: Float): Float {
+    val decaySpan = 0.82f
+    return if (distance <= decaySpan) {
+        val t = distance / decaySpan
+        val wave = 0.5f + 0.5f * cos(t * PI).toFloat()
+        wave.coerceAtLeast(0f).pow(1.35f)
+    } else {
+        val t = (distance - decaySpan) / (1f - decaySpan)
+        0.5f - 0.5f * cos(t * PI).toFloat()
+    }
+}
 
 /**
- * 轻量加载指示器：统一委托 Miuix 原生 [InfiniteProgressIndicator]（HyperOS 标志性轨道旋点，零自绘 Canvas）。
+ * 2×2 四点顺时针流光加载指示器（纯亮度调制，无位移/缩放抖动）。
+ *
+ * 尺寸口径：
+ * - `12.dp`：紧凑行内（`footnote2` / 卡片副文 / 翻译胶囊）
+ * - `13.dp`：`SyncDots` 顶栏槽位（视觉外框精确对齐 `16.dp` Phosphor 勾叉圆圈的 `13.dp` 实际外径）
+ * - `14.dp`（默认）：按钮内联（对齐 `18.dp` 按钮图标墨量）、标准行内与 `16.dp` 行高槽位
+ * - `18.dp`：独立等待位点（分页底栏、弹窗/整页居中加载）
  *
  * Pass a null description when adjacent text already describes the operation.
  */
@@ -52,16 +85,45 @@ private val BusyRevealDelayMillis = Motion.PROGRESS.toLong()
 fun LoadingDots(
     modifier: Modifier = Modifier,
     color: Color = MiuixTheme.colorScheme.primaryVariant,
-    size: Dp = 16.dp,
+    size: Dp = 14.dp,
     contentDescription: String? = stringResource(R.string.loading),
 ) {
-    InfiniteProgressIndicator(
-        modifier = modifier.statusSemantics(contentDescription, busy = true),
-        color = color,
-        size = size,
-        strokeWidth = (size * 0.12f).coerceAtLeast(1.5.dp),
-        orbitingDotSize = (size * 0.18f).coerceAtLeast(2.dp),
-    )
+    val phase = if (rememberMotionEnabled()) {
+        rememberInfiniteTransition(label = "loadingDots").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(LoadingDotsCycleMillis, easing = LinearEasing)),
+            label = "chase",
+        )
+    } else null
+    Canvas(
+        modifier = modifier
+            .statusSemantics(contentDescription, busy = true)
+            .size(size),
+    ) {
+        val fraction = phase?.value
+        val box = this.size.minDimension
+        val diameter = box * 0.42f
+        val gap = box * 0.16f
+        val radius = diameter / 2f
+        val offset = (diameter + gap) / 2f
+        repeat(4) { index ->
+            val alpha = if (fraction == null) {
+                StaticDotAlphas[index]
+            } else {
+                val distance = ((fraction - index * 0.25f) % 1f + 1f) % 1f
+                LoadingDotsAlphaFloor + (1f - LoadingDotsAlphaFloor) * hybridDotIntensity(distance)
+            }
+            val cx = center.x + if (index == 1 || index == 2) offset else -offset
+            val cy = center.y + if (index == 2 || index == 3) offset else -offset
+            drawCircle(
+                color = color,
+                radius = radius,
+                center = Offset(cx, cy),
+                alpha = alpha,
+            )
+        }
+    }
 }
 
 private fun Modifier.statusSemantics(label: String?, busy: Boolean): Modifier =

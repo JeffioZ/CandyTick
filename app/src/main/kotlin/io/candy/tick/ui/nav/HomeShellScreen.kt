@@ -2,11 +2,14 @@ package io.candy.tick.ui.nav
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
@@ -237,7 +240,22 @@ internal fun HomeShellScreen(
         } else {
             Box(modifier = Modifier.fillMaxSize()) {
                 TabContent(modifier = Modifier.fillMaxSize())
-                if (!imeVisible) {
+                AnimatedVisibility(
+                    visible = !imeVisible,
+                    enter = if (motion) {
+                        slideInVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) { it } +
+                            fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate))
+                    } else {
+                        EnterTransition.None
+                    },
+                    exit = if (motion) {
+                        slideOutVertically(tween(Motion.MICRO)) { it } +
+                            fadeOut(tween(Motion.PRESS))
+                    } else {
+                        ExitTransition.None
+                    },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
                     NativeBottomNavigationBar(
                         selected = selectedTab,
                         showStoreTab = storeEnabled,
@@ -247,7 +265,6 @@ internal fun HomeShellScreen(
                             val dp = with(density) { px.toDp() }
                             if (dp > 0.dp) measuredBarHeight = dp
                         },
-                        modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
             }
