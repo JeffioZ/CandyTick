@@ -2,19 +2,16 @@ package io.candy.tick.ui.detail
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -31,7 +28,8 @@ import io.candy.tick.ui.common.AppIconImage
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PressIconButton
 import io.candy.tick.ui.common.rememberMotionEnabled
-import io.candy.tick.ui.common.rememberRowPressTint
+import androidx.compose.foundation.LocalIndication
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -59,15 +57,11 @@ internal fun AppLinkRow(
     val scheme = MiuixTheme.colorScheme
     val motionEnabled = rememberMotionEnabled()
     val duration = if (motionEnabled) Motion.PHASE else 0
-    val surface by animateColorAsState(
-        if (suggested) scheme.tertiaryContainer else scheme.surfaceContainerHigh,
-        if (motionEnabled) tween(Motion.MICRO) else androidx.compose.animation.core.snap(),
-        label = "linkedAppSurface",
-    )
-    val (source, tint) = rememberRowPressTint(surface)
+    val surface = if (suggested) scheme.tertiaryContainer else scheme.surfaceContainerHigh
+    val indication = LocalIndication.current
     val rowAction = if (onClick == null) Modifier else Modifier.clickable(
-        interactionSource = source,
-        indication = null,
+        interactionSource = null,
+        indication = indication,
         role = Role.Button,
         onClick = onClick,
     )
@@ -84,7 +78,8 @@ internal fun AppLinkRow(
     }
     Row(
         // 圆角同卡内其他色块（版本卡标题行、APK 行、首页展开行）：CandyRadius.Inner (10dp)
-        modifier.fillMaxWidth().clip(RoundedCornerShape(io.candy.tick.ui.theme.CandyRadius.Inner)).background(tint)
+        modifier.fillMaxWidth()
+            .squircleSurface(color = surface, cornerRadius = io.candy.tick.ui.theme.CandyRadius.Inner)
             .then(rowAction).heightIn(min = LinkActionSize),
         verticalAlignment = Alignment.CenterVertically,
     ) {

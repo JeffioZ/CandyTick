@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.pager.PagerState
+import top.yukonga.miuix.kmp.utils.springAnimateToPage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -27,7 +28,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * HorizontalPager 跨页签切换控制器：
- * - 相邻页签切换（distance <= 1）走正常 `animateScrollToPage`；
+ * - 相邻页签切换（distance <= 1）走 miuix 原生 `springAnimateToPage`；
  * - 跨中间页签切换（distance > 1）走错峰淡出淡入（Fade-through）：顶栏滑块立即平滑滑动，
  *   旧页先快退淡出、隐身切换至目标页后再轻淡入并同向微移 12dp 落位，避免硬切闪烁或中间页一闪而过；
  * - 用户手指拖拽介入时立即中止跨页动画并归位。
@@ -125,10 +126,7 @@ internal class PagerTabJumpController(
             jumpTargetPage = targetIndex
             animatedPage = targetIndex
             jumpJob = scope.launch {
-                pagerState.animateScrollToPage(
-                    page = targetIndex,
-                    animationSpec = tween(Motion.PANEL, easing = Motion.Decelerate),
-                )
+                pagerState.springAnimateToPage(targetIndex)
             }
         }
     }

@@ -24,7 +24,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +41,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -617,10 +619,9 @@ private fun ReadmeSubDocHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // 左侧主色实底胶囊按钮：外层补足 ≥48dp 触控热区，内层胶囊自绘按压染色防直角灰条泄漏
-            val (backPressSrc, backPressBg) = io.candy.tick.ui.common.rememberRowPressTint(
-                surface = scheme.primaryContainer,
-            )
+            // 左侧主色实底胶囊按钮：外层补足 ≥48dp 触控热区，内层胶囊使用全局 MiuixIndication
+            val backPressSrc = remember { MutableInteractionSource() }
+            val indication = LocalIndication.current
             Box(
                 modifier = Modifier
                     .heightIn(min = 48.dp)
@@ -634,8 +635,9 @@ private fun ReadmeSubDocHeader(
             ) {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(CandyRadius.Pill))
-                        .background(backPressBg)
+                        .clip(CircleShape)
+                        .background(scheme.primaryContainer)
+                        .indication(backPressSrc, indication)
                         .padding(start = 8.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -664,14 +666,12 @@ private fun ReadmeSubDocHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            // 右侧次级外链图标按钮（48dp 触控热区）
+            // 右侧次级外链图标按钮（原生 48dp IconButton）
             if (githubUrl != null) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .clickable { onOpenOnGitHub(githubUrl) },
-                    contentAlignment = Alignment.Center,
+                top.yukonga.miuix.kmp.basic.IconButton(
+                    onClick = { onOpenOnGitHub(githubUrl) },
+                    minWidth = 48.dp,
+                    minHeight = 48.dp,
                 ) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_external_link),
@@ -682,12 +682,7 @@ private fun ReadmeSubDocHeader(
                 }
             }
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(CandyStroke.Hairline)
-                .background(scheme.dividerLine),
-        )
+        top.yukonga.miuix.kmp.basic.HorizontalDivider(thickness = CandyStroke.Hairline)
     }
 }
 
@@ -1006,12 +1001,7 @@ private fun ReadmeDocumentCard(
                                 .padding(horizontal = 16.dp)
                                 .padding(bottom = 8.dp),
                         )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(CandyStroke.Hairline)
-                                .background(scheme.dividerLine),
-                        )
+                        top.yukonga.miuix.kmp.basic.HorizontalDivider(thickness = CandyStroke.Hairline)
                     }
                 }
             }
@@ -1053,12 +1043,7 @@ private fun ReadmeDocumentCard(
                             )
                         }
                     }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(CandyStroke.Hairline)
-                            .background(scheme.dividerLine),
-                    )
+                    top.yukonga.miuix.kmp.basic.HorizontalDivider(thickness = CandyStroke.Hairline)
                 }
             }
 

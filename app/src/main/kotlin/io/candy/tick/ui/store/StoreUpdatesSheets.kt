@@ -4,25 +4,16 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,7 +32,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,7 +46,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -75,7 +64,6 @@ import io.candy.tick.ui.common.PressableCard
 import io.candy.tick.ui.common.refreshRotation
 import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.common.rememberMotionEnabled
-import io.candy.tick.ui.common.rememberRowPressTint
 import io.candy.tick.ui.common.sheetCardBorderColor
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
@@ -89,6 +77,9 @@ import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private data class StoreMoreSnapshot(
@@ -178,8 +169,7 @@ internal fun StoreCheckSummaryCard(
     progressFlow: kotlinx.coroutines.flow.StateFlow<StoreCheckProgress?>,
     onDetails: () -> Unit,
     initialScanning: Boolean = false,
-    trailingActionKey: Any = "info",
-    trailingAction: (@Composable (enabled: Boolean) -> Unit)? = null,
+    trailingAction: (@Composable () -> Unit)? = null,
 ) {
     val progress by progressFlow.collectAsStateWithLifecycle()
     val scheme = MiuixTheme.colorScheme
@@ -201,9 +191,11 @@ internal fun StoreCheckSummaryCard(
         )
         else -> stringResource(R.string.store_check_complete)
     }
-    val titleMode = if (available > 0) "available" else staticTitle.orEmpty()
-    var lastAvailable by remember { mutableIntStateOf(available.coerceAtLeast(1)) }
-    androidx.compose.runtime.SideEffect { if (available > 0) lastAvailable = available }
+    val titleText = if (available > 0) {
+        stringResource(R.string.store_available_count, available)
+    } else {
+        staticTitle.orEmpty()
+    }
     val subtitle = when {
         checking -> storeCheckProgressLabel(displayedProgress)
         available > 0 && pending > 0 -> pluralStringResource(R.plurals.store_pending_candidate_count, pending, pending)
@@ -230,180 +222,95 @@ internal fun StoreCheckSummaryCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AnimatedContent(
-                        targetState = titleMode,
+                    Text(
+                        text = titleText,
                         modifier = Modifier.fillMaxWidth(),
-                        transitionSpec = { statusTextTransition(motion) },
-                        label = "storeSummaryTitle",
-                    ) { shownMode ->
-                        if (shownMode == "available") {
-                            val sentinel = 987654321
-                            val locale = androidx.compose.ui.platform.LocalLocale.current.platformLocale
-                            val template = stringResource(R.string.store_available_count, sentinel)
-                            val marker = String.format(locale, "%d", sentinel)
-                            val markerIdx = template.indexOf(marker)
-                            if (markerIdx >= 0) {
-                                val prefix = template.substring(0, markerIdx)
-                                val suffix = template.substring(markerIdx + marker.length)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    if (prefix.isNotEmpty()) {
-                                        Text(
-                                            text = prefix,
-                                            style = titleStyle,
-                                            color = scheme.onSurfaceContainer,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    }
-                                    AnimatedContent(
-                                        targetState = lastAvailable,
-                                        transitionSpec = {
-                                            if (motion) {
-                                                val dir = if (targetState >= initialState) 1 else -1
-                                                (fadeIn(tween(Motion.MICRO)) + slideInVertically(tween(Motion.MICRO, easing = Motion.Decelerate)) { dir * it / 4 }) togetherWith
-                                                    (fadeOut(tween(Motion.PRESS)) + slideOutVertically(tween(Motion.PRESS)) { -dir * it / 4 })
-                                            } else {
-                                                EnterTransition.None togetherWith ExitTransition.None
-                                            }.using(
-                                                SizeTransform(clip = false) { _, _ ->
-                                                    if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else snap()
-                                                },
-                                            )
-                                        },
-                                        label = "storeSummaryCount",
-                                    ) { shownCount ->
-                                        Text(
-                                            text = String.format(locale, "%d", shownCount),
-                                            style = titleStyle,
-                                            color = scheme.onSurfaceContainer,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    }
-                                    if (suffix.isNotEmpty()) {
-                                        Text(
-                                            text = suffix,
-                                            style = titleStyle,
-                                            color = scheme.onSurfaceContainer,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            } else {
-                                Text(
-                                    text = stringResource(R.string.store_available_count, lastAvailable),
-                                    modifier = Modifier.fillMaxWidth(),
-                                    style = titleStyle,
-                                    color = scheme.onSurfaceContainer,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        } else {
-                            Text(
-                                shownMode,
-                                modifier = Modifier.fillMaxWidth(),
-                                style = titleStyle,
-                                color = scheme.onSurfaceContainer,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    AnimatedContent(
-                        targetState = checking to subtitle,
-                        contentKey = { (isChecking, text) -> if (isChecking) "checking" else text },
+                        style = titleStyle,
+                        color = scheme.onSurfaceContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitle,
                         modifier = Modifier.fillMaxWidth(),
-                        transitionSpec = { statusTextTransition(motion) },
-                        label = "storeSummarySubtitle",
-                    ) { (_, shownSubtitle) ->
-                        Text(
-                            shownSubtitle,
-                            modifier = Modifier.fillMaxWidth(),
-                            style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
-                            color = scheme.onSurfaceContainerVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
+                        color = scheme.onSurfaceContainerVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (trailingAction != null) {
+                    trailingAction()
+                } else {
+                    Box(
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_info),
+                            contentDescription = null,
+                            tint = scheme.onSurfaceContainerVariant,
                         )
                     }
                 }
-                AnimatedContent(
-                    targetState = trailingActionKey to trailingAction,
-                    contentKey = { it.first },
-                    contentAlignment = Alignment.CenterEnd,
-                    transitionSpec = {
-                        if (motion) {
-                            (fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith fadeOut(tween(Motion.PRESS)))
-                                .using(SizeTransform(clip = false) { _, _ -> tween(Motion.PHASE, easing = Motion.Decelerate) })
-                        } else {
-                            (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                        }
-                    },
-                    label = "storeSummaryTrailing",
-                ) { (shownKey, action) ->
-                    val isCurrent = shownKey == trailingActionKey
-                    if (action != null) {
-                        action(isCurrent)
-                    } else {
-                        Box(
-                            modifier = Modifier.heightIn(min = 48.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_info),
-                                contentDescription = null,
-                                tint = scheme.onSurfaceContainerVariant,
-                            )
-                        }
-                    }
-                }
             }
-            val activeProgress = displayedProgress?.takeIf { checking && it.total > 0 }
-            val currentProgressRatio = activeProgress?.let { (it.completed.toFloat() / it.total).coerceIn(0f, 1f) }
-            var lastProgressRatio by remember { mutableFloatStateOf(0f) }
-            var hadDeterminateInRun by remember { mutableStateOf(false) }
-            androidx.compose.runtime.SideEffect {
-                if (currentProgressRatio != null) {
-                    lastProgressRatio = currentProgressRatio
-                    hadDeterminateInRun = true
-                } else if (checking && displayedProgress == null) {
-                    hadDeterminateInRun = false
-                }
-            }
-            val displayProgressRatio = currentProgressRatio ?: lastProgressRatio
-            androidx.compose.animation.AnimatedVisibility(
-                visible = checking,
-                enter = if (motion) fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) else EnterTransition.None,
-                exit = if (motion) fadeOut(tween(Motion.MICRO)) else ExitTransition.None,
+            StoreScanProgressBar(
+                checking = checking,
+                progress = displayedProgress,
+                motion = motion,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(start = 14.dp, end = 14.dp, bottom = 3.dp),
-                label = "storeCheckBarVisibility",
-            ) {
-                // 松手后至首家商店上报进度前的本机扫描期先走不定流动条；退场淡出期保持确定进度条不回闪
-                if (activeProgress != null || hadDeterminateInRun) {
-                    val ratio = animateFloatAsState(
-                        targetValue = displayProgressRatio,
-                        animationSpec = if (motion) tween(Motion.PROGRESS, easing = LinearEasing) else snap(),
-                        label = "storeCheckBar",
-                    )
-                    LinearProgressIndicator(
-                        progress = { ratio.value },
-                        modifier = Modifier.fillMaxWidth().height(2.dp),
-                    )
-                } else {
-                    LinearProgressIndicator(
-                        progress = null,
-                        modifier = Modifier.fillMaxWidth().height(2.dp),
-                    )
-                }
-            }
+                label = "storeCheckBar",
+            )
+        }
+    }
+}
+
+@Composable
+private fun StoreScanProgressBar(
+    checking: Boolean,
+    progress: StoreCheckProgress?,
+    motion: Boolean,
+    modifier: Modifier = Modifier,
+    label: String = "storeScanProgress",
+) {
+    val activeProgress = progress?.takeIf { checking && it.total > 0 }
+    val currentProgressRatio = activeProgress?.let { (it.completed.toFloat() / it.total).coerceIn(0f, 1f) }
+    var lastProgressRatio by remember { mutableFloatStateOf(0f) }
+    var hadDeterminateInRun by remember { mutableStateOf(false) }
+    androidx.compose.runtime.SideEffect {
+        if (currentProgressRatio != null) {
+            lastProgressRatio = currentProgressRatio
+            hadDeterminateInRun = true
+        } else if (checking && progress == null) {
+            hadDeterminateInRun = false
+        }
+    }
+    val displayProgressRatio = currentProgressRatio ?: lastProgressRatio
+    androidx.compose.animation.AnimatedVisibility(
+        visible = checking,
+        enter = if (motion) fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) else EnterTransition.None,
+        exit = if (motion) fadeOut(tween(Motion.PRESS)) else ExitTransition.None,
+        modifier = modifier,
+        label = "${label}Visibility",
+    ) {
+        if (activeProgress != null || hadDeterminateInRun) {
+            val ratio = animateFloatAsState(
+                targetValue = displayProgressRatio,
+                animationSpec = if (motion) tween(Motion.PROGRESS, easing = LinearEasing) else snap(),
+                label = label,
+            )
+            LinearProgressIndicator(
+                progress = { ratio.value },
+                modifier = Modifier.fillMaxWidth().height(2.dp),
+            )
+        } else {
+            LinearProgressIndicator(
+                progress = null,
+                modifier = Modifier.fillMaxWidth().height(2.dp),
+            )
         }
     }
 }
@@ -437,7 +344,6 @@ internal fun StoreCheckDetailsSheet(
     val scheme = MiuixTheme.colorScheme
     val semantic = LocalCandySemanticColors.current
     val motion = rememberMotionEnabled()
-    val cardShape = RoundedCornerShape(CandyRadius.Control)
     val cardBg = sheetCardColor()
     val cardBorderColor = sheetCardBorderColor()
     val dividerColor = sheetDividerColor()
@@ -445,18 +351,6 @@ internal fun StoreCheckDetailsSheet(
     val maxScrollHeight = (screenHeightDp.dp * 0.54f).coerceIn(160.dp, 460.dp)
 
     val liveProgress by progressFlow.collectAsStateWithLifecycle()
-    val activeProgress = liveProgress?.takeIf { checking && it.total > 0 }
-    val currentDetailProgressRatio = activeProgress?.let { (it.completed.toFloat() / it.total).coerceIn(0f, 1f) }
-    var lastProgressRatio by remember { mutableFloatStateOf(0f) }
-    var hadDetailDeterminateInRun by remember { mutableStateOf(false) }
-    androidx.compose.runtime.SideEffect {
-        if (currentDetailProgressRatio != null) {
-            lastProgressRatio = currentDetailProgressRatio
-            hadDetailDeterminateInRun = true
-        } else if (checking && liveProgress == null) {
-            hadDetailDeterminateInRun = false
-        }
-    }
 
     val isIncomplete = !checking && state.lastCheckComplete == false
     val isComplete = !checking && state.lastCheckComplete == true
@@ -545,9 +439,8 @@ internal fun StoreCheckDetailsSheet(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(cardShape)
-                        .background(cardBg, cardShape)
-                        .border(CandyStroke.Hairline, cardBorderColor, cardShape),
+                        .squircleSurface(color = cardBg, cornerRadius = CandyRadius.Control)
+                        .squircleBorder(width = CandyStroke.Hairline, color = cardBorderColor, cornerRadius = CandyRadius.Control),
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
@@ -560,8 +453,7 @@ internal fun StoreCheckDetailsSheet(
                             Box(
                                 modifier = Modifier
                                     .size(38.dp)
-                                    .clip(RoundedCornerShape(CandyRadius.Inner))
-                                    .background(statusBadgeBg),
+                                    .squircleBackground(color = statusBadgeBg, cornerRadius = CandyRadius.Inner),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 AnimatedContent(
@@ -614,22 +506,16 @@ internal fun StoreCheckDetailsSheet(
                                 }
                             }
                         }
-                        AnimatedVisibility(
+                        io.candy.tick.ui.common.CandyExpandableVisibility(
                             visible = isIncomplete && state.failedStores.isEmpty(),
-                            enter = if (motion) {
-                                expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
-                            } else EnterTransition.None,
-                            exit = if (motion) {
-                                shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
-                            } else ExitTransition.None,
+                            motionEnabled = motion,
+                            label = "storeCheckRetryHint",
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp)
-                                        .height(CandyStroke.Hairline)
-                                        .background(dividerColor),
+                                top.yukonga.miuix.kmp.basic.HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                    thickness = CandyStroke.Hairline,
+                                    color = dividerColor,
                                 )
                                 Text(
                                     text = stringResource(R.string.store_check_retry_hint),
@@ -640,34 +526,16 @@ internal fun StoreCheckDetailsSheet(
                             }
                         }
                     }
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = checking,
-                        enter = if (motion) fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) else EnterTransition.None,
-                        exit = if (motion) fadeOut(tween(Motion.PRESS)) else ExitTransition.None,
+                    StoreScanProgressBar(
+                        checking = checking,
+                        progress = liveProgress,
+                        motion = motion,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .padding(start = 14.dp, end = 14.dp, bottom = 3.dp),
-                        label = "storeCheckSheetBarVisibility",
-                    ) {
-                        if (activeProgress != null || hadDetailDeterminateInRun) {
-                            val displayProgressRatio = currentDetailProgressRatio ?: lastProgressRatio
-                            val ratio = animateFloatAsState(
-                                targetValue = displayProgressRatio,
-                                animationSpec = if (motion) tween(Motion.PROGRESS, easing = LinearEasing) else snap(),
-                                label = "storeCheckSheetBar",
-                            )
-                            LinearProgressIndicator(
-                                progress = { ratio.value },
-                                modifier = Modifier.fillMaxWidth().height(2.dp),
-                            )
-                        } else {
-                            LinearProgressIndicator(
-                                progress = null,
-                                modifier = Modifier.fillMaxWidth().height(2.dp),
-                            )
-                        }
-                    }
+                        label = "storeCheckSheetBar",
+                    )
                 }
 
                 // 2. 已启用来源与异常明细卡
@@ -678,12 +546,9 @@ internal fun StoreCheckDetailsSheet(
                         color = scheme.onSurfaceContainerVariant,
                         modifier = Modifier.padding(start = 4.dp),
                     )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(cardShape)
-                            .background(cardBg, cardShape)
-                            .border(CandyStroke.Hairline, cardBorderColor, cardShape),
+                    io.candy.tick.ui.common.SheetCard(
+                        backgroundColor = cardBg,
+                        borderColor = cardBorderColor,
                     ) {
                         val stateOkLabel = stringResource(R.string.store_source_state_ok)
                         val stateFailedLabel = stringResource(R.string.store_source_state_failed)
@@ -761,22 +626,16 @@ internal fun StoreCheckDetailsSheet(
                         androidx.compose.runtime.SideEffect {
                             if (state.failedStores.isNotEmpty()) cachedFailedStores = state.failedStores
                         }
-                        AnimatedVisibility(
+                        io.candy.tick.ui.common.CandyExpandableVisibility(
                             visible = isIncomplete && state.failedStores.isNotEmpty(),
-                            enter = if (motion) {
-                                expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
-                            } else EnterTransition.None,
-                            exit = if (motion) {
-                                shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
-                            } else ExitTransition.None,
+                            motionEnabled = motion,
+                            label = "storeCheckFailedStores",
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp)
-                                        .height(CandyStroke.Hairline)
-                                        .background(dividerColor),
+                                top.yukonga.miuix.kmp.basic.HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                    thickness = CandyStroke.Hairline,
+                                    color = dividerColor,
                                 )
                                 Column(
                                     modifier = Modifier
@@ -820,51 +679,26 @@ internal fun StoreCheckDetailsSheet(
                             }
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp)
-                                .height(CandyStroke.Hairline)
-                                .background(dividerColor),
+                        top.yukonga.miuix.kmp.basic.HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            thickness = CandyStroke.Hairline,
+                            color = dividerColor,
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .clickable(
-                                    interactionSource = null,
-                                    indication = androidx.compose.foundation.LocalIndication.current,
-                                    role = Role.Button,
-                                    onClick = onManageSources,
-                                )
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f),
-                            ) {
+                        top.yukonga.miuix.kmp.preference.ArrowPreference(
+                            modifier = Modifier.fillMaxWidth(),
+                            title = stringResource(R.string.store_check_manage_sources),
+                            titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(color = scheme.primaryVariant),
+                            startAction = {
                                 Icon(
                                     imageVector = ImageVector.vectorResource(R.drawable.ic_sliders_horizontal),
                                     contentDescription = null,
                                     tint = scheme.primaryVariant,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.padding(end = 4.dp).size(18.dp),
                                 )
-                                Text(
-                                    text = stringResource(R.string.store_check_manage_sources),
-                                    style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
-                                    color = scheme.primaryVariant,
-                                )
-                            }
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_right),
-                                contentDescription = null,
-                                tint = scheme.onSurfaceContainerVariant,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
+                            },
+                            onClick = onManageSources,
+                            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        )
                     }
                 }
             }
@@ -883,14 +717,9 @@ internal fun StoreCheckDetailsSheet(
                 )
             }
 
-            AnimatedVisibility(
+            io.candy.tick.ui.common.CandyExpandableVisibility(
                 visible = state.downloadedCount > 0,
-                enter = if (motion) {
-                    expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
-                } else EnterTransition.None,
-                exit = if (motion) {
-                    shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
-                } else ExitTransition.None,
+                motionEnabled = motion,
                 label = "storeCheckClearApks",
             ) {
                 val clearLabel = if (displayBytes > 0L) {
@@ -1071,7 +900,6 @@ internal fun StoreInstalledFilterSheet(
     onSelect: (AllInstalledFilter) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val motionEnabled = rememberMotionEnabled()
     val scroll = rememberScrollState()
     LaunchedEffect(show) {
         if (show) scroll.scrollTo(0)
@@ -1090,8 +918,6 @@ internal fun StoreInstalledFilterSheet(
         onDismissRequest = onDismiss,
     ) {
         val scheme = MiuixTheme.colorScheme
-        val selectedFill = io.candy.tick.ui.common.sheetSelectedRowColor()
-        val selectedAccent = io.candy.tick.ui.common.sheetSelectedAccentColor()
         val cardBg = io.candy.tick.ui.common.sheetCardColor()
         val dividerColor = io.candy.tick.ui.common.sheetDividerColor()
         Column(
@@ -1106,70 +932,27 @@ internal fun StoreInstalledFilterSheet(
             ) {
                 entries.forEachIndexed { index, (filter, resPair, count) ->
                     val isCurrent = filter == selected
-                    val rowBg by androidx.compose.animation.animateColorAsState(
-                        targetValue = if (isCurrent) selectedFill else selectedFill.copy(alpha = 0f),
-                        animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
-                        label = "storeFilterRowBg",
-                    )
-                    val titleColor by androidx.compose.animation.animateColorAsState(
-                        targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
-                        animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
-                        label = "storeFilterTitleColor",
-                    )
-                    top.yukonga.miuix.kmp.basic.BasicComponent(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .background(rowBg)
-                            .semantics(mergeDescendants = true) {
-                                this.selected = isCurrent
-                            },
+                    top.yukonga.miuix.kmp.preference.RadioButtonPreference(
+                        modifier = Modifier.fillMaxWidth(),
                         title = stringResource(resPair.first),
-                        titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(color = titleColor),
                         summary = stringResource(resPair.second),
+                        selected = isCurrent,
+                        onClick = { onSelect(filter) },
+                        radioButtonLocation = top.yukonga.miuix.kmp.preference.RadioButtonLocation.End,
                         endActions = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                if (count > 0) {
-                                    Text(
-                                        text = count.toString(),
-                                        style = MiuixTheme.textStyles.footnote1.copy(
-                                            fontWeight = FontWeight.Medium,
-                                            fontFeatureSettings = "tnum",
-                                        ),
-                                        color = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier.size(20.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    androidx.compose.animation.AnimatedVisibility(
-                                        visible = isCurrent,
-                                        enter = if (motionEnabled) {
-                                            fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
-                                                scaleIn(tween(Motion.MICRO, easing = Motion.Decelerate), initialScale = 0.85f)
-                                        } else EnterTransition.None,
-                                        exit = if (motionEnabled) {
-                                            fadeOut(tween(Motion.PRESS)) +
-                                                androidx.compose.animation.scaleOut(tween(Motion.PRESS), targetScale = 0.85f)
-                                        } else ExitTransition.None,
-                                    ) {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
-                                            contentDescription = null,
-                                            tint = selectedAccent,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                }
+                            if (count > 0) {
+                                Text(
+                                    text = count.toString(),
+                                    style = MiuixTheme.textStyles.footnote1.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontFeatureSettings = "tnum",
+                                    ),
+                                    color = if (isCurrent) scheme.primaryVariant else scheme.onSurfaceContainerVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
                             }
                         },
-                        onClick = { onSelect(filter) },
                         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     )
                     if (index < entries.lastIndex) {

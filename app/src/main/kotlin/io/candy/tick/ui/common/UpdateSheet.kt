@@ -2,20 +2,15 @@ package io.candy.tick.ui.common
 
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +59,8 @@ import io.candy.tick.util.ReleaseNotes
 import io.candy.tick.util.VersionCompare
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -340,7 +336,6 @@ fun UpdateSheet(
                 }
             }
 
-            val notesShape = RoundedCornerShape(CandyRadius.Control)
             val skeletonReady = io.candy.tick.ui.detail.firstPagePlaceholderReady(
                 show && notesSlotState is NotesSlotState.Loading,
             )
@@ -354,9 +349,8 @@ fun UpdateSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(if (shortBody) Modifier else Modifier.height(bodyHeight))
-                        .clip(notesShape)
-                        .background(sheetCardColor(), notesShape)
-                        .border(CandyStroke.Hairline, sheetCardBorderColor(), notesShape),
+                        .squircleSurface(color = sheetCardColor(), cornerRadius = CandyRadius.Control)
+                        .squircleBorder(width = CandyStroke.Hairline, color = sheetCardBorderColor(), cornerRadius = CandyRadius.Control),
                 ) {
                     AnimatedContent(
                         targetState = renderedNotesSlot,
@@ -667,18 +661,10 @@ fun UpdateSheet(
                     )
                 }
 
-                AnimatedVisibility(
+                CandyExpandableVisibility(
                     visible = isPrerelease,
-                    enter = if (motionEnabled) {
-                        expandVertically(
-                            animationSpec = tween(Motion.PANEL, easing = Motion.Decelerate),
-                        ) + fadeIn(tween(Motion.MICRO))
-                    } else androidx.compose.animation.EnterTransition.None,
-                    exit = if (motionEnabled) {
-                        shrinkVertically(
-                            animationSpec = tween(Motion.PHASE, easing = Motion.Decelerate),
-                        ) + fadeOut(tween(Motion.PRESS))
-                    } else androidx.compose.animation.ExitTransition.None,
+                    motionEnabled = motionEnabled,
+                    label = "updatePrereleaseNote",
                 ) {
                     Text(
                         text = stringResource(R.string.self_update_prerelease_note),
@@ -688,18 +674,10 @@ fun UpdateSheet(
                     )
                 }
 
-                AnimatedVisibility(
+                CandyExpandableVisibility(
                     visible = isIncomparable,
-                    enter = if (motionEnabled) {
-                        expandVertically(
-                            animationSpec = tween(Motion.PANEL, easing = Motion.Decelerate),
-                        ) + fadeIn(tween(Motion.MICRO))
-                    } else androidx.compose.animation.EnterTransition.None,
-                    exit = if (motionEnabled) {
-                        shrinkVertically(
-                            animationSpec = tween(Motion.PHASE, easing = Motion.Decelerate),
-                        ) + fadeOut(tween(Motion.PRESS))
-                    } else androidx.compose.animation.ExitTransition.None,
+                    motionEnabled = motionEnabled,
+                    label = "updateIncomparableNote",
                 ) {
                     Text(
                         text = stringResource(R.string.self_update_incomparable_note),
@@ -751,13 +729,11 @@ private fun UpdateVersionBanner(
     motionEnabled: Boolean,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val bannerShape = RoundedCornerShape(CandyRadius.Control)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(bannerShape)
-            .background(sheetCardColor(), bannerShape)
-            .border(CandyStroke.Hairline, sheetCardBorderColor(), bannerShape)
+            .squircleSurface(color = sheetCardColor(), cornerRadius = CandyRadius.Control)
+            .squircleBorder(width = CandyStroke.Hairline, color = sheetCardBorderColor(), cornerRadius = CandyRadius.Control)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,

@@ -11,8 +11,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -30,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -74,7 +71,6 @@ import io.candy.tick.ui.common.SecondaryButton
 import io.candy.tick.ui.common.downloadActionTransition
 import io.candy.tick.ui.common.longPressCopy
 import io.candy.tick.ui.common.rememberMotionEnabled
-import io.candy.tick.ui.common.rememberRowPressTint
 import io.candy.tick.ui.common.sheetCardBorderColor
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
@@ -84,6 +80,8 @@ import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.util.CountFormat
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -100,8 +98,7 @@ internal fun StoreAppIconSlot(
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(corner))
-            .background(scheme.surfaceContainerHigh),
+            .squircleSurface(color = scheme.surfaceContainerHigh, cornerRadius = corner),
         contentAlignment = Alignment.Center,
     ) {
         if (icon != null) {
@@ -164,12 +161,12 @@ internal fun StoreSheetLinkRow(
     ) {
         actions.forEachIndexed { idx, (label, onClick) ->
             if (idx > 0) {
-                Box(
+                top.yukonga.miuix.kmp.basic.VerticalDivider(
                     modifier = Modifier
                         .padding(horizontal = 10.dp)
-                        .width(CandyStroke.Hairline)
-                        .height(12.dp)
-                        .background(sheetDividerColor()),
+                        .height(12.dp),
+                    thickness = CandyStroke.Hairline,
+                    color = sheetDividerColor(),
                 )
             }
             LinkText(
@@ -201,7 +198,6 @@ private fun PinSourceIconButton(
         label = "pinSourceTint",
     )
     val pressSrc = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(CandyRadius.Inner)
     Box(
         modifier = Modifier
             .size(48.dp)
@@ -217,8 +213,7 @@ private fun PinSourceIconButton(
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .clip(shape)
-                .background(bg)
+                .squircleSurface(color = bg, cornerRadius = CandyRadius.Inner)
                 .indication(pressSrc, LocalIndication.current),
             contentAlignment = Alignment.Center,
         ) {
@@ -257,43 +252,41 @@ private fun StoreInstalledAppActions(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         StoreSheetAppHeader(icon, item.local.displayName, item.local.packageName)
-        val cardShape = RoundedCornerShape(CandyRadius.Control)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(cardShape)
-                .background(sheetCardColor(), cardShape)
-                .border(CandyStroke.Hairline, sheetCardBorderColor(), cardShape)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+        io.candy.tick.ui.common.SheetCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    stringResource(R.string.store_current_version_label),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = scheme.onBackgroundVariant,
-                )
-                Text(
-                    item.local.versionName,
-                    style = io.candy.tick.ui.theme.LabelStrongStyle.copy(fontFeatureSettings = "tnum"),
-                    color = scheme.onSurfaceContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .padding(start = 12.dp)
-                        .longPressCopy(stringResource(R.string.copy_label_version), item.local.versionName),
-                )
-            }
-            if (item.isSkipped && item.skippedThrough != null) {
-                Text(
-                    text = stringResource(R.string.store_skipped_hint),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = scheme.onSurfaceContainerVariant,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        stringResource(R.string.store_current_version_label),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = scheme.onBackgroundVariant,
+                    )
+                    Text(
+                        item.local.versionName,
+                        style = io.candy.tick.ui.theme.LabelStrongStyle.copy(fontFeatureSettings = "tnum"),
+                        color = scheme.onSurfaceContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .padding(start = 12.dp)
+                            .longPressCopy(stringResource(R.string.copy_label_version), item.local.versionName),
+                    )
+                }
+                if (item.isSkipped && item.skippedThrough != null) {
+                    Text(
+                        text = stringResource(R.string.store_skipped_hint),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = scheme.onSurfaceContainerVariant,
+                    )
+                }
             }
         }
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -368,8 +361,6 @@ internal fun DeleteDownloadedApkButton(
     label: String? = null,
 ) {
     val semantic = LocalCandySemanticColors.current
-    val (press, pressColor) = rememberRowPressTint(surface = sheetCardColor())
-    val shape = RoundedCornerShape(CandyRadius.Control)
     val text = label ?: if (bytes > 0L) {
         stringResource(R.string.store_delete_apk_size, CountFormat.formatBytes(bytes))
     } else {
@@ -379,12 +370,15 @@ internal fun DeleteDownloadedApkButton(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(shape)
-            .background(pressColor, shape)
-            .border(CandyStroke.Hairline, sheetCardBorderColor(), shape)
+            .squircleSurface(color = sheetCardColor(), cornerRadius = CandyRadius.Control)
+            .squircleBorder(
+                width = CandyStroke.Hairline,
+                color = sheetCardBorderColor(),
+                cornerRadius = CandyRadius.Control,
+            )
             .clickable(
-                interactionSource = press,
-                indication = null,
+                interactionSource = null,
+                indication = LocalIndication.current,
                 role = Role.Button,
                 onClick = onClick,
             )
@@ -499,8 +493,7 @@ internal fun StoreUpdateSheet(
         val resources = LocalResources.current
         val scheme = MiuixTheme.colorScheme
         val semantic = LocalCandySemanticColors.current
-        val sheetInnerShape = RoundedCornerShape(CandyRadius.Control)
-        val sizeText = if (selected.sizeBytes > 0L) CountFormat.formatBytes(selected.sizeBytes) else ""
+            val sizeText = if (selected.sizeBytes > 0L) CountFormat.formatBytes(selected.sizeBytes) else ""
         fun signatureOf(candidate: StoreReleaseInfo) = io.candy.tick.data.store.StoreUpdateChecker.validSignatureVerdict(
             signatures["${current.local.packageName}|${candidate.storeId}"],
             current.local.signatureSha256, candidate,
@@ -542,13 +535,7 @@ internal fun StoreUpdateSheet(
                 StoreCatalog.descriptorOf(selected.storeId)?.let { stringResource(it.nameRes) } ?: selected.storeId
             } else ""
             val singlePinned = candidates.size == 1 && pinnedStoreId == selected.storeId
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(sheetInnerShape)
-                    .background(sheetCardColor(), sheetInnerShape)
-                    .border(CandyStroke.Hairline, sheetCardBorderColor(), sheetInnerShape),
-            ) {
+            io.candy.tick.ui.common.SheetCard {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -620,12 +607,10 @@ internal fun StoreUpdateSheet(
                     }
                 }
                 if (selected.changelog.isNotBlank()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp)
-                            .height(CandyStroke.Hairline)
-                            .background(sheetDividerColor()),
+                    top.yukonga.miuix.kmp.basic.HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        thickness = CandyStroke.Hairline,
+                        color = sheetDividerColor(),
                     )
                     val trimmedChangelog = selected.changelog.trim()
                     Box(
@@ -654,22 +639,15 @@ internal fun StoreUpdateSheet(
                         color = scheme.onSurfaceContainerVariant,
                         modifier = Modifier.padding(start = 4.dp),
                     )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectableGroup()
-                            .clip(sheetInnerShape)
-                            .background(sheetCardColor(), sheetInnerShape)
-                            .border(CandyStroke.Hairline, sheetCardBorderColor(), sheetInnerShape),
+                    io.candy.tick.ui.common.SheetCard(
+                        modifier = Modifier.selectableGroup(),
                     ) {
                         candidates.forEachIndexed { idx, cand ->
                             if (idx > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp)
-                                        .height(CandyStroke.Hairline)
-                                        .background(sheetDividerColor()),
+                                top.yukonga.miuix.kmp.basic.HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                    thickness = CandyStroke.Hairline,
+                                    color = sheetDividerColor(),
                                 )
                             }
                             val isSelected = cand.storeId == selected.storeId

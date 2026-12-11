@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -86,7 +85,7 @@ internal fun ReleaseNotesBody(
     Column {
         CompositionLocalProvider(LocalUriHandler provides uriHandler) {
             val textContent: @Composable () -> Unit = {
-                BasicText(
+                top.yukonga.miuix.kmp.basic.Text(
                     text = notes,
                     style = MiuixTheme.textStyles.paragraph.copy(color = scheme.onBackground),
                     onTextLayout = { textLayout = it },

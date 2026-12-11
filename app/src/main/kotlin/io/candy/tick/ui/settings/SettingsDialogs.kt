@@ -15,42 +15,30 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
@@ -70,6 +58,9 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // ── 设置页弹窗与自身更新操作块（自 SettingsScreen 拆出）──
@@ -216,115 +207,66 @@ private fun CacheCategoryRow(
     scanning: Boolean,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val motionEnabled = rememberMotionEnabled()
     val hasItems = !scanning && bytes > 0L
     val isEmpty = !scanning && bytes == 0L
-    val rowAlpha by animateFloatAsState(
-        targetValue = if (isEmpty) 0.62f else 1f,
-        animationSpec = if (motionEnabled) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
-        label = "cacheRowAlpha",
-    )
-    val badgeBg by androidx.compose.animation.animateColorAsState(
-        targetValue = if (hasItems) scheme.primaryContainer else scheme.surfaceContainerHigh,
-        animationSpec = if (motionEnabled) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
-        label = "cacheRowBadgeBg",
-    )
-    val badgeTint by androidx.compose.animation.animateColorAsState(
-        targetValue = if (hasItems) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
-        animationSpec = if (motionEnabled) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
-        label = "cacheRowBadgeTint",
-    )
-    val titleColor by androidx.compose.animation.animateColorAsState(
-        targetValue = if (isEmpty) scheme.onSurfaceContainerVariant else scheme.onSurface,
-        animationSpec = if (motionEnabled) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
-        label = "cacheRowTitleColor",
-    )
+    val badgeBg = if (hasItems) scheme.primaryContainer else scheme.surfaceContainerHigh
+    val badgeTint = if (hasItems) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant
+    val titleColor = if (isEmpty) scheme.onSurfaceContainerVariant else scheme.onSurface
     val sizeText = when {
         scanning -> "—"
         bytes == 0L -> stringResource(R.string.settings_cache_none)
         else -> formatBytes(bytes)
     }
-    Row(
+    top.yukonga.miuix.kmp.basic.BasicComponent(
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(rowAlpha)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(CandyRadius.Inner))
-                .background(badgeBg),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = ImageVector.vectorResource(iconRes),
-                contentDescription = null,
-                tint = badgeTint,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = title,
-                style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
-                color = titleColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = subtitle,
-                style = MiuixTheme.textStyles.footnote1,
-                color = scheme.onSurfaceContainerVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        AnimatedContent(
-            targetState = Triple(sizeText, hasItems, isEmpty),
-            contentAlignment = Alignment.CenterEnd,
-            transitionSpec = {
-                statusTextTransition(
-                    motion = motionEnabled,
-                    sizeTransform = SizeTransform(clip = false) { _, _ ->
-                        if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
-                    },
+            .alpha(if (isEmpty) 0.62f else 1f),
+        title = title,
+        titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(color = titleColor),
+        summary = subtitle,
+        startAction = {
+            Box(
+                modifier = Modifier
+                    .padding(end = 4.dp)
+                    .size(40.dp)
+                    .squircleBackground(color = badgeBg, cornerRadius = CandyRadius.Inner),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = ImageVector.vectorResource(iconRes),
+                    contentDescription = null,
+                    tint = badgeTint,
+                    modifier = Modifier.size(20.dp),
                 )
-            },
-            label = "cacheCategorySize",
-        ) { (shownText, shownHasItems, shownIsEmpty) ->
-            if (shownIsEmpty) {
-                val emptyBadgeShape = RoundedCornerShape(CandyRadius.Badge)
+            }
+        },
+        endActions = {
+            if (isEmpty) {
                 Text(
-                    text = shownText,
+                    text = sizeText,
                     style = MiuixTheme.textStyles.footnote2.copy(
                         fontWeight = FontWeight.Medium,
                     ),
                     color = scheme.onSurfaceContainerVariant,
                     maxLines = 1,
                     modifier = Modifier
-                        .clip(emptyBadgeShape)
-                        .background(scheme.surfaceContainerHigh, emptyBadgeShape)
+                        .squircleBackground(color = scheme.surfaceContainerHigh, cornerRadius = CandyRadius.Badge)
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 )
             } else {
                 Text(
-                    text = shownText,
+                    text = sizeText,
                     style = MiuixTheme.textStyles.body2.copy(
-                        fontWeight = if (shownHasItems) FontWeight.SemiBold else FontWeight.Medium,
+                        fontWeight = if (hasItems) FontWeight.SemiBold else FontWeight.Medium,
                         fontFeatureSettings = "tnum",
                     ),
-                    color = if (shownHasItems) scheme.onSurface else scheme.onSurfaceContainerVariant,
+                    color = if (hasItems) scheme.onSurface else scheme.onSurfaceContainerVariant,
                     maxLines = 1,
                 )
             }
-        }
-    }
+        },
+        insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+    )
 }
 
 /** 字节数格式化（util 单源，与下载进度/资产行共用） */
@@ -476,19 +418,19 @@ internal fun CrashLogActionDialog(
 @Composable
 private fun CrashLogClearButton(onClick: () -> Unit) {
     val semantic = LocalCandySemanticColors.current
-    val baseBg = io.candy.tick.ui.common.sheetCardColor()
-    val (press, pressColor) = io.candy.tick.ui.common.rememberRowPressTint(surface = baseBg)
-    val shape = RoundedCornerShape(CandyRadius.Control)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(shape)
-            .background(pressColor, shape)
-            .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetCardBorderColor(), shape)
+            .squircleSurface(color = io.candy.tick.ui.common.sheetCardColor(), cornerRadius = CandyRadius.Control)
+            .squircleBorder(
+                width = CandyStroke.Hairline,
+                color = io.candy.tick.ui.common.sheetCardBorderColor(),
+                cornerRadius = CandyRadius.Control,
+            )
             .clickable(
-                interactionSource = press,
-                indication = null,
+                interactionSource = null,
+                indication = androidx.compose.foundation.LocalIndication.current,
                 role = Role.Button,
                 onClick = onClick,
             )
@@ -768,41 +710,17 @@ internal fun TokenDialog(
             }
             // 满宽主按钮：验证或移除成功后原地切「完成」一键关闭，重新编辑输入框自动复位
             Column {
-                androidx.compose.animation.AnimatedVisibility(
+                io.candy.tick.ui.common.CandyExpandableVisibility(
                     visible = tokenStatus != null,
-                    enter = if (motionEnabled) {
-                        androidx.compose.animation.expandVertically(
-                            animationSpec = tween(Motion.PANEL, easing = Motion.Decelerate),
-                        ) + fadeIn(tween(Motion.MICRO))
-                    } else androidx.compose.animation.EnterTransition.None,
-                    exit = if (motionEnabled) {
-                        androidx.compose.animation.shrinkVertically(
-                            animationSpec = tween(Motion.PHASE, easing = Motion.Decelerate),
-                        ) + fadeOut(tween(Motion.PRESS))
-                    } else androidx.compose.animation.ExitTransition.None,
+                    motionEnabled = motionEnabled,
+                    label = "tokenStatusVisibility",
                 ) {
                     var lastStatus by remember { mutableStateOf(tokenStatus) }
                     if (tokenStatus != null) lastStatus = tokenStatus
                     lastStatus?.let { (isValid, resId) ->
                         Column(modifier = Modifier.padding(bottom = 10.dp)) {
                             if (isValid) {
-                                val semantic = LocalCandySemanticColors.current
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
-                                        contentDescription = null,
-                                        tint = semantic.success,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Text(
-                                        text = stringResource(resId),
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = semantic.success,
-                                    )
-                                }
+                                io.candy.tick.ui.common.InlineSuccessRow(message = stringResource(resId))
                             } else {
                                 InlineErrorRow(message = stringResource(resId), onRetry = null)
                             }
@@ -856,8 +774,6 @@ private fun TokenRateLimitCard(
     val scheme = MiuixTheme.colorScheme
     val semantic = LocalCandySemanticColors.current
     val motionEnabled = rememberMotionEnabled()
-    val shape = RoundedCornerShape(CandyRadius.Control)
-    val cardBg = io.candy.tick.ui.common.sheetCardColor()
     val identityLabel = when {
         tokenRejected -> stringResource(R.string.token_quota_rejected_mode)
         hasToken && !username.isNullOrBlank() -> "@$username"
@@ -866,16 +782,14 @@ private fun TokenRateLimitCard(
     }
     val identityColor = if (tokenRejected) semantic.error else scheme.onSurfaceContainer
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(cardBg, shape)
-            .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetCardBorderColor(), shape)
-            // 右侧 0dp 配合 48dp 刷新热区，使 16dp 图标右缘自然与下方进度条对齐
-            .padding(start = 14.dp, end = 0.dp, top = 4.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+    io.candy.tick.ui.common.SheetCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                // 右侧 0dp 配合 48dp 刷新热区，使 16dp 图标右缘自然与下方进度条对齐
+                .padding(start = 14.dp, end = 0.dp, top = 4.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -895,12 +809,7 @@ private fun TokenRateLimitCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                androidx.compose.foundation.layout.Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(dotColor),
-                )
+                top.yukonga.miuix.kmp.basic.Badge(containerColor = dotColor)
                 Text(
                     text = identityLabel,
                     style = io.candy.tick.ui.theme.LabelStrongStyle,
@@ -923,38 +832,20 @@ private fun TokenRateLimitCard(
                     }
                 }
                 val spinning = io.candy.tick.ui.common.rememberMinDwellBusy(loading)
-                val (refreshPress, refreshBg) = io.candy.tick.ui.common.rememberRowPressTint(
-                    surface = androidx.compose.ui.graphics.Color.Transparent,
-                )
-                // 48×48dp 触控热区包住 32dp 按压圆与 16dp 图标
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clickable(
-                            enabled = !spinning,
-                            interactionSource = refreshPress,
-                            indication = null,
-                            role = Role.Button,
-                            onClick = onRefresh,
-                        ),
-                    contentAlignment = Alignment.Center,
+                top.yukonga.miuix.kmp.basic.IconButton(
+                    onClick = onRefresh,
+                    enabled = !spinning,
+                    minWidth = 48.dp,
+                    minHeight = 48.dp,
                 ) {
-                    Box(
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_refresh),
+                        contentDescription = stringResource(R.string.action_refresh),
+                        tint = scheme.primaryVariant,
                         modifier = Modifier
-                            .size(32.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(refreshBg),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_refresh),
-                            contentDescription = stringResource(R.string.action_refresh),
-                            tint = scheme.primaryVariant,
-                            modifier = Modifier
-                                .size(16.dp)
-                                .refreshRotation(spinning),
-                        )
-                    }
+                            .size(16.dp)
+                            .refreshRotation(spinning),
+                    )
                 }
             }
         }
@@ -995,24 +886,15 @@ private fun TokenRateLimitCard(
                     label = "rateLimitBarColor",
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // 纯明度对比轨道（不依赖色相，色弱友好）+ 6dp 清晰高度，绘制期读动画进度零重组
-                    androidx.compose.foundation.layout.Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(scheme.onSurfaceContainer.copy(alpha = 0.16f))
-                            .drawBehind {
-                                val w = size.width * animatedFraction.value.coerceIn(0f, 1f)
-                                if (w > 0f) {
-                                    val r = size.height / 2f
-                                    drawRoundRect(
-                                        color = barColor,
-                                        size = androidx.compose.ui.geometry.Size(w, size.height),
-                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
-                                    )
-                                }
-                            },
+                    // 原生 lambda 版 LinearProgressIndicator（绘制期读值零重组）+ 6dp 清晰高度
+                    top.yukonga.miuix.kmp.basic.LinearProgressIndicator(
+                        progress = { animatedFraction.value.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 6.dp,
+                        colors = top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults.progressIndicatorColors(
+                            foregroundColor = barColor,
+                            backgroundColor = scheme.onSurfaceContainer.copy(alpha = 0.16f),
+                        ),
                     )
                     Text(
                         text = stringResource(
@@ -1035,5 +917,6 @@ private fun TokenRateLimitCard(
                 )
             }
         }
+    }
     }
 }

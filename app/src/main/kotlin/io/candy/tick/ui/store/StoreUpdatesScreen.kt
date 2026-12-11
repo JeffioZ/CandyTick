@@ -11,17 +11,12 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
@@ -38,7 +33,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import io.candy.tick.ui.common.ScrollToTopTitle
 import io.candy.tick.ui.common.TopBarActionRow
@@ -370,88 +364,40 @@ fun StoreUpdatesScreen(
         containerColor = Color.Transparent,
         topBar = {
             val endActionsContent: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-                // 「更多（仅可更新有可忽略项）」与「搜索（仅已安装）」互斥，共享同一固定 48dp 槽位原地变身；
+                // 「更多（仅可更新有可忽略项）」与「搜索（仅已安装）」互斥，共享同一 48dp 顶栏槽位；
                 // 刷新统一由下拉手势与检查详情浮层承接（与订阅/详情页一致），避免与进度卡叠加多重转圈
                 val primaryTopAction = when {
                     searchAllowed -> "search"
                     hasSecondaryMoreActions -> "more"
                     else -> null
                 }
-                var lastPrimaryTopAction by remember { mutableStateOf(primaryTopAction) }
-                if (primaryTopAction != null) lastPrimaryTopAction = primaryTopAction
-                AnimatedVisibility(
-                    visible = primaryTopAction != null,
-                    enter = if (motionEnabled) {
-                        expandHorizontally(tween(Motion.PRESS, easing = Motion.Decelerate), expandFrom = Alignment.Start, clip = false) +
-                            fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS))
-                    } else EnterTransition.None,
-                    exit = if (motionEnabled) {
-                        fadeOut(tween(Motion.PRESS)) +
-                            shrinkHorizontally(tween(Motion.PRESS, delayMillis = Motion.PRESS, easing = Motion.Decelerate), shrinkTowards = Alignment.Start, clip = false)
-                    } else ExitTransition.None,
-                ) {
-                    AnimatedContent(
-                        targetState = lastPrimaryTopAction,
-                        transitionSpec = {
-                            if (motionEnabled) {
-                                (
-                                    fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2)) +
-                                        scaleIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2, easing = Motion.Decelerate), initialScale = 0.84f) togetherWith
-                                        fadeOut(tween(Motion.PRESS)) +
-                                        scaleOut(tween(Motion.PRESS), targetScale = 0.84f)
-                                    ).using(null)
-                            } else {
-                                (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                            }
-                        },
-                        label = "storePrimaryTopAction",
-                    ) { action ->
-                        when (action) {
-                            "search" -> PressIconButton(
-                                onClick = { if (showSearch) closeSearch() else showSearch = true },
-                                contentDescription = stringResource(if (showSearch) R.string.close_search else R.string.action_search),
-                                containerColor = Color.Unspecified,
-                                outlined = true,
-                            ) {
-                                AnimatedContent(
-                                    targetState = showSearch,
-                                    transitionSpec = {
-                                        if (motionEnabled) {
-                                            (
-                                                fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2)) +
-                                                    scaleIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2, easing = Motion.Decelerate), initialScale = 0.78f) togetherWith
-                                                    fadeOut(tween(Motion.PRESS)) +
-                                                    scaleOut(tween(Motion.PRESS), targetScale = 0.78f)
-                                                ).using(null)
-                                        } else {
-                                            (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                                        }
-                                    },
-                                    label = "storeSearchToggle",
-                                ) { active ->
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(if (active) R.drawable.ic_back else R.drawable.ic_search),
-                                        contentDescription = null,
-                                        tint = if (active) scheme.primaryVariant else scheme.onBackground,
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                }
-                            }
-                            "more" -> PressIconButton(
-                                onClick = { showMoreSheet = true },
-                                contentDescription = stringResource(R.string.store_more_actions),
-                                containerColor = Color.Unspecified,
-                                outlined = true,
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_more),
-                                    contentDescription = null,
-                                    tint = scheme.onBackground,
-                                )
-                            }
-                            else -> Unit
-                        }
+                when (primaryTopAction) {
+                    "search" -> PressIconButton(
+                        onClick = { if (showSearch) closeSearch() else showSearch = true },
+                        contentDescription = stringResource(if (showSearch) R.string.close_search else R.string.action_search),
+                        containerColor = Color.Unspecified,
+                        outlined = true,
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(if (showSearch) R.drawable.ic_back else R.drawable.ic_search),
+                            contentDescription = null,
+                            tint = if (showSearch) scheme.primaryVariant else scheme.onBackground,
+                            modifier = Modifier.size(24.dp),
+                        )
                     }
+                    "more" -> PressIconButton(
+                        onClick = { showMoreSheet = true },
+                        contentDescription = stringResource(R.string.store_more_actions),
+                        containerColor = Color.Unspecified,
+                        outlined = true,
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_more),
+                            contentDescription = null,
+                            tint = scheme.onBackground,
+                        )
+                    }
+                    else -> Unit
                 }
             }
             if (onBack != null) {
@@ -506,11 +452,10 @@ fun StoreUpdatesScreen(
             ) {
                     StoreTabs(
                         selected = StoreFilterTab.entries[tabJump.selectedPage],
-                        position = tabJump.tabPosition,
                         items = listOf(
-                            StoreTabItem(stringResource(R.string.store_tab_updatable_name), state.availableCount, R.drawable.ic_download),
-                            StoreTabItem(stringResource(R.string.store_tab_all_name), state.allInstalled.size, R.drawable.ic_package),
-                            StoreTabItem(stringResource(R.string.store_tab_skipped_name), state.skipped.size, R.drawable.ic_hide),
+                            StoreTabItem(stringResource(R.string.store_tab_updatable_name), state.availableCount),
+                            StoreTabItem(stringResource(R.string.store_tab_all_name), state.allInstalled.size),
+                            StoreTabItem(stringResource(R.string.store_tab_skipped_name), state.skipped.size),
                         ),
                         onSelect = { tab ->
                             val idx = StoreFilterTab.entries.indexOf(tab)
@@ -706,8 +651,7 @@ fun StoreUpdatesScreen(
                                                 progressFlow = vm.checkProgress,
                                                 onDetails = { showCheckDetails = true },
                                                 initialScanning = isEmptyUncheckedScan,
-                                                trailingActionKey = summaryActionEntry.first,
-                                                trailingAction = summaryActionEntry.second,
+                                                trailingAction = summaryActionEntry.second?.let { act -> { act(true) } },
                                             )
                                         }
                                     }

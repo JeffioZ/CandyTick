@@ -1,16 +1,22 @@
 package io.candy.tick.ui.common
 
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
@@ -150,3 +156,33 @@ internal fun ProvideMotionPreference(content: @Composable () -> Unit) {
 
 @Composable
 fun rememberMotionEnabled(): Boolean = LocalMotionEnabled.current
+
+/**
+ * 全应用统一的垂直折叠显隐容器（展开 PANEL+Decelerate / 淡入 MICRO，收起 PHASE+Decelerate / 淡出 PRESS）：
+ * 收口全仓 20+ 处复制粘贴的 `AnimatedVisibility(expandVertically/shrinkVertically)` 样板。
+ */
+@Composable
+internal fun CandyExpandableVisibility(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    motionEnabled: Boolean = rememberMotionEnabled(),
+    expandFrom: Alignment.Vertical = Alignment.Bottom,
+    shrinkTowards: Alignment.Vertical = Alignment.Bottom,
+    label: String = "CandyExpandableVisibility",
+    content: @Composable AnimatedVisibilityScope.() -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = if (motionEnabled) {
+            expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate), expandFrom = expandFrom) +
+                fadeIn(tween(Motion.MICRO))
+        } else EnterTransition.None,
+        exit = if (motionEnabled) {
+            shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate), shrinkTowards = shrinkTowards) +
+                fadeOut(tween(Motion.PRESS))
+        } else ExitTransition.None,
+        label = label,
+        content = content,
+    )
+}

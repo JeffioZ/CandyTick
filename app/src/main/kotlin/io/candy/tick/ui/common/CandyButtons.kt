@@ -4,21 +4,16 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.LaunchedEffect
 import kotlin.math.roundToInt
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -36,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -79,23 +73,12 @@ fun PrimaryButton(
     val busy = busyText != null || shownBusyText != null
     val dark = LocalDarkTheme.current
     val activeBg = scheme.primary
-    val targetBg = when {
+    val bg = when {
         dark && busy -> activeBg.copy(alpha = 0.82f)
         interactive || busy -> activeBg
         else -> scheme.disabledPrimaryButton
     }
-    val activeText = scheme.onPrimary
-    val targetTextColor = if (interactive || busy) activeText else scheme.disabledOnPrimaryButton
-    val bg by animateColorAsState(
-        targetValue = targetBg,
-        animationSpec = if (motion) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
-        label = "primaryBtnBg",
-    )
-    val contentColor by animateColorAsState(
-        targetValue = targetTextColor,
-        animationSpec = if (motion) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
-        label = "primaryBtnFg",
-    )
+    val contentColor = if (interactive || busy) scheme.onPrimary else scheme.disabledOnPrimaryButton
     // 实色主按钮统一走黑色压暗 + Miuix 原生 SinkFeedback 物理下沉
     val buttonIndication = remember { MiuixIndication(color = Color.Black) }
     val interactionSource = remember { MutableInteractionSource() }
@@ -141,18 +124,8 @@ fun SecondaryButton(
     val motion = rememberMotionEnabled()
     val interactive = enabled && busyText == null && shownBusyText == null
     val busy = busyText != null || shownBusyText != null
-    val activeBg = scheme.secondary
-    val disabledBg = scheme.disabledSecondary
-    val bg by animateColorAsState(
-        targetValue = if (interactive || busy) activeBg else disabledBg,
-        animationSpec = if (motion) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
-        label = "secondaryBtnBg",
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (interactive || busy) scheme.onSecondary else scheme.disabledOnSecondary,
-        animationSpec = if (motion) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
-        label = "secondaryBtnFg",
-    )
+    val bg = if (interactive || busy) scheme.secondary else scheme.disabledSecondary
+    val contentColor = if (interactive || busy) scheme.onSecondary else scheme.disabledOnSecondary
     val interactionSource = remember { MutableInteractionSource() }
     val sinkModifier = if (motion && interactive) {
         Modifier.pressable(interactionSource = interactionSource, indication = SinkFeedback())

@@ -15,8 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -133,7 +133,9 @@ class MainActivity : ComponentActivity() {
             androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         }
         enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
-        window.decorView.setBackgroundColor(if (initialDark) 0xFF0F1115.toInt() else 0xFFF4F6F9.toInt())
+        window.decorView.setBackgroundColor(
+            (if (initialDark) io.candy.tick.ui.theme.DarkBackground else io.candy.tick.ui.theme.LightBackground).toArgb(),
+        )
         val settingsFlow = container.appStateStore.state.map { it.settings }.distinctUntilChanged()
         setContent {
             val settings by settingsFlow.collectAsStateWithLifecycle(initialValue = initialSettings)
@@ -161,47 +163,7 @@ class MainActivity : ComponentActivity() {
                     themeMode = settings.themeMode,
                     dynamicColor = settings.dynamicColor,
                 ) {
-                    val motionEnabled = io.candy.tick.ui.common.rememberMotionEnabled()
-                    val veilColor = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.background
-                    val visualKey = Triple(
-                        locales[0]?.language.orEmpty(),
-                        io.candy.tick.ui.theme.LocalDarkTheme.current,
-                        settings.dynamicColor,
-                    )
-                    var lastVisualKey by androidx.compose.runtime.remember {
-                        androidx.compose.runtime.mutableStateOf(visualKey)
-                    }
-                    val veilAlpha = androidx.compose.runtime.remember {
-                        androidx.compose.animation.core.Animatable(0f)
-                    }
-                    LaunchedEffect(visualKey) {
-                        if (visualKey != lastVisualKey) {
-                            lastVisualKey = visualKey
-                            if (motionEnabled) {
-                                veilAlpha.snapTo(0.18f)
-                                veilAlpha.animateTo(
-                                    0f,
-                                    androidx.compose.animation.core.tween(
-                                        io.candy.tick.ui.common.Motion.PANEL,
-                                        easing = io.candy.tick.ui.common.Motion.Decelerate,
-                                    ),
-                                )
-                            } else {
-                                veilAlpha.snapTo(0f)
-                            }
-                        }
-                    }
-                    // 全应用统一实底体系（DESIGN.md §1.2）：停用根级 LayerBackdrop 离屏采样，
-                    // 仅在语言/明暗/动态取色真变化时在绘制期叠加一层零重组纯色轻纱淡出。
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .drawWithContent {
-                                drawContent()
-                                val a = veilAlpha.value
-                                if (a > 0.001f) drawRect(veilColor.copy(alpha = a))
-                            },
-                    ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
                         Scaffold(
                             containerColor = Color.Transparent,
                             contentWindowInsets = WindowInsets(0),

@@ -1,8 +1,8 @@
 package io.candy.tick.ui.detail
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
+import top.yukonga.miuix.kmp.anim.AccelerateEasing
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,11 +36,11 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val UnreadExitDurationMs = 110
-private const val UnreadHaloDurationMs = 520
+private val UnreadExitEasing = AccelerateEasing()
 
 /**
  * 详情页页签未读显隐进度：入场 220ms Decelerate（0→1），已读退场 110ms 干脆收至 0；
- * 提升到 DetailScreen 与 tabPosition 同级持有，避免吸顶切换双实例时动效断层。
+ * 提升到 DetailScreen 同级持有，避免吸顶切换双实例时动效断层。
  */
 @Composable
 internal fun rememberUnreadIndicatorProgress(unread: Boolean, motion: Boolean): State<Float> {
@@ -56,35 +55,11 @@ internal fun rememberUnreadIndicatorProgress(unread: Boolean, motion: Boolean): 
             )
             else -> progress.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(UnreadExitDurationMs, easing = FastOutLinearInEasing),
+                animationSpec = tween(UnreadExitDurationMs, easing = UnreadExitEasing),
             )
         }
     }
     return progress.asState()
-}
-
-/**
- * 版本未读在屏新到达（false → true）时的单次非循环微光环时钟（保留签名兼容调用方）。
- */
-@Composable
-internal fun rememberUnreadArrivalHalo(unread: Boolean, motion: Boolean): State<Float> {
-    var wasUnread by remember { mutableStateOf(unread) }
-    val halo = remember { Animatable(0f) }
-    LaunchedEffect(unread, motion) {
-        val arrived = unread && !wasUnread
-        wasUnread = unread
-        if (arrived && motion) {
-            halo.snapTo(0f)
-            halo.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(UnreadHaloDurationMs, easing = Motion.Decelerate),
-            )
-            halo.snapTo(0f)
-        } else if (!unread || !motion) {
-            halo.snapTo(0f)
-        }
-    }
-    return halo.asState()
 }
 
 /**
@@ -94,14 +69,12 @@ internal fun rememberUnreadArrivalHalo(unread: Boolean, motion: Boolean): State<
 @Composable
 internal fun DetailTabs(
     selected: DetailViewModel.DetailTab,
-    @Suppress("UNUSED_PARAMETER") position: State<Float>,
     onSelect: (DetailViewModel.DetailTab) -> Unit,
     modifier: Modifier = Modifier,
     unreadRelease: Boolean = false,
     unreadCommit: Boolean = false,
     unreadReleaseProgress: State<Float>? = null,
     unreadCommitProgress: State<Float>? = null,
-    @Suppress("UNUSED_PARAMETER") unreadReleaseHalo: State<Float>? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
     val dark = LocalDarkTheme.current

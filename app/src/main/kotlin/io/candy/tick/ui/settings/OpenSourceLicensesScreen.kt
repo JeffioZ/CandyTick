@@ -1,8 +1,6 @@
 package io.candy.tick.ui.settings
 
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -13,14 +11,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -33,7 +29,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -51,8 +46,6 @@ import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
-import io.candy.tick.ui.common.sheetCardBorderColor
-import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.common.topEdgeFeather
 import io.candy.tick.ui.common.topFeatherProgress
@@ -65,6 +58,8 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -89,17 +84,11 @@ fun OpenSourceLicensesScreen(
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MiuixTheme.colorScheme.background),
-            ) {
-                SecondaryScrollToTopBar(
-                    title = stringResource(R.string.settings_license),
-                    onBack = onBack,
-                    onTitleClick = { scope.launch { listState.scrollToTop(motionEnabled) } },
-                )
-            }
+            SecondaryScrollToTopBar(
+                title = stringResource(R.string.settings_license),
+                onBack = onBack,
+                onTitleClick = { scope.launch { listState.scrollToTop(motionEnabled) } },
+            )
         },
     ) { padding ->
         LazyColumn(
@@ -179,7 +168,6 @@ private fun SelfLicenseHeaderCard(
 ) {
     val scheme = MiuixTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
-    val brandBoxShape = RoundedCornerShape(CandyRadius.Inner)
 
     CandyCard(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -199,9 +187,8 @@ private fun SelfLicenseHeaderCard(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(brandBoxShape)
-                    .background(scheme.surfaceContainerHigh, brandBoxShape)
-                    .border(CandyStroke.Hairline, scheme.outline, brandBoxShape),
+                    .squircleSurface(color = scheme.surfaceContainerHigh, cornerRadius = CandyRadius.Inner)
+                    .squircleBorder(width = CandyStroke.Hairline, color = scheme.outline, cornerRadius = CandyRadius.Inner),
                 contentAlignment = Alignment.Center,
             ) {
                 CandyBrandMark(size = 24.dp)
@@ -254,66 +241,26 @@ private fun LicenseEntryRow(
     entry: OpenSourceEntry,
     onClick: () -> Unit,
 ) {
-    val scheme = MiuixTheme.colorScheme
-    val interactionSource = remember { MutableInteractionSource() }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = entry.name,
-                style = MiuixTheme.textStyles.headline1,
-                color = scheme.onSurfaceContainer,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = stringResource(entry.summaryRes),
-                style = MiuixTheme.textStyles.footnote1,
-                color = scheme.onSurfaceContainerVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+    top.yukonga.miuix.kmp.preference.ArrowPreference(
+        modifier = Modifier.fillMaxWidth(),
+        title = entry.name,
+        summary = stringResource(entry.summaryRes),
+        endActions = {
             entry.license?.spdx?.let { LicensePill(text = it) }
-            Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_right),
-                contentDescription = null,
-                tint = scheme.onSurfaceContainerVariant,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-    }
+        },
+        onClick = onClick,
+        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+    )
 }
 
 /** 全页与详情浮层统一的等宽中性协议标签（遵循 DESIGN.md 20dp 等高微胶囊体系）。 */
 @Composable
 private fun LicensePill(text: String) {
     val scheme = MiuixTheme.colorScheme
-    val shape = RoundedCornerShape(CandyRadius.Badge)
     Box(
         modifier = Modifier
-            .clip(shape)
-            .background(scheme.surfaceContainerHigh, shape)
-            .border(CandyStroke.Hairline, scheme.outline, shape)
+            .squircleSurface(color = scheme.surfaceContainerHigh, cornerRadius = CandyRadius.Badge)
+            .squircleBorder(width = CandyStroke.Hairline, color = scheme.outline, cornerRadius = CandyRadius.Badge)
             .padding(horizontal = 7.dp, vertical = 2.dp),
     ) {
         Text(
@@ -370,14 +317,8 @@ private fun LicenseDetailSheet(
                 .padding(top = 6.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            val detailCardShape = RoundedCornerShape(CandyRadius.Control)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .clip(detailCardShape)
-                    .background(sheetCardColor(), detailCardShape)
-                    .border(CandyStroke.Hairline, sheetCardBorderColor(), detailCardShape),
+            io.candy.tick.ui.common.SheetCard(
+                modifier = Modifier.weight(1f, fill = false),
             ) {
                 SelectionContainer {
                     Column(
@@ -427,12 +368,10 @@ private fun LicenseDetailSheet(
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp)
-                        .height(CandyStroke.Hairline)
-                        .background(sheetDividerColor()),
+                top.yukonga.miuix.kmp.basic.HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                    thickness = CandyStroke.Hairline,
+                    color = sheetDividerColor(),
                 )
 
                 Box(
@@ -480,11 +419,9 @@ private fun LicenseDetailSheet(
                                         }
                                     }
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(CandyStroke.Hairline)
-                                        .background(sheetDividerColor()),
+                                top.yukonga.miuix.kmp.basic.HorizontalDivider(
+                                    thickness = CandyStroke.Hairline,
+                                    color = sheetDividerColor(),
                                 )
                             }
                             Text(

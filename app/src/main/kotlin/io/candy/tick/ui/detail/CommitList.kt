@@ -4,18 +4,10 @@ import io.candy.tick.ui.common.statusTextTransition
 
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.indication
@@ -29,17 +21,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -58,7 +46,8 @@ import io.candy.tick.ui.common.copyTextWithFeedback
 import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.rememberMotionEnabled
-import io.candy.tick.ui.common.rememberRowPressTint
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.MonoCodeBlockStyle
@@ -212,93 +201,28 @@ private fun CommitSegmentedRow(
         }
     }
 
-    val shape = when (position) {
-        CommitRowPosition.SINGLE -> RoundedCornerShape(CommitGroupCorner)
-        CommitRowPosition.FIRST -> RoundedCornerShape(topStart = CommitGroupCorner, topEnd = CommitGroupCorner)
-        CommitRowPosition.MIDDLE -> RoundedCornerShape(0.dp)
-        CommitRowPosition.LAST -> RoundedCornerShape(bottomStart = CommitGroupCorner, bottomEnd = CommitGroupCorner)
+    val topRadius = when (position) {
+        CommitRowPosition.SINGLE, CommitRowPosition.FIRST -> CommitGroupCorner
+        CommitRowPosition.MIDDLE, CommitRowPosition.LAST -> 0.dp
+    }
+    val bottomRadius = when (position) {
+        CommitRowPosition.SINGLE, CommitRowPosition.LAST -> CommitGroupCorner
+        CommitRowPosition.FIRST, CommitRowPosition.MIDDLE -> 0.dp
     }
     val showTopDivider = position == CommitRowPosition.MIDDLE || position == CommitRowPosition.LAST
-    val isSingle = position == CommitRowPosition.SINGLE
-    val singlePress = if (isSingle) rememberRowPressTint() else null
-    val groupIndication = if (!isSingle) LocalIndication.current else null
+    val indication = LocalIndication.current
     val motion = rememberMotionEnabled()
 
-    val outlineColor = scheme.outline
+    // 遵循 DESIGN.md §6.5：与 CandyCard 统一零描边 L1 实底 + Squircle 平滑圆角 + 全局 MiuixIndication
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(singlePress?.second ?: scheme.surfaceContainer, shape)
-            .then(
-                if (position == CommitRowPosition.SINGLE) {
-                    Modifier.border(CandyStroke.Hairline, outlineColor, shape)
-                } else {
-                    Modifier.drawWithCache {
-                        val sw = CandyStroke.Hairline.toPx()
-                        val half = sw / 2f
-                        val stroke = Stroke(width = sw)
-                        val r = (CommitGroupCorner.toPx() - half)
-                            .coerceAtLeast(0f)
-                            .coerceAtMost(size.height)
-                            .coerceAtMost(size.width / 2f)
-                        val path = when (position) {
-                            CommitRowPosition.FIRST -> Path().apply {
-                                moveTo(half, size.height)
-                                lineTo(half, half + r)
-                                if (r > 0f) {
-                                    arcTo(Rect(half, half, half + 2 * r, half + 2 * r), 180f, 90f, false)
-                                }
-                                lineTo(size.width - half - r, half)
-                                if (r > 0f) {
-                                    arcTo(
-                                        Rect(size.width - half - 2 * r, half, size.width - half, half + 2 * r),
-                                        270f,
-                                        90f,
-                                        false,
-                                    )
-                                }
-                                lineTo(size.width - half, size.height)
-                            }
-                            CommitRowPosition.LAST -> Path().apply {
-                                moveTo(half, 0f)
-                                lineTo(half, size.height - half - r)
-                                if (r > 0f) {
-                                    arcTo(
-                                        Rect(half, size.height - half - 2 * r, half + 2 * r, size.height - half),
-                                        180f,
-                                        -90f,
-                                        false,
-                                    )
-                                }
-                                lineTo(size.width - half - r, size.height - half)
-                                if (r > 0f) {
-                                    arcTo(
-                                        Rect(
-                                            size.width - half - 2 * r,
-                                            size.height - half - 2 * r,
-                                            size.width - half,
-                                            size.height - half,
-                                        ),
-                                        90f,
-                                        -90f,
-                                        false,
-                                    )
-                                }
-                                lineTo(size.width - half, 0f)
-                            }
-                            else -> null
-                        }
-                        onDrawBehind {
-                            if (path != null) {
-                                drawPath(path, outlineColor, style = stroke)
-                            } else {
-                                drawLine(outlineColor, Offset(half, 0f), Offset(half, size.height), sw)
-                                drawLine(outlineColor, Offset(size.width - half, 0f), Offset(size.width - half, size.height), sw)
-                            }
-                        }
-                    }
-                },
+            .squircleSurface(
+                color = scheme.surfaceContainer,
+                topStart = topRadius,
+                topEnd = topRadius,
+                bottomEnd = bottomRadius,
+                bottomStart = bottomRadius,
             ),
     ) {
         if (showTopDivider) {
@@ -308,8 +232,8 @@ private fun CommitSegmentedRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .combinedClickable(
-                    interactionSource = singlePress?.first,
-                    indication = groupIndication,
+                    interactionSource = null,
+                    indication = indication,
                     role = Role.Button,
                     onClickLabel = stringResource(R.string.open_in_browser),
                     onLongClickLabel = stringResource(R.string.action_copy_item, shaLabel),
@@ -362,13 +286,12 @@ private fun CommitSegmentedRow(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (body != null) {
-                        val ellipsisShape = RoundedCornerShape(CandyRadius.Badge)
                         val ellipsisBg = if (bodyExpanded) scheme.primaryContainer else scheme.surfaceContainerHigh
                         val ellipsisFg = if (bodyExpanded) scheme.onPrimaryContainer else scheme.onBackgroundVariant
                         val ellipsisBorder = if (bodyExpanded) {
                             Modifier
                         } else {
-                            Modifier.border(CandyStroke.Hairline, scheme.outline, ellipsisShape)
+                            Modifier.squircleBorder(width = CandyStroke.Hairline, color = scheme.outline, cornerRadius = CandyRadius.Badge)
                         }
                         val ellipsisPress = remember { MutableInteractionSource() }
                         Box(
@@ -385,13 +308,11 @@ private fun CommitSegmentedRow(
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            val ellipsisIndication = androidx.compose.foundation.LocalIndication.current
                             Box(
                                 modifier = Modifier
-                                    .clip(ellipsisShape)
-                                    .background(ellipsisBg, ellipsisShape)
+                                    .squircleSurface(color = ellipsisBg, cornerRadius = CandyRadius.Badge)
                                     .then(ellipsisBorder)
-                                    .indication(ellipsisPress, ellipsisIndication)
+                                    .indication(ellipsisPress, LocalIndication.current)
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -403,7 +324,6 @@ private fun CommitSegmentedRow(
                             }
                         }
                     }
-                    val shaShape = RoundedCornerShape(CandyRadius.Badge)
                     val shaPress = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
@@ -419,9 +339,8 @@ private fun CommitSegmentedRow(
                     ) {
                         Row(
                             modifier = Modifier
-                                .clip(shaShape)
-                                .background(scheme.surfaceContainerHigh, shaShape)
-                                .border(CandyStroke.Hairline, scheme.outline, shaShape)
+                                .squircleSurface(color = scheme.surfaceContainerHigh, cornerRadius = CandyRadius.Badge)
+                                .squircleBorder(width = CandyStroke.Hairline, color = scheme.outline, cornerRadius = CandyRadius.Badge)
                                 .indication(shaPress, LocalIndication.current)
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -446,14 +365,10 @@ private fun CommitSegmentedRow(
             // 展开后的多行提交正文（出现在第二行下方，点击 [···] 时按钮不会跳位）
             if (body != null) {
                 val dividerColor = scheme.dividerLine
-                AnimatedVisibility(
+                io.candy.tick.ui.common.CandyExpandableVisibility(
                     visible = bodyExpanded,
-                    enter = if (motion) {
-                        expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
-                    } else androidx.compose.animation.EnterTransition.None,
-                    exit = if (motion) {
-                        shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
-                    } else androidx.compose.animation.ExitTransition.None,
+                    motionEnabled = motion,
+                    label = "commitBody",
                 ) {
                     val translatedBody = translatedTexts[body]
                     val shownBody = translatedBody ?: body

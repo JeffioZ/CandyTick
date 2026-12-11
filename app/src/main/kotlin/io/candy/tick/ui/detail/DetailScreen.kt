@@ -7,7 +7,6 @@ import android.net.Uri
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -32,7 +31,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
@@ -50,7 +48,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
@@ -92,7 +89,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.rememberMotionEnabled
-import kotlin.math.roundToInt
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -231,12 +227,6 @@ fun DetailScreen(
     val tabPosition = animateFloatAsState(
         targetPosition, tween(if (motion) Motion.PANEL else 0, easing = Motion.Decelerate), label = "detailTab",
     )
-    var lastTargetPosition by remember { mutableFloatStateOf(targetPosition) }
-    var tabJumpSpan by remember { mutableFloatStateOf(1f) }
-    if (targetPosition != lastTargetPosition) {
-        tabJumpSpan = kotlin.math.abs(targetPosition - tabPosition.value).coerceAtLeast(1f)
-        lastTargetPosition = targetPosition
-    }
     val tabMoving by remember(tabPosition, targetPosition) {
         derivedStateOf { tabPosition.value != targetPosition }
     }
@@ -250,14 +240,6 @@ fun DetailScreen(
         DetailViewModel.DetailTab.RELEASES -> releases.isEmpty()
         DetailViewModel.DetailTab.COMMITS -> state.commits.isEmpty()
     }
-    // The selected plate and all incoming rows follow one clock. A fetch, scroll or page entry
-    // doesn't trigger it, idle rows need no offset layer, and centered empty/error states stay still.
-    val tabContentModifier = if (motion && tabMoving && !tabEmpty) {
-        Modifier.graphicsLayer {
-            val shiftFraction = ((targetPosition - tabPosition.value) / tabJumpSpan).coerceIn(-1f, 1f)
-            translationX = 8.dp.toPx() * shiftFraction
-        }
-    } else Modifier
     // The download notification can outlive the in-memory release page or the remote release itself.
     val localTarget = state.repo?.downloadedApk?.takeIf { packageTag == null && releasesTab && it.version == tag && releaseIndex < 0 }
     val readmePending = state.readmeLoading && state.readme == null && !state.readmeNotFound && state.readmeError == null
@@ -337,8 +319,8 @@ fun DetailScreen(
     }
     val historyFading by remember(historyOpacity) { derivedStateOf { historyOpacity.value < 1f } }
     val historyRowModifier = if (motion && !firstPagePending && historyFading) {
-        tabContentModifier.graphicsLayer { alpha = historyOpacity.value }
-    } else tabContentModifier
+        Modifier.graphicsLayer { alpha = historyOpacity.value }
+    } else Modifier
     val titleHeight = with(LocalDensity.current) { 32.dp.roundToPx() }
     var stickyTabsHeightPx by remember { mutableIntStateOf(0) }
     LaunchedEffect(detailListState) {
@@ -399,7 +381,6 @@ fun DetailScreen(
     val unreadCommit = !activity?.unreadCommitShas.isNullOrEmpty()
     val unreadReleaseProgress = rememberUnreadIndicatorProgress(unreadRelease, motion)
     val unreadCommitProgress = rememberUnreadIndicatorProgress(unreadCommit, motion)
-    val unreadReleaseHalo = rememberUnreadArrivalHalo(unreadRelease, motion)
     LaunchedEffect(lifecycleOwner, releaseRequestId, tag, browsing, tab, entrySettled, obscured, tabMoving,
         activity?.unreadReleaseTags, activity?.unreadCommitShas) {
         if (!entrySettled || obscured || tabMoving) return@LaunchedEffect
@@ -897,11 +878,7 @@ fun DetailScreen(
                         (detailListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == HISTORY_TABS_INDEX }?.offset ?: 0) <= 0)
                 }
             }
-            val tabsTopPadding by animateDpAsState(
-                targetValue = if (state.banner != null) 4.dp else 8.dp,
-                animationSpec = if (motion) tween(Motion.PANEL, easing = Motion.Decelerate) else snap(),
-                label = "tabsTop",
-            )
+            val tabsTopPadding = if (state.banner != null) 4.dp else 8.dp
             val stickyFeatherOffset = if (tabsStuck) with(density) { stickyTabsHeightPx.toDp() } else 0.dp
             val onSelectTab: (DetailViewModel.DetailTab) -> Unit = { selected ->
                 interacted = true
@@ -982,20 +959,11 @@ fun DetailScreen(
                         // 错误横幅出现/消失过渡：垂直展开/收起 + 淡入淡出，lastBanner 留帧避免退场硬跳
                         var lastBanner by remember { mutableStateOf(state.banner) }
                         if (state.banner != null) lastBanner = state.banner
-                        androidx.compose.animation.AnimatedVisibility(
+                        io.candy.tick.ui.common.CandyExpandableVisibility(
                             visible = state.banner != null,
-                            enter = if (motion) {
-                                androidx.compose.animation.expandVertically(
-                                    animationSpec = tween(Motion.PANEL, easing = Motion.Decelerate),
-                                    expandFrom = Alignment.Top,
-                                ) + fadeIn(tween(Motion.PANEL))
-                            } else androidx.compose.animation.EnterTransition.None,
-                            exit = if (motion) {
-                                androidx.compose.animation.shrinkVertically(
-                                    animationSpec = tween(Motion.PANEL, easing = Motion.Decelerate),
-                                    shrinkTowards = Alignment.Top,
-                                ) + fadeOut(tween(Motion.MICRO))
-                            } else androidx.compose.animation.ExitTransition.None,
+                            motionEnabled = motion,
+                            expandFrom = Alignment.Top,
+                            shrinkTowards = Alignment.Top,
                             label = "detailRefreshError",
                         ) {
                             lastBanner?.let { error ->
@@ -1038,12 +1006,10 @@ fun DetailScreen(
                         ) {
                             DetailTabs(
                                 selected = tab,
-                                position = tabPosition,
                                 unreadRelease = unreadRelease,
                                 unreadCommit = unreadCommit,
                                 unreadReleaseProgress = unreadReleaseProgress,
                                 unreadCommitProgress = unreadCommitProgress,
-                                unreadReleaseHalo = unreadReleaseHalo,
                                 onSelect = onSelectTab,
                                 modifier = Modifier.padding(
                                     top = tabsTopPadding,
@@ -1283,12 +1249,10 @@ fun DetailScreen(
                     ) {
                         DetailTabs(
                             selected = tab,
-                            position = tabPosition,
                             unreadRelease = unreadRelease,
                             unreadCommit = unreadCommit,
                             unreadReleaseProgress = unreadReleaseProgress,
                             unreadCommitProgress = unreadCommitProgress,
-                            unreadReleaseHalo = unreadReleaseHalo,
                             onSelect = onSelectTab,
                             modifier = Modifier.padding(
                                 top = tabsTopPadding,

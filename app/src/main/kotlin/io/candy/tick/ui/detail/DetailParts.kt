@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -55,12 +53,11 @@ import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandySpacing
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.util.VersionCompare
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // ── 详情页子组件（自 DetailScreen 拆出：头部卡 / 移除确认）──
@@ -114,7 +111,7 @@ internal fun DetailConfirmationSheet(
                 colors = if (destructive) {
                     top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColors(
                         color = semantic.error,
-                        textColor = androidx.compose.ui.graphics.Color.White,
+                        textColor = semantic.onError,
                     )
                 } else {
                     top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary()
@@ -258,14 +255,13 @@ internal fun HeaderCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(CandySpacing.Xs),
                 ) {
-                    val chipShape = RoundedCornerShape(CandyRadius.Badge)
                     Text(
                         text = providerLabel,
                         style = MiuixTheme.textStyles.footnote2,
                         color = scheme.onBackgroundVariant,
                         modifier = Modifier
-                            .background(scheme.surfaceContainerHigh, chipShape)
-                            .border(CandyStroke.Hairline, scheme.outline, chipShape)
+                            .squircleSurface(color = scheme.surfaceContainerHigh, cornerRadius = CandyRadius.Badge)
+                            .squircleBorder(width = CandyStroke.Hairline, color = scheme.outline, cornerRadius = CandyRadius.Badge)
                             .padding(horizontal = 6.dp, vertical = 1.dp),
                     )
                 }

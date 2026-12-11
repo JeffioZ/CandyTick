@@ -6,11 +6,9 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -54,6 +51,7 @@ import io.candy.tick.ui.theme.BadgeNumericStyle
 import io.candy.tick.ui.theme.CandyRadius
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** A home entry whose title and position are stable while repositories and stores refresh independently. */
@@ -123,20 +121,11 @@ internal fun HomeStoreCard(
     val (shownStatus, shownEmphasis, shownCheck) = if (visible) content else lastContent
     val motionEnabled = rememberMotionEnabled()
 
-    AnimatedVisibility(
+    io.candy.tick.ui.common.CandyExpandableVisibility(
         visible = visible,
-        enter = if (motionEnabled) {
-            expandVertically(
-                animationSpec = tween(Motion.PANEL, easing = Motion.Decelerate),
-                expandFrom = Alignment.Top,
-            ) + fadeIn(tween(Motion.PHASE))
-        } else EnterTransition.None,
-        exit = if (motionEnabled) {
-            shrinkVertically(
-                animationSpec = tween(Motion.PANEL, easing = Motion.Decelerate),
-                shrinkTowards = Alignment.Top,
-            ) + fadeOut(tween(Motion.MICRO))
-        } else ExitTransition.None,
+        motionEnabled = motionEnabled,
+        expandFrom = Alignment.Top,
+        shrinkTowards = Alignment.Top,
         label = "homeStoreCard",
     ) {
         val scheme = MiuixTheme.colorScheme
@@ -149,7 +138,7 @@ internal fun HomeStoreCard(
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .background(scheme.primaryContainer, RoundedCornerShape(CandyRadius.Inner)),
+                        .squircleBackground(color = scheme.primaryContainer, cornerRadius = CandyRadius.Inner),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

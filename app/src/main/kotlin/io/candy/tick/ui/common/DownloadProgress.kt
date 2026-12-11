@@ -6,8 +6,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -26,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -217,18 +218,7 @@ internal fun DownloadProgress(
             }
             val visuallyEnabled = cancelEnabled && !verifying
             val cancelPressSrc = remember { MutableInteractionSource() }
-            val cancelPressed by cancelPressSrc.collectIsPressedAsState()
-            val pressAlpha = animateFloatAsState(
-                targetValue = if (cancelPressed) 0.50f else 1f,
-                animationSpec = if (motion) tween(Motion.PRESS) else snap(),
-                label = "cancelPressAlpha",
-            )
-            val pressScale = animateFloatAsState(
-                targetValue = if (cancelPressed && motion) 0.94f else 1f,
-                animationSpec = if (motion) tween(Motion.PRESS) else snap(),
-                label = "cancelPressScale",
-            )
-            // 纯文字轻按压反馈（仅降透明+微缩，不弹灰底方块），避免松手整行淡出瞬间出现灰块闪烁
+            val indication = androidx.compose.foundation.LocalIndication.current
             Box(
                 modifier = Modifier
                     .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
@@ -241,16 +231,18 @@ internal fun DownloadProgress(
                     ),
                 contentAlignment = Alignment.CenterEnd,
             ) {
-                Text(
-                    text = stringResource(R.string.cancel),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = scheme.primaryVariant,
-                    modifier = Modifier.graphicsLayer {
-                        alpha = if (!visuallyEnabled) 0.38f else pressAlpha.value
-                        scaleX = pressScale.value
-                        scaleY = pressScale.value
-                    },
-                )
+                Box(
+                    modifier = Modifier
+                        .squircleClip(io.candy.tick.ui.theme.CandyRadius.Compact)
+                        .indication(cancelPressSrc, indication)
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.cancel),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = if (visuallyEnabled) scheme.primaryVariant else scheme.disabledOnSecondaryVariant,
+                    )
+                }
             }
         }
     }

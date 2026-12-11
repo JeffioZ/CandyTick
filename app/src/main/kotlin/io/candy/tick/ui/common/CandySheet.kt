@@ -5,6 +5,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,12 +35,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.DarkWindowDimming
 import io.candy.tick.ui.theme.LightWindowDimming
 import io.candy.tick.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -60,6 +64,27 @@ internal fun sheetCardBorderColor(): Color = MiuixTheme.colorScheme.outline
 /** 浮层内部分隔线色：统一走 `dividerLine` */
 @Composable
 internal fun sheetDividerColor(): Color = MiuixTheme.colorScheme.dividerLine
+
+/**
+ * 浮层内统一圆角描边卡片容器（miuix 原生 `squircleSurface` + `squircleBorder`）：
+ * 收口全应用浮层内反复手写的 `RoundedCornerShape + clip + background + border`。
+ */
+@Composable
+internal fun SheetCard(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = CandyRadius.Control,
+    backgroundColor: Color = sheetCardColor(),
+    borderColor: Color = sheetCardBorderColor(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .squircleSurface(color = backgroundColor, cornerRadius = cornerRadius)
+            .squircleBorder(width = CandyStroke.Hairline, color = borderColor, cornerRadius = cornerRadius),
+        content = content,
+    )
+}
 
 /**
  * 浮层内选中行底色：

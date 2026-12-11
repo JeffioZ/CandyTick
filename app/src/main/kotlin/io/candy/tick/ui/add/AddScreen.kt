@@ -2,19 +2,15 @@ package io.candy.tick.ui.add
 
 import android.content.ClipboardManager
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import io.candy.tick.ui.detail.firstPagePlaceholderReady
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +20,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -33,8 +28,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -47,18 +40,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -108,6 +98,9 @@ import io.candy.tick.util.UrlParser
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -364,22 +357,10 @@ private fun SearchContent(
     ) { phase ->
         when (phase) {
             AddContentPhase.DirectGrace, AddContentPhase.SearchGrace -> Box(Modifier.fillMaxSize())
-            AddContentPhase.DirectLoading -> Box(
-                modifier = Modifier.fillMaxSize().padding(bottom = extraBottomPadding),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    LoadingDots(size = 18.dp, contentDescription = null)
-                    Text(
-                        text = stringResource(R.string.add_resolving_repo),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onBackgroundVariant,
-                    )
-                }
-            }
+            AddContentPhase.DirectLoading -> CenteredLoadingState(
+                message = stringResource(R.string.add_resolving_repo),
+                extraBottomPadding = extraBottomPadding,
+            )
             is AddContentPhase.DirectFailed -> StatusPage(
                 isError = true,
                 title = stringResource(R.string.add_preview_failed),
@@ -416,23 +397,10 @@ private fun SearchContent(
                     onPick = onPick,
                 )
             }
-            AddContentPhase.Searching -> Box(
-                // 搜索等待：dots + 说明居中于结果区（100ms 宽限期防闪，明确反馈正在搜索）
-                modifier = Modifier.fillMaxSize().padding(bottom = extraBottomPadding),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    LoadingDots(size = 18.dp, contentDescription = null)
-                    Text(
-                        text = stringResource(R.string.add_searching),
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onBackgroundVariant,
-                    )
-                }
-            }
+            AddContentPhase.Searching -> CenteredLoadingState(
+                message = stringResource(R.string.add_searching),
+                extraBottomPadding = extraBottomPadding,
+            )
             is AddContentPhase.SearchError -> StatusPage(
                 isError = true,
                 title = stringResource(R.string.add_search_failed),
@@ -451,37 +419,14 @@ private fun SearchContent(
                     ),
             )
             is AddContentPhase.SearchResults -> {
-                // 记录本次搜索结果批次是否已完成入场：从详情页返回重建组合时跳过 8dp 上移动画，仅首次搜出时播放
-                val resultsBatchKey = remember(phase.repositories) {
-                    "${phase.repositories.size}:${phase.repositories.firstOrNull()?.githubId}:${phase.repositories.lastOrNull()?.githubId}"
-                }
-                var revealedBatchKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-                // 冻结本批次的入场决策：避免 LaunchedEffect 在第 2 帧写入 revealedBatchKey 后中途把 enter 切为 None
-                val skipEnterAnimation = remember(phase.scroll, resultsBatchKey) {
-                    !motion || revealedBatchKey == resultsBatchKey
-                }
-                val appear = remember(phase.scroll, resultsBatchKey) {
-                    MutableTransitionState(skipEnterAnimation).apply { targetState = true }
-                }
-                androidx.compose.runtime.LaunchedEffect(resultsBatchKey) {
-                    revealedBatchKey = resultsBatchKey
-                }
-                val offset = with(LocalDensity.current) { 8.dp.roundToPx() }
-                AnimatedVisibility(
-                    visibleState = appear,
-                    enter = if (!skipEnterAnimation) {
-                        fadeIn(tween(Motion.PHASE, easing = Motion.Decelerate)) +
-                            slideInVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) { offset }
-                    } else EnterTransition.None,
-                ) {
-                    val overscrollMotion = rememberMotionEnabled()
-                    LazyColumn(
-                        state = phase.scroll,
-                        overscrollEffect = null,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .overScrollVertical(isEnabled = { overscrollMotion })
-                            .scrollEndHaptic()
+                val overscrollMotion = rememberMotionEnabled()
+                LazyColumn(
+                    state = phase.scroll,
+                    overscrollEffect = null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .overScrollVertical(isEnabled = { overscrollMotion })
+                        .scrollEndHaptic()
                             .candyScrollBar(
                                 state = phase.scroll,
                                 trackPadding = PaddingValues(top = 2.dp, bottom = 32.dp + extraBottomPadding),
@@ -510,7 +455,6 @@ private fun SearchContent(
                             FooterText(label, phase.repositories.size)
                         }
                     }
-                }
             }
             AddContentPhase.SearchEmpty -> StatusPage(
                 icon = ImageVector.vectorResource(R.drawable.ic_search),
@@ -599,8 +543,7 @@ internal fun RepoResultCard(
                                     style = MiuixTheme.textStyles.footnote2,
                                     color = scheme.onPrimaryContainer,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(CandyRadius.Badge))
-                                        .background(scheme.primaryContainer)
+                                        .squircleBackground(color = scheme.primaryContainer, cornerRadius = CandyRadius.Badge)
                                         .padding(horizontal = 6.dp, vertical = 2.dp),
                                 )
                             }
@@ -629,10 +572,32 @@ internal fun RepoResultCard(
 }
 
 @Composable
+private fun CenteredLoadingState(
+    message: String,
+    extraBottomPadding: Dp,
+) {
+    Box(
+        modifier = Modifier.fillMaxSize().padding(bottom = extraBottomPadding),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            LoadingDots(size = 18.dp, contentDescription = null)
+            Text(
+                text = message,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onBackgroundVariant,
+            )
+        }
+    }
+}
+
+@Composable
 private fun RankBadge(rank: Int) {
     val scheme = MiuixTheme.colorScheme
     val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
-    val shape = RoundedCornerShape(CandyRadius.Badge)
     val medal = when (rank) {
         1 -> if (dark) io.candy.tick.ui.theme.RankFirstDark else io.candy.tick.ui.theme.RankFirstLight
         2 -> if (dark) io.candy.tick.ui.theme.RankSecondDark else io.candy.tick.ui.theme.RankSecondLight
@@ -643,13 +608,11 @@ private fun RankBadge(rank: Int) {
     val weight = if (medal != null) FontWeight.SemiBold else FontWeight.Medium
     val bgModifier = if (medal != null) {
         Modifier
-            .clip(shape)
-            .background(Brush.verticalGradient(listOf(medal.top, medal.bottom)), shape)
-            .border(CandyStroke.Hairline, medal.border, shape)
+            .squircleClip(CandyRadius.Badge)
+            .background(Brush.verticalGradient(listOf(medal.top, medal.bottom)))
+            .squircleBorder(width = CandyStroke.Hairline, color = medal.border, cornerRadius = CandyRadius.Badge)
     } else {
-        Modifier
-            .clip(shape)
-            .background(scheme.surfaceContainerHigh, shape)
+        Modifier.squircleBackground(color = scheme.surfaceContainerHigh, cornerRadius = CandyRadius.Badge)
     }
     Text(
         text = "#$rank",

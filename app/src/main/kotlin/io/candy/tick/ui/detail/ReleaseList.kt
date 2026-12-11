@@ -7,17 +7,13 @@ import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +32,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,7 +50,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
@@ -77,7 +71,8 @@ import io.candy.tick.ui.common.longPressCopy
 import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.rememberMotionEnabled
-import io.candy.tick.ui.common.rememberRowPressTint
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import io.candy.tick.ui.theme.BadgeNumericStyle
 import io.candy.tick.ui.theme.CandyCard
 import io.candy.tick.ui.theme.CandyRadius
@@ -281,21 +276,13 @@ private fun ReleaseCard(
                         onToggleNotes()
                     },
                 )
-                AnimatedVisibility(
+                io.candy.tick.ui.common.CandyExpandableVisibility(
                     visible = notesExpanded,
-                    enter = if (motion) {
-                        expandVertically(animationSpec = tween(Motion.PANEL, easing = Motion.Decelerate)) +
-                            fadeIn(animationSpec = tween(Motion.MICRO))
-                    } else androidx.compose.animation.EnterTransition.None,
-                    exit = if (motion) {
-                        shrinkVertically(animationSpec = tween(Motion.PHASE, easing = Motion.Decelerate)) +
-                            fadeOut(animationSpec = tween(Motion.PRESS))
-                    } else androidx.compose.animation.ExitTransition.None,
+                    motionEnabled = motion,
+                    label = "releaseNotes",
                 ) {
                     Column(
-                        modifier = Modifier
-                            .graphicsLayer()
-                            .padding(top = 2.dp, bottom = 12.dp),
+                        modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
                     ) {
                         val bodyTranslating = translateEnabled &&
                             release.body.isNotBlank() &&
@@ -318,8 +305,7 @@ private fun ReleaseCard(
                             Row(
                                 modifier = Modifier
                                     .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
-                                    .clip(RoundedCornerShape(CandyRadius.Badge))
-                                    .background(scheme.primaryContainer)
+                                    .squircleBackground(color = scheme.primaryContainer, cornerRadius = CandyRadius.Badge)
                                     .padding(horizontal = 10.dp, vertical = 5.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -374,14 +360,10 @@ private fun ReleaseCard(
                         assetsExpanded = !assetsExpanded
                     },
                 )
-                AnimatedVisibility(
+                io.candy.tick.ui.common.CandyExpandableVisibility(
                     visible = assetsExpanded,
-                    enter = if (motion) {
-                        expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
-                    } else androidx.compose.animation.EnterTransition.None,
-                    exit = if (motion) {
-                        shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
-                    } else androidx.compose.animation.ExitTransition.None,
+                    motionEnabled = motion,
+                    label = "releaseAssets",
                 ) {
                     Column(
                         modifier = Modifier
@@ -432,16 +414,10 @@ private fun ReleaseCard(
                                     expanded = otherAssetsExpanded,
                                     onClick = { otherAssetsExpanded = !otherAssetsExpanded },
                                 )
-                                AnimatedVisibility(
+                                io.candy.tick.ui.common.CandyExpandableVisibility(
                                     visible = otherAssetsExpanded,
-                                    enter = if (motion) {
-                                        expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) +
-                                            fadeIn(tween(Motion.MICRO))
-                                    } else androidx.compose.animation.EnterTransition.None,
-                                    exit = if (motion) {
-                                        shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) +
-                                            fadeOut(tween(Motion.PRESS))
-                                    } else androidx.compose.animation.ExitTransition.None,
+                                    motionEnabled = motion,
+                                    label = "releaseOtherAssets",
                                 ) {
                                     OtherAssetsList(
                                         assets = release.otherAssets,
@@ -735,14 +711,13 @@ private fun ReleaseNotesToggleHeader(
         animationSpec = tween(if (motion) Motion.PANEL else 0, easing = Motion.Decelerate),
         label = "notesChevron",
     )
-    val (pressSrc, pressColor) = rememberRowPressTint(holdMillis = 0L)
+    val indication = LocalIndication.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(pressColor)
             .clickable(
-                interactionSource = pressSrc,
-                indication = null,
+                interactionSource = null,
+                indication = indication,
                 role = Role.Button,
                 onClickLabel = stringResource(if (expanded) R.string.collapse_details else R.string.expand_details),
                 onClick = onClick,
@@ -790,14 +765,13 @@ private fun AssetsAccordionHeader(
         animationSpec = tween(if (motion) Motion.PANEL else 0, easing = Motion.Decelerate),
         label = "assetsChevron",
     )
-    val (pressSrc, pressColor) = rememberRowPressTint(holdMillis = 0L)
+    val indication = LocalIndication.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(pressColor)
             .clickable(
-                interactionSource = pressSrc,
-                indication = null,
+                interactionSource = null,
+                indication = indication,
                 role = Role.Button,
                 onClickLabel = stringResource(if (expanded) R.string.collapse_details else R.string.expand_details),
                 onClick = onClick,
@@ -819,14 +793,15 @@ private fun AssetsAccordionHeader(
             color = scheme.onBackground,
         )
         if (count > 0) {
-            Text(
-                text = count.toString(),
-                style = BadgeNumericStyle,
-                color = scheme.onBackgroundVariant,
-                modifier = Modifier
-                    .background(scheme.surfaceContainerHigh, CircleShape)
-                    .padding(horizontal = 7.dp, vertical = 1.dp),
-            )
+            top.yukonga.miuix.kmp.basic.Badge(
+                containerColor = scheme.surfaceContainerHigh,
+                contentColor = scheme.onBackgroundVariant,
+            ) {
+                Text(
+                    text = count.toString(),
+                    style = BadgeNumericStyle,
+                )
+            }
         }
         Spacer(Modifier.weight(1f))
         Icon(
@@ -853,15 +828,14 @@ private fun OtherAssetsToggleRow(
         animationSpec = tween(if (motion) Motion.PANEL else 0, easing = Motion.Decelerate),
         label = "otherAssetsChevron",
     )
-    val (pressSrc, pressColor) = rememberRowPressTint(holdMillis = 0L)
+    val indication = LocalIndication.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(CandyRadius.Inner))
-            .background(pressColor, RoundedCornerShape(CandyRadius.Inner))
+            .squircleClip(CandyRadius.Inner)
             .clickable(
-                interactionSource = pressSrc,
-                indication = null,
+                interactionSource = null,
+                indication = indication,
                 role = Role.Button,
                 onClickLabel = stringResource(if (expanded) R.string.collapse_details else R.string.expand_details),
                 onClick = onClick,
@@ -962,15 +936,14 @@ private fun AssetRow(
 ) {
     val scheme = MiuixTheme.colorScheme
     val selection = if (selectable) {
-        val (pressSrc, pressColor) = rememberRowPressTint()
+        val indication = LocalIndication.current
         Modifier
-            .clip(RoundedCornerShape(CandyRadius.Inner))
-            .background(pressColor, RoundedCornerShape(CandyRadius.Inner))
+            .squircleClip(CandyRadius.Inner)
             .selectable(
                 selected = selected,
                 role = Role.RadioButton,
-                interactionSource = pressSrc,
-                indication = null,
+                interactionSource = null,
+                indication = indication,
                 onClick = onSelect,
             )
             .heightIn(min = 48.dp)
@@ -983,37 +956,10 @@ private fun AssetRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (selectable) {
-            val motion = rememberMotionEnabled()
-            val radioTint by animateColorAsState(
-                targetValue = if (selected) scheme.primaryVariant
-                else scheme.onSurfaceContainerVariant,
-                animationSpec = if (motion) tween(Motion.MICRO) else androidx.compose.animation.core.snap(),
-                label = "radioTint",
+            top.yukonga.miuix.kmp.basic.RadioButton(
+                selected = selected,
+                onClick = null,
             )
-            Box(modifier = Modifier.size(20.dp), contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_radio_off),
-                    contentDescription = null,
-                    tint = radioTint,
-                    modifier = Modifier.size(20.dp),
-                )
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = selected,
-                    enter = if (motion) {
-                        fadeIn(tween(Motion.MICRO)) + scaleIn(initialScale = 0.6f, animationSpec = tween(Motion.MICRO, easing = Motion.Decelerate))
-                    } else androidx.compose.animation.EnterTransition.None,
-                    exit = if (motion) {
-                        fadeOut(tween(Motion.MICRO)) + scaleOut(targetScale = 0.6f, animationSpec = tween(Motion.MICRO))
-                    } else androidx.compose.animation.ExitTransition.None,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(scheme.primaryVariant),
-                    )
-                }
-            }
             Spacer(Modifier.width(8.dp))
         } else {
             Icon(
@@ -1042,20 +988,11 @@ private fun AssetRow(
         }
         if (recommended) {
             Spacer(Modifier.width(8.dp))
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(scheme.primaryContainer)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.asset_recommended),
-                    color = scheme.onPrimaryContainer,
-                    style = MiuixTheme.textStyles.footnote2,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
+            ReleaseBadgePill(
+                label = stringResource(R.string.asset_recommended),
+                kind = ReleaseBadgeKind.LATEST,
+                textStyle = MiuixTheme.textStyles.footnote2,
+            )
         }
     }
 }

@@ -5,12 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.recalculateWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -82,16 +76,12 @@ internal fun StorageStatusHost(store: AppStateStore, content: @Composable () -> 
 
     val motionEnabled = rememberMotionEnabled()
     Column(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.background)) {
-        AnimatedVisibility(
+        CandyExpandableVisibility(
             visible = showBanner,
-            enter = if (motionEnabled) {
-                expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate), expandFrom = Alignment.Top) +
-                    fadeIn(tween(Motion.MICRO))
-            } else androidx.compose.animation.EnterTransition.None,
-            exit = if (motionEnabled) {
-                shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate), shrinkTowards = Alignment.Top) +
-                    fadeOut(tween(Motion.PRESS))
-            } else androidx.compose.animation.ExitTransition.None,
+            motionEnabled = motionEnabled,
+            expandFrom = Alignment.Top,
+            shrinkTowards = Alignment.Top,
+            label = "storageErrorBanner",
         ) {
             Box(
                 Modifier.fillMaxWidth()

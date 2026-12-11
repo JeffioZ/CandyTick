@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -58,14 +57,13 @@ import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.unit.DpOffset
-import io.candy.tick.ui.common.sheetCardBorderColor
-import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.theme.LocalDarkTheme
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val PriorityRowHeight = 52.dp
@@ -129,7 +127,6 @@ internal fun StorePrioritySheet(
                 color = scheme.onSurfaceContainerVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
-            val listShape = RoundedCornerShape(CandyRadius.Control)
             val dragRowShape = RoundedCornerShape(CandyRadius.Compact)
             val scrollState = rememberScrollState()
             val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -186,16 +183,16 @@ internal fun StorePrioritySheet(
                 }
             }
 
-            Column(
+            io.candy.tick.ui.common.SheetCard(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .onSizeChanged { viewportHeightPx = it.height }
-                    .clip(listShape)
-                    .background(sheetCardColor(), listShape)
-                    .border(CandyStroke.Hairline, sheetCardBorderColor(), listShape)
-                    .verticalScroll(scrollState, enabled = draggingId == null),
+                    .onSizeChanged { viewportHeightPx = it.height },
             ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(scrollState, enabled = draggingId == null),
+                ) {
                 items.forEachIndexed { idx, storeId ->
                     // 必须以 storeId 为 key：换位时保留同一 pointerInput 实例，防止拖动手势中途被取消卡住
                     key(storeId) {
@@ -237,13 +234,12 @@ internal fun StorePrioritySheet(
                             label = "priorityHandleTint",
                         )
                         if (idx > 0) {
-                            Box(
+                            top.yukonga.miuix.kmp.basic.HorizontalDivider(
                                 modifier = Modifier
-                                    .fillMaxWidth()
                                     .padding(horizontal = 14.dp)
-                                    .height(CandyStroke.Hairline)
-                                    .graphicsLayer { alpha = if (isDragging || prevIsDragging) 0f else 1f }
-                                    .background(sheetDividerColor()),
+                                    .graphicsLayer { alpha = if (isDragging || prevIsDragging) 0f else 1f },
+                                thickness = CandyStroke.Hairline,
+                                color = sheetDividerColor(),
                             )
                         }
                         Row(
@@ -318,8 +314,7 @@ internal fun StorePrioritySheet(
                             Box(
                                 modifier = Modifier
                                     .sizeIn(minWidth = 24.dp, minHeight = 24.dp)
-                                    .clip(RoundedCornerShape(CandyRadius.Badge))
-                                    .background(badgeBg)
+                                    .squircleBackground(color = badgeBg, cornerRadius = CandyRadius.Badge)
                                     .padding(horizontal = 4.dp, vertical = 2.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -427,6 +422,7 @@ internal fun StorePrioritySheet(
                             }
                         }
                     }
+                }
                 }
             }
             SecondaryButton(

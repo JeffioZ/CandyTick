@@ -1,12 +1,7 @@
 package io.candy.tick.ui.settings
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,7 +14,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -53,7 +47,6 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -74,12 +67,12 @@ import io.candy.tick.ui.common.sheetCardBorderColor
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
-import io.candy.tick.ui.theme.LocalCandySemanticColors
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -420,7 +413,7 @@ internal fun TranslationSettingsSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(CandyRadius.Inner))
+                        .squircleClip(CandyRadius.Inner)
                         .semantics { stateDescription = expandStateDesc }
                         .clickable(
                             interactionSource = null,
@@ -452,14 +445,10 @@ internal fun TranslationSettingsSheet(
                             .graphicsLayer { rotationZ = chevronRotation.value },
                     )
                 }
-                AnimatedVisibility(
+                io.candy.tick.ui.common.CandyExpandableVisibility(
                     visible = advancedOpen,
-                    enter = if (motion) {
-                        expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
-                    } else androidx.compose.animation.EnterTransition.None,
-                    exit = if (motion) {
-                        shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
-                    } else androidx.compose.animation.ExitTransition.None,
+                    motionEnabled = motion,
+                    label = "translationAdvanced",
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -522,37 +511,17 @@ internal fun TranslationSettingsSheet(
                 }
             }
 
-            // 校验反馈提示（对齐 TokenDialog：成功带勾图标，失败走 InlineErrorRow）
-            AnimatedVisibility(
+            // 校验反馈提示（对齐 TokenDialog：成功走 InlineSuccessRow，失败走 InlineErrorRow）
+            io.candy.tick.ui.common.CandyExpandableVisibility(
                 visible = statusFeedback != null,
-                enter = if (motion) {
-                    expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
-                } else androidx.compose.animation.EnterTransition.None,
-                exit = if (motion) {
-                    shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
-                } else androidx.compose.animation.ExitTransition.None,
+                motionEnabled = motion,
+                label = "translationFeedback",
             ) {
                 var lastFb by remember { mutableStateOf(statusFeedback) }
                 if (statusFeedback != null) lastFb = statusFeedback
                 lastFb?.let { fb ->
                     if (fb.kind != TranslationFeedbackKind.ERROR) {
-                        val semantic = LocalCandySemanticColors.current
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
-                                contentDescription = null,
-                                tint = semantic.success,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = fb.message,
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = semantic.success,
-                            )
-                        }
+                        io.candy.tick.ui.common.InlineSuccessRow(message = fb.message)
                     } else {
                         InlineErrorRow(message = fb.message, onRetry = null)
                     }
@@ -591,14 +560,10 @@ internal fun TranslationSettingsSheet(
             androidx.compose.runtime.SideEffect {
                 if (footerText != null) lastFooterText = footerText
             }
-            AnimatedVisibility(
+            io.candy.tick.ui.common.CandyExpandableVisibility(
                 visible = footerText != null,
-                enter = if (motion) {
-                    expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
-                } else androidx.compose.animation.EnterTransition.None,
-                exit = if (motion) {
-                    shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeOut(tween(Motion.PRESS))
-                } else androidx.compose.animation.ExitTransition.None,
+                motionEnabled = motion,
+                label = "translationFooter",
             ) {
                 lastFooterText?.let { text ->
                     Text(

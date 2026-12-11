@@ -1,7 +1,10 @@
 package io.candy.tick.ui.common
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,7 +14,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalUriHandler
@@ -57,7 +59,7 @@ fun LinkText(
     val tint = if (enabled) {
         MiuixTheme.colorScheme.primaryVariant
     } else {
-        MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.42f)
+        MiuixTheme.colorScheme.disabledOnSecondaryVariant
     }
     CompactTextAction(
         onClick = onClick,
@@ -103,7 +105,8 @@ internal fun CompactTextAction(
     spacing: Dp = 6.dp,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val (source, tint) = rememberRowPressTint(surface)
+    val source = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
     Box(
         modifier = modifier
             .clickable(enabled = enabled, interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
@@ -113,7 +116,8 @@ internal fun CompactTextAction(
     ) {
         Row(
             modifier = Modifier
-                .background(tint, RoundedCornerShape(io.candy.tick.ui.theme.CandyRadius.Compact))
+                .squircleSurface(color = surface, cornerRadius = io.candy.tick.ui.theme.CandyRadius.Compact)
+                .indication(source, indication)
                 .padding(horizontal = TextActionInset, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing),

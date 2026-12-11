@@ -6,19 +6,16 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import io.candy.tick.ui.common.rememberAppIcon
@@ -61,7 +57,10 @@ import io.candy.tick.ui.common.DownloadProgress
 import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PressableCard
-import io.candy.tick.ui.common.collectPressTint
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.utils.SinkFeedback
+import top.yukonga.miuix.kmp.utils.pressable
 import io.candy.tick.ui.common.downloadActionTransition
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.revealActionTransition
@@ -89,7 +88,7 @@ internal fun InstalledFilterBar(
 ) {
     val scheme = MiuixTheme.colorScheme
     val motion = rememberMotionEnabled()
-    val pillShape = RoundedCornerShape(CandyRadius.Control)
+    val indication = LocalIndication.current
 
     val isCustomFilter = selected != AllInstalledFilter.ALL
     val filterLabel = stringResource(
@@ -110,18 +109,8 @@ internal fun InstalledFilterBar(
         }
     }
     val filterPress = remember { MutableInteractionSource() }
-    val filterPressAnim = remember { Animatable(0f) }
-    LaunchedEffect(filterPress, motion) { collectPressTint(filterPress, filterPressAnim, animated = motion) {} }
-    val filterBg by animateColorAsState(
-        targetValue = if (isCustomFilter) scheme.primaryContainer else scheme.surfaceContainerHigh,
-        animationSpec = if (motion) tween(Motion.MICRO) else snap(),
-        label = "installedFilterBg",
-    )
-    val filterFg by animateColorAsState(
-        targetValue = if (isCustomFilter) scheme.onPrimaryContainer else scheme.onBackgroundVariant,
-        animationSpec = if (motion) tween(Motion.MICRO) else snap(),
-        label = "installedFilterFg",
-    )
+    val filterBg = if (isCustomFilter) scheme.primaryContainer else scheme.surfaceContainerHigh
+    val filterFg = if (isCustomFilter) scheme.onPrimaryContainer else scheme.onBackgroundVariant
 
     val isCustomSort = !(sortMode == io.candy.tick.data.model.InstalledAppSortMode.NAME && sortAscending)
     val sortShortLabel = stringResource(
@@ -143,18 +132,8 @@ internal fun InstalledFilterBar(
     val sortDirLabel = stringResource(if (sortAscending) R.string.sort_ascending else R.string.sort_descending)
     val sortA11y = "${stringResource(R.string.sort_title)}: $sortFullLabel, $sortDirLabel"
     val sortPress = remember { MutableInteractionSource() }
-    val sortPressAnim = remember { Animatable(0f) }
-    LaunchedEffect(sortPress, motion) { collectPressTint(sortPress, sortPressAnim, animated = motion) {} }
-    val sortBg by animateColorAsState(
-        targetValue = if (isCustomSort) scheme.primaryContainer else scheme.surfaceContainerHigh,
-        animationSpec = if (motion) tween(Motion.MICRO) else snap(),
-        label = "installedSortBg",
-    )
-    val sortFg by animateColorAsState(
-        targetValue = if (isCustomSort) scheme.onPrimaryContainer else scheme.onBackgroundVariant,
-        animationSpec = if (motion) tween(Motion.MICRO) else snap(),
-        label = "installedSortFg",
-    )
+    val sortBg = if (isCustomSort) scheme.primaryContainer else scheme.surfaceContainerHigh
+    val sortFg = if (isCustomSort) scheme.onPrimaryContainer else scheme.onBackgroundVariant
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -172,21 +151,14 @@ internal fun InstalledFilterBar(
                     role = androidx.compose.ui.semantics.Role.Button,
                     onClick = onOpenFilter,
                 )
-                // 在 48dp 热区内让胶囊略偏下（下 5dp + CardGap 10dp = 15dp，上 11dp + Tab 6dp = 17dp），消除上紧下松
                 .padding(bottom = 5.dp),
             contentAlignment = Alignment.BottomStart,
         ) {
             Row(
                 modifier = Modifier
-                    .graphicsLayer {
-                        val amount = filterPressAnim.value
-                        val s = if (motion) 1f - 0.035f * amount else 1f
-                        scaleX = s
-                        scaleY = s
-                        alpha = if (motion) 1f else 1f - 0.12f * amount
-                    }
-                    .clip(pillShape)
-                    .background(filterBg)
+                    .then(if (motion) Modifier.pressable(filterPress, SinkFeedback()) else Modifier)
+                    .squircleSurface(color = filterBg, cornerRadius = CandyRadius.Control)
+                    .indication(filterPress, indication)
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -231,34 +203,20 @@ internal fun InstalledFilterBar(
         ) {
             Row(
                 modifier = Modifier
-                    .graphicsLayer {
-                        val amount = sortPressAnim.value
-                        val s = if (motion) 1f - 0.035f * amount else 1f
-                        scaleX = s
-                        scaleY = s
-                        alpha = if (motion) 1f else 1f - 0.12f * amount
-                    }
-                    .clip(pillShape)
-                    .background(sortBg)
+                    .then(if (motion) Modifier.pressable(sortPress, SinkFeedback()) else Modifier)
+                    .squircleSurface(color = sortBg, cornerRadius = CandyRadius.Control)
+                    .indication(sortPress, indication)
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                val sortFlip by androidx.compose.animation.core.animateFloatAsState(
-                    targetValue = if (sortAscending) 180f else 0f,
-                    animationSpec = androidx.compose.animation.core.tween(
-                        durationMillis = if (motion) io.candy.tick.ui.common.Motion.PANEL else 0,
-                        easing = io.candy.tick.ui.common.Motion.Decelerate,
-                    ),
-                    label = "storeSortIconFlip",
-                )
                 Icon(
                     imageVector = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_sort),
                     contentDescription = null,
                     tint = sortFg,
                     modifier = Modifier
                         .size(14.dp)
-                        .graphicsLayer { rotationX = sortFlip },
+                        .then(if (sortAscending) Modifier.graphicsLayer { rotationX = 180f } else Modifier),
                 )
                 Text(
                     text = sortShortLabel,
@@ -316,7 +274,6 @@ private fun StoreCardRightPill(
     val scheme = MiuixTheme.colorScheme
     val dark = LocalDarkTheme.current
     val motion = rememberMotionEnabled()
-    val shape = RoundedCornerShape(CandyRadius.Control)
     val colorSpec = if (motion) tween<Color>(Motion.PHASE, easing = Motion.Decelerate) else snap()
     val targetBg = when (tone) {
         StoreCardActionTone.PRIMARY -> scheme.primary
@@ -369,9 +326,8 @@ private fun StoreCardRightPill(
         Box(
             modifier = Modifier
                 .heightIn(min = 36.dp)
-                .clip(shape)
-                .background(bg, shape)
-                .border(CandyStroke.Hairline, border, shape)
+                .squircleSurface(color = bg, cornerRadius = CandyRadius.Control)
+                .squircleBorder(width = CandyStroke.Hairline, color = border, cornerRadius = CandyRadius.Control)
                 .then(if (onClick != null) Modifier.indication(pressSrc, indication) else Modifier)
                 .animateContentSize(
                     animationSpec = if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap(),

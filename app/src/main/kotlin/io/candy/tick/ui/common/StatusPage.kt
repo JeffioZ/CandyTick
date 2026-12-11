@@ -1,9 +1,14 @@
 package io.candy.tick.ui.common
 
 import androidx.annotation.PluralsRes
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,8 +22,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +52,32 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+/** 表单内联校验成功提示行（与 [InlineErrorRow] 对称，供 TokenDialog 与 TranslationSettingsSheet 复用）。 */
+@Composable
+internal fun InlineSuccessRow(
+    message: String,
+    modifier: Modifier = Modifier,
+) {
+    val semantic = LocalCandySemanticColors.current
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
+            contentDescription = null,
+            tint = semantic.success,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = message,
+            style = MiuixTheme.textStyles.footnote1,
+            color = semantic.success,
+        )
+    }
+}
+
 /** Inline recovery for repository cards. Measure the retry action before the message wraps. */
 @Composable
 internal fun InlineErrorRow(
@@ -66,7 +97,7 @@ internal fun InlineErrorRow(
     Row(
         // 圆角与内衬同卡内按压块（10dp 圆角）：左 10dp；右侧胶囊 10dp、右侧图标钮 48dp 热区含 10dp 内衬 + 0dp 外衬 = 10dp 严格对称
         modifier = Modifier.fillMaxWidth()
-            .background(errorBg, RoundedCornerShape(CandyRadius.Inner))
+            .squircleSurface(color = errorBg, cornerRadius = CandyRadius.Inner)
             .padding(
                 start = 10.dp,
                 end = if (onRetry == null || hasLabelAction) 10.dp else 0.dp,
@@ -306,13 +337,12 @@ fun ErrorBanner(
     val panel = lerp(scheme.surfaceContainer, containerBase, 0.72f)
     val buttonColor = lerp(panel, accentColor, 0.12f)
     val pillColor = lerp(panel, accentColor, 0.15f)
-    val bannerShape = RoundedCornerShape(CandyRadius.Card)
     val tokenAction = onConfigureToken?.takeIf { limited != null }
     val horizontalPad = 14.dp
     BoxWithConstraints(
         modifier.fillMaxWidth().padding(vertical = 6.dp)
-            .background(panel, bannerShape)
-            .border(CandyStroke.Hairline, accentColor.copy(alpha = 0.24f), bannerShape)
+            .squircleSurface(color = panel, cornerRadius = CandyRadius.Card)
+            .squircleBorder(width = CandyStroke.Hairline, color = accentColor.copy(alpha = 0.24f), cornerRadius = CandyRadius.Card)
             // 左 14dp，右 8dp + 6dp 按钮内衬 = 14dp 严格对称
             .padding(start = horizontalPad, end = horizontalPad - BannerButtonInset),
     ) {
@@ -398,8 +428,7 @@ private fun ErrorBannerBadge(color: Color, iconTint: Color, modifier: Modifier =
     Box(
         modifier = modifier
             .size(32.dp)
-            .clip(RoundedCornerShape(CandyRadius.Inner))
-            .background(color),
+            .squircleSurface(color = color, cornerRadius = CandyRadius.Inner),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -439,15 +468,18 @@ private fun ErrorBannerActionPill(
     onClick: () -> Unit,
     enabled: Boolean = true,
 ) {
-    val (pressSrc, pressColor) = rememberRowPressTint(surface = containerColor)
-    val shape = RoundedCornerShape(CandyRadius.Badge)
+    val pressSrc = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
     // clickable 在纵向 9dp 透明热区之前：视觉胶囊 30dp 紧凑利落，触控热区完整达到 48dp
     Box(
         modifier = Modifier
             .clickable(enabled = enabled, interactionSource = pressSrc, indication = null, role = Role.Button, onClick = onClick)
             .padding(vertical = BannerPillTouchInset)
-            .clip(shape)
-            .background(if (enabled) pressColor else containerColor.copy(alpha = 0.5f), shape)
+            .squircleSurface(
+                color = if (enabled) containerColor else containerColor.copy(alpha = 0.5f),
+                cornerRadius = CandyRadius.Badge,
+            )
+            .indication(pressSrc, indication)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {

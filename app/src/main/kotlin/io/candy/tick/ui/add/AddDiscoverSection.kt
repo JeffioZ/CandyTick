@@ -10,8 +10,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,9 +32,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -63,14 +57,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.data.model.DiscoverCategory
@@ -82,7 +72,6 @@ import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.TextActionInset
 import io.candy.tick.ui.common.skeletonStaticAlpha
 import io.candy.tick.ui.common.StatusPage
-import io.candy.tick.ui.common.collectPressTint
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.rememberPagerTabJumpController
 import io.candy.tick.ui.common.rememberSkeletonPulseState
@@ -95,7 +84,6 @@ import io.candy.tick.ui.detail.firstPagePlaceholderReady
 import io.candy.tick.ui.theme.CandyCard
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandySpacing
-import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.MonoTokenStyle
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
@@ -144,12 +132,10 @@ internal fun AddDiscoverSection(
     Column(modifier = Modifier.fillMaxSize()) {
         DiscoverHeaderBar(
             selected = currentTab,
-            position = tabJump.tabPosition,
             onSelectCategory = { cat ->
                 val idx = categories.indexOf(cat)
                 if (idx >= 0) tabJump.selectPage(idx, motion)
             },
-            motionEnabled = motion,
         )
 
         HorizontalPager(
@@ -589,9 +575,7 @@ private fun TrendingHeaderRow(loading: Boolean = false) {
 @Composable
 private fun DiscoverHeaderBar(
     selected: DiscoverCategory,
-    @Suppress("UNUSED_PARAMETER") position: State<Float>,
     onSelectCategory: (DiscoverCategory) -> Unit,
-    @Suppress("UNUSED_PARAMETER") motionEnabled: Boolean,
 ) {
     val scheme = MiuixTheme.colorScheme
     val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
@@ -633,22 +617,20 @@ private fun DiscoverHeaderBar(
 @Composable
 private fun AllSubscribedPlaceholder() {
     val scheme = MiuixTheme.colorScheme
-    val shape = RoundedCornerShape(CandyRadius.Card)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(scheme.surfaceContainer, shape)
-            .border(CandyStroke.Hairline, scheme.outline, shape)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(R.string.add_discover_all_subscribed),
-            style = MiuixTheme.textStyles.footnote1,
-            color = scheme.onBackgroundVariant,
-            textAlign = TextAlign.Center,
-        )
+    CandyCard(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.add_discover_all_subscribed),
+                style = MiuixTheme.textStyles.footnote1,
+                color = scheme.onBackgroundVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 

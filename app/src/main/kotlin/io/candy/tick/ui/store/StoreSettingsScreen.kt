@@ -16,7 +16,10 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +29,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,7 +39,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,11 +57,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,7 +81,6 @@ import io.candy.tick.ui.common.longPressCopy
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.ui.common.sheetCardBorderColor
-import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.topEdgeFeather
@@ -109,7 +105,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -577,8 +572,7 @@ fun StoreSettingsScreen(
         title = stringResource(R.string.store_settings_excluded_apps),
         onDismissRequest = { showExcludedSheet = false },
     ) {
-        val cardShape = RoundedCornerShape(CandyRadius.Control)
-        val rowExit = if (motionEnabled) {
+            val rowExit = if (motionEnabled) {
             fadeOut(tween(105, easing = io.candy.tick.ui.common.Motion.Decelerate)) +
                 shrinkVertically(
                     animationSpec = tween(180, delayMillis = 90, easing = io.candy.tick.ui.common.Motion.Decelerate),
@@ -604,13 +598,8 @@ fun StoreSettingsScreen(
                 .padding(top = 4.dp, bottom = 16.dp),
         ) {
             // 列表态与空态共用同一张外层内嵌卡（单行 62dp 与空态 62dp 等高）；外框不叠 animateContentSize，避免与行内 shrinkVertically 打架
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .clip(cardShape)
-                    .background(sheetCardColor(), cardShape)
-                    .border(CandyStroke.Hairline, sheetCardBorderColor(), cardShape),
+            io.candy.tick.ui.common.SheetCard(
+                modifier = Modifier.weight(1f, fill = false),
             ) {
                 AnimatedContent(
                     targetState = shownExcluded.isEmpty(),
@@ -701,12 +690,10 @@ fun StoreSettingsScreen(
                                                 },
                                             )
                                             if (pkg != lastActivePkg && lastActivePkg != null) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(horizontal = 14.dp)
-                                                        .height(CandyStroke.Hairline)
-                                                        .background(sheetDividerColor()),
+                                                top.yukonga.miuix.kmp.basic.HorizontalDivider(
+                                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                                    thickness = CandyStroke.Hairline,
+                                                    color = sheetDividerColor(),
                                                 )
                                             }
                                         }
@@ -795,7 +782,8 @@ private fun ExcludedAppRow(
     val icon = io.candy.tick.ui.common.rememberAppIcon(packageName)
     val pillShape = RoundedCornerShape(CandyRadius.Pill)
     val pillBaseBg = if (dark) scheme.surfaceContainerHigh else scheme.surfaceContainer
-    val (press, pillBg) = io.candy.tick.ui.common.rememberRowPressTint(surface = pillBaseBg)
+    val press = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -842,8 +830,9 @@ private fun ExcludedAppRow(
             Box(
                 modifier = Modifier
                     .clip(pillShape)
-                    .background(pillBg, pillShape)
+                    .background(pillBaseBg, pillShape)
                     .border(CandyStroke.Hairline, sheetCardBorderColor(), pillShape)
+                    .indication(press, indication)
                     .padding(horizontal = 12.dp, vertical = 5.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -882,36 +871,32 @@ private fun StoreToggleRow(
         desc.speed == StoreQuerySpeed.SLOW_PER_APP -> stringResource(R.string.store_tag_per_app)
         else -> null
     }
+    val summaryColor = if (autoDisabled) {
+        BasicComponentDefaults.summaryColor(color = semantic.error)
+    } else {
+        BasicComponentDefaults.summaryColor()
+    }
+    if (desc.implemented) {
+        top.yukonga.miuix.kmp.preference.SwitchPreference(
+            modifier = Modifier.fillMaxWidth(),
+            title = stringResource(desc.nameRes),
+            summary = summary,
+            summaryColor = summaryColor,
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        )
+        return
+    }
     BasicComponent(
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (desc.implemented) 1f else 0.45f)
-            .then(
-                if (desc.implemented) {
-                    Modifier.semantics(mergeDescendants = true) {
-                        role = Role.Switch
-                        toggleableState = ToggleableState(checked)
-                    }
-                } else Modifier,
-            ),
+            .alpha(0.45f),
         title = stringResource(desc.nameRes),
         summary = summary,
-        summaryColor = if (autoDisabled) {
-            BasicComponentDefaults.summaryColor(color = semantic.error)
-        } else {
-            BasicComponentDefaults.summaryColor()
-        },
+        summaryColor = summaryColor,
         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        enabled = desc.implemented,
-        onClick = if (desc.implemented) ({ onCheckedChange(!checked) }) else null,
-        endActions = {
-            if (desc.implemented) {
-                Switch(
-                    checked = checked,
-                    onCheckedChange = onCheckedChange,
-                    modifier = Modifier.clearAndSetSemantics {},
-                )
-            }
-        },
+        enabled = false,
+        onClick = null,
     )
 }

@@ -15,16 +15,11 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -57,7 +52,6 @@ import io.candy.tick.data.model.MeteredDownloadPolicy
 import io.candy.tick.data.model.ThemeMode
 import io.candy.tick.data.Notifications
 import io.candy.tick.data.SelfUpdater
-import io.candy.tick.ui.common.CandySheet
 import io.candy.tick.ui.common.ScrollToTopTitle
 import io.candy.tick.ui.common.SecondaryScrollToTopBar
 import io.candy.tick.ui.common.TopBarActionRow
@@ -342,32 +336,26 @@ fun SettingsScreen(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
             val scrollToTopAction: () -> Unit = { scope.launch { listState.scrollToTop(motionEnabled) } }
-            androidx.compose.foundation.layout.Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(MiuixTheme.colorScheme.background),
-            ) {
-                if (onBack != null) {
-                    SecondaryScrollToTopBar(
-                        title = stringResource(R.string.settings_title),
-                        onBack = onBack,
-                        onTitleClick = scrollToTopAction,
-                    )
-                } else {
-                    SmallTopAppBar(
-                        title = "",
-                        color = Color.Transparent,
-                        actions = {
-                            TopBarActionRow(minimum = 48.dp) {
-                                ScrollToTopTitle(
-                                    text = stringResource(R.string.settings_title),
-                                    modifier = Modifier.weight(1f),
-                                    onClick = scrollToTopAction,
-                                )
-                            }
-                        },
-                    )
-                }
+            if (onBack != null) {
+                SecondaryScrollToTopBar(
+                    title = stringResource(R.string.settings_title),
+                    onBack = onBack,
+                    onTitleClick = scrollToTopAction,
+                )
+            } else {
+                SmallTopAppBar(
+                    title = "",
+                    color = MiuixTheme.colorScheme.background,
+                    actions = {
+                        TopBarActionRow(minimum = 48.dp) {
+                            ScrollToTopTitle(
+                                text = stringResource(R.string.settings_title),
+                                modifier = Modifier.weight(1f),
+                                onClick = scrollToTopAction,
+                            )
+                        }
+                    },
+                )
             }
         },
     ) { padding ->
@@ -1099,12 +1087,7 @@ private fun VersionUpdateDotLabel(
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
     ) {
-        androidx.compose.foundation.layout.Box(
-            modifier = Modifier
-                .size(6.dp)
-                .clip(androidx.compose.foundation.shape.CircleShape)
-                .background(dotColor),
-        )
+        top.yukonga.miuix.kmp.basic.Badge(containerColor = dotColor)
         top.yukonga.miuix.kmp.basic.Text(
             text = tag,
             style = MiuixTheme.textStyles.footnote1.copy(

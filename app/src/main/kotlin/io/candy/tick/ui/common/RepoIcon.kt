@@ -8,12 +8,9 @@ import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.runtime.Composable
@@ -80,6 +76,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -116,7 +115,7 @@ internal fun RepoAvatar(
 ) {
     when {
         icon == null -> Box(
-            Modifier.size(size).background(MiuixTheme.colorScheme.secondaryVariant, RoundedCornerShape(corner)),
+            Modifier.size(size).squircleBackground(color = MiuixTheme.colorScheme.secondaryVariant, cornerRadius = corner),
         )
         icon.bitmap != null -> AppIconImage(bitmap = icon.bitmap, size = size, corner = corner)
         else -> AvatarBlock(colorSeed = "$owner/$repo", label = label, size = size, corner = corner)
@@ -542,13 +541,15 @@ private fun BranchChip(
         branch,
     )
     val chipModifier = if (onClick != null) {
-        val (pressSrc, pressBg) = rememberRowPressTint(surface = bg)
+        val pressSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        val indication = androidx.compose.foundation.LocalIndication.current
         modifier
             .clickable(interactionSource = pressSrc, indication = null, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = a11y }
             .padding(vertical = 4.dp)
             .clip(CircleShape)
-            .background(pressBg, CircleShape)
+            .background(bg, CircleShape)
+            .indication(pressSrc, indication)
             .padding(start = 8.dp, top = 2.dp, end = 6.dp, bottom = 2.dp)
     } else {
         modifier
@@ -605,7 +606,6 @@ private fun BranchChip(
 private fun AvatarBlock(colorSeed: String, label: String, size: Dp, corner: Dp) {
     val (start, end) = remember(colorSeed) { avatarGradient(colorSeed) }
     val monogram = remember(label) { smartRepoMonogram(label) }
-    val shape = RoundedCornerShape(corner)
     val baseDensity = LocalDensity.current
     val fontSize = if (monogram.length > 1) (size.value * 0.34f).sp else (size.value * 0.40f).sp
     // 头像内字母属图形徽章（右侧已有随系统缩放的完整标题），锁定 fontScale=1f 防大字号挤爆并净化读屏
@@ -613,7 +613,7 @@ private fun AvatarBlock(colorSeed: String, label: String, size: Dp, corner: Dp) 
         Box(
             modifier = Modifier
                 .size(size)
-                .clip(shape)
+                .squircleClip(corner)
                 .background(
                     Brush.linearGradient(
                         listOf(start, end),
@@ -621,7 +621,7 @@ private fun AvatarBlock(colorSeed: String, label: String, size: Dp, corner: Dp) 
                         end = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
                     ),
                 )
-                .border(io.candy.tick.ui.theme.CandyStroke.Hairline, Color.White.copy(alpha = 0.16f), shape)
+                .squircleBorder(width = io.candy.tick.ui.theme.CandyStroke.Hairline, color = Color.White.copy(alpha = 0.16f), cornerRadius = corner)
                 .clearAndSetSemantics {},
             contentAlignment = Alignment.Center,
         ) {

@@ -12,10 +12,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -201,8 +203,6 @@ object Feedback {
 private val feedbackRadius = 24.dp
 private val feedbackActionInset = 6.dp
 private val feedbackShape = RoundedCornerShape(feedbackRadius)
-private val feedbackActionShape = RoundedCornerShape(feedbackRadius - feedbackActionInset)
-private val feedbackCodeShape = RoundedCornerShape(io.candy.tick.ui.theme.CandyRadius.Badge)
 
 /** 置于导航与浮层上方，底部居中展示。 */
 @Composable
@@ -334,26 +334,12 @@ fun FeedbackHost() {
                         },
                         contentAlignment = Alignment.Center,
                         transitionSpec = {
-                            if (motionEnabled) {
-                                (
-                                    fadeIn(
-                                        tween(
-                                            Motion.MICRO,
-                                            delayMillis = Motion.PRESS / 2,
-                                            easing = Motion.Decelerate,
-                                        ),
-                                    ) togetherWith
-                                        fadeOut(tween(Motion.PRESS))
-                                    ).using(
-                                        SizeTransform(clip = false) { _, _ ->
-                                            tween(Motion.PANEL, easing = Motion.Decelerate)
-                                        },
-                                    )
-                            } else {
-                                (EnterTransition.None togetherWith ExitTransition.None).using(
-                                    SizeTransform(clip = false) { _, _ -> snap() },
-                                )
-                            }
+                            statusTextTransition(
+                                motion = motionEnabled,
+                                sizeTransform = SizeTransform(clip = false) { _, _ ->
+                                    if (motionEnabled) tween(Motion.PANEL, easing = Motion.Decelerate) else snap()
+                                },
+                            )
                         },
                         label = "feedbackContent",
                     ) { current ->
@@ -428,9 +414,8 @@ fun FeedbackHost() {
                                 val tagBorder = semantic.error.copy(alpha = if (dark) 0.32f else 0.16f)
                                 Box(
                                     modifier = Modifier
-                                        .clip(feedbackCodeShape)
-                                        .background(tagBg, feedbackCodeShape)
-                                        .border(CandyStroke.Hairline, tagBorder, feedbackCodeShape)
+                                        .squircleSurface(color = tagBg, cornerRadius = io.candy.tick.ui.theme.CandyRadius.Badge)
+                                        .squircleBorder(width = CandyStroke.Hairline, color = tagBorder, cornerRadius = io.candy.tick.ui.theme.CandyRadius.Badge)
                                         .padding(horizontal = 6.dp, vertical = 2.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -459,7 +444,8 @@ fun FeedbackHost() {
                                     scheme.primary.copy(alpha = if (dark) 0.34f else 0.18f)
                                 }
                                 val chipTextColor = if (current.isError) semantic.onErrorContainer else scheme.onPrimaryContainer
-                                val (press, pressColor) = rememberRowPressTint(surface = chipColor)
+                                val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                                val indication = androidx.compose.foundation.LocalIndication.current
                                 Box(
                                     modifier = Modifier
                                         .clickable(interactionSource = press, indication = null, role = Role.Button) {
@@ -469,9 +455,9 @@ fun FeedbackHost() {
                                         }
                                         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                         .padding(vertical = feedbackActionInset)
-                                        .clip(feedbackActionShape)
-                                        .background(pressColor, feedbackActionShape)
-                                        .border(CandyStroke.Hairline, chipBorder, feedbackActionShape)
+                                        .squircleSurface(color = chipColor, cornerRadius = 18.dp)
+                                        .squircleBorder(width = CandyStroke.Hairline, color = chipBorder, cornerRadius = 18.dp)
+                                        .indication(press, indication)
                                         .padding(horizontal = 14.dp, vertical = 6.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {

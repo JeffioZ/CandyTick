@@ -3,19 +3,15 @@ package io.candy.tick.ui.common
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
@@ -28,9 +24,11 @@ import io.candy.tick.ui.theme.CandyStroke
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-internal val SheetChoiceRowShape = RoundedCornerShape(CandyRadius.Inner)
 
 @Composable
 internal fun SheetChoiceRow(
@@ -48,7 +46,7 @@ internal fun SheetChoiceRow(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .padding(horizontal = 8.dp, vertical = 2.dp)
-            .clip(SheetChoiceRowShape)
+            .squircleClip(CandyRadius.Inner)
             // 副标题到达时行高变化走 150 微档动画：标题位移从瞬跳变为平滑过渡
             // （分支选择器逐条到达的日期副标题曾「主标题跳一下」，真机反馈）
             .then(
@@ -102,10 +100,10 @@ internal fun OptionRow(label: String, selected: Boolean, summary: String? = null
         summary = summary,
         onClick = onClick,
         modifier = Modifier
-            .background(rowBg, SheetChoiceRowShape)
+            .squircleBackground(color = rowBg, cornerRadius = CandyRadius.Inner)
             .then(
                 if (rowBorder.alpha > 0.001f) {
-                    Modifier.border(CandyStroke.Hairline, rowBorder, SheetChoiceRowShape)
+                    Modifier.squircleBorder(width = CandyStroke.Hairline, color = rowBorder, cornerRadius = CandyRadius.Inner)
                 } else Modifier,
             )
             .semantics { this.selected = selected },

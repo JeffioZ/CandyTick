@@ -9,10 +9,7 @@ import android.view.ViewTreeObserver
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -404,28 +401,15 @@ fun ListScreen(
                                     )
                                 }
                             }
-                            // Reserve the slot before fading in; release it only after the pressed circle has faded.
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = canCollapse,
                                 enter = if (motionEnabled) {
                                     expandHorizontally(tween(Motion.PRESS), expandFrom = Alignment.End, clip = false) +
-                                        fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS)) +
-                                        androidx.compose.animation.scaleIn(
-                                            tween(Motion.MICRO, delayMillis = Motion.PRESS),
-                                            initialScale = 0.88f,
-                                        )
+                                        fadeIn(tween(Motion.MICRO))
                                 } else EnterTransition.None,
                                 exit = if (motionEnabled) {
-                                    fadeOut(tween(Motion.MICRO)) +
-                                        androidx.compose.animation.scaleOut(
-                                            tween(Motion.MICRO),
-                                            targetScale = 0.88f,
-                                        ) +
-                                        shrinkHorizontally(
-                                            tween(Motion.PRESS, delayMillis = Motion.MICRO),
-                                            shrinkTowards = Alignment.End,
-                                            clip = false,
-                                        )
+                                    fadeOut(tween(Motion.PRESS)) +
+                                        shrinkHorizontally(tween(Motion.PRESS), shrinkTowards = Alignment.End, clip = false)
                                 } else ExitTransition.None,
                             ) {
                                 io.candy.tick.ui.common.PressIconButton(
@@ -480,40 +464,14 @@ fun ListScreen(
                                         containerColor = Color.Unspecified,
                                         outlined = true,
                                     ) {
-                                        // 激活态换返回箭头（= 退出搜索模式，与系统返回同语义）：
-                                        // 即刻响应且轻缩放错峰切换（旧标 PRESS 退场、新标错峰 PRESS/2 淡入落位），
-                                        // 与下方搜索框展开同拍且避免两枚图标原地重影
-                                        AnimatedContent(
-                                            targetState = showSearch,
-                                            transitionSpec = {
-                                                if (motionEnabled) {
-                                                    (
-                                                        fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2)) +
-                                                            androidx.compose.animation.scaleIn(
-                                                                animationSpec = tween(Motion.MICRO, delayMillis = Motion.PRESS / 2, easing = Motion.Decelerate),
-                                                                initialScale = 0.78f,
-                                                            ) togetherWith
-                                                            fadeOut(tween(Motion.PRESS)) +
-                                                            androidx.compose.animation.scaleOut(
-                                                                animationSpec = tween(Motion.PRESS),
-                                                                targetScale = 0.78f,
-                                                            )
-                                                        ).using(null)
-                                                } else {
-                                                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                                                }
-                                            },
-                                            label = "searchToggle",
-                                        ) { active ->
-                                            Icon(
-                                                imageVector = ImageVector.vectorResource(
-                                                    if (active) R.drawable.ic_back else R.drawable.ic_search,
-                                                ),
-                                                contentDescription = null,
-                                                tint = if (active) scheme.primaryVariant else scheme.onBackground,
-                                                modifier = Modifier.size(24.dp), // 顶栏动作图标统一 24dp
-                                            )
-                                        }
+                                        Icon(
+                                            imageVector = ImageVector.vectorResource(
+                                                if (showSearch) R.drawable.ic_back else R.drawable.ic_search,
+                                            ),
+                                            contentDescription = null,
+                                            tint = if (showSearch) scheme.primaryVariant else scheme.onBackground,
+                                            modifier = Modifier.size(24.dp), // 顶栏动作图标统一 24dp
+                                        )
                                     }
                                     io.candy.tick.ui.common.PressIconButton(
                                         onClick = { sortSheet = SortSheetSession(vm.storedSortOrder) },
@@ -521,21 +479,15 @@ fun ListScreen(
                                         containerColor = Color.Unspecified,
                                         outlined = true,
                                     ) {
-                                        val sortFlip by animateFloatAsState(
-                                            targetValue = if (state.sortOrder.ascending) 180f else 0f,
-                                            animationSpec = tween(
-                                                durationMillis = if (io.candy.tick.ui.common.rememberMotionEnabled()) Motion.PANEL else 0,
-                                                easing = Motion.Decelerate,
-                                            ),
-                                            label = "sortIconFlip",
-                                        )
                                         Icon(
                                             imageVector = ImageVector.vectorResource(R.drawable.ic_sort),
                                             contentDescription = null,
                                             tint = scheme.onBackground,
                                             modifier = Modifier
                                                 .size(24.dp) // 顶栏动作图标统一 24dp
-                                                .graphicsLayer { rotationX = sortFlip },
+                                                .then(
+                                                    if (state.sortOrder.ascending) Modifier.graphicsLayer { rotationX = 180f } else Modifier,
+                                                ),
                                         )
                                     }
                                 }

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,7 +52,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import io.candy.tick.R
-import io.candy.tick.ui.common.CompactTextAction
 import io.candy.tick.ui.common.InaccessibleBadge
 import io.candy.tick.ui.common.RepoIdentityHeader
 import io.candy.tick.ui.common.StatusBadge
@@ -64,6 +62,8 @@ import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.theme.MonoTokenStyle
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.res.vectorResource
@@ -178,7 +178,7 @@ internal fun RepoCard(
                         .semantics { if (unreadA11y != null) stateDescription = unreadA11y }
                         // 收起和展开共用同一对留白，留白也响应展开操作。
                         .padding(vertical = 4.dp)
-                        .clip(RoundedCornerShape(CandyRadius.Inner))
+                        .squircleClip(CandyRadius.Inner)
                         .indication(expandPress, expandIndication)
                         .padding(horizontal = 8.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -608,8 +608,7 @@ private fun ExpandedDetails(
             )
             // 全宽（与按压色块同宽同圆角）：「按哪里、展开哪里」的视觉逻辑一致；
             // 内衬 8dp 与上方展开行同值：面板里的文字和「最近提交…」落在同一条文字线上
-            .clip(RoundedCornerShape(CandyRadius.Inner))
-            .background(scheme.surfaceContainerHigh)
+            .squircleSurface(color = scheme.surfaceContainerHigh, cornerRadius = CandyRadius.Inner)
             .padding(horizontal = 8.dp, vertical = verticalPad),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

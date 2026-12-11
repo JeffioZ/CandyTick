@@ -1,7 +1,6 @@
 package io.candy.tick.ui.store
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -14,7 +13,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal data class StoreTabItem(
     val label: String,
     val count: Int,
-    val icon: Int? = null,
 )
 
 /**
@@ -24,7 +22,6 @@ internal data class StoreTabItem(
 @Composable
 internal fun StoreTabs(
     selected: StoreFilterTab,
-    @Suppress("UNUSED_PARAMETER") position: State<Float>,
     items: List<StoreTabItem>,
     onSelect: (StoreFilterTab) -> Unit,
     modifier: Modifier = Modifier,

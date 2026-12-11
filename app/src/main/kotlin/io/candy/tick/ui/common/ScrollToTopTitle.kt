@@ -3,11 +3,7 @@ package io.candy.tick.ui.common
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.horizontalScroll
@@ -24,7 +20,6 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +53,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.verticalScrollBar
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -154,18 +150,10 @@ internal fun SheetScrollToTopTitle(
             } else {
                 titleText(text)
             }
-            androidx.compose.animation.AnimatedVisibility(
+            CandyExpandableVisibility(
                 visible = !subtitle.isNullOrBlank(),
-                enter = if (animated) {
-                    androidx.compose.animation.expandVertically(
-                        animationSpec = tween(Motion.PANEL, easing = Motion.Decelerate),
-                    ) + fadeIn(tween(Motion.MICRO))
-                } else androidx.compose.animation.EnterTransition.None,
-                exit = if (animated) {
-                    androidx.compose.animation.shrinkVertically(
-                        animationSpec = tween(Motion.PHASE, easing = Motion.Decelerate),
-                    ) + fadeOut(tween(Motion.PRESS))
-                } else androidx.compose.animation.ExitTransition.None,
+                motionEnabled = animated,
+                label = "sheetScrollToTopSubtitle",
             ) {
                 var lastSubtitle by remember { mutableStateOf(subtitle) }
                 if (!subtitle.isNullOrBlank()) lastSubtitle = subtitle
@@ -190,7 +178,11 @@ private fun Modifier.titleAction(onClick: (() -> Unit)?, actionLabel: Int = R.st
     if (onClick == null) return semantics { heading() }
     var focused by remember { mutableStateOf(false) }
     val focusRing = if (focused && LocalInputModeManager.current.inputMode == InputMode.Keyboard) {
-        Modifier.border(io.candy.tick.ui.theme.CandyStroke.Focus, MiuixTheme.colorScheme.primaryVariant, RoundedCornerShape(io.candy.tick.ui.theme.CandyRadius.Inner))
+        Modifier.squircleBorder(
+            width = io.candy.tick.ui.theme.CandyStroke.Focus,
+            color = MiuixTheme.colorScheme.primaryVariant,
+            cornerRadius = io.candy.tick.ui.theme.CandyRadius.Inner,
+        )
     } else Modifier
     return this
         .then(focusRing)
@@ -227,7 +219,7 @@ internal fun SecondaryScrollToTopBar(
     val backInset = TopAppBarDefaults.NavigationIconPadding
     SmallTopAppBar(
         title = "",
-        color = Color.Transparent,
+        color = MiuixTheme.colorScheme.background,
         navigationIconPadding = 0.dp,
         navigationIcon = {
             Row(
