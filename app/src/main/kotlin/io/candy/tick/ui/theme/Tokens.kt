@@ -6,17 +6,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.squircle.addSquircleRect
-import top.yukonga.miuix.kmp.squircle.isSquircleEnabled
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -105,8 +99,7 @@ val DarkCandySemanticColors = CandySemanticColors(
 val LocalCandySemanticColors = staticCompositionLocalOf { LightCandySemanticColors }
 
 /**
- * 统一 L1 实底卡片容器：L1 `surfaceContainer` 实底 + `0.5dp` `outline` 极细描边 + `16dp` 圆角。
- * 不修改 miuix-ui 内部源码，在应用层统一收口实底层级质感（DESIGN.md §6.5）。
+ * 统一 L1 实底卡片容器：纯原生 Miuix [Card]（靠 L0/L1 实底色阶与 Squircle 曲率分离，零自绘描边）。
  */
 @Composable
 fun CandyCard(
@@ -115,36 +108,11 @@ fun CandyCard(
     insideMargin: PaddingValues = PaddingValues(0.dp),
     containerColor: Color = MiuixTheme.colorScheme.surfaceContainer,
     contentColor: Color = MiuixTheme.colorScheme.onSurfaceContainer,
-    borderColor: Color = MiuixTheme.colorScheme.outline,
+    @Suppress("UNUSED_PARAMETER") borderColor: Color = MiuixTheme.colorScheme.outline,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val squircle = isSquircleEnabled()
     Card(
-        modifier = modifier.drawWithCache {
-            val widthPx = CandyStroke.Hairline.toPx()
-            val innerWidth = size.width - widthPx
-            val innerHeight = size.height - widthPx
-            val path = if (widthPx > 0f && innerWidth > 0f && innerHeight > 0f) {
-                Path().apply {
-                    addSquircleRect(
-                        width = innerWidth,
-                        height = innerHeight,
-                        cornerRadius = (cornerRadius.toPx() - widthPx / 2f).coerceAtLeast(0f),
-                        squircleEnabled = squircle,
-                    )
-                }
-            } else {
-                null
-            }
-            onDrawWithContent {
-                drawContent()
-                if (path != null) {
-                    translate(widthPx / 2f, widthPx / 2f) {
-                        drawPath(path, borderColor, style = Stroke(widthPx))
-                    }
-                }
-            }
-        },
+        modifier = modifier,
         cornerRadius = cornerRadius,
         insideMargin = insideMargin,
         colors = CardDefaults.defaultColors(

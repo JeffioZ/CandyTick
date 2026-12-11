@@ -73,6 +73,7 @@
     <string name="remove_confirm_body_with_apk">CandyTick will stop checking %1$s for updates. Downloaded packages from this repository will be removed the next time you open CandyTick.</string>
     <string name="remove_confirm_body_linked_with_apk">CandyTick will stop checking %1$s for updates. Your installed app won’t be affected, and downloaded packages will be removed the next time you open CandyTick.</string>
     <string name="action_cancel">Cancel</string>
+    <string name="action_got_it">Got it</string>
     <string name="action_remove">Remove repository</string>
     <string name="empty_title">No repositories yet</string>
     <string name="empty_subtitle">Subscribe to see the latest commits and releases</string>
@@ -540,13 +541,13 @@
     <string name="store_metered_title">Mobile data prompt</string>
     <string name="store_metered_confirm_title">Download on mobile data</string>
     <string name="store_metered_always_allow">Never</string>
-    <string name="store_metered_always_allow_desc">Download over mobile data without asking</string>
+    <string name="store_metered_always_allow_desc">Download directly on mobile data</string>
     <string name="store_metered_over_50">Over 50 MB</string>
-    <string name="store_metered_over_50_desc">Confirm before downloading packages over 50 MB</string>
+    <string name="store_metered_over_50_desc">Confirm over 50 MB</string>
     <string name="store_metered_over_200">Over 200 MB</string>
-    <string name="store_metered_over_200_desc">Confirm before downloading packages over 200 MB (recommended)</string>
+    <string name="store_metered_over_200_desc">Recommended · over 200 MB</string>
     <string name="store_metered_always_ask">Always</string>
-    <string name="store_metered_always_ask_desc">Always confirm before downloading on mobile data</string>
+    <string name="store_metered_always_ask_desc">Always confirm before downloading</string>
     <string name="store_settings_master_toggle">Installed app updates</string>
     <string name="store_settings_master_toggle_desc">Hides the Stores tab and pauses checks when off</string>
     <string name="store_settings_excluded_apps">Excluded apps</string>
@@ -563,9 +564,9 @@
     </plurals>
     <string name="store_fdroid_mirror_title">F-Droid mirror</string>
     <string name="store_fdroid_mirror_tuna_short">Tsinghua mirror</string>
-    <string name="store_fdroid_mirror_tuna_desc">Faster in mainland China (recommended)</string>
+    <string name="store_fdroid_mirror_tuna_desc">Recommended · faster in China</string>
     <string name="store_fdroid_mirror_official">Official server</string>
-    <string name="store_fdroid_mirror_official_desc">Connect directly to f-droid.org</string>
+    <string name="store_fdroid_mirror_official_desc">Direct to f-droid.org</string>
 
     <string name="store_name_xiaomi">Xiaomi GetApps</string>
     <string name="store_name_wandoujia">Wandoujia</string>

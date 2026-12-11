@@ -99,8 +99,12 @@ import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.MonoTokenStyle
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.TabRowDefaults
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
 internal fun AddDiscoverSection(
@@ -288,11 +292,15 @@ private fun DiscoverCategoryPage(
                 }
                 val skeletonBase = skeletonBaseColor()
 
+                val overscrollMotion = rememberMotionEnabled()
                 LazyColumn(
                     state = listState,
+                    overscrollEffect = null,
                     userScrollEnabled = !awaitingInitialLoad,
                     modifier = Modifier
                         .fillMaxSize()
+                        .overScrollVertical(isEnabled = { overscrollMotion })
+                        .scrollEndHaptic()
                         .candyScrollBar(
                             state = listState,
                             trackPadding = PaddingValues(top = 4.dp, bottom = 32.dp + extraBottomPadding),
@@ -577,137 +585,49 @@ private fun TrendingHeaderRow(loading: Boolean = false) {
     }
 }
 
-private val DiscoverTabInset = 3.dp
-private val DiscoverTabTrackRadius = CandyRadius.Control
-private val DiscoverTabTrackShape = RoundedCornerShape(DiscoverTabTrackRadius)
-private val DiscoverTabThumbRadius = DiscoverTabTrackRadius - DiscoverTabInset
-private val DiscoverTabThumbShape = RoundedCornerShape(DiscoverTabThumbRadius)
-
-/** 与详情页 DetailTabs / 商店页 StoreTabs 统一风格的带图标 3 槽滑动页签（L2 轨道 + L1 滑块 + 0.5dp 描边） */
+/** 与详情页 DetailTabs / 商店页 StoreTabs 统一风格的 Miuix 原生 3 槽分段页签（TabRowWithContour） */
 @Composable
 private fun DiscoverHeaderBar(
     selected: DiscoverCategory,
-    position: State<Float>,
+    @Suppress("UNUSED_PARAMETER") position: State<Float>,
     onSelectCategory: (DiscoverCategory) -> Unit,
-    motionEnabled: Boolean,
+    @Suppress("UNUSED_PARAMETER") motionEnabled: Boolean,
 ) {
     val scheme = MiuixTheme.colorScheme
     val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
     val trackColor = if (dark) scheme.surfaceContainer else scheme.surfaceContainerHigh
     val thumbColor = if (dark) scheme.surfaceContainerHighest else scheme.surface
-    val borderColor = scheme.outline
     val tabs = DiscoverCategory.entries
+    val labels = tabs.map { cat ->
+        stringResource(
+            when (cat) {
+                DiscoverCategory.ANDROID -> R.string.add_discover_cat_android
+                DiscoverCategory.NEW_APPS -> R.string.add_discover_cat_new_apps
+                DiscoverCategory.TRENDING -> R.string.add_discover_cat_trending
+            },
+        )
+    }
 
-    Box(
+    TabRowWithContour(
+        tabs = labels,
+        selectedTabIndex = selected.ordinal,
+        onTabSelected = { idx ->
+            tabs.getOrNull(idx)?.let { target ->
+                if (target != selected) onSelectCategory(target)
+            }
+        },
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = CandySpacing.ScreenHorizontal)
-            .background(trackColor, DiscoverTabTrackShape)
-            .border(CandyStroke.Hairline, borderColor, DiscoverTabTrackShape)
-            .padding(horizontal = DiscoverTabInset),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    val count = tabs.size
-                    if (count <= 0) return@drawBehind
-                    val tabWidth = size.width / count
-                    val start = tabWidth * position.value
-                    val left = if (layoutDirection == LayoutDirection.Ltr) start else size.width - start - tabWidth
-                    val inset = DiscoverTabInset.toPx()
-                    val thumbTopLeft = Offset(left, inset)
-                    val thumbSize = Size(tabWidth, size.height - 2 * inset)
-                    val corner = CornerRadius(DiscoverTabThumbRadius.toPx())
-                    drawRoundRect(
-                        color = thumbColor,
-                        topLeft = thumbTopLeft,
-                        size = thumbSize,
-                        cornerRadius = corner,
-                    )
-                    val strokePx = CandyStroke.Hairline.toPx()
-                    val halfStroke = strokePx / 2f
-                    val strokeCorner = CornerRadius((corner.x - halfStroke).coerceAtLeast(0f))
-                    drawRoundRect(
-                        color = borderColor,
-                        topLeft = Offset(thumbTopLeft.x + halfStroke, thumbTopLeft.y + halfStroke),
-                        size = Size((thumbSize.width - strokePx).coerceAtLeast(0f), (thumbSize.height - strokePx).coerceAtLeast(0f)),
-                        cornerRadius = strokeCorner,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx),
-                    )
-                }
-                .selectableGroup(),
-        ) {
-            for (cat in tabs) {
-                val isSelected = cat == selected
-                val source = remember { MutableInteractionSource() }
-                val press = remember { Animatable(0f) }
-                var focused by remember { mutableStateOf(false) }
-                LaunchedEffect(source, motionEnabled) { collectPressTint(source, press, animated = motionEnabled) { focused = it } }
-                val (labelRes, iconRes) = when (cat) {
-                    DiscoverCategory.ANDROID -> R.string.add_discover_cat_android to R.drawable.ic_package
-                    DiscoverCategory.NEW_APPS -> R.string.add_discover_cat_new_apps to R.drawable.ic_star
-                    DiscoverCategory.TRENDING -> R.string.add_discover_cat_trending to R.drawable.ic_globe
-                }
-                val foreground by androidx.compose.animation.animateColorAsState(
-                    targetValue = if (isSelected) scheme.onSurface else scheme.onBackgroundVariant,
-                    animationSpec = if (motionEnabled) tween(Motion.MICRO) else androidx.compose.animation.core.snap(),
-                    label = "discoverTabFg",
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .selectable(
-                            selected = isSelected,
-                            interactionSource = source,
-                            indication = null,
-                            role = Role.Tab,
-                        ) {
-                            if (!isSelected) {
-                                onSelectCategory(cat)
-                            }
-                        }
-                        .padding(vertical = DiscoverTabInset)
-                        .then(
-                            if (focused && androidx.compose.ui.platform.LocalInputModeManager.current.inputMode == androidx.compose.ui.input.InputMode.Keyboard) {
-                                Modifier.border(CandyStroke.Focus, scheme.primaryVariant, DiscoverTabThumbShape)
-                            } else Modifier,
-                        )
-                        .padding(horizontal = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-                        modifier = Modifier.graphicsLayer {
-                            val amount = press.value
-                            scaleX = if (motionEnabled) 1f - 0.035f * amount else 1f
-                            scaleY = scaleX
-                            alpha = if (motionEnabled) 1f else 1f - 0.12f * amount
-                        },
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(iconRes),
-                            contentDescription = null,
-                            tint = foreground,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Text(
-                            text = stringResource(labelRes),
-                            style = MiuixTheme.textStyles.body2.copy(
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            color = foreground,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
+            .padding(horizontal = CandySpacing.ScreenHorizontal),
+        height = 48.dp,
+        cornerRadius = CandyRadius.Compact,
+        colors = TabRowDefaults.tabRowColors(
+            backgroundColor = trackColor,
+            contentColor = scheme.onBackgroundVariant,
+            selectedBackgroundColor = thumbColor,
+            selectedContentColor = scheme.onSurface,
+        ),
+    )
 }
 
 @Composable

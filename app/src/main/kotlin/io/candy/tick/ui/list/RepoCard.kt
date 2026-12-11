@@ -164,7 +164,7 @@ internal fun RepoCard(
                     hiddenUnreadCommit -> stringResource(R.string.card_unread_commit)
                     else -> null
                 }
-                val expandIndication = io.candy.tick.ui.common.rememberImmediatePressIndication()
+                val expandIndication = androidx.compose.foundation.LocalIndication.current
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

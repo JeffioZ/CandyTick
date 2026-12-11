@@ -66,6 +66,8 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
 fun OpenSourceLicensesScreen(
@@ -102,8 +104,11 @@ fun OpenSourceLicensesScreen(
     ) { padding ->
         LazyColumn(
             state = listState,
+            overscrollEffect = null,
             modifier = Modifier
                 .fillMaxSize()
+                .overScrollVertical(isEnabled = { motionEnabled })
+                .scrollEndHaptic()
                 .candyScrollBar(
                     state = listState,
                     trackPadding = PaddingValues(
@@ -238,12 +243,9 @@ private fun SelfLicenseHeaderCard(
 
 @Composable
 private fun LicenseRowDivider() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .height(CandyStroke.Hairline)
-            .background(MiuixTheme.colorScheme.dividerLine),
+    top.yukonga.miuix.kmp.basic.HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        thickness = CandyStroke.Hairline,
     )
 }
 

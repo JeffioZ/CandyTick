@@ -901,11 +901,7 @@ private fun OtherAssetsList(
     ) {
         assets.forEachIndexed { idx, asset ->
             if (idx > 0) SectionDivider(Modifier.padding(horizontal = 8.dp))
-            val assetIndication = io.candy.tick.ui.common.rememberInsetRowIndication(
-                cornerRadius = CandyRadius.Inner,
-                insetX = 0.dp,
-                insetY = 2.dp,
-            )
+            val assetIndication = androidx.compose.foundation.LocalIndication.current
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

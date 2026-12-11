@@ -91,41 +91,35 @@ internal fun DetailConfirmationSheet(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val scheme = MiuixTheme.colorScheme
-    // 底部浮层容器：与选项浮层同款动效
-    io.candy.tick.ui.common.CandySheet(
+    val semantic = io.candy.tick.ui.theme.LocalCandySemanticColors.current
+    io.candy.tick.ui.common.CandyDialog(
         show = show,
         title = title,
+        summary = message,
         onDismissRequest = onDismiss,
     ) {
-        Column(
-            modifier = Modifier
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = message,
-                style = MiuixTheme.textStyles.body2,
-                color = scheme.onSurfaceContainerVariant,
+            top.yukonga.miuix.kmp.basic.TextButton(
+                text = stringResource(R.string.action_cancel),
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f),
             )
-            // 主上副下、全宽竖排；按钮组内距 8dp 与上方正文 12dp 区分层次
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (destructive) {
-                    io.candy.tick.ui.common.DangerButton(text = confirmText, onClick = onConfirm, modifier = Modifier.fillMaxWidth())
+            top.yukonga.miuix.kmp.basic.TextButton(
+                text = confirmText,
+                onClick = onConfirm,
+                modifier = Modifier.weight(1f),
+                colors = if (destructive) {
+                    top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColors(
+                        color = semantic.error,
+                        textColor = androidx.compose.ui.graphics.Color.White,
+                    )
                 } else {
-                    io.candy.tick.ui.common.PrimaryButton(text = confirmText, onClick = onConfirm, modifier = Modifier.fillMaxWidth())
-                }
-                io.candy.tick.ui.common.SecondaryButton(
-                    text = stringResource(R.string.action_cancel),
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+                    top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary()
+                },
+            )
         }
     }
 }

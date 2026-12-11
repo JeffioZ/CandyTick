@@ -71,6 +71,7 @@
     <string name="remove_confirm_body_with_apk">将停止检查 %1$s 的更新。已下载的安装包将在下次启动时清理。</string>
     <string name="remove_confirm_body_linked_with_apk">将停止检查 %1$s 的更新，不会影响已安装的应用。已下载的安装包将在下次启动时清理。</string>
     <string name="action_cancel">取消</string>
+    <string name="action_got_it">知道了</string>
     <string name="action_remove">移除仓库</string>
     <string name="empty_title">尚未订阅仓库</string>
     <string name="empty_subtitle">订阅后可查看最新提交和版本更新</string>
@@ -516,13 +517,13 @@
     <string name="store_metered_title">流量下载提醒</string>
     <string name="store_metered_confirm_title">使用移动数据下载</string>
     <string name="store_metered_always_allow">不提醒</string>
-    <string name="store_metered_always_allow_desc">使用移动数据时直接下载</string>
+    <string name="store_metered_always_allow_desc">流量下直接下载</string>
     <string name="store_metered_over_50">超过 50 MB</string>
-    <string name="store_metered_over_50_desc">安装包超过 50 MB 时先确认</string>
+    <string name="store_metered_over_50_desc">超 50 MB 时先确认</string>
     <string name="store_metered_over_200">超过 200 MB</string>
-    <string name="store_metered_over_200_desc">安装包超过 200 MB 时先确认（推荐）</string>
+    <string name="store_metered_over_200_desc">推荐 · 超 200 MB 先确认</string>
     <string name="store_metered_always_ask">每次询问</string>
-    <string name="store_metered_always_ask_desc">使用移动数据下载前都先确认</string>
+    <string name="store_metered_always_ask_desc">下载前始终确认</string>
     <string name="store_settings_master_toggle">开启本机应用更新</string>
     <string name="store_settings_master_toggle_desc">关闭后隐藏底栏「商店」并停止相关检查</string>
     <string name="store_settings_excluded_apps">已排除的应用</string>
@@ -538,9 +539,9 @@
     </plurals>
     <string name="store_fdroid_mirror_title">F-Droid 镜像源</string>
     <string name="store_fdroid_mirror_tuna_short">清华镜像</string>
-    <string name="store_fdroid_mirror_tuna_desc">国内网络同步更快（推荐）</string>
+    <string name="store_fdroid_mirror_tuna_desc">推荐 · 国内同步更快</string>
     <string name="store_fdroid_mirror_official">官方源</string>
-    <string name="store_fdroid_mirror_official_desc">直接连接 f-droid.org</string>
+    <string name="store_fdroid_mirror_official_desc">直连 f-droid.org</string>
 
     <string name="store_name_xiaomi">小米应用商店</string>
     <string name="store_name_wandoujia">豌豆荚</string>

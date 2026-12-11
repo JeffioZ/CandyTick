@@ -4,77 +4,68 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.data.model.SyncFrequency
 import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.statusTextTransition
 import io.candy.tick.ui.theme.CandyCard
-import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.theme.MonoTokenStyle
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val RowSideInset = 16.dp
-private val IconChipSize = 32.dp
+private val RowIconSize = 20.dp
 
-/** 设置项前置图标容器语义：默认低饱和 L2 中性底，少量主入口用主色轻底，警示/清理类用语义浅底。 */
+/** 设置项前置图标语义色：默认 onSurfaceContainer，主入口用 primaryVariant，警示类用 warning。 */
 internal enum class SettingIconTone { NEUTRAL, ACCENT, WARNING }
 
 @Composable
 internal fun SettingsGroup(
     title: String,
     modifier: Modifier = Modifier,
-    topPadding: androidx.compose.ui.unit.Dp = 20.dp,
+    topPadding: Dp = 20.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
+        SmallTitle(
             text = title,
-            style = MiuixTheme.textStyles.subtitle,
-            color = MiuixTheme.colorScheme.onBackgroundVariant,
-            modifier = Modifier.padding(start = 12.dp, top = topPadding, bottom = 8.dp),
+            insideMargin = PaddingValues(start = 12.dp, top = topPadding, bottom = 8.dp),
         )
-        val motionEnabled = io.candy.tick.ui.common.rememberMotionEnabled()
+        val motionEnabled = rememberMotionEnabled()
         CandyCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = if (motionEnabled) {
@@ -86,48 +77,39 @@ internal fun SettingsGroup(
     }
 }
 
-/** 分隔线从行标题起笔，末端与右侧值或开关对齐。 */
+/** 分隔线从行标题起笔（16dp 边距 + 20dp 图标 + 12dp 图文距 = 48dp），使用 Miuix 原生 [HorizontalDivider]。 */
 @Composable
 internal fun RowDivider() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = RowSideInset + IconChipSize + 12.dp, end = RowSideInset)
-            .height(CandyStroke.Hairline)
-            .background(MiuixTheme.colorScheme.dividerLine),
+    HorizontalDivider(
+        modifier = Modifier.padding(start = RowSideInset + RowIconSize + 12.dp, end = RowSideInset),
+        thickness = CandyStroke.Hairline,
     )
 }
 
-/** 低饱和实底图标容器：L2 中性底 / 语义轻底 + 0.5dp 极细描边 + 18dp 线性 Phosphor 图标 */
+/** 原生 miuix-preference 前置线框图标（零自绘外框；end=4dp 配合 BasicComponent 默认 8dp 凑齐 12dp 图文距）。 */
 @Composable
-private fun IconChip(icon: ImageVector, tone: SettingIconTone) {
+internal fun PrefLeadingIcon(
+    icon: ImageVector,
+    tone: SettingIconTone = SettingIconTone.NEUTRAL,
+) {
     val scheme = MiuixTheme.colorScheme
     val semantic = LocalCandySemanticColors.current
-    val (bg, fg, border) = when (tone) {
-        SettingIconTone.NEUTRAL -> Triple(scheme.surfaceContainerHigh, scheme.onSurfaceContainer, scheme.outline)
-        SettingIconTone.ACCENT -> Triple(scheme.primaryContainer, scheme.onPrimaryContainer, scheme.primary.copy(alpha = 0.18f))
-        SettingIconTone.WARNING -> Triple(semantic.warningContainer, semantic.warning, semantic.warning.copy(alpha = 0.22f))
+    val tint = when (tone) {
+        SettingIconTone.NEUTRAL -> scheme.onSurfaceContainer
+        SettingIconTone.ACCENT -> scheme.primaryVariant
+        SettingIconTone.WARNING -> semantic.warning
     }
-    val shape = RoundedCornerShape(CandyRadius.Inner)
-    Box(
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = tint,
         modifier = Modifier
             .padding(end = 4.dp)
-            .size(IconChipSize)
-            .clip(shape)
-            .background(bg, shape)
-            .border(CandyStroke.Hairline, border, shape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = fg,
-            modifier = Modifier.size(18.dp),
-        )
-    }
+            .size(RowIconSize),
+    )
 }
 
-/** 设置行：BasicComponent + 低饱和实底图标容器 + 等宽 value 支持 */
+/** 设置行：常规跳转项委托原生 [ArrowPreference]（自带右箭头），带自定义尾部或纯展示项委托 [BasicComponent]。 */
 @Composable
 internal fun SettingRow(
     title: String,
@@ -141,14 +123,61 @@ internal fun SettingRow(
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val motionEnabled = io.candy.tick.ui.common.rememberMotionEnabled()
+    val motionEnabled = rememberMotionEnabled()
+    val insideMargin = PaddingValues(horizontal = RowSideInset, vertical = 12.dp)
+
+    if (onClick != null && trailing == null) {
+        ArrowPreference(
+            modifier = modifier.fillMaxWidth(),
+            title = title,
+            summary = summary,
+            startAction = { PrefLeadingIcon(icon = icon, tone = iconTone) },
+            endActions = {
+                if (value != null) {
+                    if (!animateEnd) {
+                        Text(
+                            text = value,
+                            style = if (valueMonospace) MonoTokenStyle else MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onBackgroundVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else {
+                        AnimatedContent(
+                            targetState = value,
+                            contentAlignment = Alignment.CenterEnd,
+                            transitionSpec = {
+                                statusTextTransition(
+                                    motion = motionEnabled,
+                                    sizeTransform = SizeTransform(clip = false) { _, _ ->
+                                        if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
+                                    },
+                                )
+                            },
+                            label = "settingRowArrowValue",
+                        ) { shown ->
+                            Text(
+                                text = shown,
+                                style = if (valueMonospace) MonoTokenStyle else MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onBackgroundVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            },
+            onClick = onClick,
+            insideMargin = insideMargin,
+        )
+        return
+    }
+
     BasicComponent(
         modifier = modifier.fillMaxWidth(),
         title = title,
         summary = summary,
-        startAction = {
-            IconChip(icon = icon, tone = iconTone)
-        },
+        startAction = { PrefLeadingIcon(icon = icon, tone = iconTone) },
         endActions = {
             if (!animateEnd) {
                 if (trailing != null || value != null) Spacer(Modifier.width(12.dp))
@@ -206,9 +235,7 @@ internal fun SettingRow(
             }
         },
         onClick = onClick,
-        insideMargin = PaddingValues(
-            start = RowSideInset, end = RowSideInset, top = 12.dp, bottom = 12.dp,
-        ),
+        insideMargin = insideMargin,
     )
 }
 
@@ -222,21 +249,15 @@ internal fun SwitchRow(
     summary: String? = null,
     enabled: Boolean = true,
 ) {
-    SettingRow(
-        modifier = Modifier.switchSemantics(checked, enabled).alpha(if (enabled) 1f else 0.6f),
+    SwitchPreference(
+        modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.6f),
         title = title,
         summary = summary,
-        icon = icon,
-        iconTone = iconTone,
-        animateEnd = false,
-        onClick = if (enabled) { { onChange(!checked) } } else null,
-        trailing = {
-            Switch(
-                checked = checked, onCheckedChange = onChange,
-                enabled = enabled,
-                modifier = Modifier.clearAndSetSemantics { },
-            )
-        },
+        checked = checked,
+        onCheckedChange = onChange,
+        enabled = enabled,
+        startAction = { PrefLeadingIcon(icon = icon, tone = iconTone) },
+        insideMargin = PaddingValues(horizontal = RowSideInset, vertical = 12.dp),
     )
 }
 

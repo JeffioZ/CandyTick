@@ -385,7 +385,7 @@ private fun CommitSegmentedRow(
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            val ellipsisIndication = io.candy.tick.ui.common.rememberImmediatePressIndication()
+                            val ellipsisIndication = androidx.compose.foundation.LocalIndication.current
                             Box(
                                 modifier = Modifier
                                     .clip(ellipsisShape)

@@ -160,6 +160,7 @@ dependencies {
     implementation(libs.compose.foundation)
 
     implementation(libs.miuix.ui)
+    implementation(libs.miuix.preference)
     // 更新日志 Markdown 解析（GFM 表格/删除线/自动链接）——ReleaseNotes 渲染内核
     implementation(libs.commonmark)
     implementation(libs.commonmark.gfm.tables)

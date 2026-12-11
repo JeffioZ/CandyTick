@@ -58,7 +58,6 @@ import io.candy.tick.data.model.ThemeMode
 import io.candy.tick.data.Notifications
 import io.candy.tick.data.SelfUpdater
 import io.candy.tick.ui.common.CandySheet
-import io.candy.tick.ui.common.OptionRow
 import io.candy.tick.ui.common.ScrollToTopTitle
 import io.candy.tick.ui.common.SecondaryScrollToTopBar
 import io.candy.tick.ui.common.TopBarActionRow
@@ -69,9 +68,14 @@ import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.util.VersionCompare
 import io.candy.tick.util.forAppLanguage
 import io.candy.tick.util.openAppSettings
+import top.yukonga.miuix.kmp.basic.DropdownItem
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.preference.OverlaySpinnerPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.graphics.vector.ImageVector
 
@@ -121,11 +125,6 @@ fun SettingsScreen(
     )
     val motionEnabled = rememberMotionEnabled()
     val clipboard = remember(context) { context.getSystemService(ClipboardManager::class.java) }
-    var showFrequencySheet by rememberSaveable { mutableStateOf(false) }
-    var showThemeSheet by rememberSaveable { mutableStateOf(false) }
-    var showIconSheet by rememberSaveable { mutableStateOf(false) }
-    var showLanguageSheet by rememberSaveable { mutableStateOf(false) }
-    var showMeteredSheet by rememberSaveable { mutableStateOf(false) }
     var showTokenDialog by rememberSaveable { mutableStateOf(false) }
     var tokenVisible by rememberSaveable { mutableStateOf(false) }
 
@@ -374,8 +373,11 @@ fun SettingsScreen(
     ) { padding ->
         LazyColumn(
             state = listState,
+            overscrollEffect = null,
             modifier = Modifier
                 .fillMaxSize()
+                .overScrollVertical(isEnabled = { motionEnabled })
+                .scrollEndHaptic()
                 .candyScrollBar(
                     state = listState,
                     trackPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -397,25 +399,66 @@ fun SettingsScreen(
             // ── 外观 ──
             item(key = "appearance") {
             SettingsGroup(title = stringResource(R.string.settings_appearance), topPadding = 12.dp) {
-                SettingRow(
+                val langEntries = listOf("", "zh", "en")
+                val langSpinnerItems = langEntries.map { lang ->
+                    DropdownItem(text = languageLabel(lang))
+                }
+                OverlaySpinnerPreference(
                     title = stringResource(R.string.settings_language),
-                    value = languageLabel(state.settings.language),
-                    icon = ImageVector.vectorResource(R.drawable.ic_globe),
-                    onClick = { showLanguageSheet = true },
+                    items = langSpinnerItems,
+                    selectedIndex = langEntries.indexOf(state.settings.language).coerceAtLeast(0),
+                    onSelectedIndexChange = { idx ->
+                        val picked = langEntries.getOrNull(idx) ?: return@OverlaySpinnerPreference
+                        if (picked != state.settings.language) vm.setLanguage(picked)
+                    },
+                    startAction = {
+                        PrefLeadingIcon(icon = ImageVector.vectorResource(R.drawable.ic_globe))
+                    },
+                    insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 )
                 RowDivider()
-                SettingRow(
+                val themeEntries = listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK)
+                val themeSpinnerItems = themeEntries.map { mode ->
+                    DropdownItem(text = themeModeLabel(mode))
+                }
+                OverlaySpinnerPreference(
                     title = stringResource(R.string.settings_theme_mode),
-                    value = themeModeLabel(state.settings.themeMode),
-                    icon = ImageVector.vectorResource(R.drawable.ic_theme),
-                    onClick = { showThemeSheet = true },
+                    items = themeSpinnerItems,
+                    selectedIndex = themeEntries.indexOf(state.settings.themeMode).coerceAtLeast(0),
+                    onSelectedIndexChange = { idx ->
+                        val picked = themeEntries.getOrNull(idx) ?: return@OverlaySpinnerPreference
+                        if (picked != state.settings.themeMode) vm.setThemeMode(picked)
+                    },
+                    startAction = {
+                        PrefLeadingIcon(icon = ImageVector.vectorResource(R.drawable.ic_theme))
+                    },
+                    insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 )
                 RowDivider()
-                SettingRow(
+                val iconEntries = listOf(
+                    io.candy.tick.data.model.AppIconMode.SYSTEM,
+                    io.candy.tick.data.model.AppIconMode.LIGHT,
+                    io.candy.tick.data.model.AppIconMode.DARK,
+                )
+                val iconSpinnerItems = iconEntries.map { mode ->
+                    DropdownItem(text = appIconModeLabel(mode))
+                }
+                OverlaySpinnerPreference(
                     title = stringResource(R.string.settings_app_icon),
-                    value = appIconModeLabel(state.settings.appIconMode),
-                    icon = ImageVector.vectorResource(R.drawable.ic_app_icon),
-                    onClick = { showIconSheet = true },
+                    items = iconSpinnerItems,
+                    selectedIndex = iconEntries.indexOf(state.settings.appIconMode).coerceAtLeast(0),
+                    onSelectedIndexChange = { idx ->
+                        val picked = iconEntries.getOrNull(idx) ?: return@OverlaySpinnerPreference
+                        if (picked != state.settings.appIconMode) {
+                            // 仅落盘偏好并提示，实际组件切换延迟到退回后台时执行（避免前台禁用 alias 触发系统杀进程）
+                            vm.setAppIconMode(picked)
+                            Feedback.show(resources.getString(R.string.app_icon_switched))
+                        }
+                    },
+                    startAction = {
+                        PrefLeadingIcon(icon = ImageVector.vectorResource(R.drawable.ic_app_icon))
+                    },
+                    insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 )
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                     RowDivider()
@@ -518,11 +561,21 @@ fun SettingsScreen(
             // ── 同步与通知（通知 = 同步的结果输出）──
             item(key = "sync") {
             SettingsGroup(title = stringResource(R.string.settings_sync_and_notify)) {
-                SettingRow(
+                val freqEntries = io.candy.tick.data.model.SyncFrequency.entries
+                val freqSpinnerItems = freqEntries.map { freq ->
+                    DropdownItem(text = frequencyLabel(freq))
+                }
+                OverlaySpinnerPreference(
                     title = stringResource(R.string.settings_sync_frequency),
-                    value = frequencyLabel(state.settings.syncFrequency),
-                    icon = ImageVector.vectorResource(R.drawable.ic_timer),
-                    onClick = { showFrequencySheet = true },
+                    items = freqSpinnerItems,
+                    selectedIndex = freqEntries.indexOf(state.settings.syncFrequency).coerceAtLeast(0),
+                    onSelectedIndexChange = { idx ->
+                        freqEntries.getOrNull(idx)?.let(vm::setSyncFrequency)
+                    },
+                    startAction = {
+                        PrefLeadingIcon(icon = ImageVector.vectorResource(R.drawable.ic_timer))
+                    },
+                    insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 )
                 RowDivider()
                 SwitchRow(
@@ -601,11 +654,29 @@ fun SettingsScreen(
                     icon = ImageVector.vectorResource(R.drawable.ic_package),
                 )
                 RowDivider()
-                SettingRow(
-                    icon = ImageVector.vectorResource(R.drawable.ic_wifi),
+                val meteredPolicies = listOf(
+                    Triple(MeteredDownloadPolicy.ALWAYS_ALLOW, R.string.store_metered_always_allow, R.string.store_metered_always_allow_desc),
+                    Triple(MeteredDownloadPolicy.OVER_50MB, R.string.store_metered_over_50, R.string.store_metered_over_50_desc),
+                    Triple(MeteredDownloadPolicy.OVER_200MB, R.string.store_metered_over_200, R.string.store_metered_over_200_desc),
+                    Triple(MeteredDownloadPolicy.ALWAYS_ASK, R.string.store_metered_always_ask, R.string.store_metered_always_ask_desc),
+                )
+                val meteredSpinnerItems = meteredPolicies.map { (_, labelRes, descRes) ->
+                    DropdownItem(
+                        text = stringResource(labelRes),
+                        summary = stringResource(descRes),
+                    )
+                }
+                OverlaySpinnerPreference(
                     title = stringResource(R.string.store_metered_title),
-                    value = meteredPolicyLabel(state.settings.storePrefs.meteredDownloadPolicy),
-                    onClick = { showMeteredSheet = true },
+                    items = meteredSpinnerItems,
+                    selectedIndex = meteredPolicies.indexOfFirst { it.first == state.settings.storePrefs.meteredDownloadPolicy }.coerceAtLeast(0),
+                    onSelectedIndexChange = { idx ->
+                        meteredPolicies.getOrNull(idx)?.first?.let(vm::setMeteredDownloadPolicy)
+                    },
+                    startAction = {
+                        PrefLeadingIcon(icon = ImageVector.vectorResource(R.drawable.ic_wifi))
+                    },
+                    insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 )
                 RowDivider()
                 // 安装权限 = 安装功能的先决条件：与自动安装成对呈现
@@ -767,131 +838,6 @@ fun SettingsScreen(
                         maxLines = 1,
                     )
                 }
-            }
-        }
-    }
-
-    val dismissFrequency = io.candy.tick.ui.common.rememberDelayedDismiss(showFrequencySheet) {
-        showFrequencySheet = false
-    }
-    SyncFrequencyPickerSheet(
-        show = showFrequencySheet,
-        selected = state.settings.syncFrequency,
-        onSelect = { freq ->
-            dismissFrequency { vm.setSyncFrequency(freq) }
-        },
-        onDismiss = { showFrequencySheet = false },
-    )
-
-    var pendingThemeMode by remember { mutableStateOf<ThemeMode?>(null) }
-    val latestThemeMode by androidx.compose.runtime.rememberUpdatedState(state.settings.themeMode)
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        onDispose {
-            pendingThemeMode?.let { mode ->
-                pendingThemeMode = null
-                if (mode != latestThemeMode) vm.setThemeMode(mode)
-            }
-        }
-    }
-    val dismissTheme = io.candy.tick.ui.common.rememberDelayedDismiss(showThemeSheet) {
-        showThemeSheet = false
-    }
-    ThemeModePickerSheet(
-        show = showThemeSheet,
-        selected = pendingThemeMode ?: state.settings.themeMode,
-        onSelect = { mode ->
-            dismissTheme { pendingThemeMode = mode.takeIf { it != state.settings.themeMode } }
-        },
-        onDismiss = {
-            pendingThemeMode = null
-            showThemeSheet = false
-        },
-        onDismissFinished = {
-            pendingThemeMode?.let { mode ->
-                pendingThemeMode = null
-                if (mode != state.settings.themeMode) vm.setThemeMode(mode)
-            }
-        },
-    )
-
-    val dismissIcon = io.candy.tick.ui.common.rememberDelayedDismiss(showIconSheet) {
-        showIconSheet = false
-    }
-    AppIconPickerSheet(
-        show = showIconSheet,
-        selected = state.settings.appIconMode,
-        onSelect = { mode ->
-            dismissIcon {
-                if (mode != state.settings.appIconMode) {
-                    // 仅落盘偏好并提示，实际组件切换延迟到退回后台时执行（避免前台禁用 alias 触发系统杀进程）
-                    vm.setAppIconMode(mode)
-                    Feedback.show(resources.getString(R.string.app_icon_switched))
-                }
-            }
-        },
-        onDismiss = { showIconSheet = false },
-    )
-
-    var pendingLanguage by remember { mutableStateOf<String?>(null) }
-    val latestLanguage by androidx.compose.runtime.rememberUpdatedState(state.settings.language)
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        onDispose {
-            pendingLanguage?.let { lang ->
-                pendingLanguage = null
-                if (lang != latestLanguage) vm.setLanguage(lang)
-            }
-        }
-    }
-    val dismissLanguage = io.candy.tick.ui.common.rememberDelayedDismiss(showLanguageSheet) {
-        showLanguageSheet = false
-    }
-    LanguagePickerSheet(
-        show = showLanguageSheet,
-        selected = pendingLanguage ?: state.settings.language,
-        onSelect = { lang ->
-            dismissLanguage { pendingLanguage = lang.takeIf { it != state.settings.language } }
-        },
-        onDismiss = {
-            pendingLanguage = null
-            showLanguageSheet = false
-        },
-        onDismissFinished = {
-            pendingLanguage?.let { lang ->
-                pendingLanguage = null
-                if (lang != state.settings.language) vm.setLanguage(lang)
-            }
-        },
-    )
-
-    val dismissMetered = io.candy.tick.ui.common.rememberDelayedDismiss(showMeteredSheet) {
-        showMeteredSheet = false
-    }
-    CandySheet(
-        show = showMeteredSheet,
-        title = stringResource(R.string.store_metered_title),
-        onDismissRequest = { showMeteredSheet = false },
-    ) {
-        val options = listOf(
-            Triple(MeteredDownloadPolicy.ALWAYS_ALLOW, R.string.store_metered_always_allow, R.string.store_metered_always_allow_desc),
-            Triple(MeteredDownloadPolicy.OVER_50MB, R.string.store_metered_over_50, R.string.store_metered_over_50_desc),
-            Triple(MeteredDownloadPolicy.OVER_200MB, R.string.store_metered_over_200, R.string.store_metered_over_200_desc),
-            Triple(MeteredDownloadPolicy.ALWAYS_ASK, R.string.store_metered_always_ask, R.string.store_metered_always_ask_desc),
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(top = 4.dp, bottom = 16.dp),
-        ) {
-            for ((policy, labelRes, descRes) in options) {
-                OptionRow(
-                    label = stringResource(labelRes),
-                    summary = stringResource(descRes),
-                    selected = state.settings.storePrefs.meteredDownloadPolicy == policy,
-                    onClick = {
-                        dismissMetered { vm.setMeteredDownloadPolicy(policy) }
-                    },
-                )
             }
         }
     }
@@ -1175,13 +1121,3 @@ private fun VersionUpdateDotLabel(
 @Composable
 private fun permText(granted: Boolean): String =
     stringResource(if (granted) R.string.perm_granted else R.string.perm_not_granted)
-
-@Composable
-private fun meteredPolicyLabel(policy: MeteredDownloadPolicy): String = stringResource(
-    when (policy) {
-        MeteredDownloadPolicy.ALWAYS_ALLOW -> R.string.store_metered_always_allow
-        MeteredDownloadPolicy.OVER_50MB -> R.string.store_metered_over_50
-        MeteredDownloadPolicy.OVER_200MB -> R.string.store_metered_over_200
-        MeteredDownloadPolicy.ALWAYS_ASK -> R.string.store_metered_always_ask
-    },
-)

@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -53,9 +54,13 @@ import io.candy.tick.ui.theme.LocalDarkTheme
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.MiuixIndication
+import top.yukonga.miuix.kmp.utils.SinkFeedback
+import top.yukonga.miuix.kmp.utils.pressable
 
 /** 主操作按钮：使用主题 primary / onPrimary 槽位（浅色白字、深色深墨字）。 */
 @Composable
@@ -91,18 +96,19 @@ fun PrimaryButton(
         animationSpec = if (motion) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
         label = "primaryBtnFg",
     )
-    // 深色主按钮本身是高明度主色底（深色字），按压应走黑色压暗而非全局白色提亮
-    val buttonIndication = if (dark) {
-        remember(motion) { CandyIndication(color = Color.Black, maxAlpha = 0.14f, animated = motion) }
-    } else {
-        LocalIndication.current
-    }
+    // 实色主按钮统一走黑色压暗 + Miuix 原生 SinkFeedback 物理下沉
+    val buttonIndication = remember { MiuixIndication(color = Color.Black) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val sinkModifier = if (motion && interactive) {
+        Modifier.pressable(interactionSource = interactionSource, indication = SinkFeedback())
+    } else Modifier
     CompositionLocalProvider(LocalIndication provides buttonIndication) {
         Button(
             onClick = onClick,
-            modifier = modifier,
+            modifier = modifier.then(sinkModifier),
             enabled = interactive,
             cornerRadius = CandyRadius.Control,
+            interactionSource = interactionSource,
             colors = ButtonDefaults.buttonColors(
                 color = bg,
                 disabledColor = bg,
@@ -147,11 +153,16 @@ fun SecondaryButton(
         animationSpec = if (motion) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
         label = "secondaryBtnFg",
     )
+    val interactionSource = remember { MutableInteractionSource() }
+    val sinkModifier = if (motion && interactive) {
+        Modifier.pressable(interactionSource = interactionSource, indication = SinkFeedback())
+    } else Modifier
     Button(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.then(sinkModifier),
         enabled = interactive,
         cornerRadius = CandyRadius.Control,
+        interactionSource = interactionSource,
         colors = ButtonDefaults.buttonColors(
             color = bg,
             disabledColor = bg,
@@ -281,16 +292,17 @@ fun DangerButton(
 ) {
     val semantic = io.candy.tick.ui.theme.LocalCandySemanticColors.current
     val motion = rememberMotionEnabled()
-    val buttonIndication = if (LocalDarkTheme.current) {
-        remember(motion) { CandyIndication(color = Color.Black, maxAlpha = 0.14f, animated = motion) }
-    } else {
-        LocalIndication.current
-    }
+    val buttonIndication = remember { MiuixIndication(color = Color.Black) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val sinkModifier = if (motion) {
+        Modifier.pressable(interactionSource = interactionSource, indication = SinkFeedback())
+    } else Modifier
     CompositionLocalProvider(LocalIndication provides buttonIndication) {
         Button(
             onClick = onClick,
-            modifier = modifier,
+            modifier = modifier.then(sinkModifier),
             cornerRadius = CandyRadius.Control,
+            interactionSource = interactionSource,
             colors = ButtonDefaults.buttonColors(color = semantic.error, contentColor = semantic.onError),
         ) {
             Text(
@@ -304,67 +316,59 @@ fun DangerButton(
 }
 
 /**
- * 图标钮统一按压反馈版（全 App 图标钮唯一来源，2026-11-21 起）：
- * miuix IconButton 的最小尺寸是 40dp，按下反馈是库默认的 10% spring 叠加；本组件改为
- * 48dp 圆形热区 + App 标准按压染色（rememberRowPressTint，与 PressableCard/
- * 信息行同一反馈语言）+ Role.Button 语义；可访问名称挂容器（[contentDescription]），
- * 槽内 Icon 一律 contentDescription = null。
- *
- * 染色圆直径 = 48dp − 2×[tintInset]（默认 4dp）：热区大于视觉圆——顶栏相邻 48dp
- * 槽位相接时染色圆之间仍有 8dp 视觉间距。输入框用 6dp 内缩保留 36dp 可见圆。
+ * 图标按钮统一封装：优先委托 Miuix 原生 [IconButton]（48dp 触控热区 + 原生 MiuixIndication，零自绘描边）；
+ * 仅在需要长按回调时退回标准 `combinedClickable` 兼容长按语义。
  */
 @Composable
 fun PressIconButton(
     onClick: () -> Unit,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    tintInset: Dp = Dp.Unspecified,
-    containerColor: Color = MiuixTheme.colorScheme.surfaceContainer,
-    border: BorderStroke? = null,
-    outlined: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") tintInset: Dp = Dp.Unspecified,
+    containerColor: Color = Color.Transparent,
+    @Suppress("UNUSED_PARAMETER") border: BorderStroke? = null,
+    @Suppress("UNUSED_PARAMETER") outlined: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     enabled: Boolean = true,
     busy: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val scheme = MiuixTheme.colorScheme
-    val resolvedInset = if (tintInset != Dp.Unspecified) tintInset else 4.dp
-    val resolvedSurface = if (containerColor != Color.Unspecified) containerColor else scheme.surfaceContainer
-    val resolvedBorder = when {
-        border != null -> border
-        outlined -> BorderStroke(
-            width = io.candy.tick.ui.theme.CandyStroke.Hairline,
-            color = scheme.outline,
-        )
-        else -> null
-    }
-    val (pressSrc, pressColor) = rememberRowPressTint(surface = resolvedSurface)
     val canClick = enabled && !busy
-    val gestures = if (onLongClick == null) {
-        Modifier.clickable(enabled = canClick, interactionSource = pressSrc, indication = null, role = Role.Button, onClick = onClick)
-    } else {
-        Modifier.combinedClickable(
-            enabled = canClick,
-            interactionSource = pressSrc,
-            indication = null,
-            role = Role.Button,
-            onLongClickLabel = onLongClickLabel,
-            onLongClick = onLongClick,
+    val bgColor = when {
+        containerColor == Color.Unspecified -> Color.Transparent
+        containerColor == MiuixTheme.colorScheme.surfaceContainer -> Color.Transparent
+        else -> containerColor
+    }
+    if (onLongClick == null) {
+        IconButton(
             onClick = onClick,
-        )
+            modifier = modifier
+                .semantics { contentDescription?.let { this.contentDescription = it } }
+                .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.38f }),
+            enabled = canClick,
+            minWidth = 48.dp,
+            minHeight = 48.dp,
+            backgroundColor = bgColor,
+        ) {
+            content()
+        }
+        return
     }
     Box(
         modifier = modifier
             .size(48.dp)
-            .then(gestures)
-            .semantics { contentDescription?.let { this.contentDescription = it } }
-            .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.38f })
-            // padding 在 clickable 之后：染色圆缩进、热区不缩
-            .padding(resolvedInset)
             .clip(CircleShape)
-            .background(pressColor, CircleShape)
-            .then(if (resolvedBorder == null) Modifier else Modifier.border(resolvedBorder, CircleShape)),
+            .background(bgColor, CircleShape)
+            .combinedClickable(
+                enabled = canClick,
+                role = Role.Button,
+                onLongClickLabel = onLongClickLabel,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            )
+            .semantics { contentDescription?.let { this.contentDescription = it } }
+            .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.38f }),
         contentAlignment = Alignment.Center,
     ) {
         content()

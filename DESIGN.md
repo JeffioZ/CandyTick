@@ -1,7 +1,7 @@
 # CandyTick Design System Specification (`DESIGN.md`)
 
 > **版本状态：** 现行设计系统基线（`main` 分支）  
-> **目标平台：** Android 原生（API 29–37，Jetpack Compose + Navigation 3 + `miuix-ui 0.9.5-rc05`）  
+> **目标平台：** Android 原生（API 29–37，Jetpack Compose + Navigation 3 + `miuix-ui / miuix-preference 0.9.5-rc06`）  
 > **设计模式：** `Operate`（列表/追踪/更新/设置）+ `Read`（README/发布说明/提交记录）  
 > **目标风格：** **克制的原生工具风格（Restrained Precision Native Utility）** — 充足留白、清晰的实底色阶层级、0.5dp 极细描边、轻量阴影与等宽数字排版。
 
@@ -228,19 +228,19 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
   - 提示胶囊 / 状态标签徽章：`999dp`（全圆角胶囊）或 `6dp`（紧凑技术标签）
 - **最小触控热区：** 所有图标按钮、卡片内次级操作、折叠开关、徽章可点击项均满足 **`≥ 48×48dp`**（视觉图标可为 `20dp–24dp`，通过外围透明热区补足），相邻可点击目标间距 **`≥ 8dp`**。
 
-### 6.5 `miuix 0.9.5-rc05` 真实组件库能力与工程约束
-基于对本地 `top.yukonga.miuix.kmp:miuix-ui:0.9.5-rc05` 的实际核对，后续开发严格遵守以下组件与 API 约定，**严禁假设不存在的 API 或旧版签名**：
+### 6.5 `miuix 0.9.5-rc06` 真实组件库能力与工程约束
+基于对本地 `top.yukonga.miuix.kmp:miuix-ui / miuix-preference:0.9.5-rc06` 的实际核对，全应用遵循「非必要不自绘、优先使用原生能力与官方参数定制」原则：
 
-| 维度 | 允许且优先使用的 `miuix-ui 0.9.5-rc05` 真实 API | 禁用 / 规避项与工程注意事项 |
+| 维度 | 允许且优先使用的 `miuix 0.9.5-rc06` 真实 API | 禁用 / 规避项与工程注意事项 |
 | :--- | :--- | :--- |
-| **主题入口** | `MiuixTheme(colors, textStyles, content)` 或 `MiuixTheme(controller: ThemeController, textStyles, content)`；`ColorSchemeMode`（含 `MonetSystem/Light/Dark`） | 静态 `MiuixTheme(colors = ...)` **不会自动同步 `LocalContentColor`**，必须在 `CandyTickTheme` 中手动 `CompositionLocalProvider(LocalContentColor provides colors.onBackground)` 及统一 `LocalIndication` |
-| **页面脚手架与顶栏** | `Scaffold`、`SmallTopAppBar`、`TopAppBar`、`MiuixScrollBehavior`、`rememberTopAppBarState` | **禁用 `GlassTopAppBar` 与 `topBarProgressiveBlur`**；全应用 7 页顶栏统一为 **L0 实底不变色 + 20dp `topEdgeFeather` 顶缘渐隐羽化**（不再变色或加 `0.5dp` 底边线） |
-| **卡片与表面** | `Card(colors = CardDefaults.defaultColors(...), cornerRadius = 16.dp)`、`Surface`、`HorizontalDivider`、`VerticalDivider` | 默认 `Card` 无边框，统一在应用层 `CandyCard` 封装中叠加 `0.5dp` `outline` 极细描边（深浅主题自适应）以强化实底清晰度 |
-| **浮层与弹窗** | `OverlayBottomSheet` / `WindowBottomSheet`、`OverlayDialog` / `WindowDialog`、`OverlayListPopup` / `WindowListPopup` | **禁用 `GlassBottomSheet` 与 `LayerBackdrop`**；应用层 `CandySheet` 统一基于 `OverlayBottomSheet` 的纯实底 L3 容器（`containerColor = L3` + 顶部 `0.5dp` 描边 + 轻阴影），深色浮层内卡片使用 L1 `#171A20`（`sheetCardColor()`）拉开层次 |
-| **输入与表单** | `TextField`（支持 `String` / `TextFieldValue` / `TextFieldState`）、`SearchBar`、`Switch`、`Checkbox`、`RadioButton`、`Slider` | `miuix` 原生 `TextField` 未聚焦时描边为 `0dp`，保留应用层 `CandyTextField` 封装并读取 `MiuixTheme.colorScheme.outline` 绘制 `0.5dp` 未聚焦描边与 `1.5dp` `Primary` 聚焦描边 |
-| **导航与页签** | `TabRow`、`TabRowWithContour`、`NavigationBar`、`NavigationRail`、`BreadcrumbBar` | 分段 Tab 采用实底轨道（L2）+ 实底滑块（L1/L3 + 轻描边）；`HomeShellScreen` 承载底部导航栏（订阅 / 商店 / 发现 / 设置，商店总开关关闭时自动收敛为三栏），选中胶囊采用 `56×28dp` 中心微扩 + 统一 Regular 线框主色平滑变色，常规触摸按压仅对图标做等比微缩放与轻度压暗（零灰底闪烁），低动效与键盘聚焦保留胶囊轻底色反馈，重复点击当前 Tab 平滑滚回顶部 |
-| **按钮与反馈** | `Button`、`TextButton`、`IconButton`、`PullToRefresh`、`LinearProgressIndicator`、`CircularProgressIndicator`、`InfiniteProgressIndicator`、`SnackbarHost` / `Snackbar`、`Badge`、`ScrollBar` | `FeedbackHost` 保留现有独立实现，已收敛为纯实底 L3 + `0.5dp` 描边 + 轻阴影；高亮主色按钮（`PrimaryButton` / `DangerButton` / `StoreSummaryActionPill`）在深色下覆写为 `CandyIndication(Color.Black, 0.14f)` 压暗 |
-| **依赖清理状态** | 仅保留 `miuix-ui` | 已移除 `libs.miuix.glass` 依赖及 `AndroidManifest.xml` 中为 `miuix-blur` 保留的 `tools:overrideLibrary` |
+| **主题入口与反馈** | `MiuixTheme(controller: ThemeController, textStyles, content)`；`ColorSchemeMode`（含 `MonetSystem/Light/Dark`）；全局 `LocalIndication` 统一使用 `MiuixIndication` | 静态 `MiuixTheme(colors = ...)` 不会自动同步 `LocalContentColor`，在 `CandyTickTheme` 中统一补齐 |
+| **页面脚手架与顶栏** | `Scaffold`、`SmallTopAppBar`、`TopAppBar`、`MiuixScrollBehavior`、`rememberTopAppBarState` | **禁用 `GlassTopAppBar` 与 `topBarProgressiveBlur`**；全应用顶栏统一为 **L0 实底不变色 + 20dp `topEdgeFeather` 顶缘渐隐羽化** |
+| **卡片与表面** | 纯原生 `Card(colors = CardDefaults.defaultColors(...), cornerRadius = 16.dp)`、`HorizontalDivider`、`SmallTitle` | 去掉自绘卡片描边与自研 `CardPressIndication`，靠 L0/L1 实底色阶、Squircle 曲率与全局 `MiuixIndication` 建立层次；含嵌套子按钮的卡片走 Main-pass `clickable` 避免子按钮与父卡片双响 |
+| **浮层与弹窗** | `OverlayBottomSheet`、`OverlayDialog`、`OverlayListPopup` | **禁用 `GlassBottomSheet` 与 `LayerBackdrop`**；二次确认、提示、排序/筛选与快捷操作统一采用基于原生 `OverlayDialog` 的 `CandyDialog`（L3 实底 + 冷墨遮罩 + 原生 `Card`/`BasicComponent`/`TextButton`），长列表与多输入框表单沿用基于 `OverlayBottomSheet` 的 `CandySheet` |
+| **输入与设置生态** | 状态式 `TextField`（L2 `surfaceContainerHigh` 实底无描边）、`SwitchPreference`、`ArrowPreference`、`OverlayDropdownPreference`、`OverlaySpinnerPreference`、`RadioButtonPreference`、`CheckboxPreference` | 保留 `CandyTextField` 层的本地回声队列（防快打/拼音吞字）与最大长度/密码遮罩；设置项前置图标采用原生 `startAction`（20dp 线框图标 + 12dp 图文距），去掉自绘方形 `IconChip`；全应用设置单选（语言、深浅模式、桌面图标、同步频率、流量下载策略、F-Droid 镜像源）统一采用无图标 `OverlaySpinnerPreference` 原生下拉菜单 |
+| **导航与页签** | `NavigationBar` / `NavigationRail` + `Badge`、`TabRowWithContour` | `HomeShellScreen` 在 `<600dp` 用原生 `NavigationBar`、`≥600dp` 自动切换原生 `NavigationRail`（统一无底块、主色高亮、钴蓝 `Badge`、无矩形按压色块）；详情/商店/发现三处分段页签统一使用原生 `TabRowWithContour`（48dp 高 + L2/L1-L3 色阶），详情未读采用贴字右上肩原生 6dp `Badge()` |
+| **列表物理与反馈** | `overScrollVertical`、`scrollEndHaptic`、`Button`、`TextButton`、`IconButton(48dp)`、`PullToRefresh`、`LinearProgressIndicator`、`InfiniteProgressIndicator`、`verticalScrollBar` | 长列表统一挂 `.overScrollVertical(isEnabled = { motionEnabled })` + `.scrollEndHaptic()`（详情页 README WebView 页签自动跳过过滚）；轻量加载统一走原生 `InfiniteProgressIndicator`；`FeedbackHost` 保留现有独立实现 |
+| **依赖状态** | 仅保留 `miuix-ui` 与 `miuix-preference` | 已移除 `miuix-glass` / `miuix-blur` 依赖及 `tools:overrideLibrary` |
 
 ---
 

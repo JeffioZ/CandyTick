@@ -102,11 +102,15 @@ import io.candy.tick.ui.common.TopBarActionRow
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.graphics.vector.ImageVector
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.rememberMotionEnabled
 
+
+private enum class HomeBodyState { SEARCH_EMPTY, EMPTY_REPOS, LIST }
 
 private class SortSheetSession(val initial: SortOrder) {
     var open by mutableStateOf(true)
@@ -582,12 +586,17 @@ fun ListScreen(
                 // 错峰 60ms 后空态以 220ms Decelerate 微缩放柔和落位；
                 // 空态 → 列表（如撤销/新增）：空态 80ms 快退，错峰 40ms 后列表纯淡入（不对整页列表做缩放）。
                 // 语义修复保留：判空只看 items（此前含 !refreshing，空列表下拉刷新会闪切）
+                val bodyState = when {
+                    state.items.isNotEmpty() -> HomeBodyState.LIST
+                    state.query.isNotBlank() -> HomeBodyState.SEARCH_EMPTY
+                    else -> HomeBodyState.EMPTY_REPOS
+                }
                 AnimatedContent(
-                    targetState = state.items.isEmpty(),
+                    targetState = bodyState,
                     transitionSpec = {
                         if (!motionEnabled) {
                             (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                        } else if (targetState) {
+                        } else if (targetState != HomeBodyState.LIST) {
                             val enterSpec = tween<Float>(Motion.PANEL, delayMillis = 60, easing = Motion.Decelerate)
                             val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(
                                 Motion.PANEL,
@@ -609,20 +618,20 @@ fun ListScreen(
                     },
                     label = "homeEmptyOrList",
                     modifier = Modifier.fillMaxSize(),
-                ) { isEmpty ->
-                if (isEmpty) {
+                ) { currentBody ->
+                if (currentBody != HomeBodyState.LIST) {
                     val emptyHome: @Composable () -> Unit = {
                         BoxWithConstraints(Modifier.fillMaxSize()) {
                             val viewport = Modifier.fillMaxWidth()
                                 .verticalScroll(emptyScroll)
                                 .heightIn(min = maxHeight)
-                            if (state.query.isNotBlank()) {
+                            if (currentBody == HomeBodyState.SEARCH_EMPTY) {
                                 io.candy.tick.ui.common.StatusPage(
                                     icon = ImageVector.vectorResource(R.drawable.ic_search),
                                     title = stringResource(R.string.search_no_results),
                                     subtitle = stringResource(R.string.search_no_results_hint),
                                     actionLabel = stringResource(R.string.search_clear),
-                                    onAction = clearSearch.takeIf { showSearch },
+                                    onAction = clearSearch,
                                     modifier = viewport.padding(top = contentTopPad, bottom = bottomPad + extraBottomPadding),
                                 )
                             } else {
@@ -701,8 +710,11 @@ fun ListScreen(
                         val listTopPad = contentTopPad
                         LazyColumn(
                             state = listState,
+                            overscrollEffect = null,
                             modifier = Modifier
                                 .fillMaxSize()
+                                .overScrollVertical(isEnabled = { motionEnabled })
+                                .scrollEndHaptic()
                                 .candyScrollBar(
                                     state = listState,
                                     trackPadding = PaddingValues(top = listTopPad, bottom = 32.dp + bottomPad + extraBottomPadding),

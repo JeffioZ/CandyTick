@@ -109,6 +109,8 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
 fun AddScreen(
@@ -472,10 +474,14 @@ private fun SearchContent(
                             slideInVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) { offset }
                     } else EnterTransition.None,
                 ) {
+                    val overscrollMotion = rememberMotionEnabled()
                     LazyColumn(
                         state = phase.scroll,
+                        overscrollEffect = null,
                         modifier = Modifier
                             .fillMaxSize()
+                            .overScrollVertical(isEnabled = { overscrollMotion })
+                            .scrollEndHaptic()
                             .candyScrollBar(
                                 state = phase.scroll,
                                 trackPadding = PaddingValues(top = 2.dp, bottom = 32.dp + extraBottomPadding),

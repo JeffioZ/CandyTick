@@ -23,30 +23,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.candy.tick.ui.theme.CandyRadius
-import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.DarkWindowDimming
 import io.candy.tick.ui.theme.LightWindowDimming
 import io.candy.tick.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
-import top.yukonga.miuix.kmp.squircle.addSquircleRect
-import top.yukonga.miuix.kmp.squircle.isSquircleEnabled
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -59,21 +52,6 @@ internal fun sheetCardColor(): Color {
     val scheme = MiuixTheme.colorScheme
     return if (LocalDarkTheme.current) scheme.surfaceContainer else scheme.background
 }
-
-/**
- * 浮层内独立图形磁贴底色（应用语言 / 同步频率 / 导入导出等 56dp 无外框图标磁贴统一复用）：
- * - 深色模式 L3 浮层（`#252A34`）上用 L1（`#171A20`）拉开明度差；
- * - 浅色模式 L3 浮层（`#FFFFFF`）上用 L2（`#EAEFF5`）拉开明度差。
- */
-@Composable
-internal fun sheetTileColor(): Color {
-    val scheme = MiuixTheme.colorScheme
-    return if (LocalDarkTheme.current) scheme.surfaceContainer else scheme.surfaceContainerHigh
-}
-
-/** 浮层内无底块可点项（如可视化选择器的外框）的静止底色：与 L3 浮层同底 */
-@Composable
-internal fun sheetInteractiveBaseColor(): Color = MiuixTheme.colorScheme.surfaceContainerHighest
 
 /** 浮层内卡片/区块外框描边色：统一走 `outline`（深色下与 L3 浮层拉开清晰边界，避免与 `dividerLine` 融边） */
 @Composable
@@ -286,8 +264,79 @@ internal object CandySheetTracker {
     }
 }
 
+@Composable
+private fun rememberOverlayOccupancyRelease(
+    show: Boolean,
+    trackOccupancy: Boolean,
+): (() -> Unit)? {
+    if (!trackOccupancy) return null
+    val occupancyToken = remember { Any() }
+    var trackedShown by remember { mutableStateOf(false) }
+    val latestShow by rememberUpdatedState(show)
+    DisposableEffect(occupancyToken) {
+        onDispose { CandySheetTracker.setActive(occupancyToken, false) }
+    }
+    LaunchedEffect(show) {
+        if (show) {
+            trackedShown = true
+            CandySheetTracker.setActive(occupancyToken, true)
+        } else if (trackedShown) {
+            // 正常路径在 onDismissFinished 退场结束时释放，这里留 600ms 兜底防异常路径遗留计数
+            kotlinx.coroutines.delay(600L)
+            if (!latestShow) {
+                trackedShown = false
+                CandySheetTracker.setActive(occupancyToken, false)
+            }
+        }
+    }
+    return remember(occupancyToken) {
+        {
+            if (!latestShow) {
+                trackedShown = false
+                CandySheetTracker.setActive(occupancyToken, false)
+            }
+        }
+    }
+}
+
 /**
- * 全应用底部弹层统一封装（基于 miuix-ui 0.9.5-rc04 `OverlayBottomSheet`）：
+ * 全应用轻量浮层弹窗统一封装（基于 miuix-ui 0.9.5-rc06 `OverlayDialog`）：
+ * - 统一采用 L3 实底表面（`surfaceContainerHighest`）+ 色板冷墨遮罩（`DarkWindowDimming` / `LightWindowDimming`）；
+ * - 自动纳入 [CandySheetTracker] 占位计数，避免与全局 `UpdateSheet` 并发叠层。
+ */
+@Composable
+internal fun CandyDialog(
+    show: Boolean,
+    onDismissRequest: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    summary: String? = null,
+    onDismissFinished: (() -> Unit)? = null,
+    trackOccupancy: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val releaseOccupancy = rememberOverlayOccupancyRelease(show, trackOccupancy)
+    val scheme = MiuixTheme.colorScheme
+    val dark = LocalDarkTheme.current
+    OverlayDialog(
+        show = show,
+        modifier = modifier,
+        title = title,
+        summary = summary,
+        backgroundColor = scheme.surfaceContainerHighest,
+        dimColor = if (dark) DarkWindowDimming else LightWindowDimming,
+        renderInRootScaffold = true,
+        onDismissRequest = onDismissRequest,
+        onDismissFinished = {
+            releaseOccupancy?.invoke()
+            onDismissFinished?.invoke()
+        },
+        content = content,
+    )
+}
+
+/**
+ * 全应用底部弹层统一封装（基于 miuix-ui 0.9.5-rc06 `OverlayBottomSheet`）：
  * - 统一采用 L3 实底表面（`surfaceContainerHighest`）+ `20dp` 顶圆角 + `windowDimming` 遮罩；
  * - 显式处理底部导航栏与软键盘避让（DESIGN.md §6.3），彻底停用 `GlassBottomSheet`。
  */
@@ -303,37 +352,7 @@ internal fun CandySheet(
     trackOccupancy: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val releaseOccupancy: (() -> Unit)? = if (trackOccupancy) {
-        val occupancyToken = remember { Any() }
-        var trackedShown by remember { mutableStateOf(false) }
-        val latestShow by rememberUpdatedState(show)
-        DisposableEffect(occupancyToken) {
-            onDispose { CandySheetTracker.setActive(occupancyToken, false) }
-        }
-        LaunchedEffect(show) {
-            if (show) {
-                trackedShown = true
-                CandySheetTracker.setActive(occupancyToken, true)
-            } else if (trackedShown) {
-                // 正常路径在 onDismissFinished 退场结束时释放，这里留 600ms 兜底防异常路径遗留计数
-                kotlinx.coroutines.delay(600L)
-                if (!latestShow) {
-                    trackedShown = false
-                    CandySheetTracker.setActive(occupancyToken, false)
-                }
-            }
-        }
-        remember(occupancyToken) {
-            {
-                if (!latestShow) {
-                    trackedShown = false
-                    CandySheetTracker.setActive(occupancyToken, false)
-                }
-            }
-        }
-    } else {
-        null
-    }
+    val releaseOccupancy = rememberOverlayOccupancyRelease(show, trackOccupancy)
     if (toastClearance > 0.dp) {
         val clearanceToken = remember { Any() }
         DisposableEffect(show, toastClearance) {
@@ -347,41 +366,9 @@ internal fun CandySheet(
     }
     val scheme = MiuixTheme.colorScheme
     val dark = LocalDarkTheme.current
-    val topEdgeBorder = if (dark) Color.White.copy(alpha = 0.08f) else scheme.outline
-    val squircle = isSquircleEnabled()
-    val windowWidthPx = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toFloat()
     OverlayBottomSheet(
         show = show,
-        modifier = modifier.drawWithCache {
-            val strokePx = CandyStroke.Hairline.toPx()
-            val radiusPx = CandyRadius.Sheet.toPx()
-            val fullWidth = windowWidthPx > 0f && kotlin.math.abs(size.width - windowWidthPx) < 2f
-            val innerWidth = size.width - strokePx
-            val innerHeight = size.height + radiusPx
-            val path = if (strokePx > 0f && innerWidth > 0f && innerHeight > 0f) {
-                Path().apply {
-                    addSquircleRect(
-                        width = innerWidth,
-                        height = innerHeight,
-                        cornerRadius = (radiusPx - strokePx / 2f).coerceAtLeast(0f),
-                        squircleEnabled = squircle,
-                    )
-                }
-            } else {
-                null
-            }
-            onDrawWithContent {
-                drawContent()
-                if (path != null) {
-                    // 全宽贴屏时仅保留顶边与顶圆角弧段（留 1.15× 余量兼容 Squircle 超椭圆过渡），宽屏居中时保留完整两侧边
-                    clipRect(bottom = if (fullWidth) (radiusPx * 1.15f).coerceAtMost(size.height) else size.height) {
-                        translate(strokePx / 2f, strokePx / 2f) {
-                            drawPath(path, topEdgeBorder, style = Stroke(width = strokePx))
-                        }
-                    }
-                }
-            }
-        },
+        modifier = modifier,
         title = title,
         startAction = startAction,
         backgroundColor = scheme.surfaceContainerHighest,

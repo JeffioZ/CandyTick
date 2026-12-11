@@ -83,6 +83,8 @@ import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.background
@@ -916,10 +918,14 @@ fun DetailScreen(
                 }
             }
             Box(Modifier.fillMaxSize()) {
+                val overscrollMotion = rememberMotionEnabled()
                 LazyColumn(
                     state = detailListState,
+                    overscrollEffect = null,
                     modifier = Modifier
                         .fillMaxSize()
+                        .overScrollVertical(isEnabled = { overscrollMotion && state.tab != DetailViewModel.DetailTab.README })
+                        .scrollEndHaptic()
                         .candyScrollBar(
                             state = detailListState,
                             trackPadding = PaddingValues(top = stickyFeatherOffset, bottom = 32.dp + bottomPad),

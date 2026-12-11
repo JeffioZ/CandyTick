@@ -57,7 +57,6 @@ import io.candy.tick.data.errorCode
 import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.data.store.StoreDownloadFailure
 import io.candy.tick.data.store.StoreTaskState
-import io.candy.tick.ui.common.CandyIndication
 import io.candy.tick.ui.common.DownloadProgress
 import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.Motion
@@ -344,7 +343,7 @@ private fun StoreCardRightPill(
     val border by animateColorAsState(targetValue = targetBorder, animationSpec = colorSpec, label = "storeCardPillBorder")
     val pressSrc = remember { MutableInteractionSource() }
     val indication = if (onClick != null && tone == StoreCardActionTone.PRIMARY && dark) {
-        remember(motion) { CandyIndication(color = Color.Black, maxAlpha = 0.14f, animated = motion) }
+        remember { top.yukonga.miuix.kmp.utils.MiuixIndication(color = Color.Black) }
     } else {
         LocalIndication.current
     }

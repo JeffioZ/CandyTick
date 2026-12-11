@@ -133,6 +133,8 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
 fun StoreUpdatesScreen(
@@ -628,6 +630,7 @@ fun StoreUpdatesScreen(
                             } else null
                             LazyColumn(
                                 state = pageListState,
+                                overscrollEffect = null,
                                 contentPadding = PaddingValues(
                                     start = 16.dp,
                                     end = 16.dp,
@@ -637,6 +640,8 @@ fun StoreUpdatesScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .overScrollVertical(isEnabled = { motionEnabled })
+                                    .scrollEndHaptic()
                                     .candyScrollBar(
                                         state = pageListState,
                                         trackPadding = PaddingValues(top = listTopPad, bottom = 32.dp + bottomPad + extraBottomPadding),
@@ -1278,6 +1283,9 @@ fun StoreUpdatesScreen(
         onDismiss = { showMoreSheet = false },
     )
 
+    val dismissFilterSheet = io.candy.tick.ui.common.rememberDelayedDismiss(showFilterSheet) {
+        showFilterSheet = false
+    }
     StoreInstalledFilterSheet(
         show = showFilterSheet,
         selected = installedFilter,
@@ -1287,11 +1295,12 @@ fun StoreUpdatesScreen(
         headlessCount = headlessAppCount,
         showHeadless = state.includeSystemApps && headlessAppCount > 0,
         onSelect = { filter ->
-            showFilterSheet = false
-            if (installedFilter != filter) {
-                installedFilter = filter
-                scope.launch {
-                    listStates[StoreFilterTab.ALL_INSTALLED.ordinal].scrollToItem(0)
+            dismissFilterSheet {
+                if (installedFilter != filter) {
+                    installedFilter = filter
+                    scope.launch {
+                        listStates[StoreFilterTab.ALL_INSTALLED.ordinal].scrollToItem(0)
+                    }
                 }
             }
         },
@@ -1303,7 +1312,6 @@ fun StoreUpdatesScreen(
         mode = state.installedSortMode,
         ascending = state.installedSortAscending,
         onSelect = { mode ->
-            showSortSheet = false
             vm.selectInstalledSort(mode)
             scope.launch {
                 listStates[StoreFilterTab.ALL_INSTALLED.ordinal].scrollToItem(0)
@@ -1356,7 +1364,7 @@ private fun StoreSummaryActionPill(
         label = "storeSummaryPillBorder",
     )
     val pillIndication = if (darkHighLuminance && dark) {
-        remember(motion) { io.candy.tick.ui.common.CandyIndication(color = Color.Black, maxAlpha = 0.14f, animated = motion) }
+        remember { top.yukonga.miuix.kmp.utils.MiuixIndication(color = Color.Black) }
     } else {
         androidx.compose.foundation.LocalIndication.current
     }

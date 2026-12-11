@@ -107,10 +107,7 @@ internal fun StoreMoreSheet(
     onDismiss: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val cardShape = RoundedCornerShape(CandyRadius.Control)
     val groupBg = sheetCardColor()
-    val cardBorderColor = sheetCardBorderColor()
-    val actionBadgeBg = scheme.primaryContainer
 
     // 退场动画期间保留最后一次展开时的快照，防止点击批量操作后列表瞬间清空导致浮层高度塌缩
     val liveSnapshot = StoreMoreSnapshot(
@@ -124,37 +121,24 @@ internal fun StoreMoreSheet(
 
     val showSkipAll = snap.hasEnabledStores && snap.activeTab == StoreFilterTab.UPDATABLE && snap.ignorableCount > 0
 
-    CandySheet(
+    io.candy.tick.ui.common.CandyDialog(
         show = show,
         title = stringResource(R.string.store_more_actions),
         onDismissRequest = onDismiss,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (showSkipAll) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(cardShape)
-                        .background(groupBg, cardShape)
-                        .border(CandyStroke.Hairline, cardBorderColor, cardShape),
-                ) {
-                    StoreSheetActionRow(
-                        icon = R.drawable.ic_hide,
-                        title = stringResource(R.string.store_skip_all),
-                        summary = pluralStringResource(R.plurals.store_batch_count, snap.ignorableCount, snap.ignorableCount),
-                        titleColor = scheme.onSurface,
-                        iconTint = scheme.onPrimaryContainer,
-                        badgeBg = actionBadgeBg,
-                        onClick = onSkipAll,
-                    )
-                }
+        if (showSkipAll) {
+            top.yukonga.miuix.kmp.basic.Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(color = groupBg),
+            ) {
+                StoreSheetActionRow(
+                    icon = R.drawable.ic_hide,
+                    title = stringResource(R.string.store_skip_all),
+                    summary = pluralStringResource(R.plurals.store_batch_count, snap.ignorableCount, snap.ignorableCount),
+                    titleColor = scheme.onSurface,
+                    iconTint = scheme.primaryVariant,
+                    onClick = onSkipAll,
+                )
             }
         }
     }
@@ -167,7 +151,6 @@ private fun StoreSheetActionRow(
     summary: String?,
     titleColor: Color,
     iconTint: Color,
-    badgeBg: Color,
     onClick: () -> Unit,
 ) {
     BasicComponent(
@@ -176,23 +159,14 @@ private fun StoreSheetActionRow(
         summary = summary,
         titleColor = BasicComponentDefaults.titleColor(color = titleColor),
         startAction = {
-            Box(
-                modifier = Modifier
-                    .padding(end = 4.dp)
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(CandyRadius.Inner))
-                    .background(badgeBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(icon),
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            Icon(
+                imageVector = ImageVector.vectorResource(icon),
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.padding(end = 4.dp).size(20.dp),
+            )
         },
-        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         onClick = onClick,
     )
 }
@@ -977,99 +951,99 @@ internal fun StoreInstalledSortSheet(
     LaunchedEffect(show) {
         if (show) scroll.scrollTo(0)
     }
-    CandySheet(
+    io.candy.tick.ui.common.CandyDialog(
         show = show,
         title = stringResource(R.string.sort_title),
         onDismissRequest = onDismiss,
     ) {
         val scheme = MiuixTheme.colorScheme
         val selectedFill = io.candy.tick.ui.common.sheetSelectedRowColor()
-        val selectedBorder = io.candy.tick.ui.common.sheetSelectedRowBorderColor()
         val selectedAccent = io.candy.tick.ui.common.sheetSelectedAccentColor()
-        val rowShape = RoundedCornerShape(CandyRadius.Inner)
+        val cardBg = io.candy.tick.ui.common.sheetCardColor()
+        val dividerColor = io.candy.tick.ui.common.sheetDividerColor()
         Column(
             modifier = Modifier
-                .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.7f)
-                .verticalScroll(scroll)
-                .padding(horizontal = 8.dp)
-                .padding(top = 4.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+                .fillMaxWidth()
+                .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.65f)
+                .verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            installedSortOptions.forEach { (optionMode, titleRes) ->
-                val isCurrent = mode == optionMode
-                val effectiveAscending = if (isCurrent) ascending else optionMode.defaultAscending
-                val direction = stringResource(if (effectiveAscending) R.string.sort_ascending else R.string.sort_descending)
-                val reverseAction = stringResource(if (effectiveAscending) R.string.sort_use_descending else R.string.sort_use_ascending)
-                val rowBg by androidx.compose.animation.animateColorAsState(
-                    targetValue = if (isCurrent) selectedFill else selectedFill.copy(alpha = 0f),
-                    animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
-                    label = "storeSortRowBg",
-                )
-                val rowBorder by androidx.compose.animation.animateColorAsState(
-                    targetValue = if (isCurrent) selectedBorder else selectedBorder.copy(alpha = 0f),
-                    animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
-                    label = "storeSortRowBorder",
-                )
-                val titleColor by androidx.compose.animation.animateColorAsState(
-                    targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
-                    animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
-                    label = "storeSortTitleColor",
-                )
-                top.yukonga.miuix.kmp.basic.BasicComponent(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clip(rowShape)
-                        .background(rowBg, rowShape)
-                        .then(
-                            if (rowBorder.alpha > 0.001f) {
-                                Modifier.border(CandyStroke.Hairline, rowBorder, rowShape)
-                            } else Modifier,
-                        )
-                        .semantics(mergeDescendants = true) {
-                            selected = isCurrent
-                            if (isCurrent) {
-                                stateDescription = direction
-                                onClick(label = reverseAction, action = null)
+            top.yukonga.miuix.kmp.basic.Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(color = cardBg),
+            ) {
+                installedSortOptions.forEachIndexed { index, (optionMode, titleRes) ->
+                    val isCurrent = mode == optionMode
+                    val effectiveAscending = if (isCurrent) ascending else optionMode.defaultAscending
+                    val direction = stringResource(if (effectiveAscending) R.string.sort_ascending else R.string.sort_descending)
+                    val reverseAction = stringResource(if (effectiveAscending) R.string.sort_use_descending else R.string.sort_use_ascending)
+                    val rowBg by androidx.compose.animation.animateColorAsState(
+                        targetValue = if (isCurrent) selectedFill else selectedFill.copy(alpha = 0f),
+                        animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
+                        label = "storeSortRowBg",
+                    )
+                    val titleColor by androidx.compose.animation.animateColorAsState(
+                        targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
+                        animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
+                        label = "storeSortTitleColor",
+                    )
+                    top.yukonga.miuix.kmp.basic.BasicComponent(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .background(rowBg)
+                            .semantics(mergeDescendants = true) {
+                                selected = isCurrent
+                                if (isCurrent) {
+                                    stateDescription = direction
+                                    onClick(label = reverseAction, action = null)
+                                }
+                            },
+                        title = stringResource(titleRes),
+                        titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(color = titleColor),
+                        summary = installedSortSummary(optionMode, effectiveAscending),
+                        endActions = {
+                            var lastAscending by remember { mutableStateOf(effectiveAscending) }
+                            androidx.compose.runtime.SideEffect { if (isCurrent) lastAscending = effectiveAscending }
+                            AnimatedVisibility(
+                                visible = isCurrent,
+                                enter = if (motionEnabled) {
+                                    fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
+                                        scaleIn(tween(Motion.MICRO, easing = Motion.Decelerate), initialScale = 0.85f)
+                                } else EnterTransition.None,
+                                exit = if (motionEnabled) {
+                                    fadeOut(tween(Motion.PRESS)) +
+                                        androidx.compose.animation.scaleOut(tween(Motion.PRESS), targetScale = 0.85f)
+                                } else ExitTransition.None,
+                            ) {
+                                val arrowRotation = androidx.compose.animation.core.animateFloatAsState(
+                                    targetValue = if (lastAscending) 90f else -90f,
+                                    animationSpec = if (motionEnabled) {
+                                        tween(durationMillis = Motion.PANEL, easing = Motion.Decelerate)
+                                    } else snap(),
+                                    label = "storeSortArrowRotation",
+                                )
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_back),
+                                    contentDescription = null,
+                                    tint = selectedAccent,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .graphicsLayer { rotationZ = arrowRotation.value },
+                                )
                             }
                         },
-                    title = stringResource(titleRes),
-                    titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(color = titleColor),
-                    summary = installedSortSummary(optionMode, effectiveAscending),
-                    endActions = {
-                        var lastAscending by remember { mutableStateOf(effectiveAscending) }
-                        androidx.compose.runtime.SideEffect { if (isCurrent) lastAscending = effectiveAscending }
-                        AnimatedVisibility(
-                            visible = isCurrent,
-                            enter = if (motionEnabled) {
-                                fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
-                                    scaleIn(tween(Motion.MICRO, easing = Motion.Decelerate), initialScale = 0.85f)
-                            } else EnterTransition.None,
-                            exit = if (motionEnabled) {
-                                fadeOut(tween(Motion.PRESS)) +
-                                    androidx.compose.animation.scaleOut(tween(Motion.PRESS), targetScale = 0.85f)
-                            } else ExitTransition.None,
-                        ) {
-                            val arrowRotation = androidx.compose.animation.core.animateFloatAsState(
-                                targetValue = if (lastAscending) 90f else -90f,
-                                animationSpec = if (motionEnabled) {
-                                    tween(durationMillis = Motion.PANEL, easing = Motion.Decelerate)
-                                } else snap(),
-                                label = "storeSortArrowRotation",
-                            )
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_back),
-                                contentDescription = null,
-                                tint = selectedAccent,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .graphicsLayer { rotationZ = arrowRotation.value },
-                            )
-                        }
-                    },
-                    onClick = { onSelect(optionMode) },
-                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                )
+                        onClick = { onSelect(optionMode) },
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                    if (index < installedSortOptions.lastIndex) {
+                        top.yukonga.miuix.kmp.basic.HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = CandyStroke.Hairline,
+                            color = dividerColor,
+                        )
+                    }
+                }
             }
             Text(
                 text = stringResource(R.string.sort_direction_hint),
@@ -1077,7 +1051,7 @@ internal fun StoreInstalledSortSheet(
                 color = scheme.onSurfaceContainerVariant,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp, start = 8.dp, end = 8.dp),
+                    .padding(horizontal = 4.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }
@@ -1110,88 +1084,102 @@ internal fun StoreInstalledFilterSheet(
             add(Triple(AllInstalledFilter.HEADLESS, R.string.store_filter_headless to R.string.store_filter_headless_desc, headlessCount))
         }
     }
-    CandySheet(
+    io.candy.tick.ui.common.CandyDialog(
         show = show,
         title = stringResource(R.string.store_filter_title),
         onDismissRequest = onDismiss,
     ) {
         val scheme = MiuixTheme.colorScheme
         val selectedFill = io.candy.tick.ui.common.sheetSelectedRowColor()
-        val selectedBorder = io.candy.tick.ui.common.sheetSelectedRowBorderColor()
         val selectedAccent = io.candy.tick.ui.common.sheetSelectedAccentColor()
-        val rowShape = RoundedCornerShape(CandyRadius.Inner)
+        val cardBg = io.candy.tick.ui.common.sheetCardColor()
+        val dividerColor = io.candy.tick.ui.common.sheetDividerColor()
         Column(
             modifier = Modifier
-                .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.7f)
-                .verticalScroll(scroll)
-                .padding(horizontal = 8.dp)
-                .padding(top = 4.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+                .fillMaxWidth()
+                .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.65f)
+                .verticalScroll(scroll),
         ) {
-            entries.forEach { (filter, resPair, count) ->
-                val isCurrent = filter == selected
-                val rowBg by androidx.compose.animation.animateColorAsState(
-                    targetValue = if (isCurrent) selectedFill else selectedFill.copy(alpha = 0f),
-                    animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
-                    label = "storeFilterRowBg",
-                )
-                val rowBorder by androidx.compose.animation.animateColorAsState(
-                    targetValue = if (isCurrent) selectedBorder else selectedBorder.copy(alpha = 0f),
-                    animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
-                    label = "storeFilterRowBorder",
-                )
-                val titleColor by androidx.compose.animation.animateColorAsState(
-                    targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
-                    animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
-                    label = "storeFilterTitleColor",
-                )
-                top.yukonga.miuix.kmp.basic.BasicComponent(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clip(rowShape)
-                        .background(rowBg, rowShape)
-                        .then(
-                            if (rowBorder.alpha > 0.001f) {
-                                Modifier.border(CandyStroke.Hairline, rowBorder, rowShape)
-                            } else Modifier,
-                        )
-                        .semantics(mergeDescendants = true) {
-                            this.selected = isCurrent
-                        },
-                    title = stringResource(resPair.first),
-                    titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(color = titleColor),
-                    summary = stringResource(resPair.second),
-                    endActions = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (count > 0) {
-                                Text(
-                                    text = count.toString(),
-                                    style = MiuixTheme.textStyles.footnote1.copy(
-                                        fontWeight = FontWeight.Medium,
-                                        fontFeatureSettings = "tnum",
-                                    ),
-                                    color = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                            if (isCurrent) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
-                                    contentDescription = null,
-                                    tint = selectedAccent,
+            top.yukonga.miuix.kmp.basic.Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(color = cardBg),
+            ) {
+                entries.forEachIndexed { index, (filter, resPair, count) ->
+                    val isCurrent = filter == selected
+                    val rowBg by androidx.compose.animation.animateColorAsState(
+                        targetValue = if (isCurrent) selectedFill else selectedFill.copy(alpha = 0f),
+                        animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
+                        label = "storeFilterRowBg",
+                    )
+                    val titleColor by androidx.compose.animation.animateColorAsState(
+                        targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
+                        animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
+                        label = "storeFilterTitleColor",
+                    )
+                    top.yukonga.miuix.kmp.basic.BasicComponent(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .background(rowBg)
+                            .semantics(mergeDescendants = true) {
+                                this.selected = isCurrent
+                            },
+                        title = stringResource(resPair.first),
+                        titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(color = titleColor),
+                        summary = stringResource(resPair.second),
+                        endActions = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (count > 0) {
+                                    Text(
+                                        text = count.toString(),
+                                        style = MiuixTheme.textStyles.footnote1.copy(
+                                            fontWeight = FontWeight.Medium,
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                        color = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                                Box(
                                     modifier = Modifier.size(20.dp),
-                                )
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    androidx.compose.animation.AnimatedVisibility(
+                                        visible = isCurrent,
+                                        enter = if (motionEnabled) {
+                                            fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
+                                                scaleIn(tween(Motion.MICRO, easing = Motion.Decelerate), initialScale = 0.85f)
+                                        } else EnterTransition.None,
+                                        exit = if (motionEnabled) {
+                                            fadeOut(tween(Motion.PRESS)) +
+                                                androidx.compose.animation.scaleOut(tween(Motion.PRESS), targetScale = 0.85f)
+                                        } else ExitTransition.None,
+                                    ) {
+                                        Icon(
+                                            imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
+                                            contentDescription = null,
+                                            tint = selectedAccent,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
                             }
-                        }
-                    },
-                    onClick = { onSelect(filter) },
-                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                )
+                        },
+                        onClick = { onSelect(filter) },
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                    if (index < entries.lastIndex) {
+                        top.yukonga.miuix.kmp.basic.HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = CandyStroke.Hairline,
+                            color = dividerColor,
+                        )
+                    }
+                }
             }
         }
     }

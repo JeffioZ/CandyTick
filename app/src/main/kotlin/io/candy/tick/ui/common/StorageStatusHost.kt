@@ -103,38 +103,28 @@ internal fun StorageStatusHost(store: AppStateStore, content: @Composable () -> 
         }
         Box(Modifier.weight(1f).fillMaxWidth().recalculateWindowInsets()) { content() }
     }
-    CandySheet(
+    CandyDialog(
         show = pending && !minimized,
         title = title,
+        summary = stringResource(R.string.save_failed_hint),
         onDismissRequest = { minimized = true },
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = stringResource(R.string.save_failed_hint),
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceContainerVariant,
+            top.yukonga.miuix.kmp.basic.TextButton(
+                text = stringResource(R.string.save_retry_later),
+                onClick = { minimized = true },
+                modifier = Modifier.weight(1f),
             )
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                PrimaryButton(
-                    text = stringResource(R.string.retry),
-                    onClick = retry,
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = pending && !minimized,
-                    busyText = if (retrying) stringResource(R.string.save_retrying) else null,
-                )
-                SecondaryButton(
-                    text = stringResource(R.string.save_retry_later),
-                    onClick = { minimized = true },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            top.yukonga.miuix.kmp.basic.TextButton(
+                text = stringResource(if (retrying) R.string.save_retrying else R.string.retry),
+                onClick = retry,
+                enabled = pending && !minimized && !retrying,
+                modifier = Modifier.weight(1f),
+                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary(),
+            )
         }
     }
 }

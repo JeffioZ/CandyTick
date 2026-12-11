@@ -4,40 +4,29 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,18 +36,18 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.candy.tick.CandyTickApp
@@ -72,25 +61,27 @@ import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.list.ListScreen
 import io.candy.tick.ui.settings.SettingsScreen
 import io.candy.tick.ui.store.StoreUpdatesScreen
-import io.candy.tick.ui.theme.CandyStroke
-import io.candy.tick.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Badge
+import top.yukonga.miuix.kmp.basic.NavigationBar
+import top.yukonga.miuix.kmp.basic.NavigationBarDefaults
+import top.yukonga.miuix.kmp.basic.NavigationBarItem
+import top.yukonga.miuix.kmp.basic.NavigationRail
+import top.yukonga.miuix.kmp.basic.NavigationRailItem
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private enum class HomeNavTab { REPOS, STORE, DISCOVER, SETTINGS }
 
-private val BottomNavHeight = 64.dp
-private val BottomNavPillWidth = 56.dp
-private val BottomNavPillHeight = 28.dp
+private val BottomNavHeight = NavigationBarDefaults.ItemHeight
+private val RailBreakpoint = 600.dp
 
 /**
  * 首页四栏工作台壳层（订阅 / 商店 / 发现 / 设置；商店总开关关闭时自动收敛为三栏）：
- * - 使用 [rememberSaveableStateHolder] 按需挂载选中页签，避免未访问页签偷跑商店检查或 GitHub 发现配额；
- * - 统一采用 L1 实底 + 顶部 `0.5dp` 分割线，严格遵循 DESIGN.md §1.2 实底阶梯；
- * - 再次点击当前已选页签平滑滚回该页顶部；在非「订阅」页按系统返回键时先切回「订阅」再退出 App。
+ * - 手机紧凑宽度（<600dp）使用 Miuix 原生 [NavigationBar]，平板/折叠屏宽屏（≥600dp）自动切换原生 [NavigationRail]；
+ * - 两者统一采用「无底块形状、主色高亮、钴蓝原生 Badge、无矩形按压色块」风格；
+ * - 使用 [rememberSaveableStateHolder] 按需挂载选中页签，再次点击当前已选页签平滑滚回该页顶部。
  */
 @Composable
 internal fun HomeShellScreen(
@@ -116,14 +107,6 @@ internal fun HomeShellScreen(
         selectedTab = HomeNavTab.REPOS
     }
 
-    DisposableEffect(isTopRoute) {
-        // FeedbackHost 基础偏移已含 64dp，叠加 20dp 即可精准悬停在 64dp 底栏上方 20dp 处
-        Feedback.setExtraBottomClearance(if (isTopRoute) 20.dp else 0.dp)
-        onDispose {
-            Feedback.setExtraBottomClearance(0.dp)
-        }
-    }
-
     // 轻量计算商店可更新角标数（与 HomeStoreCard 同源口径）
     val storeSlice by remember(app) {
         app.container.appStateStore.state
@@ -135,7 +118,7 @@ internal fun HomeShellScreen(
         },
     )
     val storeEnabled = storeSlice.first.enabled
-    androidx.compose.runtime.LaunchedEffect(storeEnabled) {
+    LaunchedEffect(storeEnabled) {
         if (!storeEnabled && selectedTab == HomeNavTab.STORE) {
             selectedTab = HomeNavTab.REPOS
         }
@@ -158,301 +141,258 @@ internal fun HomeShellScreen(
     }
 
     val motion = rememberMotionEnabled()
-    val density = androidx.compose.ui.platform.LocalDensity.current
+    val density = LocalDensity.current
     var measuredBarHeight by remember { mutableStateOf(BottomNavHeight) }
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
-    val effectiveBottomPadding = if (imeVisible) 0.dp else measuredBarHeight
-    Box(modifier = Modifier.fillMaxSize()) {
-        AnimatedContent(
-            targetState = selectedTab,
-            transitionSpec = {
-                if (motion) {
-                    (fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith
-                        fadeOut(tween(Motion.PRESS))).using(null)
-                } else {
-                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                }
-            },
-            label = "homeNavTab",
-            modifier = Modifier.fillMaxSize(),
-        ) { tab ->
-            stateHolder.SaveableStateProvider(key = tab) {
-                when (tab) {
-                    HomeNavTab.REPOS -> ListScreen(
-                        onAdd = { selectedTab = HomeNavTab.DISCOVER },
-                        onOpenDetail = onOpenDetail,
-                        onOpenSettings = { selectedTab = HomeNavTab.SETTINGS },
-                        onOpenImport = onOpenImport,
-                        onOpenTokenSettings = onOpenTokenSettings,
-                        onOpenStoreUpdates = { selectedTab = HomeNavTab.STORE },
-                        embeddedInBottomNav = true,
-                        reselectSignal = reposReselect,
-                        extraBottomPadding = effectiveBottomPadding,
-                    )
-                    HomeNavTab.STORE -> StoreUpdatesScreen(
-                        onBack = null,
-                        onOpenStoreSettings = onOpenStoreSettings,
-                        reselectSignal = storeReselect,
-                        extraBottomPadding = effectiveBottomPadding,
-                    )
-                    HomeNavTab.DISCOVER -> AddScreen(
-                        onClose = null,
-                        onOpenSettings = null,
-                        reselectSignal = discoverReselect,
-                        onOpenRepo = onOpenRepoFromDiscover,
-                        onOpenDirectPreview = onOpenDirectPreview,
-                        extraBottomPadding = effectiveBottomPadding,
-                    )
-                    HomeNavTab.SETTINGS -> SettingsScreen(
-                        onBack = null,
-                        reselectSignal = settingsReselect,
-                        onOpenStoreSettings = onOpenStoreSettings,
-                        onOpenLicenses = onOpenLicenses,
-                        extraBottomPadding = effectiveBottomPadding,
-                    )
+
+    fun onTabSelected(tab: HomeNavTab) {
+        if (tab == selectedTab) {
+            when (tab) {
+                HomeNavTab.REPOS -> reposReselect++
+                HomeNavTab.STORE -> storeReselect++
+                HomeNavTab.DISCOVER -> discoverReselect++
+                HomeNavTab.SETTINGS -> settingsReselect++
+            }
+        } else {
+            selectedTab = tab
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= RailBreakpoint
+
+        DisposableEffect(isTopRoute, useRail) {
+            Feedback.setExtraBottomClearance(if (isTopRoute && !useRail) 20.dp else 0.dp)
+            onDispose {
+                Feedback.setExtraBottomClearance(0.dp)
+            }
+        }
+
+        val effectiveBottomPadding: Dp = if (useRail || imeVisible) 0.dp else measuredBarHeight
+
+        @Composable
+        fun TabContent(modifier: Modifier = Modifier) {
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    if (motion) {
+                        (fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith
+                            fadeOut(tween(Motion.PRESS))).using(null)
+                    } else {
+                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                    }
+                },
+                label = "homeNavTab",
+                modifier = modifier,
+            ) { tab ->
+                stateHolder.SaveableStateProvider(key = tab) {
+                    when (tab) {
+                        HomeNavTab.REPOS -> ListScreen(
+                            onAdd = { selectedTab = HomeNavTab.DISCOVER },
+                            onOpenDetail = onOpenDetail,
+                            onOpenSettings = { selectedTab = HomeNavTab.SETTINGS },
+                            onOpenImport = onOpenImport,
+                            onOpenTokenSettings = onOpenTokenSettings,
+                            onOpenStoreUpdates = { selectedTab = HomeNavTab.STORE },
+                            embeddedInBottomNav = true,
+                            reselectSignal = reposReselect,
+                            extraBottomPadding = effectiveBottomPadding,
+                        )
+                        HomeNavTab.STORE -> StoreUpdatesScreen(
+                            onBack = null,
+                            onOpenStoreSettings = onOpenStoreSettings,
+                            reselectSignal = storeReselect,
+                            extraBottomPadding = effectiveBottomPadding,
+                        )
+                        HomeNavTab.DISCOVER -> AddScreen(
+                            onClose = null,
+                            onOpenSettings = null,
+                            reselectSignal = discoverReselect,
+                            onOpenRepo = onOpenRepoFromDiscover,
+                            onOpenDirectPreview = onOpenDirectPreview,
+                            extraBottomPadding = effectiveBottomPadding,
+                        )
+                        HomeNavTab.SETTINGS -> SettingsScreen(
+                            onBack = null,
+                            reselectSignal = settingsReselect,
+                            onOpenStoreSettings = onOpenStoreSettings,
+                            onOpenLicenses = onOpenLicenses,
+                            extraBottomPadding = effectiveBottomPadding,
+                        )
+                    }
                 }
             }
         }
 
-        if (!imeVisible) {
-            CandyBottomNavigationBar(
-                selected = selectedTab,
-                showStoreTab = storeEnabled,
-                storeBadgeCount = storeBadgeCount,
-                onSelect = { tab ->
-                    if (tab == selectedTab) {
-                        when (tab) {
-                            HomeNavTab.REPOS -> reposReselect++
-                            HomeNavTab.STORE -> storeReselect++
-                            HomeNavTab.DISCOVER -> discoverReselect++
-                            HomeNavTab.SETTINGS -> settingsReselect++
-                        }
-                    } else {
-                        selectedTab = tab
-                    }
-                },
-                onContentHeightChanged = { px ->
-                    val dp = with(density) { px.toDp() }
-                    if (dp > 0.dp) measuredBarHeight = dp
-                },
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
+        if (useRail) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                NativeNavigationRail(
+                    selected = selectedTab,
+                    showStoreTab = storeEnabled,
+                    storeBadgeCount = storeBadgeCount,
+                    onSelect = ::onTabSelected,
+                )
+                TabContent(modifier = Modifier.weight(1f).fillMaxSize())
+            }
+        } else {
+            Box(modifier = Modifier.fillMaxSize()) {
+                TabContent(modifier = Modifier.fillMaxSize())
+                if (!imeVisible) {
+                    NativeBottomNavigationBar(
+                        selected = selectedTab,
+                        showStoreTab = storeEnabled,
+                        storeBadgeCount = storeBadgeCount,
+                        onSelect = ::onTabSelected,
+                        onContentHeightChanged = { px ->
+                            val dp = with(density) { px.toDp() }
+                            if (dp > 0.dp) measuredBarHeight = dp
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
         }
     }
 }
 
+private data class NavDestination(
+    val tab: HomeNavTab,
+    val label: String,
+    val iconRes: Int,
+    val badgeCount: Int = 0,
+)
+
 @Composable
-private fun CandyBottomNavigationBar(
+private fun rememberNavDestinations(
+    showStoreTab: Boolean,
+    storeBadgeCount: Int,
+): List<NavDestination> {
+    val reposLabel = stringResource(R.string.nav_tab_repos)
+    val storeLabel = stringResource(R.string.nav_tab_store)
+    val discoverLabel = stringResource(R.string.nav_tab_discover)
+    val settingsLabel = stringResource(R.string.settings_title)
+    return buildList {
+        add(NavDestination(HomeNavTab.REPOS, reposLabel, R.drawable.ic_book_open))
+        if (showStoreTab) {
+            add(NavDestination(HomeNavTab.STORE, storeLabel, R.drawable.ic_package, storeBadgeCount))
+        }
+        add(NavDestination(HomeNavTab.DISCOVER, discoverLabel, R.drawable.ic_globe))
+        add(NavDestination(HomeNavTab.SETTINGS, settingsLabel, R.drawable.ic_settings))
+    }
+}
+
+@Composable
+private fun NavBadge(count: Int) {
+    if (count <= 0) return
+    val scheme = MiuixTheme.colorScheme
+    val badgeA11y = pluralStringResource(R.plurals.store_home_updatable, count, count)
+    Badge(
+        containerColor = scheme.primary,
+        contentColor = scheme.onPrimary,
+        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = badgeA11y },
+    ) {
+        Text(
+            text = if (count > 99) "99+" else count.toString(),
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
+private fun NativeBottomNavigationBar(
     selected: HomeNavTab,
     showStoreTab: Boolean,
     storeBadgeCount: Int,
     onSelect: (HomeNavTab) -> Unit,
-    onContentHeightChanged: (Int) -> Unit = {},
+    onContentHeightChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
-    Column(
+    val destinations = rememberNavDestinations(showStoreTab, storeBadgeCount)
+    val itemColors = NavigationBarDefaults.navigationBarItemColors(
+        unselectedContentColor = scheme.onSurfaceContainer,
+        selectedContentColor = scheme.primaryVariant,
+    )
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .background(scheme.surfaceContainer)
             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(CandyStroke.Hairline)
-                .background(scheme.dividerLine),
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = BottomNavHeight)
-                .onSizeChanged { onContentHeightChanged(it.height) }
-                .padding(horizontal = 12.dp, vertical = 4.dp)
-                .selectableGroup(),
-            verticalAlignment = Alignment.CenterVertically,
+        NavigationBar(
+            modifier = Modifier.onSizeChanged { onContentHeightChanged(it.height) },
+            color = scheme.surfaceContainer,
+            showDivider = true,
+            defaultWindowInsetsPadding = false,
         ) {
-            BottomNavTabItem(
-                label = stringResource(R.string.nav_tab_repos),
-                iconRes = R.drawable.ic_book_open,
-                selected = selected == HomeNavTab.REPOS,
-                badgeCount = 0,
-                onClick = { onSelect(HomeNavTab.REPOS) },
-                modifier = Modifier.weight(1f),
-            )
-            if (showStoreTab) {
-                BottomNavTabItem(
-                    label = stringResource(R.string.nav_tab_store),
-                    iconRes = R.drawable.ic_package,
-                    selected = selected == HomeNavTab.STORE,
-                    badgeCount = storeBadgeCount,
-                    onClick = { onSelect(HomeNavTab.STORE) },
-                    modifier = Modifier.weight(1f),
+            destinations.forEach { dest ->
+                NavigationBarItem(
+                    selected = selected == dest.tab,
+                    onClick = { onSelect(dest.tab) },
+                    icon = ImageVector.vectorResource(dest.iconRes),
+                    label = dest.label,
+                    colors = itemColors,
+                    badge = if (dest.badgeCount > 0) {
+                        { NavBadge(dest.badgeCount) }
+                    } else null,
                 )
             }
-            BottomNavTabItem(
-                label = stringResource(R.string.nav_tab_discover),
-                iconRes = R.drawable.ic_globe,
-                selected = selected == HomeNavTab.DISCOVER,
-                badgeCount = 0,
-                onClick = { onSelect(HomeNavTab.DISCOVER) },
-                modifier = Modifier.weight(1f),
-            )
-            BottomNavTabItem(
-                label = stringResource(R.string.settings_title),
-                iconRes = R.drawable.ic_settings,
-                selected = selected == HomeNavTab.SETTINGS,
-                badgeCount = 0,
-                onClick = { onSelect(HomeNavTab.SETTINGS) },
-                modifier = Modifier.weight(1f),
-            )
         }
     }
 }
 
 @Composable
-private fun BottomNavTabItem(
-    label: String,
-    iconRes: Int,
-    selected: Boolean,
-    badgeCount: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun NativeNavigationRail(
+    selected: HomeNavTab,
+    showStoreTab: Boolean,
+    storeBadgeCount: Int,
+    onSelect: (HomeNavTab) -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val dark = LocalDarkTheme.current
-    val motion = rememberMotionEnabled()
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val focused by source.collectIsFocusedAsState()
-    val iconTint by animateColorAsState(
-        targetValue = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
-        animationSpec = if (motion) tween(Motion.MICRO) else snap(),
-        label = "bottomNavIconTint",
-    )
-    val labelColor by animateColorAsState(
-        targetValue = if (selected) scheme.primaryVariant else scheme.onSurfaceContainerVariant,
-        animationSpec = if (motion) tween(Motion.MICRO) else snap(),
-        label = "bottomNavLabelColor",
-    )
-    // 选中胶囊独立层：中心横向微扩 (0.72→1.0) + alpha 淡入，无回弹且不挤压内部图标
-    val pillAlpha by animateFloatAsState(
-        targetValue = if (selected) 1f else 0f,
-        animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else snap(),
-        label = "bottomNavPillAlpha",
-    )
-    val pillScaleX by animateFloatAsState(
-        targetValue = if (selected) 1f else 0.72f,
-        animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else snap(),
-        label = "bottomNavPillScaleX",
-    )
-    // 常规触摸按压仅作用于图标（微缩放 + 轻度压暗），避免「灰底按压胶囊 → 瞬间消失 → 蓝胶囊从 0 淡入」的断层闪烁；
-    // 键盘聚焦与低动效模式（snap 瞬切无淡入空档）保留胶囊区轻底色反馈
-    val iconScale by animateFloatAsState(
-        targetValue = if (pressed && motion) (if (selected) 0.95f else 0.92f) else 1f,
-        animationSpec = if (motion) tween(Motion.PRESS) else snap(),
-        label = "bottomNavIconScale",
-    )
-    val iconAlpha by animateFloatAsState(
-        targetValue = if (pressed && motion) (if (selected) 0.78f else 0.72f) else 1f,
-        animationSpec = if (motion) tween(Motion.PRESS) else snap(),
-        label = "bottomNavIconAlpha",
-    )
-    val capsuleFeedbackAlpha = if (focused || (pressed && !motion)) {
-        if (selected) {
-            if (dark) 0.10f else 0.06f
-        } else {
-            if (dark) 0.09f else 0.06f
-        }
-    } else {
-        0f
+    val destinations = rememberNavDestinations(showStoreTab, storeBadgeCount)
+    val selectedColors = remember(scheme) {
+        scheme.copy(
+            surfaceContainerHigh = Color.Transparent,
+            onSurfaceContainer = scheme.primaryVariant,
+        )
     }
-    Column(
-        modifier = modifier
-            .heightIn(min = 52.dp)
-            .selectable(
-                selected = selected,
-                interactionSource = source,
-                indication = null,
-                role = Role.Tab,
-                onClick = onClick,
-            )
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+    val unselectedColors = remember(scheme) {
+        scheme.copy(
+            surfaceContainerHigh = Color.Transparent,
+            onSurfaceContainer = scheme.onSurfaceContainer.copy(alpha = 0.4f),
+        )
+    }
+    val textStyles = MiuixTheme.textStyles
+    NavigationRail(
+        color = scheme.surfaceContainer,
+        showDivider = true,
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.size(width = BottomNavPillWidth, height = BottomNavPillHeight),
-        ) {
-            if (capsuleFeedbackAlpha > 0f && !selected) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape)
-                        .background(scheme.onSurfaceContainer.copy(alpha = capsuleFeedbackAlpha)),
-                )
-            }
-            if (pillAlpha > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = pillScaleX
-                            alpha = pillAlpha
-                        }
-                        .clip(CircleShape)
-                        .background(scheme.primaryContainer),
-                )
-            }
-            if (capsuleFeedbackAlpha > 0f && selected) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape)
-                        .background(scheme.onPrimaryContainer.copy(alpha = capsuleFeedbackAlpha)),
-                )
-            }
-            Icon(
-                imageVector = ImageVector.vectorResource(iconRes),
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier
-                    .size(20.dp)
-                    .graphicsLayer {
-                        scaleX = iconScale
-                        scaleY = iconScale
-                        alpha = iconAlpha
-                    },
-            )
-            if (badgeCount > 0) {
-                val badgeA11y = pluralStringResource(R.plurals.store_home_updatable, badgeCount, badgeCount)
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 4.dp, y = (-3).dp)
-                        .clip(CircleShape)
-                        .background(scheme.primary)
-                        .semantics(mergeDescendants = true) { contentDescription = badgeA11y }
-                        .padding(horizontal = 5.dp, vertical = 1.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (badgeCount > 99) "99+" else badgeCount.toString(),
-                        style = io.candy.tick.ui.theme.BadgeNumericStyle,
-                        color = scheme.onPrimary,
-                        maxLines = 1,
-                        softWrap = false,
+        destinations.forEach { dest ->
+            val isSelected = selected == dest.tab
+            MiuixTheme(
+                colors = if (isSelected) selectedColors else unselectedColors,
+                textStyles = textStyles,
+            ) {
+                CompositionLocalProvider(LocalIndication provides NoRailIndication) {
+                    NavigationRailItem(
+                        selected = isSelected,
+                        onClick = { onSelect(dest.tab) },
+                        icon = ImageVector.vectorResource(dest.iconRes),
+                        label = dest.label,
+                        badge = if (dest.badgeCount > 0) {
+                            { NavBadge(dest.badgeCount) }
+                        } else null,
                     )
                 }
             }
         }
-        Text(
-            text = label,
-            style = MiuixTheme.textStyles.footnote2,
-            color = labelColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
+}
+
+/** 零绘制 Indication：消除 NavigationRailItem 默认矩形按压色块，与底栏按压体验一致 */
+private object NoRailIndication : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = object : Modifier.Node() {}
+    override fun hashCode(): Int = 0
+    override fun equals(other: Any?): Boolean = other === this
 }

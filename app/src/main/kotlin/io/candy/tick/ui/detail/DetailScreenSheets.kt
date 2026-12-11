@@ -54,83 +54,71 @@ internal fun ReadmeDownloadSheet(
     var lastDownload by remember { mutableStateOf(download) }
     if (download != null) lastDownload = download
     val active = lastDownload
-    io.candy.tick.ui.common.CandySheet(
+    io.candy.tick.ui.common.CandyDialog(
         show = download != null,
         title = stringResource(R.string.readme_download_sheet_title),
         onDismissRequest = onDismiss,
     ) {
         if (active != null) {
             androidx.compose.foundation.layout.Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 4.dp, bottom = 16.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                val fileCardShape = RoundedCornerShape(CandyRadius.Control)
-                val badgeShape = RoundedCornerShape(CandyRadius.Inner)
-                androidx.compose.foundation.layout.Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(fileCardShape)
-                        .background(io.candy.tick.ui.common.sheetCardColor(), fileCardShape)
-                        .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetCardBorderColor(), fileCardShape)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                top.yukonga.miuix.kmp.basic.Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(
+                        color = io.candy.tick.ui.common.sheetCardColor(),
+                    ),
+                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 ) {
-                    androidx.compose.foundation.layout.Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(badgeShape)
-                            .background(scheme.surfaceContainerHigh, badgeShape),
-                        contentAlignment = Alignment.Center,
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_package),
                             contentDescription = null,
                             tint = scheme.onSurfaceContainerVariant,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(20.dp),
+                        )
+                        top.yukonga.miuix.kmp.basic.Text(
+                            text = active.fileName,
+                            style = io.candy.tick.ui.theme.MonoTokenStyle,
+                            color = scheme.onSurfaceContainer,
+                            maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                     }
-                    top.yukonga.miuix.kmp.basic.Text(
-                        text = active.fileName,
-                        style = io.candy.tick.ui.theme.MonoTokenStyle,
-                        color = scheme.onSurfaceContainer,
-                        maxLines = 2,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
                 }
                 val actionsEnabled = download != null
                 if (allowInAppDownload) {
                     androidx.compose.foundation.layout.Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        io.candy.tick.ui.common.PrimaryButton(
+                        top.yukonga.miuix.kmp.basic.TextButton(
                             text = stringResource(R.string.readme_download_via_app),
-                            leadingIcon = R.drawable.ic_download,
                             onClick = { onDownloadInApp(active) },
                             enabled = actionsEnabled,
                             modifier = Modifier.fillMaxWidth(),
+                            colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary(),
                         )
-                        io.candy.tick.ui.common.SecondaryButton(
+                        top.yukonga.miuix.kmp.basic.TextButton(
                             text = stringResource(R.string.readme_download_via_browser),
-                            leadingIcon = R.drawable.ic_external_link,
                             onClick = { onOpenInBrowser(active) },
                             enabled = actionsEnabled,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 } else {
-                    io.candy.tick.ui.common.PrimaryButton(
+                    top.yukonga.miuix.kmp.basic.TextButton(
                         text = stringResource(R.string.readme_download_via_browser),
-                        leadingIcon = R.drawable.ic_external_link,
                         onClick = { onOpenInBrowser(active) },
                         enabled = actionsEnabled,
                         modifier = Modifier.fillMaxWidth(),
+                        colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary(),
                     )
                 }
             }
@@ -210,54 +198,30 @@ internal fun DetailMoreActionsSheet(
     val links = rememberExternalUriHandler()
     val copyLabel = stringResource(R.string.copy_repo_link)
 
-    io.candy.tick.ui.common.CandySheet(
+    io.candy.tick.ui.common.CandyDialog(
         show = show,
         title = stringResource(R.string.detail_more_actions),
+        summary = repoPath,
         onDismissRequest = onDismiss,
         onDismissFinished = onDismissFinished,
     ) {
         val semantic = LocalCandySemanticColors.current
-        val cardShape = RoundedCornerShape(CandyRadius.Control)
         val groupBg = io.candy.tick.ui.common.sheetCardColor()
-        val cardBorderColor = io.candy.tick.ui.common.sheetCardBorderColor()
         val dividerColor = io.candy.tick.ui.common.sheetDividerColor()
-        val actionBadgeBg = scheme.primaryContainer
-        val dangerBadgeBg = semantic.errorContainer
         androidx.compose.foundation.layout.Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = if (repoPath != null) 0.dp else 8.dp, bottom = 16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (repoPath != null) {
-                top.yukonga.miuix.kmp.basic.Text(
-                    text = repoPath,
-                    style = io.candy.tick.ui.theme.MonoTokenStyle,
-                    color = scheme.onBackgroundVariant,
-                    maxLines = 2,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 4.dp, end = 4.dp, bottom = 2.dp),
-                )
-            }
             if (webUrl != null) {
-                androidx.compose.foundation.layout.Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(cardShape)
-                        .background(groupBg, cardShape)
-                        .border(CandyStroke.Hairline, cardBorderColor, cardShape),
+                top.yukonga.miuix.kmp.basic.Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(color = groupBg),
                 ) {
                     DetailSheetActionRow(
                         icon = R.drawable.ic_external_link,
                         title = stringResource(R.string.open_in_browser),
                         titleColor = scheme.onSurface,
-                        iconTint = scheme.onPrimaryContainer,
-                        badgeBg = actionBadgeBg,
+                        iconTint = scheme.primaryVariant,
                         onClick = {
                             onDismiss()
                             links.openUri(webUrl)
@@ -268,8 +232,7 @@ internal fun DetailMoreActionsSheet(
                         icon = R.drawable.ic_link,
                         title = copyLabel,
                         titleColor = scheme.onSurface,
-                        iconTint = scheme.onPrimaryContainer,
-                        badgeBg = actionBadgeBg,
+                        iconTint = scheme.primaryVariant,
                         onClick = {
                             onDismiss()
                             runCatching {
@@ -285,19 +248,15 @@ internal fun DetailMoreActionsSheet(
                 }
             }
             if (showRemove) {
-                androidx.compose.foundation.layout.Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(cardShape)
-                        .background(groupBg, cardShape)
-                        .border(CandyStroke.Hairline, cardBorderColor, cardShape),
+                top.yukonga.miuix.kmp.basic.Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(color = groupBg),
                 ) {
                     DetailSheetActionRow(
                         icon = R.drawable.ic_delete,
                         title = stringResource(R.string.detail_remove_repo),
                         titleColor = semantic.error,
                         iconTint = semantic.error,
-                        badgeBg = dangerBadgeBg,
                         onClick = onRemove,
                     )
                 }
@@ -308,12 +267,10 @@ internal fun DetailMoreActionsSheet(
 
 @Composable
 private fun DetailSheetDivider(color: androidx.compose.ui.graphics.Color) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 60.dp, end = 16.dp)
-            .height(CandyStroke.Hairline)
-            .background(color),
+    top.yukonga.miuix.kmp.basic.HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        thickness = CandyStroke.Hairline,
+        color = color,
     )
 }
 
@@ -323,33 +280,21 @@ private fun DetailSheetActionRow(
     title: String,
     titleColor: androidx.compose.ui.graphics.Color,
     iconTint: androidx.compose.ui.graphics.Color,
-    badgeBg: androidx.compose.ui.graphics.Color,
     onClick: () -> Unit,
 ) {
-    val badgeShape = RoundedCornerShape(CandyRadius.Inner)
     top.yukonga.miuix.kmp.basic.BasicComponent(
         modifier = Modifier.fillMaxWidth(),
         title = title,
         titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(color = titleColor),
         startAction = {
-            Box(
-                modifier = Modifier
-                    // end=4dp 配合 BasicComponent 默认 8dp 凑齐 12dp 图文间距，与 DetailSheetDivider(start=60dp) 对齐
-                    .padding(end = 4.dp)
-                    .size(34.dp)
-                    .clip(badgeShape)
-                    .background(badgeBg),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(icon),
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            Icon(
+                imageVector = ImageVector.vectorResource(icon),
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.padding(end = 4.dp).size(20.dp),
+            )
         },
         onClick = onClick,
-        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
     )
 }

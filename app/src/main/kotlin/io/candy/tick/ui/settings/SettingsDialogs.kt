@@ -62,17 +62,19 @@ import io.candy.tick.ui.common.TextFieldActionButton
 import io.candy.tick.ui.common.refreshRotation
 import io.candy.tick.ui.common.relTimeUntilString
 import io.candy.tick.ui.common.rememberMotionEnabled
-import io.candy.tick.ui.common.tilePressScrim
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
+import io.candy.tick.ui.theme.LocalDarkTheme
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // ── 设置页弹窗与自身更新操作块（自 SettingsScreen 拆出）──
 
-/** 恢复默认设置确认浮层：与 MeteredDownloadConfirmSheet 同源极简确认结构，退场后再落盘避免主题/语言闪烁 */
+/** 恢复默认设置确认弹窗：采用 Miuix 原生 OverlayDialog（L3 实底 + 冷墨遮罩），退场后再落盘避免主题/语言闪烁 */
 @Composable
 internal fun ResetDefaultsSheet(
     show: Boolean,
@@ -82,6 +84,7 @@ internal fun ResetDefaultsSheet(
     onDismissFinished: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val dark = LocalDarkTheme.current
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     var cachedCount by remember { mutableStateOf(changedCount) }
     androidx.compose.runtime.SideEffect {
@@ -89,64 +92,42 @@ internal fun ResetDefaultsSheet(
     }
     val displayCount = if (show) changedCount else cachedCount
 
-    io.candy.tick.ui.common.CandySheet(
+    val bodyText = if (displayCount > 0) {
+        androidx.compose.ui.res.pluralStringResource(
+            R.plurals.settings_reset_confirm_body,
+            displayCount,
+            displayCount,
+        )
+    } else {
+        stringResource(R.string.settings_reset_confirm_body_fallback)
+    }
+    val noteText = stringResource(R.string.settings_reset_confirm_note)
+
+    io.candy.tick.ui.common.CandyDialog(
         show = show,
         title = stringResource(R.string.settings_reset_defaults),
+        summary = "$bodyText\n$noteText",
         onDismissRequest = onDismiss,
         onDismissFinished = onDismissFinished,
     ) {
-        val bodyText = if (displayCount > 0) {
-            androidx.compose.ui.res.pluralStringResource(
-                R.plurals.settings_reset_confirm_body,
-                displayCount,
-                displayCount,
-            )
-        } else {
-            stringResource(R.string.settings_reset_confirm_body_fallback)
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = bodyText,
-                    style = MiuixTheme.textStyles.body1.copy(fontFeatureSettings = "tnum"),
-                    color = scheme.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.settings_reset_confirm_note),
-                    style = MiuixTheme.textStyles.body2,
-                    color = scheme.onSurfaceContainerVariant,
-                )
-            }
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                PrimaryButton(
-                    text = stringResource(R.string.settings_reset_confirm_action),
-                    onClick = {
-                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
-                        onConfirm()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                io.candy.tick.ui.common.SecondaryButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            TextButton(
+                text = stringResource(R.string.cancel),
+                onClick = onDismiss,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                text = stringResource(R.string.settings_reset_confirm_action),
+                onClick = {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+                    onConfirm()
+                },
+                modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+            )
         }
     }
 }
@@ -161,28 +142,22 @@ internal fun CacheCleanupSheet(
 ) {
     val scope = rememberCoroutineScope()
 
-    io.candy.tick.ui.common.CandySheet(
+    io.candy.tick.ui.common.CandyDialog(
         show = show,
         title = stringResource(R.string.settings_cache_cleanup),
         onDismissRequest = { if (!state.cleaning) onDismiss() },
     ) {
-        val scheme = MiuixTheme.colorScheme
         val hasCache = !state.scanning && state.totalBytes > 0L
         val cardBg = io.candy.tick.ui.common.sheetCardColor()
-        val cardShape = RoundedCornerShape(CandyRadius.Control)
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 16.dp),
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(cardShape)
-                    .background(cardBg, cardShape)
-                    .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetCardBorderColor(), cardShape),
+            top.yukonga.miuix.kmp.basic.Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(color = cardBg),
             ) {
                 CacheCategoryRow(
                     iconRes = R.drawable.ic_package,
@@ -375,47 +350,52 @@ internal fun ActionGridSheet(
     footnote: String? = null,
     footerContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    io.candy.tick.ui.common.CandySheet(
+    io.candy.tick.ui.common.CandyDialog(
         show = show,
         title = title,
+        summary = footnote?.takeIf { it.isNotBlank() },
         onDismissRequest = onDismiss,
     ) {
-        val rowHorizontalPadding = if (actions.size <= 2) 36.dp else 20.dp
+        val scheme = MiuixTheme.colorScheme
+        val groupBg = io.candy.tick.ui.common.sheetCardColor()
+        val dividerColor = io.candy.tick.ui.common.sheetDividerColor()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(top = 6.dp, bottom = 16.dp),
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Max)
-                    .padding(horizontal = rowHorizontalPadding),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            top.yukonga.miuix.kmp.basic.Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(color = groupBg),
             ) {
-                actions.forEach { item ->
-                    ActionSourceCard(
-                        iconRes = item.iconRes,
+                actions.forEachIndexed { index, item ->
+                    top.yukonga.miuix.kmp.basic.BasicComponent(
+                        modifier = Modifier.fillMaxWidth(),
                         title = item.title,
+                        startAction = {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(item.iconRes),
+                                contentDescription = null,
+                                tint = scheme.primaryVariant,
+                                modifier = Modifier.padding(end = 4.dp).size(20.dp),
+                            )
+                        },
+                        insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                         onClick = item.onClick,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
+                    if (index < actions.lastIndex) {
+                        top.yukonga.miuix.kmp.basic.HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = CandyStroke.Hairline,
+                            color = dividerColor,
+                        )
+                    }
                 }
-            }
-            if (!footnote.isNullOrBlank()) {
-                Text(
-                    text = footnote,
-                    style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
-                    color = MiuixTheme.colorScheme.onSurfaceContainerVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                )
             }
             if (footerContent != null) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     content = footerContent,
                 )
             }
@@ -527,66 +507,6 @@ private fun CrashLogClearButton(onClick: () -> Unit) {
             style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
             color = semantic.error,
             maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun ActionSourceCard(
-    iconRes: Int,
-    title: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = MiuixTheme.colorScheme
-    val hitShape = RoundedCornerShape(CandyRadius.Card)
-    val tileShape = RoundedCornerShape(14.dp)
-    val tileBg = io.candy.tick.ui.common.sheetTileColor()
-    val press = io.candy.tick.ui.common.rememberTilePressState()
-    Column(
-        modifier = modifier
-            .clip(hitShape)
-            .background(press.focusBackground)
-            .clickable(
-                interactionSource = press.interactionSource,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(vertical = 6.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .graphicsLayer {
-                    scaleX = press.tileScale
-                    scaleY = press.tileScale
-                }
-                .size(56.dp)
-                .clip(tileShape)
-                .background(tileBg, tileShape)
-                .tilePressScrim(press)
-                .border(CandyStroke.Hairline, io.candy.tick.ui.common.sheetCardBorderColor(), tileShape)
-                .clearAndSetSemantics {},
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = ImageVector.vectorResource(iconRes),
-                contentDescription = null,
-                tint = scheme.onSurface,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-        Text(
-            text = title,
-            style = io.candy.tick.ui.theme.LabelStrongStyle.copy(
-                lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
-            ),
-            color = scheme.onSurfaceContainer.copy(alpha = scheme.onSurfaceContainer.alpha * press.labelAlpha),
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

@@ -78,7 +78,6 @@ import io.candy.tick.data.store.StoreSystemAppPolicy
 import io.candy.tick.data.store.needsInstalledAppsPermission
 import io.candy.tick.ui.common.CandySheet
 import io.candy.tick.ui.common.Feedback
-import io.candy.tick.ui.common.OptionRow
 import io.candy.tick.ui.common.SecondaryButton
 import io.candy.tick.ui.common.SecondaryScrollToTopBar
 import io.candy.tick.ui.common.longPressCopy
@@ -113,6 +112,8 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
  * 「设置 › 本机应用更新」子页：
@@ -166,7 +167,6 @@ fun StoreSettingsScreen(
     }
 
     var showExcludedSheet by remember { mutableStateOf(false) }
-    var showMirrorSheet by remember { mutableStateOf(false) }
     var showPrioritySheet by remember { mutableStateOf(false) }
     var showPrivacySheet by remember { mutableStateOf(false) }
 
@@ -247,6 +247,7 @@ fun StoreSettingsScreen(
     ) { padding ->
         LazyColumn(
             state = listState,
+            overscrollEffect = null,
             contentPadding = PaddingValues(
                 start = CandySpacing.ScreenHorizontal,
                 end = CandySpacing.ScreenHorizontal,
@@ -255,6 +256,8 @@ fun StoreSettingsScreen(
             ),
             modifier = Modifier
                 .fillMaxSize()
+                .overScrollVertical(isEnabled = { motionEnabled })
+                .scrollEndHaptic()
                 .candyScrollBar(
                     state = listState,
                     trackPadding = PaddingValues(
@@ -419,15 +422,32 @@ fun StoreSettingsScreen(
                             ) {
                                 Column {
                                     RowDivider()
-                                    SettingRow(
+                                    val mirrors = listOf(
+                                        Triple(FdroidMirror.TUNA, R.string.store_fdroid_mirror_tuna_short, R.string.store_fdroid_mirror_tuna_desc),
+                                        Triple(FdroidMirror.OFFICIAL, R.string.store_fdroid_mirror_official, R.string.store_fdroid_mirror_official_desc),
+                                    )
+                                    val mirrorItems = mirrors.map { (_, labelRes, descRes) ->
+                                        top.yukonga.miuix.kmp.basic.DropdownItem(
+                                            text = stringResource(labelRes),
+                                            summary = stringResource(descRes),
+                                        )
+                                    }
+                                    top.yukonga.miuix.kmp.preference.OverlaySpinnerPreference(
                                         title = stringResource(R.string.store_fdroid_mirror_title),
-                                        value = if (prefs.fdroidMirror == FdroidMirror.TUNA) {
-                                            stringResource(R.string.store_fdroid_mirror_tuna_short)
-                                        } else {
-                                            stringResource(R.string.store_fdroid_mirror_official)
+                                        items = mirrorItems,
+                                        selectedIndex = mirrors.indexOfFirst { it.first == prefs.fdroidMirror }.coerceAtLeast(0),
+                                        onSelectedIndexChange = { idx ->
+                                            val picked = mirrors.getOrNull(idx)?.first ?: return@OverlaySpinnerPreference
+                                            updateCheckScope { st ->
+                                                st.copy(settings = st.settings.copy(storePrefs = st.settings.storePrefs.copy(fdroidMirror = picked)))
+                                            }
                                         },
-                                        icon = ImageVector.vectorResource(R.drawable.ic_globe),
-                                        onClick = { showMirrorSheet = true },
+                                        startAction = {
+                                            io.candy.tick.ui.settings.PrefLeadingIcon(
+                                                icon = ImageVector.vectorResource(R.drawable.ic_globe),
+                                            )
+                                        },
+                                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                     )
                                 }
                             }
@@ -486,75 +506,18 @@ fun StoreSettingsScreen(
         },
     )
 
-    CandySheet(
+    io.candy.tick.ui.common.CandyDialog(
         show = showPrivacySheet,
         title = stringResource(R.string.store_settings_data_note_title),
+        summary = stringResource(R.string.store_settings_privacy_note),
         onDismissRequest = { showPrivacySheet = false },
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 16.dp),
-        ) {
-            val noteShape = RoundedCornerShape(CandyRadius.Control)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(noteShape)
-                    .background(sheetCardColor(), noteShape)
-                    .border(CandyStroke.Hairline, sheetCardBorderColor(), noteShape)
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.store_settings_privacy_note),
-                    style = MiuixTheme.textStyles.body2,
-                    color = scheme.onSurfaceContainerVariant,
-                )
-            }
-        }
-    }
-
-    val dismissMirror = io.candy.tick.ui.common.rememberDelayedDismiss(showMirrorSheet) {
-        showMirrorSheet = false
-    }
-    CandySheet(
-        show = showMirrorSheet,
-        title = stringResource(R.string.store_fdroid_mirror_title),
-        onDismissRequest = { showMirrorSheet = false },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(top = 4.dp, bottom = 16.dp),
-        ) {
-            OptionRow(
-                label = stringResource(R.string.store_fdroid_mirror_tuna_short),
-                summary = stringResource(R.string.store_fdroid_mirror_tuna_desc),
-                selected = prefs.fdroidMirror == FdroidMirror.TUNA,
-                onClick = {
-                    dismissMirror {
-                        updateCheckScope { st ->
-                            st.copy(settings = st.settings.copy(storePrefs = st.settings.storePrefs.copy(fdroidMirror = FdroidMirror.TUNA)))
-                        }
-                    }
-                },
-            )
-            OptionRow(
-                label = stringResource(R.string.store_fdroid_mirror_official),
-                summary = stringResource(R.string.store_fdroid_mirror_official_desc),
-                selected = prefs.fdroidMirror == FdroidMirror.OFFICIAL,
-                onClick = {
-                    dismissMirror {
-                        updateCheckScope { st ->
-                            st.copy(settings = st.settings.copy(storePrefs = st.settings.storePrefs.copy(fdroidMirror = FdroidMirror.OFFICIAL)))
-                        }
-                    }
-                },
-            )
-        }
+        top.yukonga.miuix.kmp.basic.TextButton(
+            text = stringResource(R.string.action_got_it),
+            onClick = { showPrivacySheet = false },
+            modifier = Modifier.fillMaxWidth(),
+            colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary(),
+        )
     }
 
     LaunchedEffect(showExcludedSheet) {
@@ -898,12 +861,9 @@ private fun ExcludedAppRow(
 
 @Composable
 private fun StoreRowDivider() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .height(CandyStroke.Hairline)
-            .background(MiuixTheme.colorScheme.dividerLine),
+    top.yukonga.miuix.kmp.basic.HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        thickness = CandyStroke.Hairline,
     )
 }
 

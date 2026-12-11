@@ -415,7 +415,7 @@ internal fun TranslationSettingsSheet(
                 val expandStateDesc = stringResource(
                     if (advancedOpen) R.string.a11y_expanded else R.string.a11y_collapsed,
                 )
-                val expandIndication = io.candy.tick.ui.common.rememberImmediatePressIndication()
+                val expandIndication = androidx.compose.foundation.LocalIndication.current
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -20,6 +20,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.darkColorScheme
 import top.yukonga.miuix.kmp.theme.lightColorScheme
+import top.yukonga.miuix.kmp.utils.MiuixIndication
 
 /** 当前生效的主题是否深色（状态色深浅变体等消费方使用） */
 val LocalDarkTheme = staticCompositionLocalOf { false }
@@ -162,14 +163,9 @@ fun CandyTickTheme(
     fun ThemeBindings(body: @Composable () -> Unit) {
         io.candy.tick.ui.common.ProvideMotionPreference {
             val activeColors = MiuixTheme.colorScheme
-            val motionEnabled = io.candy.tick.ui.common.rememberMotionEnabled()
-            // 按压反馈全 App 单一来源：CandyIndication（浅色 16% / 深色 9%、按下即显、松手保持 80ms）
-            val indication = remember(activeColors.onBackground, dark, motionEnabled) {
-                io.candy.tick.ui.common.CandyIndication(
-                    color = activeColors.onBackground,
-                    maxAlpha = io.candy.tick.ui.common.pressTint(dark),
-                    animated = motionEnabled,
-                )
+            // 全局按压反馈统一使用 Miuix 原生 MiuixIndication
+            val indication = remember(activeColors.onBackground) {
+                MiuixIndication(color = activeColors.onBackground)
             }
             // 静态 MiuixTheme 不会自动同步 LocalContentColor，这里统一补齐
             CompositionLocalProvider(
