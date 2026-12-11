@@ -61,7 +61,7 @@ class RepositoryInputsTest {
 
     @Test fun releaseTasksAndCrossRepoReferencesRetainLabelsAndTargets() {
         val notes = ReleaseNotes.annotated("- [x] Fixed Tools/Core#74\n- [ ] Follow #7\n- `[x] #13`", Color.Black, "acme/app")
-        assertEquals("☑ Fixed Tools/Core#74\n☐ Follow #7\n· [x] #13", notes.text)
+        assertEquals("☑ Fixed Tools/Core#74\n☐ Follow #7\n• [x] #13", notes.text)
         val links = notes.getLinkAnnotations(0, notes.length)
         assertEquals(listOf("Tools/Core#74", "#7"), links.map { notes.text.substring(it.start, it.end) })
         assertEquals(listOf("https://github.com/Tools/Core/issues/74", "https://github.com/acme/app/issues/7"),
@@ -82,5 +82,17 @@ class RepositoryInputsTest {
         val link = notes.getLinkAnnotations(0, notes.length).single()
         assertEquals("Read the guide", notes.text.substring(link.start, link.end))
         assertEquals("Read the guide other", notes.text)
+    }
+
+    @Test fun releaseNotesAnnotatesInlineCodeHeadingsListsAndQuotes() {
+        val md = "### English summary\n\n- Upgraded Miuix to `0.9.5-rc06`.\n- Second item\n\n### Notice\n\n> Note text"
+        val notes = ReleaseNotes.annotated(md, Color.Black, mutedColor = Color.Gray)
+        assertEquals(
+            "English summary\n• Upgraded Miuix to 0.9.5-rc06.\n• Second item\n\nNotice\n▎ Note text",
+            notes.text,
+        )
+        val codeRange = notes.getStringAnnotations(ReleaseNotes.INLINE_CODE_TAG, 0, notes.length).single()
+        assertEquals("0.9.5-rc06", notes.text.substring(codeRange.start, codeRange.end))
+        assertTrue(notes.paragraphStyles.isEmpty())
     }
 }

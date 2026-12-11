@@ -354,6 +354,8 @@ private fun ReleaseCard(
                                 spaceAfter = 0.dp,
                                 // 右上角已有 ↗ 直达入口；仅当正文超长被截断预览时才在底部补完整日志入口
                                 showSource = false,
+                                showScrollBar = true,
+                                fadeColor = scheme.surfaceContainer,
                             )
                         }
                     }

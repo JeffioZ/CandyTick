@@ -380,6 +380,7 @@ fun UpdateSheet(
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                                 scrollState = scroll,
                                 showScrollBar = true,
+                                fadeColor = sheetCardColor(),
                             )
 
                             is NotesSlotState.Empty -> Box(
