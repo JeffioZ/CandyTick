@@ -440,6 +440,16 @@
     <string name="settings_cache_empty">没有可清理的缓存</string>
     <string name="settings_cache_none">无</string>
     <string name="settings_cache_freed">已清理 %1$s</string>
+    <string name="settings_reset_defaults">恢复默认设置</string>
+    <string name="settings_reset_defaults_summary">还原偏好设置，保留订阅与密钥</string>
+    <string name="settings_reset_already_default">当前已是默认设置</string>
+    <plurals name="settings_reset_confirm_body">
+        <item quantity="other">将当前已修改的 %1$d 项偏好还原为默认状态。</item>
+    </plurals>
+    <string name="settings_reset_confirm_body_fallback">将应用偏好还原为默认状态。</string>
+    <string name="settings_reset_confirm_note">订阅列表、各类密钥与本地数据均会保留，恢复后支持撤销。</string>
+    <string name="settings_reset_confirm_action">恢复默认</string>
+    <string name="settings_reset_done">已恢复默认设置</string>
     <string name="settings_crash_log">崩溃日志</string>
     <string name="settings_crash_log_summary">导出、分享或清空崩溃日志</string>
     <string name="crash_log_empty">无崩溃记录</string>

@@ -463,6 +463,17 @@
     <string name="settings_cache_empty">Nothing to clear</string>
     <string name="settings_cache_none">None</string>
     <string name="settings_cache_freed">Cleared %1$s</string>
+    <string name="settings_reset_defaults">Restore default settings</string>
+    <string name="settings_reset_defaults_summary">Reset preferences, keep subscriptions &amp; keys</string>
+    <string name="settings_reset_already_default">Already using default settings</string>
+    <plurals name="settings_reset_confirm_body">
+        <item quantity="one">Restore %1$d modified preference to default.</item>
+        <item quantity="other">Restore %1$d modified preferences to defaults.</item>
+    </plurals>
+    <string name="settings_reset_confirm_body_fallback">Restore app preferences to their defaults.</string>
+    <string name="settings_reset_confirm_note">Subscriptions, keys, and local data stay intact. You can undo right after.</string>
+    <string name="settings_reset_confirm_action">Restore defaults</string>
+    <string name="settings_reset_done">Default settings restored</string>
     <string name="settings_crash_log">Crash log</string>
     <string name="settings_crash_log_summary">Export, share, or clear crash log</string>
     <string name="crash_log_empty">No crashes recorded</string>

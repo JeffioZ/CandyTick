@@ -105,8 +105,7 @@ data class StorePreferences(
     val enabledStores: List<String> = emptyList(),
     val priorityCustomized: Boolean = false,
     val includeSystemApps: Boolean = false,
-    val meteredDownloadPolicy: MeteredDownloadPolicy = MeteredDownloadPolicy.OVER_200MB,
-    val hideHomeCardWhenUpToDate: Boolean = true,
+    val meteredDownloadPolicy: MeteredDownloadPolicy = MeteredDownloadPolicy.OVER_50MB,
     val fdroidMirror: FdroidMirror = FdroidMirror.TUNA,
     val excludedPackages: Set<String> = emptySet(),
     val skippedVersions: Map<String, Long> = emptyMap(),
@@ -118,6 +117,14 @@ data class StorePreferences(
     val isActive: Boolean get() = enabled && enabledStores.isNotEmpty()
     val trackedPackages: Set<String> get() = excludedPackages + skippedVersions.keys + pinnedSources.keys
 }
+
+/** 按当前设备品牌生成默认的商店监控偏好（六大 OEM 启本机商店，其他品牌默认关闭）。 */
+fun defaultStorePreferences(
+    deviceOemStoreId: String? = io.candy.tick.data.store.StoreSystemAppPolicy.deviceOemStoreId(),
+): StorePreferences = StorePreferences(
+    enabled = deviceOemStoreId != null,
+    enabledStores = listOfNotNull(deviceOemStoreId),
+)
 
 internal fun AppState.withStorePreferenceFor(
     packageName: String,

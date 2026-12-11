@@ -72,6 +72,85 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // ── 设置页弹窗与自身更新操作块（自 SettingsScreen 拆出）──
 
+/** 恢复默认设置确认浮层：与 MeteredDownloadConfirmSheet 同源极简确认结构，退场后再落盘避免主题/语言闪烁 */
+@Composable
+internal fun ResetDefaultsSheet(
+    show: Boolean,
+    changedCount: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    onDismissFinished: () -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var cachedCount by remember { mutableStateOf(changedCount) }
+    androidx.compose.runtime.SideEffect {
+        if (show) cachedCount = changedCount
+    }
+    val displayCount = if (show) changedCount else cachedCount
+
+    io.candy.tick.ui.common.CandySheet(
+        show = show,
+        title = stringResource(R.string.settings_reset_defaults),
+        onDismissRequest = onDismiss,
+        onDismissFinished = onDismissFinished,
+    ) {
+        val bodyText = if (displayCount > 0) {
+            androidx.compose.ui.res.pluralStringResource(
+                R.plurals.settings_reset_confirm_body,
+                displayCount,
+                displayCount,
+            )
+        } else {
+            stringResource(R.string.settings_reset_confirm_body_fallback)
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(top = 4.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = bodyText,
+                    style = MiuixTheme.textStyles.body1.copy(fontFeatureSettings = "tnum"),
+                    color = scheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.settings_reset_confirm_note),
+                    style = MiuixTheme.textStyles.body2,
+                    color = scheme.onSurfaceContainerVariant,
+                )
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PrimaryButton(
+                    text = stringResource(R.string.settings_reset_confirm_action),
+                    onClick = {
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+                        onConfirm()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                io.candy.tick.ui.common.SecondaryButton(
+                    text = stringResource(R.string.cancel),
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
 /** 缓存清理浮层：打开前已拿到最新扫描快照 → 摘要卡展示体积 → 确认清理（loading 阻断 + 释放量反馈） */
 @Composable
 internal fun CacheCleanupSheet(

@@ -67,6 +67,7 @@ import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.util.VersionCompare
+import io.candy.tick.util.forAppLanguage
 import io.candy.tick.util.openAppSettings
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
@@ -172,7 +173,12 @@ fun SettingsScreen(
     var showCrashLogDialog by rememberSaveable { mutableStateOf(false) }
     var crashLogSizeBytes by rememberSaveable { mutableLongStateOf(0L) }
     var showCacheCleanup by rememberSaveable { mutableStateOf(false) }
+    var showResetDefaultsSheet by rememberSaveable { mutableStateOf(false) }
     var showTranslationSheet by rememberSaveable { mutableStateOf(false) }
+    val customizedSettingsCount = remember(state.settings) { state.settings.customizedPreferenceCount() }
+    val hasCustomizedSettings = remember(state.settings, customizedSettingsCount) {
+        customizedSettingsCount > 0 || state.settings != state.settings.restoredToDefaults()
+    }
     val hasTranslationKey by app.container.translator.isConfigured.collectAsStateWithLifecycle()
     // 空态「导入已有订阅」直达：等页面滑入转场落稳（entrySettled）再拉起浮层，
     // 避免导航动画与首帧布局撞在同一帧；系统关动画时首帧即 settled；非直达模式不依赖 Nav 作用域
@@ -641,6 +647,19 @@ fun SettingsScreen(
                     value = cacheState.totalBytes.takeIf { it > 0L }?.let(io.candy.tick.util.CountFormat::formatBytes),
                     onClick = { openCacheCleanupSheet() },
                 )
+                RowDivider()
+                SettingRow(
+                    icon = ImageVector.vectorResource(R.drawable.ic_refresh),
+                    title = stringResource(R.string.settings_reset_defaults),
+                    summary = stringResource(R.string.settings_reset_defaults_summary),
+                    onClick = {
+                        if (!hasCustomizedSettings) {
+                            Feedback.show(resources.getString(R.string.settings_reset_already_default))
+                        } else {
+                            showResetDefaultsSheet = true
+                        }
+                    },
+                )
             }
             }
 
@@ -1051,6 +1070,48 @@ fun SettingsScreen(
             vm.cleanCache()
         },
         onDismiss = { showCacheCleanup = false },
+    )
+
+    // 恢复默认设置确认浮层：先退场再落盘（防主题/语言突变闪烁），支持 4.5s 撤销恢复
+    var pendingResetDefaults by remember { mutableStateOf(false) }
+    fun commitResetDefaults() {
+        app.container.appScope.launch {
+            val snapshot = vm.restoreDefaultSettings() ?: return@launch
+            val localized = app.forAppLanguage(snapshot.restoredSettings.language)
+            Feedback.show(
+                text = localized.getString(R.string.settings_reset_done),
+                actionLabel = localized.getString(R.string.undo),
+                onAction = {
+                    app.container.appScope.launch {
+                        io.candy.tick.util.AppIconManager.schedule(snapshot.previousSettings.appIconMode)
+                        app.container.repoRepository.undoRestoreDefaultSettings(snapshot)
+                    }
+                },
+            )
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (pendingResetDefaults) {
+                pendingResetDefaults = false
+                commitResetDefaults()
+            }
+        }
+    }
+    ResetDefaultsSheet(
+        show = showResetDefaultsSheet,
+        changedCount = customizedSettingsCount,
+        onConfirm = {
+            pendingResetDefaults = true
+            showResetDefaultsSheet = false
+        },
+        onDismiss = { showResetDefaultsSheet = false },
+        onDismissFinished = {
+            if (pendingResetDefaults) {
+                pendingResetDefaults = false
+                commitResetDefaults()
+            }
+        },
     )
 }
 

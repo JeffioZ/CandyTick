@@ -22,7 +22,7 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 @Serializable
 enum class AppIconMode { SYSTEM, LIGHT, DARK }
 
-/** 同步频率（默认「每次打开应用」；hours 仅用于周期模式排程） */
+/** 同步频率（默认「每 12 小时」；hours 仅用于周期模式排程） */
 @Serializable
 enum class SyncFrequency(val hours: Int) {
     ON_OPEN(0),
@@ -259,7 +259,64 @@ data class Settings(
     val translationConfig: TranslationConfig = TranslationConfig(),
 ) {
     val canAutoDownloadUpdate: Boolean get() = selfUpdateCheck && selfUpdateAutoDownload
+
+    /**
+     * 恢复全局偏好默认值：保留订阅凭据、AI 翻译配置以及商店单应用精细规则（排除/跳过/固定来源）。
+     */
+    fun restoredToDefaults(
+        deviceOemStoreId: String? = io.candy.tick.data.store.StoreSystemAppPolicy.deviceOemStoreId(),
+    ): Settings {
+        val base = defaultSettings(deviceOemStoreId)
+        return base.copy(
+            githubToken = githubToken,
+            githubUsername = githubUsername,
+            translationConfig = translationConfig,
+            storePrefs = base.storePrefs.copy(
+                excludedPackages = storePrefs.excludedPackages,
+                skippedVersions = storePrefs.skippedVersions,
+                pinnedSources = storePrefs.pinnedSources,
+            ),
+        )
+    }
+
+    /**
+     * 统计当前与默认偏好不同的项数（按用户可感知的逻辑设置项计数）。
+     */
+    fun customizedPreferenceCount(
+        deviceOemStoreId: String? = io.candy.tick.data.store.StoreSystemAppPolicy.deviceOemStoreId(),
+        includeDynamicColor: Boolean = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S,
+    ): Int {
+        val defaults = restoredToDefaults(deviceOemStoreId)
+        var count = 0
+        if (language != defaults.language) count++
+        if (themeMode != defaults.themeMode) count++
+        if (appIconMode != defaults.appIconMode) count++
+        if (includeDynamicColor && dynamicColor != defaults.dynamicColor) count++
+        if (syncFrequency != defaults.syncFrequency) count++
+        if (wifiOnly != defaults.wifiOnly) count++
+        if (notificationsEnabled != defaults.notificationsEnabled) count++
+        if (selfUpdateCheck != defaults.selfUpdateCheck) count++
+        if (selfUpdateAutoDownload != defaults.selfUpdateAutoDownload) count++
+        if (autoInstallDownload != defaults.autoInstallDownload) count++
+        if (sortMode != defaults.sortMode) count++
+        val sp = storePrefs
+        val dsp = defaults.storePrefs
+        if (sp.meteredDownloadPolicy != dsp.meteredDownloadPolicy) count++
+        if (sp.enabled != dsp.enabled || sp.enabledStores != dsp.enabledStores) count++
+        if (sp.priorityCustomized != dsp.priorityCustomized) count++
+        if (sp.includeSystemApps != dsp.includeSystemApps) count++
+        if (sp.fdroidMirror != dsp.fdroidMirror) count++
+        if (sp.installedSortMode != dsp.installedSortMode || sp.installedSortAscending != dsp.installedSortAscending) count++
+        return count
+    }
 }
+
+/** 按当前设备品牌生成出厂默认设置（唯一真源，供首装、损坏重建与恢复默认共用）。 */
+fun defaultSettings(
+    deviceOemStoreId: String? = io.candy.tick.data.store.StoreSystemAppPolicy.deviceOemStoreId(),
+): Settings = Settings(
+    storePrefs = defaultStorePreferences(deviceOemStoreId),
+)
 
 /** 持久化根：订阅 + 快照 + 设置，单 JSON 文件 */
 @Serializable

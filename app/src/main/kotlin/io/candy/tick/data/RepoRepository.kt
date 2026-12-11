@@ -71,11 +71,85 @@ class RepoRepository(
 
     // ---- 设置 ----
 
+    data class SettingsRestoreSnapshot(
+        val previousSettings: Settings,
+        val previousStoreState: io.candy.tick.data.model.StoreState,
+        val restoredSettings: Settings,
+    )
+
     suspend fun updateSettings(transform: (Settings) -> Settings) =
         store.update { it.copy(settings = transform(it.settings)) }
 
     suspend fun updateSettingsAndConfirm(transform: (Settings) -> Settings): Boolean =
         store.updateAndConfirm { it.copy(settings = transform(it.settings)) }
+
+    /**
+     * 恢复全局偏好默认设置，保留凭据、翻译配置及商店单应用规则；
+     * 若商店扫描范围变化，同步失效受影响的检查游标，避免旧结果与新商店列表错位。
+     */
+    suspend fun restoreDefaultSettings(
+        deviceOemStoreId: String? = io.candy.tick.data.store.StoreSystemAppPolicy.deviceOemStoreId(),
+    ): SettingsRestoreSnapshot? {
+        var snapshot: SettingsRestoreSnapshot? = null
+        store.update { old ->
+            val restored = old.settings.restoredToDefaults(deviceOemStoreId)
+            if (restored == old.settings) return@update old
+            snapshot = SettingsRestoreSnapshot(
+                previousSettings = old.settings,
+                previousStoreState = old.storeState,
+                restoredSettings = restored,
+            )
+            val before = old.settings.storePrefs
+            val after = restored.storePrefs
+            val scopeChanged = before.enabledStores != after.enabledStores ||
+                before.fdroidMirror != after.fdroidMirror ||
+                before.includeSystemApps != after.includeSystemApps
+            val nextStoreState = if (!scopeChanged) {
+                old.storeState
+            } else {
+                val invalidated = (before.enabledStores.toSet() - after.enabledStores.toSet()) +
+                    if (before.fdroidMirror != after.fdroidMirror) {
+                        setOf(io.candy.tick.data.store.StoreCatalog.ID_FDROID)
+                    } else emptySet()
+                val newlyEnabled = after.enabledStores.toSet() - before.enabledStores.toSet()
+                val checks = if (invalidated.isEmpty()) old.storeState.sourceChecks else buildMap {
+                    old.storeState.sourceChecks.forEach { (pkg, app) ->
+                        val entries = app.sources - invalidated
+                        if (entries.isNotEmpty()) put(pkg, app.copy(sources = entries))
+                    }
+                }
+                old.storeState.copy(
+                    lastAttemptAt = null,
+                    lastCheckedAt = null,
+                    lastCheckComplete = null,
+                    lastFailedStoreIds = emptyList(),
+                    sourceChecks = checks,
+                    health = if (newlyEnabled.isEmpty()) old.storeState.health else old.storeState.health - newlyEnabled,
+                )
+            }
+            old.copy(settings = restored, storeState = nextStoreState)
+        }
+        return snapshot
+    }
+
+    suspend fun undoRestoreDefaultSettings(snapshot: SettingsRestoreSnapshot) {
+        store.update { current ->
+            val reverted = snapshot.previousSettings.copy(
+                githubToken = current.settings.githubToken,
+                githubUsername = current.settings.githubUsername,
+                translationConfig = current.settings.translationConfig,
+                storePrefs = snapshot.previousSettings.storePrefs.copy(
+                    excludedPackages = current.settings.storePrefs.excludedPackages,
+                    skippedVersions = current.settings.storePrefs.skippedVersions,
+                    pinnedSources = current.settings.storePrefs.pinnedSources,
+                ),
+            )
+            val nextStoreState = if (current.settings == snapshot.restoredSettings) {
+                snapshot.previousStoreState
+            } else current.storeState
+            current.copy(settings = reverted, storeState = nextStoreState)
+        }
+    }
 
     // ---- 增删 / 关联 ----
 

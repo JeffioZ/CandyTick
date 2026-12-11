@@ -172,6 +172,14 @@ class SettingsViewModel(
         mutateSettings { if (it.selfUpdateCheck) it.copy(selfUpdateAutoDownload = enabled) else it }
     }
 
+    suspend fun restoreDefaultSettings(): RepoRepository.SettingsRestoreSnapshot? {
+        val snapshot = repository.restoreDefaultSettings()
+        if (snapshot != null) {
+            io.candy.tick.util.AppIconManager.schedule(snapshot.restoredSettings.appIconMode)
+        }
+        return snapshot
+    }
+
     // ---- Token ----
 
     /**

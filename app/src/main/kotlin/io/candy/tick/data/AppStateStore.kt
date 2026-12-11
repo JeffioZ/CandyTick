@@ -88,17 +88,9 @@ class AppStateStore internal constructor(
     /** 损坏重置通知；replay=1 因为构造期读盘即可能触发，晚到的收集器也要收到一次 */
     internal val corruptResetNotices = _corruptResetNotices.asSharedFlow()
 
-    private fun defaultInitialState(): AppState {
-        val oemStore = io.candy.tick.data.store.StoreSystemAppPolicy.deviceOemStoreId()
-        return AppState(
-            settings = io.candy.tick.data.model.Settings(
-                storePrefs = io.candy.tick.data.model.StorePreferences(
-                    enabled = oemStore != null,
-                    enabledStores = listOfNotNull(oemStore),
-                ),
-            ),
-        )
-    }
+    private fun defaultInitialState(): AppState = AppState(
+        settings = io.candy.tick.data.model.defaultSettings(),
+    )
 
     private val _state = MutableStateFlow(readState() ?: defaultInitialState())
     val state: StateFlow<AppState> = _state.asStateFlow()
@@ -231,7 +223,7 @@ class AppStateStore internal constructor(
     private fun loadOrReset(source: File, recordCorruptReset: Boolean = true): AppState = try {
         readStateFile(source)
     } catch (_: NoSuchFileException) {
-        AppState()
+        defaultInitialState()
     } catch (e: kotlinx.serialization.SerializationException) {
         runQuietly { Log.w(TAG, "state file corrupt, keeping a copy", e) }
         if (recordCorruptReset) {
@@ -244,7 +236,7 @@ class AppStateStore internal constructor(
             corruptReset = true
             _corruptResetNotices.tryEmit(Unit)
         }
-        AppState()
+        defaultInitialState()
     }
 
     private fun readState(): AppState? = try {
