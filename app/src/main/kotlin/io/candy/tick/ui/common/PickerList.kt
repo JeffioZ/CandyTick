@@ -36,7 +36,7 @@ internal fun PickerList(
     DismissKeyboardOnDrag(state.interactionSource, enabled = searchable)
     val scrollSearch = LocalWindowInfo.current.containerDpSize.height < 480.dp
     val searchField: @Composable () -> Unit = {
-        PickerSearchField(query, label, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+        PickerSearchField(query, label, Modifier.padding(bottom = 8.dp)) {
             onQueryChange(it)
             state.requestScrollToItem(0)
         }
@@ -45,12 +45,11 @@ internal fun PickerList(
         if (searchable && !scrollSearch) searchField()
         LazyColumn(
             state = state,
-            contentPadding = PaddingValues(bottom = 16.dp),
             modifier = Modifier
                 .weight(1f, fill = false)
                 .candyScrollBar(
                     state = state,
-                    trackPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
+                    trackPadding = PaddingValues(vertical = 4.dp),
                 ),
         ) {
             if (searchable && scrollSearch) item(key = "__picker_search__") { searchField() }

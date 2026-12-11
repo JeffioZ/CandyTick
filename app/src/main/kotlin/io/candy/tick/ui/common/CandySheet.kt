@@ -72,13 +72,12 @@ import io.candy.tick.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
-import top.yukonga.miuix.kmp.squircle.squircleBorder
-import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -101,22 +100,21 @@ internal fun sheetCardBorderColor(): Color = MiuixTheme.colorScheme.outline
 internal fun sheetDividerColor(): Color = MiuixTheme.colorScheme.dividerLine
 
 /**
- * 浮层内统一圆角描边卡片容器（miuix 原生 `squircleSurface` + `squircleBorder`）：
- * 收口全应用浮层内反复手写的 `RoundedCornerShape + clip + background + border`。
+ * 浮层内统一卡片容器（Miuix 原生 [Card]，零自绘描边）：
+ * 浅色 L3 浮层内嵌 L0 实底卡片，深色 L3 浮层内嵌 L1 实底卡片，靠色阶与 Squircle 圆角建立层次。
  */
 @Composable
 internal fun SheetCard(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = CandyRadius.Control,
     backgroundColor: Color = sheetCardColor(),
-    borderColor: Color = sheetCardBorderColor(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .squircleSurface(color = backgroundColor, cornerRadius = cornerRadius)
-            .squircleBorder(width = CandyStroke.Hairline, color = borderColor, cornerRadius = cornerRadius),
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        cornerRadius = cornerRadius,
+        insideMargin = PaddingValues(0.dp),
+        colors = CardDefaults.defaultColors(color = backgroundColor),
         content = content,
     )
 }
@@ -130,13 +128,6 @@ internal fun SheetCard(
 internal fun sheetSelectedRowColor(): Color {
     val scheme = MiuixTheme.colorScheme
     return if (LocalDarkTheme.current) scheme.primary.copy(alpha = 0.22f) else scheme.primaryContainer
-}
-
-/** 浮层内选中行细描边：深浅模式统一主色细边明确轮廓（深色 38% / 浅色 22%，兼容 Monet）。 */
-@Composable
-internal fun sheetSelectedRowBorderColor(): Color {
-    val scheme = MiuixTheme.colorScheme
-    return scheme.primary.copy(alpha = if (LocalDarkTheme.current) 0.38f else 0.22f)
 }
 
 /** 浮层内选中行右侧强调图标色：深色走亮主色 `primaryVariant` 提升辨识度，浅色走 `onPrimaryContainer`。 */
@@ -384,9 +375,10 @@ private fun DismissKeyboardOnOverlayToggle(show: Boolean) {
 }
 
 /**
- * 全应用轻量浮层弹窗统一封装（基于 miuix-ui 0.9.5-rc06 `OverlayDialog`）：
+ * 全应用浮层统一封装（基于 miuix-ui 0.9.5-rc06 原生 `OverlayBottomSheet`）：
+ * - 全应用唯一浮层载体：贴底贴边、20dp 顶圆角、支持手势下拉关闭；
  * - 统一采用 L3 实底表面（`surfaceContainerHighest`）+ 色板冷墨遮罩（`DarkWindowDimming` / `LightWindowDimming`）；
- * - 自动纳入 [CandySheetTracker] 占位计数，避免与全局 `UpdateSheet` 并发叠层。
+ * - 统一处理导航栏与软键盘避让、[CandySheetTracker] 占位计数及 [toastClearance] 避让。
  */
 @Composable
 internal fun CandyDialog(
@@ -395,43 +387,6 @@ internal fun CandyDialog(
     modifier: Modifier = Modifier,
     title: String? = null,
     summary: String? = null,
-    onDismissFinished: (() -> Unit)? = null,
-    trackOccupancy: Boolean = true,
-    content: @Composable () -> Unit,
-) {
-    val releaseOccupancy = rememberOverlayOccupancyRelease(show, trackOccupancy)
-    DismissKeyboardOnOverlayToggle(show)
-    val scheme = MiuixTheme.colorScheme
-    val dark = LocalDarkTheme.current
-    OverlayDialog(
-        show = show,
-        modifier = modifier,
-        title = title,
-        summary = summary,
-        backgroundColor = scheme.surfaceContainerHighest,
-        dimColor = if (dark) DarkWindowDimming else LightWindowDimming,
-        renderInRootScaffold = true,
-        onDismissRequest = onDismissRequest,
-        onDismissFinished = {
-            releaseOccupancy?.invoke()
-            onDismissFinished?.invoke()
-        },
-        content = content,
-    )
-}
-
-/**
- * 全应用底部弹层统一封装（基于 miuix-ui 0.9.5-rc06 `OverlayBottomSheet`）：
- * - 统一采用 L3 实底表面（`surfaceContainerHighest`）+ `20dp` 顶圆角 + `windowDimming` 遮罩；
- * - 显式处理底部导航栏与软键盘避让（DESIGN.md §6.3），彻底停用 `GlassBottomSheet`。
- */
-@Composable
-internal fun CandySheet(
-    show: Boolean,
-    onDismissRequest: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-    title: String? = null,
-    startAction: @Composable (() -> Unit)? = null,
     onDismissFinished: (() -> Unit)? = null,
     toastClearance: Dp = 0.dp,
     trackOccupancy: Boolean = true,
@@ -456,7 +411,6 @@ internal fun CandySheet(
         show = show,
         modifier = modifier,
         title = title,
-        startAction = startAction,
         backgroundColor = scheme.surfaceContainerHighest,
         cornerRadius = CandyRadius.Sheet,
         // 固定使用色板冷墨遮罩（DESIGN.md §2.2），避免 Monet 模式下被覆写为纯黑
@@ -475,14 +429,30 @@ internal fun CandySheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                .imePadding(),
+                .imePadding()
+                .padding(horizontal = 16.dp)
+                .padding(top = if (title == null) 12.dp else 0.dp, bottom = 16.dp),
         ) {
+            if (!summary.isNullOrBlank()) {
+                Text(
+                    text = summary,
+                    style = MiuixTheme.textStyles.body2.copy(
+                        lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
+                    ),
+                    color = scheme.onSurfaceContainerVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp)
+                        .padding(bottom = 14.dp),
+                )
+            }
             content()
         }
     }
 }
 
-/** 排序底部弹层单选项模型，供订阅列表排序与商店已安装排序共用。 */
+/** 排序弹窗单选项模型，供订阅列表排序与商店已安装排序共用。 */
 internal data class SortSheetOption<T>(
     val value: T,
     val title: String,
@@ -491,7 +461,7 @@ internal data class SortSheetOption<T>(
 )
 
 /**
- * 全应用统一的排序底部弹层（基于 [CandySheet] 贴边抽屉 + [SheetCard] 描边卡片 + Miuix 原生 [top.yukonga.miuix.kmp.basic.BasicComponent]）：
+ * 全应用统一的排序弹窗（基于 [CandyDialog] + 原生 [SheetCard] + Miuix 原生 [top.yukonga.miuix.kmp.basic.BasicComponent]）：
  * 消除订阅页与商店页排序弹层的重复实现，保证选中态、方向箭头旋转、无障碍语义与卡片风格完全一致。
  */
 @Composable
@@ -510,7 +480,7 @@ internal fun <T> CandySortSheet(
     LaunchedEffect(show) {
         if (show) scroll.scrollTo(0)
     }
-    CandySheet(
+    CandyDialog(
         show = show,
         title = title,
         onDismissRequest = onDismiss,
@@ -523,8 +493,6 @@ internal fun <T> CandySortSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp)
                 .heightIn(max = LocalWindowInfo.current.containerDpSize.height * 0.65f)
                 .verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(10.dp),

@@ -73,7 +73,7 @@ import io.candy.tick.data.store.StoreDescriptor
 import io.candy.tick.data.store.StoreQuerySpeed
 import io.candy.tick.data.store.StoreSystemAppPolicy
 import io.candy.tick.data.store.needsInstalledAppsPermission
-import io.candy.tick.ui.common.CandySheet
+import io.candy.tick.ui.common.CandyDialog
 import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.SecondaryButton
 import io.candy.tick.ui.common.SecondaryScrollToTopBar
@@ -567,12 +567,12 @@ fun StoreSettingsScreen(
     ) {
         showExcludedSheet = false
     }
-    CandySheet(
+    CandyDialog(
         show = showExcludedSheet,
         title = stringResource(R.string.store_settings_excluded_apps),
         onDismissRequest = { showExcludedSheet = false },
     ) {
-            val rowExit = if (motionEnabled) {
+        val rowExit = if (motionEnabled) {
             fadeOut(tween(105, easing = io.candy.tick.ui.common.Motion.Decelerate)) +
                 shrinkVertically(
                     animationSpec = tween(180, delayMillis = 90, easing = io.candy.tick.ui.common.Motion.Decelerate),
@@ -594,8 +594,7 @@ fun StoreSettingsScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 16.dp),
+                .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.65f),
         ) {
             // 列表态与空态共用同一张外层内嵌卡（单行 62dp 与空态 62dp 等高）；外框不叠 animateContentSize，避免与行内 shrinkVertically 打架
             io.candy.tick.ui.common.SheetCard(

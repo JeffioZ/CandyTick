@@ -275,8 +275,10 @@ fun UpdateSheet(
     } else null
 
     // show 直通（勿用 if 包裹）：退场动画依赖组件持续组合（与全 App 弹层同一约定）
-    CandySheet(
+    CandyDialog(
         show = show,
+        title = sheetTitle,
+        summary = sheetSubtitle,
         onDismissRequest = {
             show = false
             if (contentTag != null) {
@@ -288,21 +290,9 @@ fun UpdateSheet(
         onDismissFinished = { scope.launch { scroll.scrollTo(0) } },
         toastClearance = 56.dp,
         trackOccupancy = false,
-        startAction = {
-            SheetScrollToTopTitle(
-                text = sheetTitle,
-                canScroll = scroll.canScrollBackward,
-                scrollToTop = scroll::scrollToTop,
-                animateText = true,
-                subtitle = sheetSubtitle,
-            )
-        },
     ) {
         BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 12.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             val motionEnabled = rememberMotionEnabled()
             // 首帧即锁定内容槽高度，避免 OverlayBottomSheet 打开期间高度突变引发首次收起卡顿；

@@ -42,17 +42,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.ui.common.AppIconImage
-import io.candy.tick.ui.common.CandySheet
+import io.candy.tick.ui.common.CandyDialog
 import io.candy.tick.ui.common.LoadingDots
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PICKER_SEARCH_THRESHOLD
 import io.candy.tick.ui.common.PickerList
 import io.candy.tick.ui.common.SheetChoiceRow
-import io.candy.tick.ui.common.SheetScrollToTopTitle
 import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.rememberAppIcon
 import io.candy.tick.ui.common.rememberMotionEnabled
-import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.data.store.needsInstalledAppsPermission
 import io.candy.tick.util.appDisplayName
 import io.candy.tick.util.launcherEntries
@@ -133,19 +131,12 @@ fun AppPickerSheet(
     val listState = key(page) { rememberLazyListState() }
 
     // show 直通（勿用 if 包裹）：退场动画依赖组件持续组合
-    CandySheet(
+    CandyDialog(
         show = open,
+        title = stringResource(R.string.detail_link_app),
         onDismissRequest = onDismiss,
         onDismissFinished = {
             if (!visible) displayed = null
-        },
-        startAction = {
-            SheetScrollToTopTitle(
-                text = stringResource(R.string.detail_link_app),
-                canScroll = listState.canScrollBackward,
-                scrollToTop = listState::scrollToTop,
-                minHeight = 40.dp, // 有搜索框的选择器收紧标题槽（间距平衡，真机反馈）
-            )
         },
     ) {
         val result = page.result
@@ -162,11 +153,6 @@ fun AppPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                // 有搜索框时 top=0：搜索框自身高度已是标题与内容的分隔，再叠 4dp 会
-                // 使上方间距大于下方（真机反馈）；无搜索框（少量选项）保留 4dp 与
-                // 设置/更新弹窗统一
-                .padding(top = if (searchable) 0.dp else 4.dp)
-                // The sheet applies IME insets. The requested height is clamped to its available space.
                 .then(if (page.fullHeight) Modifier.height(maxSheetHeight) else Modifier.heightIn(max = maxSheetHeight)),
         ) {
         val phase = when {

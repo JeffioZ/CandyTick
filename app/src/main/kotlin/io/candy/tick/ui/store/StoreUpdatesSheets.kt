@@ -57,14 +57,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.candy.tick.R
 import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.data.store.StoreCheckProgress
-import io.candy.tick.ui.common.CandySheet
+import io.candy.tick.ui.common.CandyDialog
 import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PressableCard
 import io.candy.tick.ui.common.refreshRotation
 import io.candy.tick.ui.common.relTimeString
 import io.candy.tick.ui.common.rememberMotionEnabled
-import io.candy.tick.ui.common.sheetCardBorderColor
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.common.statusTextTransition
@@ -341,7 +340,6 @@ internal fun StoreCheckDetailsSheet(
     val semantic = LocalCandySemanticColors.current
     val motion = rememberMotionEnabled()
     val cardBg = sheetCardColor()
-    val cardBorderColor = sheetCardBorderColor()
     val dividerColor = sheetDividerColor()
     val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
     val maxScrollHeight = (screenHeightDp.dp * 0.54f).coerceIn(160.dp, 460.dp)
@@ -416,28 +414,19 @@ internal fun StoreCheckDetailsSheet(
     }
     val displayBytes = if (state.downloadedCount > 0) state.downloadedCacheBytes else cachedBytes
 
-    CandySheet(show = show, title = stringResource(R.string.store_check_details), onDismissRequest = onDismiss) {
+    CandyDialog(show = show, title = stringResource(R.string.store_check_details), onDismissRequest = onDismiss) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 16.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = maxScrollHeight)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 2.dp),
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // 1. 检查状态概览卡（与主卡共享动效语言与实时进度条）
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .squircleSurface(color = cardBg, cornerRadius = CandyRadius.Control)
-                        .squircleBorder(width = CandyStroke.Hairline, color = cardBorderColor, cornerRadius = CandyRadius.Control),
-                ) {
+                io.candy.tick.ui.common.SheetCard(backgroundColor = cardBg) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
@@ -527,7 +516,6 @@ internal fun StoreCheckDetailsSheet(
                         progress = liveProgress,
                         motion = motion,
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .padding(start = 14.dp, end = 14.dp, bottom = 3.dp),
                         label = "storeCheckSheetBar",
@@ -544,7 +532,6 @@ internal fun StoreCheckDetailsSheet(
                     )
                     io.candy.tick.ui.common.SheetCard(
                         backgroundColor = cardBg,
-                        borderColor = cardBorderColor,
                     ) {
                         val stateOkLabel = stringResource(R.string.store_source_state_ok)
                         val stateFailedLabel = stringResource(R.string.store_source_state_failed)
@@ -816,7 +803,7 @@ internal fun StoreInstalledFilterSheet(
             add(Triple(AllInstalledFilter.HEADLESS, R.string.store_filter_headless to R.string.store_filter_headless_desc, headlessCount))
         }
     }
-    CandySheet(
+    CandyDialog(
         show = show,
         title = stringResource(R.string.store_filter_title),
         onDismissRequest = onDismiss,
@@ -826,8 +813,6 @@ internal fun StoreInstalledFilterSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp)
                 .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.65f)
                 .verticalScroll(scroll),
         ) {

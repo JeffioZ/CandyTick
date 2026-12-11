@@ -56,7 +56,7 @@ import io.candy.tick.R
 import io.candy.tick.data.translation.TranslationPresets
 import io.candy.tick.data.translation.Translator
 import io.candy.tick.data.model.TranslationConfig
-import io.candy.tick.ui.common.CandySheet
+import io.candy.tick.ui.common.CandyDialog
 import io.candy.tick.ui.common.CandyTextField
 import io.candy.tick.ui.common.InlineErrorRow
 import io.candy.tick.ui.common.Motion
@@ -260,7 +260,7 @@ internal fun TranslationSettingsSheet(
         }
     }
 
-    CandySheet(
+    CandyDialog(
         show = show,
         title = stringResource(R.string.settings_translation_row),
         onDismissRequest = {
@@ -272,9 +272,9 @@ internal fun TranslationSettingsSheet(
         val chipBorderColor = sheetCardBorderColor()
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = 6.dp, bottom = 16.dp),
+                .fillMaxWidth()
+                .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.7f)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // 顶部功能与安全简述（对齐 GitHub 令牌语气）

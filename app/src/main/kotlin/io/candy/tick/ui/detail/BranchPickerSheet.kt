@@ -27,7 +27,7 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.data.model.BranchInfo
-import io.candy.tick.ui.common.CandySheet
+import io.candy.tick.ui.common.CandyDialog
 import io.candy.tick.ui.common.InlineErrorRow
 import io.candy.tick.ui.common.LoadingDots
 import io.candy.tick.ui.common.Motion
@@ -35,10 +35,8 @@ import io.candy.tick.ui.common.OptionRow
 import io.candy.tick.ui.common.PICKER_SEARCH_THRESHOLD
 import io.candy.tick.ui.common.PickerList
 import io.candy.tick.ui.common.SheetChoiceRow
-import io.candy.tick.ui.common.SheetScrollToTopTitle
 import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.relTimeString
-import io.candy.tick.ui.common.scrollToTop
 import java.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -146,28 +144,18 @@ internal fun BranchPickerSheet(
             }
         }
     }
-    CandySheet(
+    CandyDialog(
         show = show,
+        title = stringResource(R.string.branch_picker_title),
         onDismissRequest = onDismiss,
         onDismissFinished = {
             query = ""
             listState.requestScrollToItem(0)
         },
-        startAction = {
-            SheetScrollToTopTitle(
-                text = stringResource(R.string.branch_picker_title),
-                canScroll = listState.canScrollBackward,
-                scrollToTop = listState::scrollToTop,
-                minHeight = 40.dp, // 有搜索框的选择器收紧标题槽（间距平衡，真机反馈）
-            )
-        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                // 有搜索框时 top=0：搜索框自身高度已是分隔，叠 4dp 会使上方大于下方（同应用选择器）；
-                // 无搜索框（少量分支）保留 4dp 与设置/更新弹窗统一
-                .padding(top = if (searchable) 0.dp else 4.dp)
                 .then(
                     if (io.candy.tick.ui.common.rememberMotionEnabled()) {
                         Modifier.animateContentSize(tween(Motion.PANEL, easing = Motion.Decelerate))

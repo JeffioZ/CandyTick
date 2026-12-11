@@ -61,7 +61,7 @@ import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.data.store.StoreDownloadFailure
 import io.candy.tick.data.store.StoreTaskState
 import io.candy.tick.ui.common.AppIconImage
-import io.candy.tick.ui.common.CandySheet
+import io.candy.tick.ui.common.CandyDialog
 import io.candy.tick.ui.common.DownloadProgress
 import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.LinkText
@@ -246,9 +246,8 @@ private fun StoreInstalledAppActions(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-            .padding(top = 4.dp, bottom = 16.dp),
+            .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.7f)
+            .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         StoreSheetAppHeader(icon, item.local.displayName, item.local.packageName)
@@ -438,14 +437,14 @@ internal fun StoreUpdateSheet(
     val current = if (show && item != null) item else cachedItem
     val displayIcon = io.candy.tick.ui.common.rememberAppIcon(current?.local?.packageName)
 
-    CandySheet(
+    CandyDialog(
         show = show && current != null,
         onDismissRequest = onDismiss,
         onDismissFinished = onDismissFinished,
         // 主按钮下方还有 48dp StoreSheetLinkRow + 12dp 间距，需抬高至 108dp 才与 UpdateSheet 避让观感一致
         toastClearance = 108.dp,
     ) {
-        if (current == null) return@CandySheet
+        if (current == null) return@CandyDialog
         val candidates = remember(current.local.packageName, current.update?.candidates) {
             current.update?.candidates.orEmpty().sortedByDescending { it.versionCode }
         }
@@ -468,7 +467,7 @@ internal fun StoreUpdateSheet(
                 onOpenSystemInfo = onOpenSystemInfo,
                 onExcludeApp = onExcludeApp,
             )
-            return@CandySheet
+            return@CandyDialog
         }
         fun resolveInitialStoreId(): String {
             val switchSource = (current.task as? StoreTaskState.Failed)?.reason == StoreDownloadFailure.SIGNATURE_MISMATCH
@@ -511,16 +510,14 @@ internal fun StoreUpdateSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 16.dp),
+                .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.72f),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 2.dp),
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
             // 1. 头部：应用图标 + 名称 + 包名

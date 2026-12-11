@@ -25,7 +25,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.squircle.squircleBackground
-import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -45,7 +44,7 @@ internal fun SheetChoiceRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .padding(vertical = 2.dp)
             .squircleClip(CandyRadius.Inner)
             // 副标题到达时行高变化走 150 微档动画：标题位移从瞬跳变为平滑过渡
             // （分支选择器逐条到达的日期副标题曾「主标题跳一下」，真机反馈）
@@ -76,18 +75,12 @@ internal fun SheetChoiceRow(
 internal fun OptionRow(label: String, selected: Boolean, summary: String? = null, onClick: () -> Unit) {
     val scheme = MiuixTheme.colorScheme
     val selectedFill = sheetSelectedRowColor()
-    val selectedBorder = sheetSelectedRowBorderColor()
     val selectedAccent = sheetSelectedAccentColor()
     val motionEnabled = rememberMotionEnabled()
     val rowBg by animateColorAsState(
         targetValue = if (selected) selectedFill else selectedFill.copy(alpha = 0f),
         animationSpec = if (motionEnabled) tween(Motion.MICRO) else androidx.compose.animation.core.snap(),
         label = "optionRowBg",
-    )
-    val rowBorder by animateColorAsState(
-        targetValue = if (selected) selectedBorder else selectedBorder.copy(alpha = 0f),
-        animationSpec = if (motionEnabled) tween(Motion.MICRO) else androidx.compose.animation.core.snap(),
-        label = "optionRowBorder",
     )
     val titleColor by animateColorAsState(
         targetValue = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
@@ -101,33 +94,33 @@ internal fun OptionRow(label: String, selected: Boolean, summary: String? = null
         onClick = onClick,
         modifier = Modifier
             .squircleBackground(color = rowBg, cornerRadius = CandyRadius.Inner)
-            .then(
-                if (rowBorder.alpha > 0.001f) {
-                    Modifier.squircleBorder(width = CandyStroke.Hairline, color = rowBorder, cornerRadius = CandyRadius.Inner)
-                } else Modifier,
-            )
             .semantics { this.selected = selected },
         endActions = {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = selected,
-                enter = if (motionEnabled) {
-                    androidx.compose.animation.fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
-                        androidx.compose.animation.scaleIn(
-                            tween(Motion.MICRO, easing = Motion.Decelerate),
-                            initialScale = 0.85f,
-                        )
-                } else androidx.compose.animation.EnterTransition.None,
-                exit = if (motionEnabled) {
-                    androidx.compose.animation.fadeOut(tween(Motion.PRESS)) +
-                        androidx.compose.animation.scaleOut(tween(Motion.PRESS), targetScale = 0.85f)
-                } else androidx.compose.animation.ExitTransition.None,
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier.size(20.dp),
+                contentAlignment = androidx.compose.ui.Alignment.Center,
             ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
-                    contentDescription = null,
-                    tint = selectedAccent,
-                    modifier = Modifier.size(20.dp),
-                )
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = selected,
+                    enter = if (motionEnabled) {
+                        androidx.compose.animation.fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
+                            androidx.compose.animation.scaleIn(
+                                tween(Motion.MICRO, easing = Motion.Decelerate),
+                                initialScale = 0.85f,
+                            )
+                    } else androidx.compose.animation.EnterTransition.None,
+                    exit = if (motionEnabled) {
+                        androidx.compose.animation.fadeOut(tween(Motion.PRESS)) +
+                            androidx.compose.animation.scaleOut(tween(Motion.PRESS), targetScale = 0.85f)
+                    } else androidx.compose.animation.ExitTransition.None,
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
+                        contentDescription = null,
+                        tint = selectedAccent,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         },
     )

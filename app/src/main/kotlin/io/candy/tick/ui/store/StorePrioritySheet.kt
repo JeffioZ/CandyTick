@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.candy.tick.R
 import io.candy.tick.data.store.StoreCatalog
-import io.candy.tick.ui.common.CandySheet
+import io.candy.tick.ui.common.CandyDialog
 import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.SecondaryButton
 import androidx.compose.ui.draw.dropShadow
@@ -109,24 +109,16 @@ internal fun StorePrioritySheet(
         }
     }
 
-    CandySheet(
+    CandyDialog(
         show = show,
         title = stringResource(R.string.store_priority_title),
+        summary = stringResource(R.string.store_priority_desc),
         onDismissRequest = onDismiss,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = stringResource(R.string.store_priority_desc),
-                style = MiuixTheme.textStyles.footnote1,
-                color = scheme.onSurfaceContainerVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
             val dragRowShape = RoundedCornerShape(CandyRadius.Compact)
             val scrollState = rememberScrollState()
             val scope = androidx.compose.runtime.rememberCoroutineScope()

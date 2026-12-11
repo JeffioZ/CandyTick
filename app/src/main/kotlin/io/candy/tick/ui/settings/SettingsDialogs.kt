@@ -597,8 +597,8 @@ internal fun TokenDialog(
             }
         }
     }
-    // show 直通（勿用 if 包裹）：退场动画依赖组件持续组合；底部浮层与选项浮层动效统一
-    io.candy.tick.ui.common.CandySheet(
+    // show 直通（勿用 if 包裹）：退场动画依赖组件持续组合；全应用弹窗动效统一
+    io.candy.tick.ui.common.CandyDialog(
         show = show,
         title = stringResource(R.string.settings_token_row),
         onDismissRequest = { onDismiss() },
@@ -606,9 +606,9 @@ internal fun TokenDialog(
     ) {
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(top = 4.dp, bottom = 16.dp),
+                .fillMaxWidth()
+                .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.7f)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // 账号与 API 额度卡：未填展示匿名额度，已填展示 @用户名 + 认证额度，免费接口实时刷新

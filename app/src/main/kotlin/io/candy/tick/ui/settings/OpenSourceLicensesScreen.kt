@@ -38,10 +38,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.ui.common.CandyBrandMark
-import io.candy.tick.ui.common.CandySheet
+import io.candy.tick.ui.common.CandyDialog
 import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.SecondaryScrollToTopBar
-import io.candy.tick.ui.common.SheetScrollToTopTitle
 import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.rememberMotionEnabled
@@ -292,20 +291,12 @@ private fun LicenseDetailSheet(
         if (show) scroll.scrollTo(0)
     }
 
-    CandySheet(
+    CandyDialog(
         show = show && active != null,
+        title = active?.name,
         onDismissRequest = onDismiss,
-        startAction = {
-            if (active != null) {
-                SheetScrollToTopTitle(
-                    text = active.name,
-                    canScroll = scroll.canScrollBackward,
-                    scrollToTop = scroll::scrollToTop,
-                )
-            }
-        },
     ) {
-        if (active == null) return@CandySheet
+        if (active == null) return@CandyDialog
         val creditNote = active.creditNoteRes?.let { stringResource(it) }
         val bodyText = creditNote ?: remember(active.id) { OpenSourceCatalog.licenseBody(active) }
 
@@ -313,8 +304,7 @@ private fun LicenseDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(top = 6.dp, bottom = 16.dp),
+                .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.72f),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             io.candy.tick.ui.common.SheetCard(
