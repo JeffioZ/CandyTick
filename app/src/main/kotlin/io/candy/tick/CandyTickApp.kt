@@ -214,10 +214,15 @@ class CandyTickApp : Application() {
                     if (!activity.isChangingConfigurations) {
                         container.appScope.launch(Dispatchers.IO) {
                             runQuietly {
-                                container.appStateStore.awaitLoaded()
+                                val pending = AppIconManager.peekPending()
+                                val desired = if (pending != null) {
+                                    pending
+                                } else {
+                                    container.appStateStore.awaitLoaded()
+                                    container.appStateStore.state.value.settings.appIconMode
+                                }
                                 if (visible.value) return@launch
                                 if (container.hasActiveDownloads()) return@launch
-                                val desired = container.appStateStore.state.value.settings.appIconMode
                                 AppIconManager.applyIfNeeded(this@CandyTickApp, desired)
                             }
                         }

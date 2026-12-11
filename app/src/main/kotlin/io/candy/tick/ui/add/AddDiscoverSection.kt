@@ -211,10 +211,10 @@ private fun DiscoverCategoryPage(
     val initialGracePending = isInitialPage && !pageState.loaded && awaitingInitialLoad
     val initialSkeletonReady = firstPagePlaceholderReady(initialGracePending)
     val contentPhase = when {
-        awaitingInitialLoad -> if (isInitialPage && !pageState.loaded && !initialSkeletonReady) "grace" else "skeleton"
+        awaitingInitialLoad && isInitialPage && !pageState.loaded && !initialSkeletonReady -> "grace"
         pageState.error != null && pageState.trending.isEmpty() -> "error"
-        pageState.trending.isEmpty() -> "empty"
-        else -> "loaded"
+        !awaitingInitialLoad && pageState.trending.isEmpty() -> "empty"
+        else -> "content"
     }
     val phaseDuration = if (motion) Motion.PHASE else 0
     val microDuration = if (motion) Motion.MICRO else 0
@@ -229,11 +229,6 @@ private fun DiscoverCategoryPage(
                 }
                 initialState == "grace" -> {
                     fadeIn(tween(microDuration, easing = Motion.Decelerate)) togetherWith ExitTransition.None
-                }
-                // 骨架变真实数据：真实内容立即柔和淡入覆盖，底层骨架快速退场，避免矮卡露底残影
-                initialState == "skeleton" && targetState == "loaded" -> {
-                    fadeIn(tween(microDuration, easing = Motion.Decelerate)) togetherWith
-                        fadeOut(tween(fadeOutDuration))
                 }
                 else -> {
                     fadeIn(tween(phaseDuration, delayMillis = fadeOutDuration, easing = Motion.Decelerate)) togetherWith
@@ -251,10 +246,6 @@ private fun DiscoverCategoryPage(
     ) { phase ->
         when (phase) {
             "grace" -> Box(Modifier.fillMaxSize())
-            "skeleton" -> DiscoverSkeletonList(
-                motionEnabled = motion,
-                extraBottomPadding = extraBottomPadding,
-            )
             "error" -> StatusPage(
                 isError = true,
                 title = stringResource(R.string.add_discover_load_failed),
@@ -289,8 +280,17 @@ private fun DiscoverCategoryPage(
                     ),
             )
             else -> {
+                val showRandomSkeleton = awaitingInitialLoad || (pageState.randomLoading && pageState.randomPicks.isEmpty())
+                val skeletonPulse = if (awaitingInitialLoad || showRandomSkeleton) {
+                    rememberSkeletonPulseState(motion)
+                } else {
+                    null
+                }
+                val skeletonBase = skeletonBaseColor()
+
                 LazyColumn(
                     state = listState,
+                    userScrollEnabled = !awaitingInitialLoad,
                     modifier = Modifier
                         .fillMaxSize()
                         .candyScrollBar(
@@ -305,6 +305,7 @@ private fun DiscoverCategoryPage(
                     val placementSpec = tween<androidx.compose.ui.unit.IntOffset>(Motion.PHASE, easing = Motion.Decelerate)
                     val fadeInSpec = tween<Float>(Motion.MICRO, easing = Motion.Decelerate)
                     val fadeOutSpec = tween<Float>(Motion.MICRO)
+                    val skeletonFadeOutSpec = tween<Float>(fadeOutDuration)
 
                     if (pageState.isStale) {
                         item(key = "discover-stale") {
@@ -333,7 +334,8 @@ private fun DiscoverCategoryPage(
                         }
                     }
 
-                    // 标题行与横向推荐卡合并为同一区块 item，避免 LazyColumn CardGap(10dp) 与 48dp 热区底部留白双重叠加
+                    // 标题行与横向推荐卡合并为同一区块 item，避免 LazyColumn CardGap(10dp) 与 48dp 热区底部留白双重叠加；
+                    // 骨架与真实内容复用同一标题行实例，彻底消除骨架→数据过渡时的交叉淡入闪烁
                     item(key = "discover-random-section") {
                         Column(
                             modifier = Modifier
@@ -347,7 +349,7 @@ private fun DiscoverCategoryPage(
                                 ),
                             ) {
                                 RandomHeaderRow(
-                                    shuffleEnabled = !pageState.randomLoading,
+                                    shuffleEnabled = !awaitingInitialLoad && !pageState.randomLoading && pageState.randomPicks.isNotEmpty(),
                                     rotationDegrees = { shuffleRotation.value },
                                     onShuffle = {
                                         shuffleGeneration++
@@ -371,7 +373,6 @@ private fun DiscoverCategoryPage(
                                 )
                             }
 
-                            val showRandomSkeleton = pageState.randomLoading && pageState.randomPicks.isEmpty()
                             AnimatedContent(
                                 targetState = Triple(showRandomSkeleton, shuffleGeneration, pageState.randomPicks),
                                 transitionSpec = {
@@ -397,10 +398,9 @@ private fun DiscoverCategoryPage(
                             ) { (skeleton, _, picks) ->
                                 when {
                                     skeleton -> {
-                                        val pulseState = rememberSkeletonPulseState(motion)
-                                        val baseColor = skeletonBaseColor()
                                         val loadingLabel = stringResource(R.string.loading)
                                         LazyRow(
+                                            userScrollEnabled = false,
                                             modifier = Modifier.clearAndSetSemantics {
                                                 contentDescription = loadingLabel
                                                 progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
@@ -409,7 +409,7 @@ private fun DiscoverCategoryPage(
                                             horizontalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
                                         ) {
                                             items(2) {
-                                                DiscoverSkeletonCard(baseColor, pulseState, modifier = Modifier.width(232.dp))
+                                                DiscoverSkeletonCard(skeletonBase, skeletonPulse, modifier = Modifier.width(232.dp))
                                             }
                                         }
                                     }
@@ -450,33 +450,51 @@ private fun DiscoverCategoryPage(
                                 .then(if (motion) Modifier.animateItem(fadeInSpec = null, placementSpec = placementSpec, fadeOutSpec = null) else Modifier)
                                 .padding(horizontal = CandySpacing.ScreenHorizontal),
                         ) {
-                            TrendingHeaderRow(loading = pageState.loading)
+                            TrendingHeaderRow(loading = pageState.loading && !awaitingInitialLoad)
                         }
                     }
 
-                    itemsIndexed(
-                        items = pageState.trending,
-                        key = { _, info -> "trending-${category.name}-${info.githubId}" },
-                    ) { index, info ->
-                        Box(
-                            modifier = Modifier
-                                .then(
-                                    if (motion) Modifier.animateItem(
-                                        fadeInSpec = fadeInSpec,
-                                        placementSpec = placementSpec,
-                                        fadeOutSpec = fadeOutSpec,
-                                    ) else Modifier,
+                    if (awaitingInitialLoad) {
+                        items(5, key = { "trending-skeleton-${category.name}-$it" }) {
+                            Box(
+                                modifier = Modifier
+                                    .then(
+                                        if (motion) Modifier.animateItem(
+                                            fadeInSpec = fadeInSpec,
+                                            placementSpec = null,
+                                            fadeOutSpec = skeletonFadeOutSpec,
+                                        ) else Modifier,
+                                    )
+                                    .padding(horizontal = CandySpacing.ScreenHorizontal),
+                            ) {
+                                DiscoverSkeletonCard(skeletonBase, skeletonPulse)
+                            }
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = pageState.trending,
+                            key = { _, info -> "trending-${category.name}-${info.githubId}" },
+                        ) { index, info ->
+                            Box(
+                                modifier = Modifier
+                                    .then(
+                                        if (motion) Modifier.animateItem(
+                                            fadeInSpec = fadeInSpec,
+                                            placementSpec = placementSpec,
+                                            fadeOutSpec = fadeOutSpec,
+                                        ) else Modifier,
+                                    )
+                                    .padding(horizontal = CandySpacing.ScreenHorizontal),
+                            ) {
+                                RepoResultCard(
+                                    info = info,
+                                    linkedPackage = discoverPackages[info.githubId],
+                                    iconRevision = iconRevision,
+                                    rank = index + 1,
+                                    subscribed = info.githubId in subscribedIds,
+                                    onPick = onPick,
                                 )
-                                .padding(horizontal = CandySpacing.ScreenHorizontal),
-                        ) {
-                            RepoResultCard(
-                                info = info,
-                                linkedPackage = discoverPackages[info.githubId],
-                                iconRevision = iconRevision,
-                                rank = index + 1,
-                                subscribed = info.githubId in subscribedIds,
-                                onPick = onPick,
-                            )
+                            }
                         }
                     }
                 }
@@ -711,56 +729,6 @@ private fun AllSubscribedPlaceholder() {
             color = scheme.onBackgroundVariant,
             textAlign = TextAlign.Center,
         )
-    }
-}
-
-@Composable
-private fun DiscoverSkeletonList(
-    motionEnabled: Boolean,
-    extraBottomPadding: Dp = 0.dp,
-) {
-    val pulseState = rememberSkeletonPulseState(motionEnabled)
-    val baseColor = skeletonBaseColor()
-    val loadingLabel = stringResource(R.string.loading)
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .clearAndSetSemantics {
-                contentDescription = loadingLabel
-                progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
-            }
-            .verticalScroll(rememberScrollState())
-            .padding(top = 0.dp, bottom = 32.dp + extraBottomPadding),
-        verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
-    ) {
-        // 复用真实标题行与区块结构，确保加载前后 0 像素纵向跳变
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier.padding(
-                    start = CandySpacing.ScreenHorizontal,
-                    end = CandySpacing.ScreenHorizontal - TextActionInset,
-                ),
-            ) {
-                RandomHeaderRow(shuffleEnabled = false)
-            }
-            LazyRow(
-                userScrollEnabled = false,
-                contentPadding = PaddingValues(horizontal = CandySpacing.ScreenHorizontal),
-                horizontalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
-            ) {
-                items(2) {
-                    DiscoverSkeletonCard(baseColor, pulseState, modifier = Modifier.width(232.dp))
-                }
-            }
-        }
-        Box(modifier = Modifier.padding(horizontal = CandySpacing.ScreenHorizontal)) {
-            TrendingHeaderRow(loading = false)
-        }
-        repeat(5) {
-            Box(modifier = Modifier.padding(horizontal = CandySpacing.ScreenHorizontal)) {
-                DiscoverSkeletonCard(baseColor, pulseState)
-            }
-        }
     }
 }
 

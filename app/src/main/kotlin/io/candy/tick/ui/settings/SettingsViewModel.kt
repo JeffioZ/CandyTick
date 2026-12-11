@@ -136,6 +136,7 @@ class SettingsViewModel(
     }
 
     fun setAppIconMode(mode: AppIconMode) {
+        io.candy.tick.util.AppIconManager.schedule(mode)
         mutateSettings { it.copy(appIconMode = mode) }
     }
 
