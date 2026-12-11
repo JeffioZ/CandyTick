@@ -57,7 +57,7 @@ object Motion {
     /** 面板档 */
     const val PANEL = 220
 
-    /** 导航转场档（Navigation 3 前进/返回与预测性返回） */
+    /** 较大尺寸/面板转场档（260ms） */
     const val NAV = 260
 
     /** 进度平滑档 */

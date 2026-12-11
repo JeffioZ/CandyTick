@@ -6,7 +6,6 @@ import io.candy.tick.ui.common.topFeatherProgress
 import android.net.Uri
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -53,7 +52,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import io.candy.tick.CandyTickApp
 import io.candy.tick.R
 import io.candy.tick.ui.common.ErrorBanner
@@ -184,11 +182,10 @@ fun DetailScreen(
             lookupError = vm.findRelease(tag)
         }
     }
-    val entryTransition = LocalNavAnimatedContentScope.current.transition
-    // History travels with the page. Only acknowledgement, auto-scroll and refresh animations wait for entry.
-    val entrySettled = entryTransition.currentState == EnterExitState.Visible &&
-        entryTransition.targetState == EnterExitState.Visible
-    val isExiting = entryTransition.targetState == EnterExitState.PostExit
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+    // miuix-nav 中 RESUMED = 落定栈顶；离开/退栈中的页面降至 CREATED（不随手势抖动反复翻转）
+    val entrySettled = lifecycleState == Lifecycle.State.RESUMED
+    val isExiting = lifecycleState == Lifecycle.State.CREATED
     // WebView 延迟到进场转场完全落定后再挂载，并在页面生命周期内跨 Tab 复用（切回 README 0ms 无闪烁）
     var webViewAllowed by remember(stateKey) { mutableStateOf(false) }
     val readmeWebViewHolder = remember(stateKey) { ReadmeWebViewHolder() }

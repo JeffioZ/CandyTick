@@ -240,7 +240,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 | **输入与设置生态** | 状态式 `TextField`（L2 `surfaceContainerHigh` 实底无描边）、`SwitchPreference`、`ArrowPreference`、`OverlayDropdownPreference`、`OverlaySpinnerPreference`、`RadioButtonPreference`、`CheckboxPreference` | 保留 `CandyTextField` 层的本地回声队列（防快打/拼音吞字）与最大长度/密码遮罩；设置项前置图标采用原生 `startAction`（20dp 线框图标 + 12dp 图文距），去掉自绘方形 `IconChip`；全应用设置单选（语言、深浅模式、桌面图标、同步频率、流量下载策略、F-Droid 镜像源）统一采用无图标 `OverlaySpinnerPreference` 原生下拉菜单 |
 | **导航与页签** | `NavigationBar` / `NavigationRail` + `Badge`、`TabRowWithContour` | `HomeShellScreen` 在 `<600dp` 用原生 `NavigationBar`、`≥600dp` 自动切换原生 `NavigationRail`（统一无底块、主色高亮、钴蓝 `Badge`、无矩形按压色块）；详情/商店/发现三处分段页签统一使用原生 `TabRowWithContour`（48dp 高 + L2/L1-L3 色阶），详情未读采用贴字右上肩原生 6dp `Badge()` |
 | **列表物理与反馈** | `overScrollVertical`、`scrollEndHaptic`、`Button`、`TextButton`、`IconButton(48dp)`、`PullToRefresh`、`LinearProgressIndicator`、`verticalScrollBar` | 长列表统一挂 `.overScrollVertical(isEnabled = { motionEnabled })` + `.scrollEndHaptic()`（详情页 README WebView 页签自动跳过过滚）；轻量加载保留自有 2×2 四点 `LoadingDots`；`FeedbackHost` 保留现有独立实现 |
-| **依赖状态** | 仅保留 `miuix-ui` 与 `miuix-preference` | 已移除 `miuix-glass` / `miuix-blur` 依赖及 `tools:overrideLibrary` |
+| **依赖状态** | 仅保留 `miuix-ui`、`miuix-preference` 与 `miuix-nav` | 已移除 `miuix-glass` / `miuix-blur`、`androidx.navigation3` 及 `tools:overrideLibrary` |
 
 ---
 

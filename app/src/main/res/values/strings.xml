@@ -440,9 +440,9 @@
     <string name="licenses_open_project_home">Open project homepage</string>
     <string name="licenses_view_full_on_github">View full license on GitHub</string>
     <string name="license_desc_candytick">Open source under GNU GPL v3</string>
-    <string name="license_desc_miuix">UI component library</string>
+    <string name="license_desc_miuix">UI component and navigation library</string>
     <string name="license_desc_phosphor">Vector icon set</string>
-    <string name="license_desc_androidx">App architecture, UI toolkit, and navigation</string>
+    <string name="license_desc_androidx">App architecture and UI toolkit</string>
     <string name="license_desc_kotlin">Standard library, Coroutines, and Serialization</string>
     <string name="license_desc_okhttp">HTTP client and I/O</string>
     <string name="license_desc_commonmark">Markdown parser</string>

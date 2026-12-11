@@ -173,13 +173,11 @@ fun SettingsScreen(
         customizedSettingsCount > 0 || state.settings != state.settings.restoredToDefaults()
     }
     val hasTranslationKey by app.container.translator.isConfigured.collectAsStateWithLifecycle()
-    // 空态「导入已有订阅」直达：等页面滑入转场落稳（entrySettled）再拉起浮层，
-    // 避免导航动画与首帧布局撞在同一帧；系统关动画时首帧即 settled；非直达模式不依赖 Nav 作用域
+    // 空态「导入已有订阅」直达：等页面滑入转场落稳（miuix-nav 仅在落定栈顶时进入 RESUMED）再拉起浮层
     var importAutoOpened by rememberSaveable { mutableStateOf(false) }
     if (autoOpenImport && !importAutoOpened) {
-        val entryTransition = androidx.navigation3.ui.LocalNavAnimatedContentScope.current.transition
-        val entrySettled = entryTransition.currentState == androidx.compose.animation.EnterExitState.Visible &&
-            entryTransition.targetState == androidx.compose.animation.EnterExitState.Visible
+        val lifecycleState by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+        val entrySettled = lifecycleState == Lifecycle.State.RESUMED
         LaunchedEffect(entrySettled) {
             if (!entrySettled) return@LaunchedEffect
             showImportDialog = true
@@ -199,9 +197,8 @@ fun SettingsScreen(
     }
     var tokenAutoOpened by rememberSaveable { mutableStateOf(false) }
     if (autoOpenToken && !tokenAutoOpened) {
-        val entryTransition = androidx.navigation3.ui.LocalNavAnimatedContentScope.current.transition
-        val entrySettled = entryTransition.currentState == androidx.compose.animation.EnterExitState.Visible &&
-            entryTransition.targetState == androidx.compose.animation.EnterExitState.Visible
+        val lifecycleState by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+        val entrySettled = lifecycleState == Lifecycle.State.RESUMED
         LaunchedEffect(entrySettled) {
             if (!entrySettled) return@LaunchedEffect
             vm.resetTokenDraft()

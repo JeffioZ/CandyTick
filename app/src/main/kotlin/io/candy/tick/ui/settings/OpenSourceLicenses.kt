@@ -57,7 +57,6 @@ internal object OpenSourceCatalog {
                 versionItem("Core KTX", GeneratedDependencyVersions.ANDROIDX_CORE_KTX),
                 versionItem("Activity Compose", GeneratedDependencyVersions.ANDROIDX_ACTIVITY_COMPOSE),
                 versionItem("Lifecycle", GeneratedDependencyVersions.ANDROIDX_LIFECYCLE),
-                versionItem("Navigation 3", GeneratedDependencyVersions.ANDROIDX_NAVIGATION3),
                 versionItem("SplashScreen", GeneratedDependencyVersions.ANDROIDX_SPLASHSCREEN),
                 versionItem("Annotation", GeneratedDependencyVersions.ANDROIDX_ANNOTATION),
             ),

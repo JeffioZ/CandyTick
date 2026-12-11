@@ -97,8 +97,8 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 
     lint {
@@ -161,15 +161,12 @@ dependencies {
 
     implementation(libs.miuix.ui)
     implementation(libs.miuix.preference)
+    implementation(libs.miuix.nav)
     // 更新日志 Markdown 解析（GFM 表格/删除线/自动链接）——ReleaseNotes 渲染内核
     implementation(libs.commonmark)
     implementation(libs.commonmark.gfm.tables)
     implementation(libs.commonmark.gfm.strikethrough)
     implementation(libs.commonmark.autolink)
-
-    implementation(libs.androidx.navigation3.runtime)
-    implementation(libs.androidx.navigation3.ui)
-    implementation(libs.androidx.lifecycle.viewmodel.navigation3)
 
     implementation(libs.okhttp)
     implementation(libs.jbcrypt)
@@ -180,7 +177,7 @@ dependencies {
 
 kotlin {
     compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_17)
+        jvmTarget.set(JvmTarget.JVM_21)
     }
 }
 
@@ -315,10 +312,6 @@ abstract class GenerateDependencyVersionsTask : DefaultTask() {
                 "androidx.lifecycle:lifecycle-runtime-compose",
                 "androidx.lifecycle:lifecycle-runtime-compose-android",
                 "androidx.lifecycle:lifecycle-viewmodel-compose",
-            ),
-            "ANDROIDX_NAVIGATION3" to pick(
-                "androidx.navigation3:navigation3-runtime",
-                "androidx.navigation3:navigation3-runtime-android",
             ),
             "ANDROIDX_SPLASHSCREEN" to pick("androidx.core:core-splashscreen"),
             "ANDROIDX_ANNOTATION" to pick(

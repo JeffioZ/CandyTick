@@ -417,9 +417,9 @@
     <string name="licenses_open_project_home">访问项目主页</string>
     <string name="licenses_view_full_on_github">在 GitHub 查看完整协议</string>
     <string name="license_desc_candytick">遵循 GNU 通用公共许可证第 3 版开源</string>
-    <string name="license_desc_miuix">界面基础组件库</string>
+    <string name="license_desc_miuix">界面组件与页面导航库</string>
     <string name="license_desc_phosphor">应用内矢量图标</string>
-    <string name="license_desc_androidx">应用框架、界面工具包与页面导航</string>
+    <string name="license_desc_androidx">应用框架与界面工具包</string>
     <string name="license_desc_kotlin">标准库、协程与 JSON 序列化</string>
     <string name="license_desc_okhttp">HTTP 网络请求与 I/O</string>
     <string name="license_desc_commonmark">Markdown 解析引擎</string>
