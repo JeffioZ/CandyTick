@@ -763,7 +763,6 @@
     <!-- 导航与布局改版 -->
     <string name="nav_tab_repos">订阅</string>
     <string name="nav_tab_store">商店</string>
-    <string name="nav_tab_discover">发现</string>
     <string name="add_paste_action">粘贴</string>
     <string name="add_clipboard_empty">剪贴板为空</string>
     <string name="settings_sources_and_services">数据源与服务</string>

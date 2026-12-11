@@ -55,9 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.candy.tick.CandyTickApp
 import io.candy.tick.R
-import io.candy.tick.data.RepoInfo
 import io.candy.tick.data.store.StoreCatalog
-import io.candy.tick.ui.add.AddScreen
 import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.rememberMotionEnabled
@@ -75,13 +73,13 @@ import top.yukonga.miuix.kmp.basic.NavigationRailItem
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private enum class HomeNavTab { REPOS, STORE, DISCOVER, SETTINGS }
+private enum class HomeNavTab { REPOS, STORE, SETTINGS }
 
 private val BottomNavHeight = NavigationBarDefaults.ItemHeight
 private val RailBreakpoint = 600.dp
 
 /**
- * 首页四栏工作台壳层（订阅 / 商店 / 发现 / 设置；商店总开关关闭时自动收敛为三栏）：
+ * 首页三栏工作台壳层（订阅 / 商店 / 设置；商店总开关关闭时自动收敛为两栏）：
  * - 手机紧凑宽度（<600dp）使用 Miuix 原生 [NavigationBar]，平板/折叠屏宽屏（≥600dp）自动切换原生 [NavigationRail]；
  * - 两者统一采用「无底块形状、主色高亮、钴蓝原生 Badge、无矩形按压色块」风格；
  * - 使用 [rememberSaveableStateHolder] 按需挂载选中页签，再次点击当前已选页签平滑滚回该页顶部。
@@ -89,20 +87,18 @@ private val RailBreakpoint = 600.dp
 @Composable
 internal fun HomeShellScreen(
     isTopRoute: Boolean,
+    onOpenAdd: () -> Unit,
     onOpenDetail: (Long) -> Unit,
     onOpenStoreSettings: () -> Unit,
     onOpenLicenses: () -> Unit,
     onOpenTokenSettings: () -> Unit = {},
     onOpenImport: () -> Unit = {},
-    onOpenRepoFromDiscover: (RepoInfo, Boolean) -> Unit,
-    onOpenDirectPreview: (String, String) -> Unit,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as CandyTickApp
     var selectedTab by rememberSaveable { mutableStateOf(HomeNavTab.REPOS) }
     var reposReselect by rememberSaveable { mutableIntStateOf(0) }
     var storeReselect by rememberSaveable { mutableIntStateOf(0) }
-    var discoverReselect by rememberSaveable { mutableIntStateOf(0) }
     var settingsReselect by rememberSaveable { mutableIntStateOf(0) }
     val stateHolder = rememberSaveableStateHolder()
 
@@ -155,7 +151,6 @@ internal fun HomeShellScreen(
             when (tab) {
                 HomeNavTab.REPOS -> reposReselect++
                 HomeNavTab.STORE -> storeReselect++
-                HomeNavTab.DISCOVER -> discoverReselect++
                 HomeNavTab.SETTINGS -> settingsReselect++
             }
         } else {
@@ -177,10 +172,16 @@ internal fun HomeShellScreen(
 
         val overlayActive = io.candy.tick.ui.common.CandySheetTracker.activeCount > 0
         var showBottomBar by remember { mutableStateOf(!imeVisible) }
-        LaunchedEffect(imeVisible, overlayActive) {
-            if (!overlayActive) {
-                showBottomBar = !imeVisible
+        var wasTopRoute by remember { mutableStateOf(isTopRoute) }
+        LaunchedEffect(isTopRoute, imeVisible, overlayActive) {
+            val justReturned = isTopRoute && !wasTopRoute
+            wasTopRoute = isTopRoute
+            if (!isTopRoute || overlayActive) return@LaunchedEffect
+            if (justReturned && imeVisible && showBottomBar) {
+                // 从二级页带键盘返回时，AppNavHost 已触发收起键盘，跳过残余收起帧避免底栏闪隐
+                kotlinx.coroutines.delay(250)
             }
+            showBottomBar = !imeVisible
         }
         val effectiveBottomPadding: Dp = if (useRail || !showBottomBar) 0.dp else measuredBarHeight
 
@@ -202,7 +203,7 @@ internal fun HomeShellScreen(
                 stateHolder.SaveableStateProvider(key = tab) {
                     when (tab) {
                         HomeNavTab.REPOS -> ListScreen(
-                            onAdd = { selectedTab = HomeNavTab.DISCOVER },
+                            onAdd = onOpenAdd,
                             onOpenDetail = onOpenDetail,
                             onOpenSettings = { selectedTab = HomeNavTab.SETTINGS },
                             onOpenImport = onOpenImport,
@@ -216,14 +217,6 @@ internal fun HomeShellScreen(
                             onBack = null,
                             onOpenStoreSettings = onOpenStoreSettings,
                             reselectSignal = storeReselect,
-                            extraBottomPadding = effectiveBottomPadding,
-                        )
-                        HomeNavTab.DISCOVER -> AddScreen(
-                            onClose = null,
-                            onOpenSettings = null,
-                            reselectSignal = discoverReselect,
-                            onOpenRepo = onOpenRepoFromDiscover,
-                            onOpenDirectPreview = onOpenDirectPreview,
                             extraBottomPadding = effectiveBottomPadding,
                         )
                         HomeNavTab.SETTINGS -> SettingsScreen(
@@ -297,14 +290,12 @@ private fun rememberNavDestinations(
 ): List<NavDestination> {
     val reposLabel = stringResource(R.string.nav_tab_repos)
     val storeLabel = stringResource(R.string.nav_tab_store)
-    val discoverLabel = stringResource(R.string.nav_tab_discover)
     val settingsLabel = stringResource(R.string.settings_title)
     return buildList {
         add(NavDestination(HomeNavTab.REPOS, reposLabel, R.drawable.ic_book_open))
         if (showStoreTab) {
             add(NavDestination(HomeNavTab.STORE, storeLabel, R.drawable.ic_package, storeBadgeCount))
         }
-        add(NavDestination(HomeNavTab.DISCOVER, discoverLabel, R.drawable.ic_globe))
         add(NavDestination(HomeNavTab.SETTINGS, settingsLabel, R.drawable.ic_settings))
     }
 }

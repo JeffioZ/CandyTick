@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import io.candy.tick.ui.detail.firstPagePlaceholderReady
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,12 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.candy.tick.ui.common.Feedback
-import io.candy.tick.ui.common.PressIconButton
-import io.candy.tick.ui.common.ScrollToTopTitle
-import io.candy.tick.ui.common.TopBarActionRow
 import io.candy.tick.ui.theme.CandyStroke
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -107,12 +101,9 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
 fun AddScreen(
-    onClose: (() -> Unit)? = null,
-    onOpenSettings: (() -> Unit)? = null,
-    reselectSignal: Int = 0,
+    onClose: () -> Unit,
     onOpenRepo: (RepoInfo, Boolean) -> Unit,
     onOpenDirectPreview: (String, String) -> Unit,
-    extraBottomPadding: Dp = 0.dp,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as CandyTickApp
@@ -138,68 +129,24 @@ fun AddScreen(
         keyboardController?.hide()
         onOpenRepo(info, info.githubId in state.subscribedIds)
     }
-    var lastHandledReselect by androidx.compose.runtime.saveable.rememberSaveable {
-        androidx.compose.runtime.mutableIntStateOf(reselectSignal)
-    }
-    androidx.compose.runtime.LaunchedEffect(reselectSignal) {
-        if (reselectSignal > lastHandledReselect) {
-            lastHandledReselect = reselectSignal
-            when {
-                resultsScroll != null -> resultsScroll.scrollToTop(animateScroll)
-                else -> discoverScroll?.scrollToTop(animateScroll)
-            }
-        }
-    }
 
     Scaffold(
         // 键盘弹出时整页收缩到 ime 上方：居中的 loading/引导不被键盘盖住
         modifier = Modifier.imePadding(),
         containerColor = Color.Transparent,
         topBar = {
-            val scrollToTopAction: () -> Unit = {
-                scope.launch {
-                    when {
-                        resultsScroll != null -> resultsScroll.scrollToTop(animateScroll)
-                        else -> discoverScroll?.scrollToTop(animateScroll)
-                    }
-                }
-            }
-            if (onClose != null) {
-                SecondaryScrollToTopBar(
-                    title = stringResource(R.string.add_repo),
-                    onBack = onClose,
-                    onTitleClick = scrollToTopAction,
-                )
-            } else {
-                val scheme = MiuixTheme.colorScheme
-                SmallTopAppBar(
-                    title = "",
-                    color = Color.Transparent,
-                    actions = {
-                        TopBarActionRow(minimum = if (onOpenSettings != null) 48.dp * 2 else 48.dp) {
-                            ScrollToTopTitle(
-                                text = stringResource(R.string.nav_tab_discover),
-                                modifier = Modifier.weight(1f),
-                                onClick = scrollToTopAction,
-                            )
-                            if (onOpenSettings != null) {
-                                PressIconButton(
-                                    onClick = onOpenSettings,
-                                    contentDescription = stringResource(R.string.settings_title),
-                                    containerColor = Color.Unspecified,
-                                    outlined = true,
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_settings),
-                                        contentDescription = null,
-                                        tint = scheme.onBackground,
-                                    )
-                                }
-                            }
+            SecondaryScrollToTopBar(
+                title = stringResource(R.string.add_repo),
+                onBack = onClose,
+                onTitleClick = {
+                    scope.launch {
+                        when {
+                            resultsScroll != null -> resultsScroll.scrollToTop(animateScroll)
+                            else -> discoverScroll?.scrollToTop(animateScroll)
                         }
-                    },
-                )
-            }
+                    }
+                },
+            )
         },
     ) { padding ->
         val bottomPad = padding.calculateBottomPadding()
@@ -272,7 +219,7 @@ fun AddScreen(
                         if (discoverScroll === releasing) discoverScroll = null
                     },
                     iconRevision = iconRevision,
-                    extraBottomPadding = extraBottomPadding + bottomPad,
+                    extraBottomPadding = bottomPad,
                     onClearInput = clearTextFieldAction(inputFocus) { vm.onInput("") },
                     onRetry = vm::submit,
                     onRetryDirect = vm::retryDirectMatch,

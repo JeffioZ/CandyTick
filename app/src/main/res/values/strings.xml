@@ -796,7 +796,6 @@
     <!-- Navigation & layout redesign -->
     <string name="nav_tab_repos">Repos</string>
     <string name="nav_tab_store">Stores</string>
-    <string name="nav_tab_discover">Discover</string>
     <string name="add_paste_action">Paste</string>
     <string name="add_clipboard_empty">Clipboard is empty</string>
     <string name="settings_sources_and_services">Sources &amp; services</string>

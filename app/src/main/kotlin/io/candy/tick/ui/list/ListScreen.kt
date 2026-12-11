@@ -358,7 +358,7 @@ fun ListScreen(
                     actions = {
                         val canCollapse = state.expanded.size >= 2 &&
                             state.items.count { it.repo.id in state.expanded } >= 2
-                        val minSlots = (if (embeddedInBottomNav) 3 else 5) + (if (canCollapse) 1 else 0)
+                        val minSlots = (if (embeddedInBottomNav) 4 else 5) + (if (canCollapse) 1 else 0)
                         TopBarActionRow(minimum = 48.dp * minSlots) {
                             Row(
                                 modifier = Modifier.weight(1f),
@@ -500,7 +500,7 @@ fun ListScreen(
                                     }
                                 }
                             }
-                            // 仅在独立模式显示顶栏「设置」与「添加」；接入底部四栏导航后分别由底栏「设置」「发现」承接
+                            // 仅在独立模式显示顶栏「设置」；接入底栏后「设置」由底栏承接，顶栏右上角保留「添加」作为发现/添加二级页入口
                             if (!embeddedInBottomNav) {
                                 io.candy.tick.ui.common.PressIconButton(
                                     onClick = { leaveHome(onOpenSettings) },
@@ -512,20 +512,22 @@ fun ListScreen(
                                         imageVector = ImageVector.vectorResource(R.drawable.ic_settings),
                                         contentDescription = null,
                                         tint = scheme.onBackground,
+                                        modifier = Modifier.size(24.dp),
                                     )
                                 }
-                                io.candy.tick.ui.common.PressIconButton(
-                                    onClick = { leaveHome(onAdd) },
-                                    contentDescription = stringResource(R.string.add_repo),
-                                    containerColor = Color.Unspecified,
-                                    outlined = true,
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_add),
-                                        contentDescription = null,
-                                        tint = scheme.primaryVariant,
-                                    )
-                                }
+                            }
+                            io.candy.tick.ui.common.PressIconButton(
+                                onClick = { leaveHome(onAdd) },
+                                contentDescription = stringResource(R.string.add_repo),
+                                containerColor = Color.Unspecified,
+                                outlined = true,
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_add),
+                                    contentDescription = null,
+                                    tint = scheme.primaryVariant,
+                                    modifier = Modifier.size(24.dp),
+                                )
                             }
                         }
                     },

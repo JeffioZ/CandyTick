@@ -35,10 +35,10 @@ CandyTick 是一款专注 Android 原生体验的**仓库版本追踪与多应�
 
 ## Capabilities and Constraints
 
-- **核心路由与导航结构（Navigation 3 `AppNavHost` + `HomeShellScreen`）：**
-  - `HomeShellScreen` 承载底部导航栏（订阅 / 商店 / 发现 / 设置）；当本机应用更新总开关关闭时，自动隐藏「商店」Tab 收敛为三栏。
-  - `RouteHome`（首页订阅列表 + 商店更新汇总入口 + 排序/多关键词搜索/置顶/滑删撤销）
-  - `RouteAdd`（URL/仓库名/关键词搜索 + 热门发现与随机推荐）
+- **核心路由与导航结构（`miuix-nav` `AppNavHost` + `HomeShellScreen`）：**
+  - `HomeShellScreen` 承载底部导航栏（订阅 / 商店 / 设置）；当本机应用更新总开关关闭时，自动隐藏「商店」Tab 收敛为两栏。
+  - `RouteHome`（首页订阅列表 + 右上角 `+` 添加/发现入口 + 排序/多关键词搜索/置顶/滑删撤销）
+  - `RouteAdd`（首页右上角 `+` 进入的二级页：URL/仓库名/关键词搜索 + 热门发现与随机推荐）
   - `RouteDetail` / `RoutePreview`（仓库详情与未订阅预览：README / Releases / Commits 三 Tab）
   - `RouteStoreUpdates`（多应用商店本机应用更新检查、搜索、分 Tab 管理与下载安装）
   - `RouteStoreSettings`（总开关、商店开关、优先级排序、系统应用扫描策略；六大 OEM 新装默认开启总开关与本机厂商商店，其他品牌默认关闭）

@@ -171,23 +171,12 @@ fun AppNavHost(
                 OpaquePage {
                     HomeShellScreen(
                         isTopRoute = backStack.lastOrNull() == RouteHome,
+                        onOpenAdd = { openFromHome(RouteAdd) },
                         onOpenDetail = { openFromHome(RouteDetail(it)) },
                         onOpenStoreSettings = { openFromHome(RouteStoreSettings) },
                         onOpenLicenses = { openFromHome(RouteOpenSourceLicenses) },
                         onOpenTokenSettings = onOpenTokenSettings,
                         onOpenImport = onOpenImport,
-                        onOpenRepoFromDiscover = { info, subscribed ->
-                            val next: AppRoute = if (subscribed) {
-                                RouteDetail(info.githubId)
-                            } else {
-                                app.container.repoRepository.putPreviewSeed(info)
-                                RoutePreview(owner = info.owner, repo = info.repo, repoId = info.githubId)
-                            }
-                            openFromHome(next)
-                        },
-                        onOpenDirectPreview = { owner, repo ->
-                            openFromHome(RoutePreview(owner = owner, repo = repo))
-                        },
                     )
                 }
             }
