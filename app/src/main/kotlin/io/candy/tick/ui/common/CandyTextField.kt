@@ -35,7 +35,8 @@ import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 全 App 输入框唯一来源：纯原生 Miuix 0.9.5 状态式 [TextField]（L2 `surfaceContainerHigh` 实底无描边，零自绘），
+ * 全 App 输入框唯一来源：原生 Miuix 0.9.5 状态式 [TextField]（L2 `surfaceContainerHigh` 实底无描边，零自绘）；
+ * 开启液态玻璃时，页面浮动搜索框与玻璃浮层内的输入框改用 [GlassTextField]（半透明填充），
  * 保留本地回声队列防快打/拼音上屏吞字、最大长度限制与密码遮罩。
  */
 @Composable
@@ -97,20 +98,32 @@ fun CandyTextField(
     }
     val scheme = MiuixTheme.colorScheme
     val glassEnabled = LocalGlassEffectEnabled.current
-    if (glassEnabled && glassBackdrop != null) {
+    // 官方：GlassTextField 即「玻璃面上的输入框」，仅换半透明填充色，不需 backdrop；
+    // 页面顶部浮动搜索框传 glassBackdrop 才额外叠 Modifier.glass，玻璃浮层内由 LocalGlassSheetSurface 触发
+    if (glassEnabled && (glassBackdrop != null || LocalGlassSheetSurface.current)) {
         GlassTextField(
             state = state,
             modifier = modifier
                 .fillMaxWidth()
-                .glass(
-                    backdrop = glassBackdrop,
-                    shape = GlassShape(CandyRadius.Control),
-                    stroke = GlassTopAppBarDefaults.buttonStroke(),
+                .then(
+                    if (glassBackdrop != null) {
+                        Modifier.glass(
+                            backdrop = glassBackdrop,
+                            shape = GlassShape(CandyRadius.Control),
+                            stroke = GlassTopAppBarDefaults.buttonStroke(),
+                        )
+                    } else Modifier,
                 ),
-            // 保留 GlassTextFieldDefaults 的半透明 tonal 填充，避免纯透明导致深浅背景下看不清输入框与文字
-            colors = GlassTextFieldDefaults.textFieldColors(
-                borderColor = scheme.primary,
-            ),
+            // GlassTextFieldDefaults 默认填充近乎透明（依赖外层 Modifier.glass 提供底）：
+            // 页面浮动搜索框有 Modifier.glass 垫底；玻璃浮层内没有，需显式给与浮层卡片同款的半透明填充，否则输入框会「隐形」
+            colors = if (glassBackdrop != null) {
+                GlassTextFieldDefaults.textFieldColors(borderColor = scheme.primary)
+            } else {
+                GlassTextFieldDefaults.textFieldColors(
+                    backgroundColor = sheetCardColor(),
+                    borderColor = scheme.primary,
+                )
+            },
             cornerRadius = CandyRadius.Control,
             label = label,
             insideMargin = insideMargin,

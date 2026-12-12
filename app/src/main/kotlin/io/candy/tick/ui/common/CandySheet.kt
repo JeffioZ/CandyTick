@@ -89,8 +89,11 @@ import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+/** 浮层内容当前是否渲染在玻璃面上（由 [CandyDialog] 的玻璃分支提供），供浮层内输入框切换为 GlassTextField */
+internal val LocalGlassSheetSurface = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /**
- * 浮层内部卡片统一实底色（DESIGN.md §2.2 & §6.5）：
+ * 浮层内部卡片统一底色（DESIGN.md §2.2 & §6.5；开启液态玻璃时改用 [GlassCardDefaults.color] 半透明填充）：
  * - 浅色模式 L3 浮层为纯白 `#FFFFFF`，内部卡片使用 L0 `#F4F6F9` 形成清晰明度差；
  * - 深色模式 L3 浮层为 `#252A34`，内部卡片使用 L1 `#171A20` 拉开清晰明度差、避免与浮层融边。
  */
@@ -473,7 +476,9 @@ internal fun CandyDialog(
                 onDismissFinished?.invoke()
             },
         ) {
-            bodyContent()
+            androidx.compose.runtime.CompositionLocalProvider(LocalGlassSheetSurface provides true) {
+                bodyContent()
+            }
         }
     } else {
         OverlayBottomSheet(

@@ -65,7 +65,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // ── 设置页弹窗与自身更新操作块（自 SettingsScreen 拆出）──
 
-/** 恢复默认设置确认弹窗：采用 Miuix 原生 OverlayDialog（L3 实底 + 冷墨遮罩），退场后再落盘避免主题/语言闪烁 */
+/** 恢复默认设置确认弹窗：采用 [io.candy.tick.ui.common.CandyConfirmDialog]（开启液态玻璃时为玻璃面，否则 L3 实底 + 冷墨遮罩），退场后再落盘避免主题/语言闪烁 */
 @Composable
 internal fun ResetDefaultsSheet(
     show: Boolean,
