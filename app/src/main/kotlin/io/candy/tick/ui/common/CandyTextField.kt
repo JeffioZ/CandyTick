@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.DpSize
 import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.LocalDarkTheme
 import io.candy.tick.ui.theme.LocalGlassEffectEnabled
 import kotlinx.coroutines.flow.first
 import top.yukonga.miuix.kmp.basic.TextField
@@ -114,12 +115,22 @@ fun CandyTextField(
                         )
                     } else Modifier,
                 ),
-            // GlassTextFieldDefaults 默认填充近乎透明（依赖外层 Modifier.glass 提供底）：
-            // 页面浮动搜索框有 Modifier.glass 垫底；玻璃浮层内没有，需显式给与浮层卡片同款的半透明填充，否则输入框会「隐形」
+            // GlassTextFieldDefaults 默认填充只是约 10% 的前景色淡调（依赖外层 Modifier.glass 的材质垫底）：
+            // 页面浮动搜索框有 Modifier.glass；玻璃浮层内没有，直接用默认值会「隐形」，故显式给与浮层卡片同款的半透明填充
             colors = if (glassBackdrop != null) {
-                GlassTextFieldDefaults.textFieldColors(borderColor = scheme.primary)
+                if (LocalDarkTheme.current) {
+                    // 深色下 Modifier.glass 的材质会把填充抬成发亮的中灰（真机截图实测）：
+                    // 用接近不透明的 L2 色盖住，与深色卡片同一亮度档
+                    GlassTextFieldDefaults.textFieldColors(
+                        backgroundColor = scheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                        borderColor = scheme.primary,
+                    )
+                } else {
+                    GlassTextFieldDefaults.textFieldColors(borderColor = scheme.primary)
+                }
             } else {
                 GlassTextFieldDefaults.textFieldColors(
+                    // 与浮层内卡片同一语义色（官方 GlassCard 填充）：同一浮层内只有一套「玻璃面上的填充」逻辑
                     backgroundColor = sheetCardColor(),
                     borderColor = scheme.primary,
                 )
