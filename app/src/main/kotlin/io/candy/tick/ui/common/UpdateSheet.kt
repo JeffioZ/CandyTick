@@ -53,12 +53,10 @@ import io.candy.tick.R
 import io.candy.tick.data.SelfUpdater
 import io.candy.tick.data.SourceError
 import io.candy.tick.ui.theme.CandyRadius
-import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.util.CountFormat
 import io.candy.tick.util.VersionCompare
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -338,8 +336,7 @@ fun UpdateSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(if (shortBody) Modifier else Modifier.height(bodyHeight))
-                        .squircleSurface(color = sheetCardColor(), cornerRadius = CandyRadius.Control)
-                        .squircleBorder(width = CandyStroke.Hairline, color = sheetCardBorderColor(), cornerRadius = CandyRadius.Control),
+                        .squircleSurface(color = sheetCardColor(), cornerRadius = CandyRadius.Control),
                 ) {
                     AnimatedContent(
                         targetState = renderedNotesSlot,
@@ -710,7 +707,6 @@ private fun UpdateVersionBanner(
         modifier = Modifier
             .fillMaxWidth()
             .squircleSurface(color = sheetCardColor(), cornerRadius = CandyRadius.Control)
-            .squircleBorder(width = CandyStroke.Hairline, color = sheetCardBorderColor(), cornerRadius = CandyRadius.Control)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,

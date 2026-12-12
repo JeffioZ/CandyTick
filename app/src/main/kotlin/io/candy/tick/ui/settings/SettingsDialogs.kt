@@ -59,8 +59,6 @@ import io.candy.tick.ui.theme.LocalDarkTheme
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.squircle.squircleBackground
-import top.yukonga.miuix.kmp.squircle.squircleBorder
-import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 // ── 设置页弹窗与自身更新操作块（自 SettingsScreen 拆出）──
@@ -409,40 +407,10 @@ internal fun CrashLogActionDialog(
 /** 崩溃日志底部次级清空按钮：中性底 + 低调警示色，不抢三列主操作风头 */
 @Composable
 private fun CrashLogClearButton(onClick: () -> Unit) {
-    val semantic = LocalCandySemanticColors.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .squircleSurface(color = io.candy.tick.ui.common.sheetCardColor(), cornerRadius = CandyRadius.Control)
-            .squircleBorder(
-                width = CandyStroke.Hairline,
-                color = io.candy.tick.ui.common.sheetCardBorderColor(),
-                cornerRadius = CandyRadius.Control,
-            )
-            .clickable(
-                interactionSource = null,
-                indication = androidx.compose.foundation.LocalIndication.current,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = ImageVector.vectorResource(R.drawable.ic_delete),
-            contentDescription = null,
-            tint = semantic.error,
-            modifier = Modifier.size(16.dp),
-        )
-        Text(
-            text = stringResource(R.string.crash_log_clear),
-            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold),
-            color = semantic.error,
-            maxLines = 1,
-        )
-    }
+    io.candy.tick.ui.common.SheetDestructiveAction(
+        text = stringResource(R.string.crash_log_clear),
+        onClick = onClick,
+    )
 }
 
 /**

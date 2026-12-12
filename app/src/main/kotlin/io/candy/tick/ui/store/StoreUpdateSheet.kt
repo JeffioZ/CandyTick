@@ -68,10 +68,10 @@ import io.candy.tick.ui.common.LinkText
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.SecondaryButton
+import io.candy.tick.ui.common.SheetDestructiveAction
 import io.candy.tick.ui.common.downloadActionTransition
 import io.candy.tick.ui.common.longPressCopy
 import io.candy.tick.ui.common.rememberMotionEnabled
-import io.candy.tick.ui.common.sheetCardBorderColor
 import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.theme.CandyRadius
@@ -80,7 +80,6 @@ import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.util.CountFormat
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -359,49 +358,17 @@ internal fun DeleteDownloadedApkButton(
     onClick: () -> Unit,
     label: String? = null,
 ) {
-    val semantic = LocalCandySemanticColors.current
     val text = label ?: if (bytes > 0L) {
         stringResource(R.string.store_delete_apk_size, CountFormat.formatBytes(bytes))
     } else {
         stringResource(R.string.store_delete_apk)
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .squircleSurface(color = sheetCardColor(), cornerRadius = CandyRadius.Control)
-            .squircleBorder(
-                width = CandyStroke.Hairline,
-                color = sheetCardBorderColor(),
-                cornerRadius = CandyRadius.Control,
-            )
-            .clickable(
-                interactionSource = null,
-                indication = LocalIndication.current,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = ImageVector.vectorResource(R.drawable.ic_delete),
-            contentDescription = null,
-            tint = semantic.error,
-            modifier = Modifier.size(16.dp),
-        )
-        Text(
-            text = text,
-            style = MiuixTheme.textStyles.body2.copy(
-                fontWeight = FontWeight.SemiBold,
-                fontFeatureSettings = "tnum",
-            ),
-            color = semantic.error,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    SheetDestructiveAction(
+        text = text,
+        onClick = onClick,
+        maxLines = 2,
+        tabularNumbers = true,
+    )
 }
 
 @Composable

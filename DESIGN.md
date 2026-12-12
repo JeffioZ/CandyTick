@@ -1,9 +1,9 @@
 # CandyTick Design System Specification (`DESIGN.md`)
 
 > **版本状态：** 现行设计系统基线（`main` 分支）  
-> **目标平台：** Android 原生（API 29–37，Jetpack Compose + Navigation 3 + `miuix-ui / miuix-preference 0.9.5-rc06`）  
+> **目标平台：** Android 原生（API 29–37，Jetpack Compose + miuix-nav + `miuix-ui / miuix-preference / miuix-glass 0.9.5-rc06`）  
 > **设计模式：** `Operate`（列表/追踪/更新/设置）+ `Read`（README/发布说明/提交记录）  
-> **目标风格：** **克制的原生工具风格（Restrained Precision Native Utility）** — 充足留白、清晰的实底色阶层级、0.5dp 极细描边、轻量阴影与等宽数字排版。
+> **目标风格：** **克制的原生工具风格（Restrained Precision Native Utility）** — 充足留白、清晰的实底色阶层级、0.5dp 极细描边、轻量阴影与等宽数字排版；Android 13+ 可选液态玻璃增强（见 §1.2），关闭或低版本回到实底体系。
 
 ---
 
@@ -11,21 +11,26 @@
 
 ### 1.1 产品定位与扩展边界
 CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应用商店更新聚合工具，具备持续迭代与多源扩展定位。所有 UI 改版必须尊重以下架构边界，**严禁将扩展入口或状态逻辑写死/删减**：
-- **路由与大屏容器（`AppNavHost`）：** 完整保留 8 条 Navigation 3 路由（`RouteHome`、`RouteAdd`、`RouteDetail`、`RoutePreview`、`RouteStoreUpdates`、`RouteStoreSettings`、`RouteSettings`、`RouteOpenSourceLicenses`），维持全局 640dp 内容列居中策略，保证手机、折叠屏与平板自动获得舒适行长。
+- **路由与大屏容器（`AppNavHost`）：** 完整保留 8 条 miuix-nav 路由（`RouteHome`、`RouteAdd`、`RouteDetail`、`RoutePreview`、`RouteStoreUpdates`、`RouteStoreSettings`、`RouteSettings`、`RouteOpenSourceLicenses`），维持全局 640dp 内容列居中策略，保证手机、折叠屏与平板自动获得舒适行长。
 - **多源扩展槽位：** 保留 `SourceProvider`（`provider` 字段）与 `StoreCatalog`（13 家应用商店协议与优先级配置）的 UI 展示与筛选扩展能力。
 - **核心交互能力：** 保留中英文热切换（不重建 Activity）、三档桌面图标切换、首页五种排序/置顶/内联搜索/滑删撤销、详情三 Tab（README/Releases/Commits）及 DOM 流式翻译、全局自更新浮层（`UpdateSheet`）与顶层反馈宿主（`FeedbackHost`）。
 
-### 1.2 WebView 与全应用统一实底体系（铁律）
-1. **硬件加速 WebView 不可替换：** 详情页 README Tab **必须保留硬件加速 `WebView`**（`ReadmeWebView` 跨 Tab 复用与高度缓存机制），以保障长文档、GFM 表格与重度 HTML 混排的渲染质量与内存安全；**严禁**切换软件渲染（防止爆内存/白屏），**严禁**替换为原生 Markdown 库。
-2. **全应用停用实时模糊与液态玻璃采样：** 由于 Chromium 硬件合成层与 `miuix-blur` 的 `LayerBackdrop`（离屏 `GraphicsLayer` 采样）存在底层冲突，且全应用以一致的视觉层级为优先，在应用层与主题/容器配置中**统一停用实时渐进模糊与液态玻璃**：
-   - 不再挂载根级或页级 `rememberLayerBackdrop` / `Modifier.layerBackdrop`。
-   - 不再使用 `miuix-glass` 的 `GlassBottomSheet`、`GlassTopAppBar` 或 `Modifier.drawBackdrop` / `progressiveBlur` / `blur`。
-   - 不做 PixelCopy 快照等脆弱补丁。
-   - 所有页面顶栏、内容卡片、底部弹层、对话框与提示胶囊，在 API 29–37 与全路由（含 README WebView 页）均采用**统一的实底表面体系**。
+### 1.2 渲染与表面体系（铁律）
+1. **README / 发布说明由原生 Compose Markdown 渲染器渲染，不再使用 WebView：** 相关缓存、过滚与翻译逻辑按原生列表处理，不再有 WebView 跨 Tab 复用与硬件加速约束。
+2. **液态玻璃是可选增强（设置 → 外观，默认开启，仅 API 33+ 生效）：** 由 `isRuntimeShaderSupported()` 判定，关闭或不支持时一律回到下面第 3 条的实底体系，不创建离屏图层：
+   - 根内容挂 `LocalRootBackdrop`（供浮层、确认框、Toast 采样），页面级顶栏/页签/搜索框用 `rememberOptionalGlassBackdrop` + `captureGlassBackdrop`；**禁止**在 `captureGlassBackdrop` 内部放采样同一 backdrop 的组件（循环采样会变成纯透明块）。
+   - **适用面：** 顶栏（`GlassTopAppBar`）、底栏与侧栏、分段页签、业务浮层（`GlassBottomSheet`）、确认框（`GlassDialog`）、设置下拉（`GlassDropdownPreference`）、页面浮动搜索框与 Toast。
+   - **不适用面（保持实底）：** 列表卡片、状态页、README 文档卡、骨架屏、设置里的 Switch / Arrow 行与下拉刷新头——miuix-glass 无对应版本，或位于不透明页面上没有玻璃意义。
+   - 实底回退：所有页面顶栏、内容卡片、底部弹层、对话框与提示胶囊在关闭玻璃或 API 29–32 时均采用**统一的实底表面体系**。
 3. **实底质感三要素：**
    - **Surface 色阶层级（Tonal Hierarchy）：** 通过 4 级低饱和中性实底区分画布、卡片、抬升区与浮层，而非依靠透明度或模糊。
    - **极细描边（Hairline Stroke）：** 以 `0.5dp` 低对比度边框界定卡片、输入框与浮层边界，替代厚重投影。
    - **轻阴影（Whispered Elevation）：** 仅用于 L3 浮动覆盖层（提示胶囊、弹出菜单、浮层上沿），浅色用低透明冷灰影、深色靠亮度阶梯与极细顶缘微亮边区分。
+4. **玻璃浮层内部规则：**
+   - 卡片统一走 `SheetCard`，开玻璃时底色为 `sheetCardColor()`（`GlassCardDefaults.color()` 的半透明填充），**不加描边**；描边只属于「按钮」（如 `SheetDestructiveAction`）与胶囊，用来界定半透明面上的可点击范围。
+   - 浮层内输入框用 `GlassTextField` + 同款半透明填充（由 `LocalGlassSheetSurface` 触发），**不再叠 `Modifier.glass`**；页面浮动搜索框才叠 `Modifier.glass`。
+   - 浮层内选中行、分隔线、危险操作色分别取 `sheetSelectedRowColor()`、`sheetDividerColor()` 与语义 `error`，不在页面内另写。
+   - 半透明表面上的文字对比度必须在深色、浅色与复杂背景三种情况下人工验收，不依赖默认值。
 
 ---
 
@@ -48,6 +53,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 > **层级规则：**
 > - 浅色模式下，L0 (`#F4F6F9`) 与 L1 (`#FFFFFF`) 靠明显明度差分离；L3 浮层在白底上叠加 `0.5dp` 极细描边与轻阴影，确保压在 L1 卡片上时轮廓清晰不融边。
 > - 深色模式下，L0 → L1 → L2 → L3 严格按明度递增（`#0F1115` → `#171A20` → `#20242D` → `#252A34`），符合「越高越亮」的深色材质物理规律。
+> - 开启液态玻璃时，L3 浮层与浮层内卡片改为半透明玻璃面，层级由玻璃材质与 `GlassCard` 填充表达；本表的实底色阶是关闭玻璃或 API < 33 时的回退基准，二者都要在深浅色下验收。
 
 ### 2.3 品牌色、辅助色、文字色、描边与语义色
 
@@ -182,9 +188,9 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
    - 返回：严格镜像（顶页滑出右侧，下层页从 `-25% → 0` 归位）。
    - **预测性返回（`predictivePopTransitionSpec`）：** 强制使用 `LinearEasing` 逐帧跟手，确保位移与手指严格 1:1 对应。
 2. **弹窗与底部抽屉：**
-   - 使用 `miuix-ui` `OverlayBottomSheet` / `OverlayDialog` 原生 `SheetMotion` / `DialogMotion`，实底滑入/微缩放 + 遮罩平滑淡入，不触发任何离屏模糊计算。
+   - 开玻璃时使用 `GlassBottomSheet` / `GlassDialog` 的原生入场动效与模糊面（采样根 backdrop）；关玻璃或 API < 33 回退 `OverlayBottomSheet` 原生 `SheetMotion`，实底滑入/微缩放 + 遮罩平滑淡入，不触发离屏模糊计算。
 3. **Tab 与状态切换：**
-   - 详情页与商店更新页的 `HorizontalPager` 与分段 Tab 双向联动；点击 Tab 跨多页跳转时走平滑短距切换，切换瞬间不销毁已加载的 `ReadmeWebView`。
+   - 详情页与商店更新页的 `HorizontalPager` 与分段 Tab 双向联动；点击 Tab 跨多页跳转时走平滑短距切换，切换瞬间不销毁已加载的 README 内容。
 4. **列表交互：**
    - 列表排序/同步重排采用无回弹弹簧（`dampingRatio = 1f`, `stiffness = 260f`）。
    - 右滑删除（36% 阈值或明确快甩，配 7s 可撤销提示胶囊）、左滑置顶/取消置顶（28% 阈值 + 橡皮筋阻尼限幅）：前置方向锁不吞纵向滚动，支持反悔急拉取消，带明确阈值触觉反馈与图标旁短文字标签渐显。
@@ -220,6 +226,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 
 ### 6.4 触控热区、间距网格与圆角体系
 - **间距基准：** 严格使用 `4dp` 基准网格（页面左右边距 `16dp`、卡片间距 `10dp–12dp`、仓库/商店/添加预览卡片内边距统一 `horizontal = 16dp, top/vertical = 12dp`、区块间距 `20dp–24dp`）；首页与详情页统一采用 `48dp`（圆角 `12dp`）仓库头像，`RepoIdentityHeader` 右侧列统一 `spacedBy(6.dp)`，全站微状态胶囊统一 `vertical = 2dp`（`20dp` 等高体系）；四套视觉选择器弹层采用 `14dp` 内圆角 + `5dp` 边距 = `19dp` 外圆角同心几何。
+- **浮层内部间距角色（按关系定，不定单一值）：** 同一组内相邻元素（说明文字与输入框、按钮与按钮）`10dp`；不同组之间（卡片与卡片、卡片与操作区）`12dp`；可点击目标之间不少于 `8dp`。隐藏态的可折叠子项不得留在带 `spacedBy` 的列里（会多出一份间距），需和相邻元素包在同一组里。
 - **圆角体系：**
   - 大容器/底部弹层顶角：`20dp`
   - 常规卡片（`Card`）/ 对话框：`16dp`
@@ -234,13 +241,13 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 | 维度 | 允许且优先使用的 `miuix 0.9.5-rc06` 真实 API | 禁用 / 规避项与工程注意事项 |
 | :--- | :--- | :--- |
 | **主题入口与反馈** | `MiuixTheme(controller: ThemeController, textStyles, content)`；`ColorSchemeMode`（含 `MonetSystem/Light/Dark`）；全局 `LocalIndication` 统一使用 `MiuixIndication` | 静态 `MiuixTheme(colors = ...)` 不会自动同步 `LocalContentColor`，在 `CandyTickTheme` 中统一补齐 |
-| **页面脚手架与顶栏** | `Scaffold`、`SmallTopAppBar`、`TopAppBar`、`MiuixScrollBehavior`、`rememberTopAppBarState` | **禁用 `GlassTopAppBar` 与 `topBarProgressiveBlur`**；全应用顶栏统一为 **L0 实底不变色 + 20dp `topEdgeFeather` 顶缘渐隐羽化** |
+| **页面脚手架与顶栏** | `Scaffold`、`SmallTopAppBar`、`TopAppBar`、`GlassTopAppBar`、`MiuixScrollBehavior`、`rememberTopAppBarState` | 开启玻璃时用 `GlassTopAppBar`（带渐进模糊，此时不再叠 `topEdgeFeather`）；关闭或 API < 33 回退 **L0 实底不变色 + 20dp `topEdgeFeather` 顶缘渐隐羽化** |
 | **卡片与表面** | 纯原生 `Card(colors = CardDefaults.defaultColors(...), cornerRadius = 16.dp)`、`HorizontalDivider`、`SmallTitle` | 去掉自绘卡片描边与自研 `CardPressIndication`，靠 L0/L1 实底色阶、Squircle 曲率与全局 `MiuixIndication` 建立层次；含嵌套子按钮的卡片走 Main-pass `clickable` 避免子按钮与父卡片双响 |
-| **浮层与弹窗** | `OverlayBottomSheet`、`OverlayListPopup` | **禁用 `GlassBottomSheet`、`OverlayDialog` 与 `LayerBackdrop`**；全应用所有浮层（确认、提醒、排序/筛选、快捷操作、选择器、表单、更新详情与协议正文）统一收口到基于原生 `OverlayBottomSheet` 的 `CandyDialog`（贴底贴边、20dp 顶圆角、L3 实底 + 冷墨遮罩 + 原生无描边 `SheetCard`/`Card` + `BasicComponent`/`TextButton`） |
-| **输入与设置生态** | 状态式 `TextField`（L2 `surfaceContainerHigh` 实底无描边）、`SwitchPreference`、`ArrowPreference`、`OverlayDropdownPreference`、`OverlaySpinnerPreference`、`RadioButtonPreference`、`CheckboxPreference` | 保留 `CandyTextField` 层的本地回声队列（防快打/拼音吞字）与最大长度/密码遮罩；设置项前置图标采用原生 `startAction`（20dp 线框图标 + 12dp 图文距），去掉自绘方形 `IconChip`；全应用设置单选（语言、深浅模式、桌面图标、同步频率、流量下载策略、F-Droid 镜像源）统一采用无图标 `OverlaySpinnerPreference` 原生下拉菜单 |
-| **导航与页签** | `NavigationBar` / `NavigationRail` + `Badge`、`TabRowWithContour` | `HomeShellScreen` 在 `<600dp` 用原生 `NavigationBar`、`≥600dp` 自动切换原生 `NavigationRail`（统一无底块、主色高亮、钴蓝 `Badge`、无矩形按压色块）；详情/商店/发现三处分段页签统一使用原生 `TabRowWithContour`（48dp 高 + L2/L1-L3 色阶），详情未读采用贴字右上肩原生 6dp `Badge()` |
+| **浮层与弹窗** | `GlassBottomSheet`、`GlassDialog`（回退 `OverlayBottomSheet`）、`OverlayListPopup` | 业务浮层统一走 `CandyDialog`、短确认框统一走 `CandyConfirmDialog`，**禁止业务代码直接调用 `GlassBottomSheet` / `OverlayBottomSheet` / `OverlayDialog`**；全应用所有浮层（确认、提醒、排序/筛选、快捷操作、选择器、表单、更新详情与协议正文）统一收口到基于原生 `OverlayBottomSheet` 的 `CandyDialog`（贴底贴边、20dp 顶圆角；开玻璃时为玻璃面 + 半透明无描边 `SheetCard`，关玻璃时为 L3 实底 + 冷墨遮罩 + 原生无描边 `SheetCard`/`Card`；内容用 `BasicComponent`/`TextButton`，危险次级操作用 `SheetDestructiveAction`） |
+| **输入与设置生态** | 状态式 `TextField`（L2 `surfaceContainerHigh` 实底无描边）、`SwitchPreference`、`ArrowPreference`、`OverlayDropdownPreference`、`OverlaySpinnerPreference`、`RadioButtonPreference`、`CheckboxPreference` | 输入框统一走 `CandyTextField`：开玻璃时，页面浮动搜索框用 `GlassTextField` + `Modifier.glass`，浮层内输入框用仅带半透明填充的 `GlassTextField`。保留 `CandyTextField` 层的本地回声队列（防快打/拼音吞字）与最大长度/密码遮罩；设置项前置图标采用原生 `startAction`（20dp 线框图标 + 12dp 图文距），去掉自绘方形 `IconChip`；全应用设置单选（语言、深浅模式、桌面图标、同步频率、流量下载策略、F-Droid 镜像源）统一经 `CandyDropdownRow`：开玻璃时为 `GlassDropdownPreference`，否则为无图标 `OverlaySpinnerPreference` 原生下拉菜单 |
+| **导航与页签** | `NavigationBar` / `NavigationRail` + `Badge`、`TabRowWithContour` | 开玻璃时用 `GlassNavigationBar` / `GlassNavigationRail` 与 `GlassSegmentedTabRow`；以下为关玻璃的回退形态：`HomeShellScreen` 在 `<600dp` 用原生 `NavigationBar`、`≥600dp` 自动切换原生 `NavigationRail`（统一无底块、主色高亮、钴蓝 `Badge`、无矩形按压色块）；详情/商店/发现三处分段页签统一使用原生 `TabRowWithContour`（48dp 高 + L2/L1-L3 色阶），详情未读采用贴字右上肩原生 6dp `Badge()` |
 | **列表物理与反馈** | `overScrollVertical`、`scrollEndHaptic`、`Button`、`TextButton`、`IconButton(48dp)`、`PullToRefresh`、`LinearProgressIndicator`、`verticalScrollBar` | 长列表统一挂 `.overScrollVertical(isEnabled = { motionEnabled })` + `.scrollEndHaptic()`（详情页 README WebView 页签自动跳过过滚）；轻量加载保留自有 2×2 四点 `LoadingDots`；`FeedbackHost` 保留现有独立实现 |
-| **依赖状态** | 仅保留 `miuix-ui`、`miuix-preference` 与 `miuix-nav` | 已移除 `miuix-glass` / `miuix-blur`、`androidx.navigation3` 及 `tools:overrideLibrary` |
+| **依赖状态** | `miuix-ui`、`miuix-preference`、`miuix-nav`、`miuix-material`、`miuix-blur`、`miuix-glass` | `miuix-blur` 声明 minSdk 33，通过 `tools:overrideLibrary` 兼容应用 minSdk 29，运行时以 `isRuntimeShaderSupported()` 保护；已移除 `androidx.navigation3` |
 
 ---
 

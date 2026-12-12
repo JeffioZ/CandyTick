@@ -13,6 +13,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -87,6 +88,8 @@ import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 浮层内容当前是否渲染在玻璃面上（由 [CandyDialog] 的玻璃分支提供），供浮层内输入框切换为 GlassTextField */
@@ -136,6 +139,60 @@ internal fun SheetCard(
         colors = CardDefaults.defaultColors(color = backgroundColor),
         content = content,
     )
+}
+
+/**
+ * 浮层内「危险次级操作」按钮（删除安装包、清空崩溃日志等）：中性底 + 细描边 + 警示色图标与文字，
+ * 层级低于 [PrimaryButton] / [SecondaryButton]，不抢主操作风头。描边保留是因为它是按钮而非卡片，
+ * 半透明玻璃面上需要边缘来界定可点击范围。
+ */
+@Composable
+internal fun SheetDestructiveAction(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    @androidx.annotation.DrawableRes iconRes: Int = R.drawable.ic_delete,
+    maxLines: Int = 1,
+    tabularNumbers: Boolean = false,
+) {
+    val semantic = io.candy.tick.ui.theme.LocalCandySemanticColors.current
+    androidx.compose.foundation.layout.Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .squircleSurface(color = sheetCardColor(), cornerRadius = CandyRadius.Control)
+            .squircleBorder(
+                width = CandyStroke.Hairline,
+                color = sheetCardBorderColor(),
+                cornerRadius = CandyRadius.Control,
+            )
+            .clickable(
+                interactionSource = null,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp, androidx.compose.ui.Alignment.CenterHorizontally),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = ImageVector.vectorResource(iconRes),
+            contentDescription = null,
+            tint = semantic.error,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.body2.copy(
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                fontFeatureSettings = if (tabularNumbers) "tnum" else null,
+            ),
+            color = semantic.error,
+            maxLines = maxLines,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+    }
 }
 
 /**

@@ -320,7 +320,7 @@ private fun LicenseDetailSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.72f),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             io.candy.tick.ui.common.SheetCard(
                 modifier = Modifier.weight(1f, fill = false),
