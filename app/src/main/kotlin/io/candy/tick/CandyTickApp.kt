@@ -61,6 +61,11 @@ class CandyTickApp : Application() {
             defaultHandler?.uncaughtException(thread, throwable)
         }
         container = AppContainer(this, isAppVisible = { visible.value }, isAppResumed = resumed)
+        // 上次进程退出原因（Android 11+）：Java 异常之外的原生崩溃 / 被系统杀掉不会进 crash.log，
+        // 这里把系统记录的退出原因落到 exit.log，便于无 adb 时排查「闪退但没有日志」
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            container.appScope.launch(Dispatchers.IO) { runQuietly { recordProcessExitReasons(crashDir) } }
+        }
         // 状态文件损坏重置：向用户明说，而不是表现为「订阅悄悄变空」
         container.appScope.launch {
             container.appStateStore.corruptResetNotices.collect {
@@ -240,10 +245,9 @@ class CandyTickApp : Application() {
         val nightMode = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
         if (nightMode != lastNightMode) {
             lastNightMode = nightMode
-            // 进程仍在后台存活时，系统切换深浅模式可立即同步「跟随系统」桌面图标别名
-            if (!visible.value && ::container.isInitialized) {
-                syncLauncherIcon()
-            }
+            // 不在后台即时切换桌面图标别名：部分 ROM（如 OriginOS）会在桌面入口别名变化时强杀应用进程，
+            // 导致后台切深浅色后回到应用变成冷启动（表现为闪退并回到首页）。
+            // 「跟随系统」图标改为下次使用后退到后台时（onActivityStopped → syncLauncherIcon）再同步。
         }
     }
 
@@ -274,6 +278,40 @@ class CandyTickApp : Application() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         io.candy.tick.ui.common.trimAppIconCache(level)
+    }
+
+    /** 把系统记录的最近 5 次进程退出原因写入 exit.log（每次启动覆盖，仅作排障参考） */
+    @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.R)
+    private fun recordProcessExitReasons(dir: java.io.File) {
+        val am = getSystemService(android.app.ActivityManager::class.java) ?: return
+        val infos = am.getHistoricalProcessExitReasons(packageName, 0, 5)
+        if (infos.isEmpty()) return
+        val fmt = java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME
+        val zone = java.time.ZoneId.systemDefault()
+        val text = buildString {
+            infos.forEach { info ->
+                val reason = when (info.reason) {
+                    android.app.ApplicationExitInfo.REASON_CRASH -> "CRASH"
+                    android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "CRASH_NATIVE"
+                    android.app.ApplicationExitInfo.REASON_ANR -> "ANR"
+                    android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "LOW_MEMORY"
+                    android.app.ApplicationExitInfo.REASON_SIGNALED -> "SIGNALED"
+                    android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "INIT_FAILURE"
+                    android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "EXCESSIVE_RESOURCE_USAGE"
+                    android.app.ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "PERMISSION_CHANGE"
+                    android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "USER_REQUESTED"
+                    android.app.ApplicationExitInfo.REASON_USER_STOPPED -> "USER_STOPPED"
+                    android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "DEPENDENCY_DIED"
+                    android.app.ApplicationExitInfo.REASON_EXIT_SELF -> "EXIT_SELF"
+                    else -> "OTHER(${info.reason})"
+                }
+                appendLine("Time: ${java.time.Instant.ofEpochMilli(info.timestamp).atZone(zone).format(fmt)}")
+                appendLine("Reason: $reason  status=${info.status}  importance=${info.importance}")
+                appendLine("Description: ${info.description}")
+                appendLine()
+            }
+        }
+        java.io.File(dir, "exit.log").writeText(text)
     }
 
 }
