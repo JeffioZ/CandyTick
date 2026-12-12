@@ -20,13 +20,18 @@ import io.candy.tick.data.model.SyncFrequency
 import io.candy.tick.ui.theme.CandyCard
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
+import io.candy.tick.ui.theme.LocalGlassEffectEnabled
+import io.candy.tick.ui.theme.LocalRootBackdrop
 import io.candy.tick.ui.theme.MonoTokenStyle
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.OverlaySpinnerPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -35,6 +40,42 @@ private val RowIconSize = 20.dp
 
 /** 设置项前置图标语义色：默认 onSurfaceContainer，主入口用 primaryVariant，警示类用 warning。 */
 internal enum class SettingIconTone { NEUTRAL, ACCENT, WARNING }
+
+/** 设置项下拉选择行：开启液态玻璃时弹出 [GlassDropdownPreference]，关闭时回退 [OverlaySpinnerPreference]。 */
+@Composable
+internal fun CandyDropdownRow(
+    title: String,
+    items: List<DropdownItem>,
+    selectedIndex: Int,
+    onSelectedIndexChange: (Int) -> Unit,
+    icon: ImageVector? = null,
+    insideMargin: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+) {
+    val startSlot: (@Composable () -> Unit)? = icon?.let {
+        { PrefLeadingIcon(icon = it) }
+    }
+    val rootBackdrop = LocalRootBackdrop.current
+    if (LocalGlassEffectEnabled.current && rootBackdrop != null) {
+        GlassDropdownPreference(
+            title = title,
+            items = items.map { it.text },
+            selectedIndex = selectedIndex,
+            onSelectedIndexChange = onSelectedIndexChange,
+            backdrop = rootBackdrop,
+            startAction = startSlot,
+            insideMargin = insideMargin,
+        )
+    } else {
+        OverlaySpinnerPreference(
+            title = title,
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelectedIndexChange = onSelectedIndexChange,
+            startAction = startSlot,
+            insideMargin = insideMargin,
+        )
+    }
+}
 
 @Composable
 internal fun SettingsGroup(

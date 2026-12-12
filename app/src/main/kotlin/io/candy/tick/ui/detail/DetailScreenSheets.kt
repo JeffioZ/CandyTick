@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.rememberExternalUriHandler
+import io.candy.tick.ui.common.TopBarIconButton
 import io.candy.tick.ui.common.PressIconButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -161,13 +162,12 @@ internal fun TranslateTopBarButton(
             pulseAlpha.snapTo(1f)
         }
     }
-    PressIconButton(
+    TopBarIconButton(
         onClick = onClick,
         contentDescription = stringResource(
             if (translateEnabled) R.string.detail_show_original else R.string.detail_translate,
         ),
         containerColor = translateBg,
-        outlined = true,
     ) {
         Icon(
             imageVector = ImageVector.vectorResource(R.drawable.ic_translate),

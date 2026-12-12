@@ -93,6 +93,8 @@ import io.candy.tick.ui.settings.SwitchRow
 import io.candy.tick.ui.theme.CandyCard
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandySpacing
+import io.candy.tick.ui.theme.captureGlassBackdrop
+import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -224,20 +226,18 @@ fun StoreSettingsScreen(
         }
     }
 
+    val topBackdrop = rememberOptionalGlassBackdrop()
+
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(scheme.background),
-            ) {
-                SecondaryScrollToTopBar(
-                    title = stringResource(R.string.store_settings_title),
-                    onBack = onBack,
-                    onTitleClick = { scope.launch { listState.scrollToTop(motionEnabled) } },
-                )
-            }
+            SecondaryScrollToTopBar(
+                title = stringResource(R.string.store_settings_title),
+                onBack = onBack,
+                onTitleClick = { scope.launch { listState.scrollToTop(motionEnabled) } },
+                backdrop = topBackdrop,
+                isContentScrolled = listState.canScrollBackward,
+            )
         },
     ) { padding ->
         LazyColumn(
@@ -251,6 +251,8 @@ fun StoreSettingsScreen(
             ),
             modifier = Modifier
                 .fillMaxSize()
+                .captureGlassBackdrop(topBackdrop)
+                .background(scheme.background)
                 .overScrollVertical(isEnabled = { motionEnabled })
                 .scrollEndHaptic()
                 .candyScrollBar(
@@ -260,9 +262,15 @@ fun StoreSettingsScreen(
                         bottom = padding.calculateBottomPadding() + 32.dp,
                     ),
                 )
-                .topEdgeFeather(
-                    progress = { topFeatherProgress(listState) },
-                    topOffset = padding.calculateTopPadding(),
+                .then(
+                    if (topBackdrop == null) {
+                        Modifier.topEdgeFeather(
+                            progress = { topFeatherProgress(listState) },
+                            topOffset = padding.calculateTopPadding(),
+                        )
+                    } else {
+                        Modifier
+                    },
                 ),
         ) {
             item(key = "master_toggle") {
@@ -427,22 +435,17 @@ fun StoreSettingsScreen(
                                             summary = stringResource(descRes),
                                         )
                                     }
-                                    top.yukonga.miuix.kmp.preference.OverlaySpinnerPreference(
+                                    io.candy.tick.ui.settings.CandyDropdownRow(
                                         title = stringResource(R.string.store_fdroid_mirror_title),
                                         items = mirrorItems,
                                         selectedIndex = mirrors.indexOfFirst { it.first == prefs.fdroidMirror }.coerceAtLeast(0),
                                         onSelectedIndexChange = { idx ->
-                                            val picked = mirrors.getOrNull(idx)?.first ?: return@OverlaySpinnerPreference
+                                            val picked = mirrors.getOrNull(idx)?.first ?: return@CandyDropdownRow
                                             updateCheckScope { st ->
                                                 st.copy(settings = st.settings.copy(storePrefs = st.settings.storePrefs.copy(fdroidMirror = picked)))
                                             }
                                         },
-                                        startAction = {
-                                            io.candy.tick.ui.settings.PrefLeadingIcon(
-                                                icon = ImageVector.vectorResource(R.drawable.ic_globe),
-                                            )
-                                        },
-                                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                        icon = ImageVector.vectorResource(R.drawable.ic_globe),
                                     )
                                 }
                             }
@@ -501,17 +504,17 @@ fun StoreSettingsScreen(
         },
     )
 
-    io.candy.tick.ui.common.CandyDialog(
+    io.candy.tick.ui.common.CandyConfirmDialog(
         show = showPrivacySheet,
         title = stringResource(R.string.store_settings_data_note_title),
         summary = stringResource(R.string.store_settings_privacy_note),
         onDismissRequest = { showPrivacySheet = false },
     ) {
-        top.yukonga.miuix.kmp.basic.TextButton(
+        io.candy.tick.ui.common.CandyConfirmButton(
             text = stringResource(R.string.action_got_it),
             onClick = { showPrivacySheet = false },
             modifier = Modifier.fillMaxWidth(),
-            colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary(),
+            role = top.yukonga.miuix.kmp.glass.GlassDialogButtonRole.Primary,
         )
     }
 

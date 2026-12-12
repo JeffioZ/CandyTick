@@ -135,6 +135,10 @@ class SettingsViewModel(
         mutateSettings { it.copy(dynamicColor = enabled) }
     }
 
+    fun setGlassEffect(enabled: Boolean) {
+        mutateSettings { it.copy(glassEffect = enabled) }
+    }
+
     fun setAppIconMode(mode: AppIconMode) {
         io.candy.tick.util.AppIconManager.schedule(mode)
         mutateSettings { it.copy(appIconMode = mode) }

@@ -41,7 +41,7 @@
     <string name="sort_name">Repository name</string>
     <string name="sort_updatable">Available updates</string>
     <string name="sort_added">Date added</string>
-    <string name="sort_direction_hint">Tap the selected option to reverse the order</string>
+    <string name="sort_direction_hint">Tap selected option again to reverse</string>
     <string name="sort_ascending">Ascending</string>
     <string name="sort_descending">Descending</string>
     <string name="sort_use_ascending">Sort in ascending order</string>
@@ -54,7 +54,7 @@
     <string name="sort_status_inactive">Archived first, then oldest pushes</string>
     <string name="sort_name_az">A to Z by display name</string>
     <string name="sort_name_za">Z to A by display name</string>
-    <string name="sort_no_updates">By recent activity when no updates are found</string>
+    <string name="sort_no_updates">By recent activity when no updates exist</string>
     <plurals name="sort_updates_first">
         <item quantity="one">%1$d available update first, then by recent activity</item>
         <item quantity="other">%1$d available updates first, then by recent activity</item>
@@ -364,6 +364,8 @@
     <string name="settings_theme_mode">Theme</string>
     <string name="settings_dynamic_color">Dynamic color</string>
     <string name="settings_dynamic_color_summary">Match colors to your wallpaper</string>
+    <string name="settings_glass_effect">Liquid glass effect</string>
+    <string name="settings_glass_effect_summary">Real-time blur and glass look</string>
     <string name="settings_sync_and_notify">Sync &amp; notifications</string>
     <string name="settings_sync_frequency">Sync frequency</string>
     <string name="settings_sync_wifi_only">Pause auto-sync on mobile data</string>
@@ -400,7 +402,7 @@
     <string name="settings_perm_install_unknown">App installation permission</string>
     <string name="settings_perm_install_summary">Allow installing unknown apps</string>
     <string name="settings_perm_notifications">Notification permission</string>
-    <string name="settings_perm_notifications_missing">Update notifications are on, but system permission is off. Tap to enable.</string>
+    <string name="settings_perm_notifications_missing">System notification permission is off. Tap to enable.</string>
     <string name="perm_granted">Granted</string>
     <string name="perm_not_granted">Not granted</string>
     <string name="system_settings_unavailable">Couldn’t open system settings</string>
@@ -426,7 +428,7 @@
     <string name="self_update_view_releases">View all releases on GitHub</string>
     <string name="self_update_incomparable_note">Can’t tell if this release is newer than your installed version</string>
     <string name="self_update_prerelease_title">CandyTick pre-release</string>
-    <string name="self_update_prerelease_note">This is a pre-release build and may be unstable</string>
+    <string name="self_update_prerelease_note">Pre-release build, may be unstable</string>
     <string name="self_update_install_failed_note">Installation failed. The downloaded APK is still available.</string>
 
     <!-- 关于 -->
@@ -458,7 +460,7 @@
     <string name="settings_cache_apk">Downloaded packages</string>
     <string name="settings_cache_apk_note">Subscriptions and settings stay intact</string>
     <string name="settings_cache_other">Other cache</string>
-    <string name="settings_cache_other_note">Cached pages, translations, and temp data</string>
+    <string name="settings_cache_other_note">Cached images, translations, and temp data</string>
     <string name="settings_cache_scanning">Scanning cache…</string>
     <string name="settings_cache_cleaning">Clearing cache…</string>
     <string name="settings_cache_clean_action">Clear cache</string>

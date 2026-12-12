@@ -69,6 +69,8 @@ import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.DarkWindowDimming
 import io.candy.tick.ui.theme.LightWindowDimming
 import io.candy.tick.ui.theme.LocalDarkTheme
+import io.candy.tick.ui.theme.LocalGlassEffectEnabled
+import io.candy.tick.ui.theme.LocalRootBackdrop
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
@@ -77,6 +79,10 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassBottomSheet
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -275,6 +281,8 @@ internal fun Modifier.topEdgeFeather(
     height: Dp = ListTopEdgeFeatherHeight,
     topOffset: Dp = 0.dp,
 ): Modifier {
+    // 开启液态玻璃时由 GlassTopAppBar(progressiveBlur = true) 接管顶部渐进模糊，不再叠加手写纯色羽化
+    if (LocalGlassEffectEnabled.current) return this
     val bg = MiuixTheme.colorScheme.background
     val motionEnabled = rememberMotionEnabled()
     val brushCache = remember { FeatherBrushCache() }
@@ -407,24 +415,10 @@ internal fun CandyDialog(
     }
     val scheme = MiuixTheme.colorScheme
     val dark = LocalDarkTheme.current
-    OverlayBottomSheet(
-        show = show,
-        modifier = modifier,
-        title = title,
-        backgroundColor = scheme.surfaceContainerHighest,
-        cornerRadius = CandyRadius.Sheet,
-        // 固定使用色板冷墨遮罩（DESIGN.md §2.2），避免 Monet 模式下被覆写为纯黑
-        dimColor = if (dark) DarkWindowDimming else LightWindowDimming,
-        insideMargin = DpSize(0.dp, 0.dp),
-        defaultWindowInsetsPadding = false,
-        renderInRootScaffold = true,
-        allowDismiss = onDismissRequest != null,
-        onDismissRequest = onDismissRequest ?: {},
-        onDismissFinished = {
-            releaseOccupancy?.invoke()
-            onDismissFinished?.invoke()
-        },
-    ) {
+    val glassEnabled = LocalGlassEffectEnabled.current
+    val rootBackdrop = LocalRootBackdrop.current
+    val dim = if (dark) DarkWindowDimming else LightWindowDimming
+    val bodyContent: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -449,6 +443,113 @@ internal fun CandyDialog(
             }
             content()
         }
+    }
+    if (glassEnabled && rootBackdrop != null) {
+        GlassBottomSheet(
+            show = show,
+            onDismissRequest = onDismissRequest ?: {},
+            backdrop = rootBackdrop,
+            modifier = modifier,
+            title = title,
+            cornerRadius = CandyRadius.Sheet,
+            containerColor = scheme.surfaceContainerHighest,
+            dimColor = dim,
+            insideMargin = DpSize(0.dp, 0.dp),
+            defaultWindowInsetsPadding = false,
+            renderInRootScaffold = true,
+            allowDismiss = onDismissRequest != null,
+            onDismissFinished = {
+                releaseOccupancy?.invoke()
+                onDismissFinished?.invoke()
+            },
+        ) {
+            bodyContent()
+        }
+    } else {
+        OverlayBottomSheet(
+            show = show,
+            modifier = modifier,
+            title = title,
+            backgroundColor = scheme.surfaceContainerHighest,
+            cornerRadius = CandyRadius.Sheet,
+            // 固定使用色板冷墨遮罩（DESIGN.md §2.2），避免 Monet 模式下被覆写为纯黑
+            dimColor = dim,
+            insideMargin = DpSize(0.dp, 0.dp),
+            defaultWindowInsetsPadding = false,
+            renderInRootScaffold = true,
+            allowDismiss = onDismissRequest != null,
+            onDismissRequest = onDismissRequest ?: {},
+            onDismissFinished = {
+                releaseOccupancy?.invoke()
+                onDismissFinished?.invoke()
+            },
+        ) {
+            bodyContent()
+        }
+    }
+}
+
+/**
+ * 全应用短确认/提示对话框（基于 miuix-glass 原生 [GlassDialog]）：
+ * - 开启液态玻璃时采样 [LocalRootBackdrop] 呈现通透玻璃质感与高光描边；
+ * - 关闭液态玻璃或 API < 33 时自动传入 `backdrop = null` 回退 L3 实底表面；
+ * - 统一处理软键盘收起与 [CandySheetTracker] 占位计数。
+ */
+@Composable
+internal fun CandyConfirmDialog(
+    show: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    summary: String? = null,
+    onDismissFinished: (() -> Unit)? = null,
+    trackOccupancy: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val releaseOccupancy = rememberOverlayOccupancyRelease(show, trackOccupancy)
+    DismissKeyboardOnOverlayToggle(show)
+    val scheme = MiuixTheme.colorScheme
+    val dark = LocalDarkTheme.current
+    val glassEnabled = LocalGlassEffectEnabled.current
+    val backdrop = if (glassEnabled) LocalRootBackdrop.current else null
+    GlassDialog(
+        show = show,
+        onDismissRequest = onDismissRequest,
+        backdrop = backdrop,
+        modifier = modifier,
+        title = title,
+        summary = summary,
+        containerColor = scheme.surfaceContainerHighest,
+        dimColor = if (dark) DarkWindowDimming else LightWindowDimming,
+        renderInRootScaffold = true,
+        onDismissFinished = {
+            releaseOccupancy?.invoke()
+            onDismissFinished?.invoke()
+        },
+        content = content,
+    )
+}
+
+/** [CandyConfirmDialog] 内部统一操作按钮，直接委托 [GlassDialogButton]。 */
+@Composable
+internal fun CandyConfirmButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    role: GlassDialogButtonRole = GlassDialogButtonRole.Normal,
+    enabled: Boolean = true,
+) {
+    GlassDialogButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        role = role,
+    ) {
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.button,
+            maxLines = 1,
+        )
     }
 }
 

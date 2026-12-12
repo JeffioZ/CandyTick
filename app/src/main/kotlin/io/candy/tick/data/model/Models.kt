@@ -244,6 +244,7 @@ data class TranslationConfig(
 data class Settings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
+    val glassEffect: Boolean = true,
     val appIconMode: AppIconMode = AppIconMode.SYSTEM,
     val syncFrequency: SyncFrequency = SyncFrequency.EVERY_12_HOURS,
     val wifiOnly: Boolean = false,
@@ -285,6 +286,7 @@ data class Settings(
     fun customizedPreferenceCount(
         deviceOemStoreId: String? = io.candy.tick.data.store.StoreSystemAppPolicy.deviceOemStoreId(),
         includeDynamicColor: Boolean = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S,
+        includeGlassEffect: Boolean = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU,
     ): Int {
         val defaults = restoredToDefaults(deviceOemStoreId)
         var count = 0
@@ -292,6 +294,7 @@ data class Settings(
         if (themeMode != defaults.themeMode) count++
         if (appIconMode != defaults.appIconMode) count++
         if (includeDynamicColor && dynamicColor != defaults.dynamicColor) count++
+        if (includeGlassEffect && glassEffect != defaults.glassEffect) count++
         if (syncFrequency != defaults.syncFrequency) count++
         if (wifiOnly != defaults.wifiOnly) count++
         if (notificationsEnabled != defaults.notificationsEnabled) count++

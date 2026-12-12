@@ -88,8 +88,7 @@ internal fun DetailConfirmationSheet(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val semantic = io.candy.tick.ui.theme.LocalCandySemanticColors.current
-    io.candy.tick.ui.common.CandyDialog(
+    io.candy.tick.ui.common.CandyConfirmDialog(
         show = show,
         title = title,
         summary = message,
@@ -99,22 +98,19 @@ internal fun DetailConfirmationSheet(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            top.yukonga.miuix.kmp.basic.TextButton(
+            io.candy.tick.ui.common.CandyConfirmButton(
                 text = stringResource(R.string.action_cancel),
                 onClick = onDismiss,
                 modifier = Modifier.weight(1f),
             )
-            top.yukonga.miuix.kmp.basic.TextButton(
+            io.candy.tick.ui.common.CandyConfirmButton(
                 text = confirmText,
                 onClick = onConfirm,
                 modifier = Modifier.weight(1f),
-                colors = if (destructive) {
-                    top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColors(
-                        color = semantic.error,
-                        textColor = semantic.onError,
-                    )
+                role = if (destructive) {
+                    top.yukonga.miuix.kmp.glass.GlassDialogButtonRole.Destructive
                 } else {
-                    top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary()
+                    top.yukonga.miuix.kmp.glass.GlassDialogButtonRole.Primary
                 },
             )
         }

@@ -29,6 +29,8 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import io.candy.tick.data.model.SyncStatus
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,7 +59,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
+import top.yukonga.miuix.kmp.blur.ProgressiveBlur
+import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutBoundsHolder
 import androidx.compose.ui.layout.layoutBounds
@@ -95,7 +102,13 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.RefreshState
 import top.yukonga.miuix.kmp.basic.Scaffold
+import io.candy.tick.ui.common.TopBarIconButton
+import io.candy.tick.ui.theme.LocalGlassEffectEnabled
+import io.candy.tick.ui.theme.captureGlassBackdrop
+import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import io.candy.tick.ui.common.TopBarActionRow
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
@@ -345,204 +358,317 @@ fun ListScreen(
         }
     }
 
+    val glassEnabled = LocalGlassEffectEnabled.current
+    val topBackdrop = rememberOptionalGlassBackdrop(enabled = glassEnabled)
+
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             // 键盘弹出（搜索态）时整页收缩到 IME 上方：空态/结果在可见区居中不被遮挡
             modifier = Modifier.imePadding(),
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             topBar = {
-                SmallTopAppBar(
-                    title = "",
-                    color = scheme.background,
-                    scrollBehavior = scrollBehavior,
-                    actions = {
-                        val canCollapse = state.expanded.size >= 2 &&
-                            state.items.count { it.repo.id in state.expanded } >= 2
-                        val minSlots = (if (embeddedInBottomNav) 4 else 5) + (if (canCollapse) 1 else 0)
-                        TopBarActionRow(minimum = 48.dp * minSlots) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                ScrollToTopTitle(
-                                    text = stringResource(R.string.app_name),
-                                    modifier = Modifier.weight(1f, fill = false),
-                                    actionLabel = if (homeAtTop &&
-                                        state.items.count { it.repo.id in state.expanded } > 0
-                                    ) R.string.collapse_all else R.string.scroll_to_top,
-                                    onClick = {
-                                        keepReadingOrder = false
-                                        // 已在顶部再点一下：收起全部展开卡片（此前是空操作）。
-                                        // 门禁只认「当前可见列表里」确有展开项——搜索过滤掉的展开卡
-                                        // 不算数（收起不可见内容没有反馈），无可见展开时维持无操作。
-                                        // 判空与内容分支同源（items.isEmpty()，不含 refreshing）——
-                                        // 空列表刷新期间屏幕是空态，滚的必须是空态自己的 scroll
-                                        val empty = state.items.isEmpty()
-                                        val atTop = if (empty) {
-                                            emptyScroll.value == 0 && !emptyScroll.isScrollInProgress
-                                        } else homeAtTop
-                                        val visibleExpanded = if (empty) 0 else state.items.count { it.repo.id in state.expanded }
-                                        when {
-                                            atTop && visibleExpanded > 0 -> vm.collapseAll()
-                                            empty -> scope.launch { emptyScroll.scrollToTop(motionEnabled) }
-                                            else -> scope.launch { listState.scrollToTop(motionEnabled) }
-                                        }
-                                    },
+                val canCollapse = state.expanded.size >= 2 &&
+                    state.items.count { it.repo.id in state.expanded } >= 2
+                val titleClickAction: () -> Unit = {
+                    keepReadingOrder = false
+                    val empty = state.items.isEmpty()
+                    val atTop = if (empty) {
+                        emptyScroll.value == 0 && !emptyScroll.isScrollInProgress
+                    } else homeAtTop
+                    val visibleExpanded = if (empty) 0 else state.items.count { it.repo.id in state.expanded }
+                    when {
+                        atTop && visibleExpanded > 0 -> vm.collapseAll()
+                        empty -> scope.launch { emptyScroll.scrollToTop(motionEnabled) }
+                        else -> scope.launch { listState.scrollToTop(motionEnabled) }
+                    }
+                }
+                val actionButtons: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = canCollapse,
+                        enter = if (motionEnabled) {
+                            expandHorizontally(tween(Motion.PRESS), expandFrom = Alignment.End, clip = false) +
+                                fadeIn(tween(Motion.MICRO))
+                        } else EnterTransition.None,
+                        exit = if (motionEnabled) {
+                            fadeOut(tween(Motion.PRESS)) +
+                                shrinkHorizontally(tween(Motion.PRESS), shrinkTowards = Alignment.End, clip = false)
+                        } else ExitTransition.None,
+                    ) {
+                        TopBarIconButton(
+                            onClick = {
+                                if (canCollapse) {
+                                    vm.collapseAll()
+                                }
+                            },
+                            contentDescription = stringResource(R.string.collapse_all),
+                            containerColor = scheme.primaryContainer,
+                            modifier = if (canCollapse) Modifier else Modifier
+                                .clearAndSetSemantics { }
+                                .focusProperties { canFocus = false },
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_collapse_all),
+                                contentDescription = null,
+                                tint = scheme.primaryVariant,
+                                modifier = Modifier.size(24.dp), // 顶栏动作图标统一 24dp
+                            )
+                        }
+                    }
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = state.items.isNotEmpty() || showSearch,
+                        enter = if (motionEnabled) {
+                            androidx.compose.animation.expandHorizontally(
+                                tween(Motion.PRESS), expandFrom = Alignment.Start, clip = false,
+                            ) + androidx.compose.animation.fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS))
+                        } else EnterTransition.None,
+                        exit = if (motionEnabled) {
+                            androidx.compose.animation.fadeOut(tween(Motion.MICRO)) +
+                                androidx.compose.animation.shrinkHorizontally(
+                                    tween(Motion.PRESS, delayMillis = Motion.MICRO),
+                                    shrinkTowards = Alignment.Start, clip = false,
                                 )
-                                Spacer(Modifier.width(6.dp))
-                                // 离开时连同最短显示时长和退出动画一并结束，快速返回也不带回上一帧。
-                                val pullOwnsStoreCheck = state.items.isEmpty() && canPullWithoutRepos
-                                androidx.compose.runtime.key(vm.titleSync.interruptedRun, vm.titleSync.pullOwnedRun, state.refreshing, state.bannerRetrying) {
-                                    io.candy.tick.ui.common.SyncDots(
-                                        modifier = Modifier.width(18.dp),
-                                        running = (syncStatus as? SyncStatus.Running)?.takeIf {
-                                            !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldAnimate(it)
-                                        },
-                                        done = syncResult?.takeIf { !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldAnimate(it.run) },
-                                        extraBusy = !embeddedInBottomNav && checkingApps && !storeCardVisible && !state.refreshing && !state.bannerRetrying && !pullOwnsStoreCheck,
-                                        extraBusyLabel = stringResource(R.string.store_checking_empty_title),
-                                    )
-                                }
-                            }
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = canCollapse,
-                                enter = if (motionEnabled) {
-                                    expandHorizontally(tween(Motion.PRESS), expandFrom = Alignment.End, clip = false) +
-                                        fadeIn(tween(Motion.MICRO))
-                                } else EnterTransition.None,
-                                exit = if (motionEnabled) {
-                                    fadeOut(tween(Motion.PRESS)) +
-                                        shrinkHorizontally(tween(Motion.PRESS), shrinkTowards = Alignment.End, clip = false)
-                                } else ExitTransition.None,
-                            ) {
-                                io.candy.tick.ui.common.PressIconButton(
-                                    onClick = {
-                                        if (canCollapse) {
-                                            vm.collapseAll()
-                                        }
-                                    },
-                                    contentDescription = stringResource(R.string.collapse_all),
-                                    containerColor = scheme.primaryContainer,
-                                    outlined = true,
-                                    modifier = if (canCollapse) Modifier else Modifier
-                                        .clearAndSetSemantics { }
-                                        .focusProperties { canFocus = false },
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_collapse_all),
-                                        contentDescription = null,
-                                        tint = scheme.primaryVariant,
-                                        modifier = Modifier.size(24.dp), // 顶栏动作图标统一 24dp
-                                    )
-                                }
-                            }
-                            // 空态（非搜索会话）隐藏搜索/排序：零订阅时两者都无对象可作用，
-                            // 顶栏聚焦「设置 + 添加」引导；首个订阅加入后淡入回归。
-                            // 判空不看 refreshing——空列表下拉刷新不该让按钮冒头再缩回
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = state.items.isNotEmpty() || showSearch,
-                                // 时序与「全部收起」钮同款：入场先展开后渐显（delay PRESS），
-                                // 退场先渐显完（MICRO）再收宽——收快显慢会让图标盖到相邻按钮上
-                                enter = if (motionEnabled) {
-                                    androidx.compose.animation.expandHorizontally(
-                                        tween(Motion.PRESS), expandFrom = Alignment.Start, clip = false,
-                                    ) + androidx.compose.animation.fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS))
-                                } else EnterTransition.None,
-                                exit = if (motionEnabled) {
-                                    androidx.compose.animation.fadeOut(tween(Motion.MICRO)) +
-                                        androidx.compose.animation.shrinkHorizontally(
-                                            tween(Motion.PRESS, delayMillis = Motion.MICRO),
-                                            shrinkTowards = Alignment.Start, clip = false,
-                                        )
-                                } else ExitTransition.None,
-                            ) {
-                                Row {
-                                    io.candy.tick.ui.common.PressIconButton(
-                                        onClick = {
-                                            if (showSearch) {
-                                                closeSearch()
-                                            } else {
-                                                pendingSearchFocus = true
-                                                showSearch = true
-                                            }
-                                        },
-                                        contentDescription = stringResource(
-                                            if (showSearch) R.string.close_search else R.string.action_search,
-                                        ),
-                                        containerColor = Color.Unspecified,
-                                        outlined = true,
-                                    ) {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(
-                                                if (showSearch) R.drawable.ic_back else R.drawable.ic_search,
-                                            ),
-                                            contentDescription = null,
-                                            tint = if (showSearch) scheme.primaryVariant else scheme.onBackground,
-                                            modifier = Modifier.size(24.dp), // 顶栏动作图标统一 24dp
-                                        )
+                        } else ExitTransition.None,
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(if (glassEnabled) 8.dp else 0.dp),
+                        ) {
+                            TopBarIconButton(
+                                onClick = {
+                                    if (showSearch) {
+                                        closeSearch()
+                                    } else {
+                                        pendingSearchFocus = true
+                                        showSearch = true
                                     }
-                                    io.candy.tick.ui.common.PressIconButton(
-                                        onClick = { sortSheet = SortSheetSession(vm.storedSortOrder) },
-                                        contentDescription = stringResource(R.string.sort_title),
-                                        containerColor = Color.Unspecified,
-                                        outlined = true,
-                                    ) {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_sort),
-                                            contentDescription = null,
-                                            tint = scheme.onBackground,
-                                            modifier = Modifier
-                                                .size(24.dp) // 顶栏动作图标统一 24dp
-                                                .then(
-                                                    if (state.sortOrder.ascending) Modifier.graphicsLayer { rotationX = 180f } else Modifier,
-                                                ),
-                                        )
-                                    }
-                                }
-                            }
-                            // 仅在独立模式显示顶栏「设置」；接入底栏后「设置」由底栏承接，顶栏右上角保留「添加」作为发现/添加二级页入口
-                            if (!embeddedInBottomNav) {
-                                io.candy.tick.ui.common.PressIconButton(
-                                    onClick = { leaveHome(onOpenSettings) },
-                                    contentDescription = stringResource(R.string.settings_title),
-                                    containerColor = Color.Unspecified,
-                                    outlined = true,
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_settings),
-                                        contentDescription = null,
-                                        tint = scheme.onBackground,
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                }
-                            }
-                            io.candy.tick.ui.common.PressIconButton(
-                                onClick = { leaveHome(onAdd) },
-                                contentDescription = stringResource(R.string.add_repo),
-                                containerColor = Color.Unspecified,
-                                outlined = true,
+                                },
+                                contentDescription = stringResource(
+                                    if (showSearch) R.string.close_search else R.string.action_search,
+                                ),
                             ) {
                                 Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_add),
+                                    imageVector = ImageVector.vectorResource(
+                                        if (showSearch) R.drawable.ic_back else R.drawable.ic_search,
+                                    ),
                                     contentDescription = null,
-                                    tint = scheme.primaryVariant,
+                                    tint = if (showSearch) scheme.primaryVariant else scheme.onBackground,
                                     modifier = Modifier.size(24.dp),
                                 )
                             }
+                            TopBarIconButton(
+                                onClick = { sortSheet = SortSheetSession(vm.storedSortOrder) },
+                                contentDescription = stringResource(R.string.sort_title),
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_sort),
+                                    contentDescription = null,
+                                    tint = scheme.onBackground,
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .then(
+                                            if (state.sortOrder.ascending) Modifier.graphicsLayer { rotationX = 180f } else Modifier,
+                                        ),
+                                )
+                            }
                         }
-                    },
-                )
+                    }
+                    if (!embeddedInBottomNav) {
+                        TopBarIconButton(
+                            onClick = { leaveHome(onOpenSettings) },
+                            contentDescription = stringResource(R.string.settings_title),
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_settings),
+                                contentDescription = null,
+                                tint = scheme.onBackground,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    }
+                    TopBarIconButton(
+                        onClick = { leaveHome(onAdd) },
+                        contentDescription = stringResource(R.string.add_repo),
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_add),
+                            contentDescription = null,
+                            tint = scheme.primaryVariant,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+                val pullOwnsStoreCheck = state.items.isEmpty() && canPullWithoutRepos
+                val searchOpenForBlur = searchVisibility.currentState || searchVisibility.targetState
+                if (glassEnabled && topBackdrop != null) {
+                    val isListScrolled = if (state.items.isEmpty()) emptyScroll.value > 0 else !homeAtTop
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (searchOpenForBlur) {
+                                    Modifier
+                                        .progressiveTextureBlur(
+                                            backdrop = topBackdrop,
+                                            shape = RectangleShape,
+                                            blurRadius = 22f,
+                                            gradient = ProgressiveBlur.Top.copy(startFraction = 0.52f, endFraction = 0.94f),
+                                        )
+                                        .background(
+                                            Brush.verticalGradient(
+                                                0.0f to scheme.background.copy(alpha = 0.72f),
+                                                0.48f to scheme.background.copy(alpha = 0.24f),
+                                                1.0f to Color.Transparent,
+                                            ),
+                                        )
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    ) {
+                        GlassTopAppBar(
+                            title = "",
+                            isContentScrolled = isListScrolled,
+                            expandable = false,
+                            progressiveBlur = !searchOpenForBlur,
+                            backdrop = topBackdrop,
+                            scrollBehavior = scrollBehavior,
+                            bandBrush = if (searchOpenForBlur) {
+                                SolidColor(Color.Transparent)
+                            } else {
+                                GlassTopAppBarDefaults.bandBrush(scheme.background)
+                            },
+                            navigationIcon = {
+                                Row(
+                                    modifier = Modifier.padding(start = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    ScrollToTopTitle(
+                                        text = stringResource(R.string.app_name),
+                                        actionLabel = if (homeAtTop &&
+                                            state.items.count { it.repo.id in state.expanded } > 0
+                                        ) R.string.collapse_all else R.string.scroll_to_top,
+                                        onClick = titleClickAction,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    androidx.compose.runtime.key(vm.titleSync.interruptedRun, vm.titleSync.pullOwnedRun, state.refreshing, state.bannerRetrying) {
+                                        io.candy.tick.ui.common.SyncDots(
+                                            modifier = Modifier.width(18.dp),
+                                            running = (syncStatus as? SyncStatus.Running)?.takeIf {
+                                                !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldAnimate(it)
+                                            },
+                                            done = syncResult?.takeIf { !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldAnimate(it.run) },
+                                            extraBusy = !embeddedInBottomNav && checkingApps && !storeCardVisible && !state.refreshing && !state.bannerRetrying && !pullOwnsStoreCheck,
+                                            extraBusyLabel = stringResource(R.string.store_checking_empty_title),
+                                        )
+                                    }
+                                }
+                            },
+                            actions = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    actionButtons()
+                                }
+                            },
+                        )
+                        androidx.compose.animation.AnimatedVisibility(
+                            visibleState = searchVisibility,
+                            enter = if (motionEnabled) androidx.compose.animation.expandVertically(
+                                animationSpec = androidx.compose.animation.core.tween(Motion.PANEL, easing = Motion.Decelerate),
+                                expandFrom = Alignment.Top,
+                            ) + androidx.compose.animation.fadeIn(
+                                animationSpec = androidx.compose.animation.core.tween(Motion.PHASE, easing = Motion.Decelerate),
+                            ) else EnterTransition.None,
+                            exit = if (motionEnabled) androidx.compose.animation.shrinkVertically(
+                                animationSpec = androidx.compose.animation.core.tween(Motion.PHASE, easing = Motion.Decelerate),
+                                shrinkTowards = Alignment.Top,
+                            ) + androidx.compose.animation.fadeOut(
+                                animationSpec = androidx.compose.animation.core.tween(Motion.MICRO, easing = Motion.Decelerate),
+                            ) else ExitTransition.None,
+                        ) {
+                            io.candy.tick.ui.common.CandyTextField(
+                                value = state.query,
+                                onValueChange = { vm.setQuery(it) },
+                                maxLength = io.candy.tick.ui.common.InputLimits.SEARCH,
+                                singleLine = true,
+                                label = stringResource(R.string.search_hint),
+                                glassBackdrop = topBackdrop,
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                    imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+                                ),
+                                keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                                    onSearch = { keyboard?.hide() },
+                                ),
+                                trailingIcon = if (state.query.isNotEmpty()) {
+                                    { TextFieldActionButton(onClick = clearSearch) }
+                                } else null,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(searchFocus)
+                                    .padding(horizontal = 16.dp)
+                                    .padding(top = 0.dp, bottom = 10.dp),
+                            )
+                            FocusOnOpen(
+                                active = showSearch,
+                                pendingFocus = pendingSearchFocus,
+                                focusRequester = searchFocus,
+                                onFocusConsumed = { pendingSearchFocus = false },
+                            )
+                        }
+                    }
+                } else {
+                    SmallTopAppBar(
+                        title = "",
+                        color = scheme.background,
+                        scrollBehavior = scrollBehavior,
+                        actions = {
+                            val minSlots = (if (embeddedInBottomNav) 4 else 5) + (if (canCollapse) 1 else 0)
+                            TopBarActionRow(minimum = 48.dp * minSlots) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    ScrollToTopTitle(
+                                        text = stringResource(R.string.app_name),
+                                        modifier = Modifier.weight(1f, fill = false),
+                                        actionLabel = if (homeAtTop &&
+                                            state.items.count { it.repo.id in state.expanded } > 0
+                                        ) R.string.collapse_all else R.string.scroll_to_top,
+                                        onClick = titleClickAction,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    androidx.compose.runtime.key(vm.titleSync.interruptedRun, vm.titleSync.pullOwnedRun, state.refreshing, state.bannerRetrying) {
+                                        io.candy.tick.ui.common.SyncDots(
+                                            modifier = Modifier.width(18.dp),
+                                            running = (syncStatus as? SyncStatus.Running)?.takeIf {
+                                                !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldAnimate(it)
+                                            },
+                                            done = syncResult?.takeIf { !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldAnimate(it.run) },
+                                            extraBusy = !embeddedInBottomNav && checkingApps && !storeCardVisible && !state.refreshing && !state.bannerRetrying && !pullOwnsStoreCheck,
+                                            extraBusyLabel = stringResource(R.string.store_checking_empty_title),
+                                        )
+                                    }
+                                }
+                                actionButtons()
+                            }
+                        },
+                    )
+                }
             },
         ) { padding ->
             val topPad = padding.calculateTopPadding()
             val bottomPad = padding.calculateBottomPadding()
             var searchBarHeightPx by remember { mutableIntStateOf(0) }
             val searchBarHeight = with(LocalDensity.current) { searchBarHeightPx.toDp() }
-            val contentTopPad = topPad + searchBarHeight
+            val contentTopPad = if (glassEnabled && topBackdrop != null) topPad else topPad + searchBarHeight
             val emptyEnterOffsetPx = with(LocalDensity.current) { 8.dp.roundToPx() }
-            Box(
-                modifier = Modifier.fillMaxSize(),
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .captureGlassBackdrop(topBackdrop)
+                        .background(scheme.background),
+                ) {
                 // 内容切换（空态 ⇄ 列表）：始终延伸至屏顶（y=0），通过 contentTopPad 平滑为搜索框让位。
                 // 列表 → 空态：列表 80ms 干净退场（退场期冻结末条占位与页脚计数，防跳顶闪 0），
                 // 错峰 60ms 后空态以 220ms Decelerate 微缩放柔和落位；
@@ -786,7 +912,9 @@ fun ListScreen(
                     }
                 }
                 }
-                // 顶栏/搜索框统一 L0 不变色 + 下沿 20dp 柔和羽化，下拉刷新期间自动关闭羽化避免遮挡指示器
+                }
+                // 非玻璃模式下保留原顶栏/搜索框实底遮罩与羽化；玻璃模式下搜索框已并入 Scaffold.topBar 统一渐进模糊
+                if (!glassEnabled || topBackdrop == null) {
                 val headerFeatherCache = remember { FeatherBrushCache() }
                 Box(
                     modifier = Modifier
@@ -870,6 +998,7 @@ fun ListScreen(
                             )
                         }
                     }
+                }
                 }
             }
         }

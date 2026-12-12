@@ -41,25 +41,25 @@
     <string name="sort_name">仓库名称</string>
     <string name="sort_updatable">可用更新</string>
     <string name="sort_added">添加时间</string>
-    <string name="sort_direction_hint">再点一次当前选项，即可反向排序</string>
+    <string name="sort_direction_hint">再点当前选项可反向排序</string>
     <string name="sort_ascending">升序</string>
     <string name="sort_descending">降序</string>
     <string name="sort_use_ascending">切换为升序</string>
     <string name="sort_use_descending">切换为降序</string>
-    <string name="sort_activity_newest">按提交或版本发布时间，从新到旧</string>
-    <string name="sort_activity_oldest">按提交或版本发布时间，从旧到新</string>
+    <string name="sort_activity_newest">提交或发布时间从新到旧</string>
+    <string name="sort_activity_oldest">提交或发布时间从旧到新</string>
     <string name="sort_added_newest">最近添加的仓库在前</string>
     <string name="sort_added_oldest">最早添加的仓库在前</string>
-    <string name="sort_status_active">活跃优先，同组按推送时间从新到旧</string>
-    <string name="sort_status_inactive">已归档优先，同组按推送时间从旧到新</string>
+    <string name="sort_status_active">活跃优先，同组按活动从新到旧</string>
+    <string name="sort_status_inactive">已归档优先，同组按活动从旧到新</string>
     <string name="sort_name_az">按显示名称从 A 到 Z 排列</string>
     <string name="sort_name_za">按显示名称从 Z 到 A 排列</string>
-    <string name="sort_no_updates">未发现可更新应用时，按最近活动排列</string>
+    <string name="sort_no_updates">无更新时按最近活动排列</string>
     <plurals name="sort_updates_first">
-        <item quantity="other">%1$d 项可用更新在前，组内按最近活动排列</item>
+        <item quantity="other">%1$d 项更新在前，组内按最近活动</item>
     </plurals>
     <plurals name="sort_updates_last">
-        <item quantity="other">%1$d 项可用更新在后，组内按最近活动排列</item>
+        <item quantity="other">%1$d 项更新在后，组内按最近活动</item>
     </plurals>
     <string name="open_in_browser">在浏览器中打开</string>
     <string name="copy_repo_link">复制仓库链接</string>
@@ -341,9 +341,11 @@
     <string name="settings_theme_mode">深浅模式</string>
     <string name="settings_dynamic_color">动态取色</string>
     <string name="settings_dynamic_color_summary">跟随系统壁纸配色</string>
+    <string name="settings_glass_effect">液态玻璃效果</string>
+    <string name="settings_glass_effect_summary">实时模糊与玻璃质感</string>
     <string name="settings_sync_and_notify">同步与通知</string>
     <string name="settings_sync_frequency">同步频率</string>
-    <string name="settings_sync_wifi_only">使用移动数据时暂停自动同步</string>
+    <string name="settings_sync_wifi_only">移动数据暂停自动同步</string>
     <string name="settings_sync_wifi_only_summary">仍可手动下拉刷新</string>
     <string name="settings_token_row">GitHub 令牌</string>
     <string name="settings_token_hint_short">可提高 API 请求上限</string>
@@ -375,9 +377,9 @@
 
     <!-- 权限 -->
     <string name="settings_perm_install_unknown">安装权限</string>
-    <string name="settings_perm_install_summary">允许 CandyTick 安装未知应用</string>
+    <string name="settings_perm_install_summary">允许安装未知来源应用</string>
     <string name="settings_perm_notifications">通知权限</string>
-    <string name="settings_perm_notifications_missing">更新通知已开启，但缺少系统通知权限，点按前往授权</string>
+    <string name="settings_perm_notifications_missing">缺少系统通知权限，点按授权</string>
     <string name="perm_granted">已授权</string>
     <string name="perm_not_granted">未授权</string>
     <string name="system_settings_unavailable">无法打开系统设置</string>
@@ -403,7 +405,7 @@
     <string name="self_update_view_releases">在 GitHub 查看全部版本</string>
     <string name="self_update_incomparable_note">无法判断此版本是否比本机版本更新。</string>
     <string name="self_update_prerelease_title">CandyTick 测试版</string>
-    <string name="self_update_prerelease_note">此为测试版本，可能存在不稳定情况</string>
+    <string name="self_update_prerelease_note">测试版本，可能不够稳定</string>
     <string name="self_update_install_failed_note">安装失败，已保留下载的安装包。</string>
 
     <!-- 关于 -->
@@ -435,7 +437,7 @@
     <string name="settings_cache_apk">已下载的安装包</string>
     <string name="settings_cache_apk_note">不影响订阅与设置</string>
     <string name="settings_cache_other">其他缓存</string>
-    <string name="settings_cache_other_note">网页、译文与临时数据</string>
+    <string name="settings_cache_other_note">图片、译文与临时数据</string>
     <string name="settings_cache_scanning">正在扫描缓存</string>
     <string name="settings_cache_cleaning">正在清理缓存</string>
     <string name="settings_cache_clean_action">清理缓存</string>
@@ -443,7 +445,7 @@
     <string name="settings_cache_none">无</string>
     <string name="settings_cache_freed">已清理 %1$s</string>
     <string name="settings_reset_defaults">恢复默认设置</string>
-    <string name="settings_reset_defaults_summary">还原偏好设置，保留订阅与密钥</string>
+    <string name="settings_reset_defaults_summary">还原偏好，保留订阅与密钥</string>
     <string name="settings_reset_already_default">当前已是默认设置</string>
     <plurals name="settings_reset_confirm_body">
         <item quantity="other">将当前已修改的 %1$d 项偏好还原为默认状态。</item>
@@ -526,7 +528,7 @@
     <string name="store_metered_always_ask">每次询问</string>
     <string name="store_metered_always_ask_desc">下载前始终确认</string>
     <string name="store_settings_master_toggle">开启本机应用更新</string>
-    <string name="store_settings_master_toggle_desc">关闭后隐藏底栏「商店」并停止相关检查</string>
+    <string name="store_settings_master_toggle_desc">关闭后隐藏「商店」并停止检查</string>
     <string name="store_settings_excluded_apps">已排除的应用</string>
     <string name="store_settings_excluded_apps_desc">不参与本机更新检查</string>
     <string name="store_settings_excluded_short">%1$d 个</string>
@@ -731,7 +733,7 @@
     <string name="readme_download_resolving">正在查找对应安装包…</string>
     <string name="readme_download_not_found">未在发布记录中找到该文件，已改用浏览器打开</string>
     <string name="settings_translation_row">翻译服务</string>
-    <string name="settings_translation_summary_unset">可翻译简介、README 与更新日志</string>
+    <string name="settings_translation_summary_unset">翻译简介、README 与更新日志</string>
     <string name="settings_translation_hint">可选。填入 OpenAI 兼容接口的 API 密钥后，可翻译仓库简介、README 和更新日志。密钥仅加密保存在本机，不随备份导出；翻译请求仅发往你选择的服务商。</string>
     <string name="translation_key_hint">粘贴 API 密钥</string>
     <string name="translation_base_url_hint">接口地址（Base URL）</string>

@@ -258,10 +258,12 @@ fun StatusPage(
         }
         if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(if (compact) 10.dp else 16.dp))
+            val actionMod = Modifier.widthIn(min = if (compact) 104.dp else 128.dp)
             if (primaryAction) {
                 PrimaryButton(
                     text = actionLabel,
                     onClick = onAction,
+                    modifier = actionMod,
                     enabled = actionEnabled,
                     busyText = actionBusyText,
                 )
@@ -269,6 +271,7 @@ fun StatusPage(
                 SecondaryButton(
                     text = actionLabel,
                     onClick = onAction,
+                    modifier = actionMod,
                     enabled = actionEnabled,
                     busyText = actionBusyText,
                 )
@@ -461,7 +464,7 @@ private fun ErrorBannerMessage(title: String, hint: String?, titleColor: Color, 
 }
 
 @Composable
-private fun ErrorBannerActionPill(
+internal fun ErrorBannerActionPill(
     text: String,
     containerColor: Color,
     contentColor: Color,

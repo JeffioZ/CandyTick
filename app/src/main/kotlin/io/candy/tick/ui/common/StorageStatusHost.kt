@@ -93,7 +93,7 @@ internal fun StorageStatusHost(store: AppStateStore, content: @Composable () -> 
         }
         Box(Modifier.weight(1f).fillMaxWidth().recalculateWindowInsets()) { content() }
     }
-    CandyDialog(
+    CandyConfirmDialog(
         show = pending && !minimized,
         title = title,
         summary = stringResource(R.string.save_failed_hint),
@@ -103,17 +103,17 @@ internal fun StorageStatusHost(store: AppStateStore, content: @Composable () -> 
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            top.yukonga.miuix.kmp.basic.TextButton(
+            CandyConfirmButton(
                 text = stringResource(R.string.save_retry_later),
                 onClick = { minimized = true },
                 modifier = Modifier.weight(1f),
             )
-            top.yukonga.miuix.kmp.basic.TextButton(
+            CandyConfirmButton(
                 text = stringResource(if (retrying) R.string.save_retrying else R.string.retry),
                 onClick = retry,
                 enabled = pending && !minimized && !retrying,
                 modifier = Modifier.weight(1f),
-                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary(),
+                role = top.yukonga.miuix.kmp.glass.GlassDialogButtonRole.Primary,
             )
         }
     }

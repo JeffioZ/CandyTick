@@ -1,6 +1,7 @@
 package io.candy.tick.ui.detail
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import top.yukonga.miuix.kmp.anim.AccelerateEasing
 import androidx.compose.foundation.layout.Box
@@ -29,10 +30,15 @@ import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.LocalDarkTheme
+import io.candy.tick.ui.theme.LocalGlassEffectEnabled
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
+import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRowDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val UnreadExitDurationMs = 110
@@ -71,6 +77,8 @@ internal fun DetailTabs(
     selected: DetailViewModel.DetailTab,
     onSelect: (DetailViewModel.DetailTab) -> Unit,
     modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null,
+    isContentScrolled: Boolean = false,
     unreadRelease: Boolean = false,
     unreadCommit: Boolean = false,
     unreadReleaseProgress: State<Float>? = null,
@@ -92,24 +100,54 @@ internal fun DetailTabs(
     val releaseUnreadA11y = stringResource(R.string.card_unread_release)
     val commitUnreadA11y = stringResource(R.string.card_unread_commit)
 
+    val glassEnabled = LocalGlassEffectEnabled.current
+    val tabHeight = if (glassEnabled) 42.dp else 48.dp
     Box(modifier = modifier.fillMaxWidth()) {
-        TabRowWithContour(
-            tabs = tabs,
-            selectedTabIndex = selected.ordinal,
-            onTabSelected = { idx ->
-                DetailViewModel.DetailTab.entries.getOrNull(idx)?.let { target ->
-                    if (target != selected) onSelect(target)
-                }
-            },
-            height = 48.dp,
-            cornerRadius = CandyRadius.Compact,
-            colors = TabRowDefaults.tabRowColors(
-                backgroundColor = trackColor,
-                contentColor = scheme.onBackgroundVariant,
-                selectedBackgroundColor = thumbColor,
+        if (glassEnabled) {
+            // 未吸顶时（backdrop == null）使用同款 GlassSegmentedTabRow（surfaceAlpha = 0f 静态实底），
+            // 确保吸顶切换前后组件、内衬（3dp）、滑块、字号与圆角 100% 一致，零尺寸跳变
+            val effectiveBackdrop = backdrop ?: rememberLayerBackdrop()
+            val surfaceAlpha by animateFloatAsState(
+                targetValue = if (backdrop != null && isContentScrolled) 1f else 0f,
+                animationSpec = if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),
+                label = "detailTabsGlassAlpha",
+            )
+            GlassSegmentedTabRow(
+                tabs = tabs,
+                selectedIndex = selected.ordinal,
+                onSelect = { idx ->
+                    DetailViewModel.DetailTab.entries.getOrNull(idx)?.let { target ->
+                        if (target != selected) onSelect(target)
+                    }
+                },
+                backdrop = effectiveBackdrop,
+                modifier = Modifier.fillMaxWidth(),
+                surfaceAlpha = surfaceAlpha,
+                shadow = null,
+                height = tabHeight,
+                trackColor = GlassSegmentedTabRowDefaults.restingTrackColor(),
                 selectedContentColor = scheme.onSurface,
-            ),
-        )
+                contentColor = scheme.onBackgroundVariant,
+            )
+        } else {
+            TabRowWithContour(
+                tabs = tabs,
+                selectedTabIndex = selected.ordinal,
+                onTabSelected = { idx ->
+                    DetailViewModel.DetailTab.entries.getOrNull(idx)?.let { target ->
+                        if (target != selected) onSelect(target)
+                    }
+                },
+                height = tabHeight,
+                cornerRadius = CandyRadius.Compact,
+                colors = TabRowDefaults.tabRowColors(
+                    backgroundColor = trackColor,
+                    contentColor = scheme.onBackgroundVariant,
+                    selectedBackgroundColor = thumbColor,
+                    selectedContentColor = scheme.onSurface,
+                ),
+            )
+        }
         Row(
             modifier = Modifier
                 .matchParentSize()

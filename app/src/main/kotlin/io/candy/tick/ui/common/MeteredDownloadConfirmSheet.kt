@@ -64,7 +64,7 @@ fun MeteredDownloadConfirmSheet(
         else -> stringResource(R.string.store_metered_confirm_unknown)
     }
 
-    CandyDialog(
+    CandyConfirmDialog(
         show = show,
         title = stringResource(R.string.store_metered_confirm_title),
         summary = msg,
@@ -74,16 +74,16 @@ fun MeteredDownloadConfirmSheet(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TextButton(
+            CandyConfirmButton(
                 text = stringResource(R.string.cancel),
                 onClick = onDismiss,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(
+            CandyConfirmButton(
                 text = stringResource(R.string.store_metered_continue),
                 onClick = onConfirm,
                 modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
+                role = top.yukonga.miuix.kmp.glass.GlassDialogButtonRole.Primary,
             )
         }
     }

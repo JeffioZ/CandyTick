@@ -45,11 +45,13 @@ import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.LocalDarkTheme
+import io.candy.tick.ui.theme.LocalGlassEffectEnabled
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.MiuixIndication
@@ -285,6 +287,46 @@ fun DangerButton(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+/**
+ * 顶栏图标操作钮：
+ * - 开启液态玻璃时使用 Miuix 原生 [GlassIconButton]，位于 [top.yukonga.miuix.kmp.glass.GlassTopAppBar] 内自动继承
+ *   顶栏 Backdrop 与滚动浮起玻璃材质；
+ * - 关闭或 API < 33 时自动回退为原有 [PressIconButton]（实底 40dp 圆形钮）。
+ */
+@Composable
+fun TopBarIconButton(
+    onClick: () -> Unit,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    containerColor: Color = Color.Unspecified,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    if (LocalGlassEffectEnabled.current) {
+        val a11yModifier = if (!contentDescription.isNullOrEmpty()) {
+            modifier.semantics { this.contentDescription = contentDescription }
+        } else {
+            modifier
+        }
+        GlassIconButton(
+            onClick = { if (enabled) onClick() },
+            surfaceAlpha = if (enabled) 1f else 0.45f,
+            modifier = a11yModifier,
+            content = content,
+        )
+    } else {
+        PressIconButton(
+            onClick = onClick,
+            contentDescription = contentDescription,
+            modifier = modifier,
+            containerColor = containerColor,
+            outlined = true,
+            enabled = enabled,
+            content = content,
+        )
     }
 }
 

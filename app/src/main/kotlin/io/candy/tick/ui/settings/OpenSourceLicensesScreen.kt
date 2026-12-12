@@ -1,6 +1,7 @@
 package io.candy.tick.ui.settings
 
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +52,8 @@ import io.candy.tick.ui.common.topFeatherProgress
 import io.candy.tick.ui.theme.CandyCard
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandySpacing
+import io.candy.tick.ui.theme.captureGlassBackdrop
+import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.MonoTokenStyle
 import kotlinx.coroutines.launch
@@ -80,6 +83,8 @@ fun OpenSourceLicensesScreen(
         sheetVisible = true
     }
 
+    val topBackdrop = rememberOptionalGlassBackdrop()
+
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
@@ -87,6 +92,8 @@ fun OpenSourceLicensesScreen(
                 title = stringResource(R.string.settings_license),
                 onBack = onBack,
                 onTitleClick = { scope.launch { listState.scrollToTop(motionEnabled) } },
+                backdrop = topBackdrop,
+                isContentScrolled = listState.canScrollBackward,
             )
         },
     ) { padding ->
@@ -95,6 +102,8 @@ fun OpenSourceLicensesScreen(
             overscrollEffect = null,
             modifier = Modifier
                 .fillMaxSize()
+                .captureGlassBackdrop(topBackdrop)
+                .background(MiuixTheme.colorScheme.background)
                 .overScrollVertical(isEnabled = { motionEnabled })
                 .scrollEndHaptic()
                 .candyScrollBar(
@@ -104,9 +113,15 @@ fun OpenSourceLicensesScreen(
                         bottom = padding.calculateBottomPadding() + 32.dp,
                     ),
                 )
-                .topEdgeFeather(
-                    progress = { topFeatherProgress(listState) },
-                    topOffset = padding.calculateTopPadding(),
+                .then(
+                    if (topBackdrop == null) {
+                        Modifier.topEdgeFeather(
+                            progress = { topFeatherProgress(listState) },
+                            topOffset = padding.calculateTopPadding(),
+                        )
+                    } else {
+                        Modifier
+                    },
                 ),
             contentPadding = PaddingValues(
                 start = CandySpacing.ScreenHorizontal,

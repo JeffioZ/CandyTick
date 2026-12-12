@@ -32,6 +32,9 @@ import io.candy.tick.ui.nav.RouteHome
 import io.candy.tick.ui.nav.RouteSettings
 import io.candy.tick.ui.nav.RouteStoreUpdates
 import io.candy.tick.ui.theme.CandyTickTheme
+import io.candy.tick.ui.theme.LocalRootBackdrop
+import io.candy.tick.ui.theme.captureGlassBackdrop
+import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
 import io.candy.tick.util.forAppLanguage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -162,12 +165,14 @@ class MainActivity : ComponentActivity() {
                 CandyTickTheme(
                     themeMode = settings.themeMode,
                     dynamicColor = settings.dynamicColor,
+                    glassEffect = settings.glassEffect,
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         Scaffold(
                             containerColor = Color.Transparent,
                             contentWindowInsets = WindowInsets(0),
                         ) {
+                            val rootBackdrop = rememberOptionalGlassBackdrop()
                             // 延迟挂载：冷启动零额外 ViewModel/Launcher 开销，首次打开后保持组合以完整承接退场动画
                             var tokenSheetMounted by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                             var showGlobalTokenSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -181,39 +186,47 @@ class MainActivity : ComponentActivity() {
                                 importSheetMounted = true
                                 showGlobalImportSheet = true
                             }
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                StorageStatusHost(container.appStateStore) {
-                                    val requested = pendingNavTarget
-                                    val target = if (requested is RouteDetail) {
-                                        val loaded by container.appStateStore.state.collectAsStateWithLifecycle()
-                                        if (loaded.repos.any { it.id == requested.repoId }) requested else RouteHome
-                                    } else requested
-                                    AppNavHost(
-                                        pendingTarget = target,
-                                        onNavConsumed = { if (pendingNavTarget == requested && it == target) pendingNavTarget = null },
-                                        onOpenTokenSettings = openGlobalToken,
-                                        onOpenImport = openGlobalImport,
+                            androidx.compose.runtime.CompositionLocalProvider(
+                                LocalRootBackdrop provides rootBackdrop,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .captureGlassBackdrop(rootBackdrop),
+                                ) {
+                                    StorageStatusHost(container.appStateStore) {
+                                        val requested = pendingNavTarget
+                                        val target = if (requested is RouteDetail) {
+                                            val loaded by container.appStateStore.state.collectAsStateWithLifecycle()
+                                            if (loaded.repos.any { it.id == requested.repoId }) requested else RouteHome
+                                        } else requested
+                                        AppNavHost(
+                                            pendingTarget = target,
+                                            onNavConsumed = { if (pendingNavTarget == requested && it == target) pendingNavTarget = null },
+                                            onOpenTokenSettings = openGlobalToken,
+                                            onOpenImport = openGlobalImport,
+                                        )
+                                    }
+                                }
+                                // 全局更新弹窗：挂在根 Scaffold 内，支持液态玻璃/实底统一浮层
+                                io.candy.tick.ui.common.UpdateSheet(
+                                    selfUpdater = container.selfUpdater,
+                                    onOpenTokenSettings = openGlobalToken,
+                                )
+                                // 全局 Token 配置浮层：原地弹出不跳转设置页，配完留在当前上下文
+                                if (tokenSheetMounted) {
+                                    io.candy.tick.ui.settings.GlobalTokenSheet(
+                                        show = showGlobalTokenSheet,
+                                        onDismiss = { showGlobalTokenSheet = false },
                                     )
                                 }
-                            }
-                            // 全局更新弹窗：挂在根 Scaffold 内，使用 OverlayBottomSheet 统一 L3 实底浮层
-                            io.candy.tick.ui.common.UpdateSheet(
-                                selfUpdater = container.selfUpdater,
-                                onOpenTokenSettings = openGlobalToken,
-                            )
-                            // 全局 Token 配置浮层：原地弹出不跳转设置页，配完留在当前上下文
-                            if (tokenSheetMounted) {
-                                io.candy.tick.ui.settings.GlobalTokenSheet(
-                                    show = showGlobalTokenSheet,
-                                    onDismiss = { showGlobalTokenSheet = false },
-                                )
-                            }
-                            // 全局导入订阅浮层：首页空态原地弹出，导入后直接呈现仓库列表
-                            if (importSheetMounted) {
-                                io.candy.tick.ui.settings.GlobalImportSheet(
-                                    show = showGlobalImportSheet,
-                                    onDismiss = { showGlobalImportSheet = false },
-                                )
+                                // 全局导入订阅浮层：首页空态原地弹出，导入后直接呈现仓库列表
+                                if (importSheetMounted) {
+                                    io.candy.tick.ui.settings.GlobalImportSheet(
+                                        show = showGlobalImportSheet,
+                                        onDismiss = { showGlobalImportSheet = false },
+                                    )
+                                }
                             }
                         }
                         // 位于根 Scaffold 之上：浮层打开期间弹出的提示胶囊不被遮罩压住

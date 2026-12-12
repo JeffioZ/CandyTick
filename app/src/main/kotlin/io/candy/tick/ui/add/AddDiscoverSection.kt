@@ -86,10 +86,13 @@ import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandySpacing
 import io.candy.tick.ui.theme.MonoTokenStyle
 import kotlinx.coroutines.launch
+import io.candy.tick.ui.theme.LocalGlassEffectEnabled
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -99,9 +102,12 @@ internal fun AddDiscoverSection(
     discover: AddViewModel.DiscoverState,
     discoverPackages: Map<Long, String>,
     subscribedIds: Set<Long>,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    tabJump: io.candy.tick.ui.common.PagerTabJumpController,
     onActiveListStateChange: (LazyListState) -> Unit,
     onReleaseListState: (LazyListState) -> Unit,
     iconRevision: Int,
+    extraTopPadding: Dp = 0.dp,
     extraBottomPadding: Dp = 0.dp,
     onSelectCategory: (DiscoverCategory) -> Unit,
     onShuffle: (DiscoverCategory) -> Unit,
@@ -110,10 +116,6 @@ internal fun AddDiscoverSection(
 ) {
     val motion = rememberMotionEnabled()
     val categories = DiscoverCategory.entries
-    val pagerState = rememberPagerState(
-        initialPage = categories.indexOf(discover.category).coerceAtLeast(0),
-        pageCount = { categories.size },
-    )
     val listStates = remember { List(categories.size) { LazyListState() } }
 
     // 停稳在某页时才按需加载，不偷跑未访问分类的网络配额
@@ -127,45 +129,33 @@ internal fun AddDiscoverSection(
         onDispose { onReleaseListState(activeListState) }
     }
 
-    val tabJump = rememberPagerTabJumpController(pagerState, categories.size)
-    val currentTab = categories[tabJump.selectedPage]
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        DiscoverHeaderBar(
-            selected = currentTab,
-            onSelectCategory = { cat ->
-                val idx = categories.indexOf(cat)
-                if (idx >= 0) tabJump.selectPage(idx, motion)
-            },
-        )
-
-        HorizontalPager(
-            state = pagerState,
-            beyondViewportPageCount = 1,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-        ) { pageIndex ->
-            val category = categories[pageIndex]
-            val pageState = discover.page(category)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(tabJump.pageModifier(pageIndex)),
-            ) {
-                DiscoverCategoryPage(
-                    category = category,
-                    pageState = pageState,
-                    discoverPackages = discoverPackages,
-                    subscribedIds = subscribedIds,
-                    listState = listStates[pageIndex],
-                    iconRevision = iconRevision,
-                    extraBottomPadding = extraBottomPadding,
-                    motion = motion,
-                    isInitialPage = pageIndex == 0,
-                    onShuffle = { onShuffle(category) },
-                    onRetry = { force -> onRetry(category, force) },
-                    onPick = onPick,
-                )
-            }
+    HorizontalPager(
+        state = pagerState,
+        beyondViewportPageCount = 1,
+        modifier = Modifier.fillMaxSize(),
+    ) { pageIndex ->
+        val category = categories[pageIndex]
+        val pageState = discover.page(category)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(tabJump.pageModifier(pageIndex)),
+        ) {
+            DiscoverCategoryPage(
+                category = category,
+                pageState = pageState,
+                discoverPackages = discoverPackages,
+                subscribedIds = subscribedIds,
+                listState = listStates[pageIndex],
+                iconRevision = iconRevision,
+                extraTopPadding = extraTopPadding,
+                extraBottomPadding = extraBottomPadding,
+                motion = motion,
+                isInitialPage = pageIndex == 0,
+                onShuffle = { onShuffle(category) },
+                onRetry = { force -> onRetry(category, force) },
+                onPick = onPick,
+            )
         }
     }
 }
@@ -178,6 +168,7 @@ private fun DiscoverCategoryPage(
     subscribedIds: Set<Long>,
     listState: LazyListState,
     iconRevision: Int,
+    extraTopPadding: Dp = 0.dp,
     extraBottomPadding: Dp = 0.dp,
     motion: Boolean,
     isInitialPage: Boolean,
@@ -250,7 +241,7 @@ private fun DiscoverCategoryPage(
                     .padding(
                         start = CandySpacing.ScreenHorizontal,
                         end = CandySpacing.ScreenHorizontal,
-                        top = 16.dp,
+                        top = extraTopPadding + 16.dp,
                         bottom = 16.dp + extraBottomPadding,
                     ),
             )
@@ -266,7 +257,7 @@ private fun DiscoverCategoryPage(
                     .padding(
                         start = CandySpacing.ScreenHorizontal,
                         end = CandySpacing.ScreenHorizontal,
-                        top = 16.dp,
+                        top = extraTopPadding + 16.dp,
                         bottom = 16.dp + extraBottomPadding,
                     ),
             )
@@ -290,11 +281,14 @@ private fun DiscoverCategoryPage(
                         .scrollEndHaptic()
                         .candyScrollBar(
                             state = listState,
-                            trackPadding = PaddingValues(top = 4.dp, bottom = 32.dp + extraBottomPadding),
+                            trackPadding = PaddingValues(top = extraTopPadding + 4.dp, bottom = 32.dp + extraBottomPadding),
                         )
-                        .topEdgeFeather(progress = { topFeatherProgress(listState) }),
+                        .topEdgeFeather(
+                            progress = { topFeatherProgress(listState) },
+                            topOffset = extraTopPadding,
+                        ),
                     // 首项「随机推荐」右侧「换一批」自带 48dp 触控热区，top=0dp 避免与透明热区双重叠加造成顶部断层
-                    contentPadding = PaddingValues(top = 0.dp, bottom = 32.dp + extraBottomPadding),
+                    contentPadding = PaddingValues(top = extraTopPadding, bottom = 32.dp + extraBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
                 ) {
                     val placementSpec = tween<androidx.compose.ui.unit.IntOffset>(Motion.PHASE, easing = Motion.Decelerate)
@@ -574,9 +568,11 @@ private fun TrendingHeaderRow(loading: Boolean = false) {
 
 /** 与详情页 DetailTabs / 商店页 StoreTabs 统一风格的 Miuix 原生 3 槽分段页签（TabRowWithContour） */
 @Composable
-private fun DiscoverHeaderBar(
+internal fun DiscoverHeaderBar(
     selected: DiscoverCategory,
     onSelectCategory: (DiscoverCategory) -> Unit,
+    backdrop: Backdrop? = null,
+    modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
     val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
@@ -593,6 +589,29 @@ private fun DiscoverHeaderBar(
         )
     }
 
+    if (LocalGlassEffectEnabled.current && backdrop != null) {
+        GlassSegmentedTabRow(
+            tabs = labels,
+            selectedIndex = selected.ordinal,
+            onSelect = { idx ->
+                tabs.getOrNull(idx)?.let { target ->
+                    if (target != selected) onSelectCategory(target)
+                }
+            },
+            backdrop = backdrop,
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = CandySpacing.ScreenHorizontal),
+            surfaceAlpha = 1f,
+            shadow = null,
+            height = 42.dp,
+            trackColor = trackColor,
+            selectedContentColor = scheme.onSurface,
+            contentColor = scheme.onBackgroundVariant,
+        )
+        return
+    }
+
     TabRowWithContour(
         tabs = labels,
         selectedTabIndex = selected.ordinal,
@@ -601,7 +620,7 @@ private fun DiscoverHeaderBar(
                 if (target != selected) onSelectCategory(target)
             }
         },
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = CandySpacing.ScreenHorizontal),
         height = 48.dp,

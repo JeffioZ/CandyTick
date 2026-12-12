@@ -15,6 +15,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -62,11 +63,15 @@ import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.util.VersionCompare
 import io.candy.tick.util.forAppLanguage
 import io.candy.tick.util.openAppSettings
+import io.candy.tick.ui.theme.LocalGlassEffectEnabled
+import io.candy.tick.ui.theme.captureGlassBackdrop
+import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
-import top.yukonga.miuix.kmp.preference.OverlaySpinnerPreference
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -327,6 +332,8 @@ fun SettingsScreen(
     }
 
     val links = rememberExternalUriHandler()
+    val glassEnabled = LocalGlassEffectEnabled.current
+    val topBackdrop = rememberOptionalGlassBackdrop(enabled = glassEnabled)
 
     Scaffold(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -337,6 +344,24 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_title),
                     onBack = onBack,
                     onTitleClick = scrollToTopAction,
+                    backdrop = topBackdrop,
+                    isContentScrolled = listState.canScrollBackward,
+                )
+            } else if (glassEnabled && topBackdrop != null) {
+                val scrollLabel = stringResource(R.string.scroll_to_top)
+                GlassTopAppBar(
+                    title = stringResource(R.string.settings_title),
+                    isContentScrolled = listState.canScrollBackward,
+                    expandable = false,
+                    progressiveBlur = true,
+                    backdrop = topBackdrop,
+                    bandBrush = GlassTopAppBarDefaults.bandBrush(MiuixTheme.colorScheme.background),
+                    contentModifier = Modifier.clickable(
+                        interactionSource = null,
+                        indication = null,
+                        onClickLabel = scrollLabel,
+                        onClick = scrollToTopAction,
+                    ),
                 )
             } else {
                 SmallTopAppBar(
@@ -360,6 +385,8 @@ fun SettingsScreen(
             overscrollEffect = null,
             modifier = Modifier
                 .fillMaxSize()
+                .captureGlassBackdrop(topBackdrop)
+                .background(MiuixTheme.colorScheme.background)
                 .overScrollVertical(isEnabled = { motionEnabled })
                 .scrollEndHaptic()
                 .candyScrollBar(
@@ -369,9 +396,15 @@ fun SettingsScreen(
                         bottom = padding.calculateBottomPadding() + extraBottomPadding,
                     ),
                 )
-                .topEdgeFeather(
-                    progress = { topFeatherProgress(listState) },
-                    topOffset = padding.calculateTopPadding(),
+                .then(
+                    if (topBackdrop == null) {
+                        Modifier.topEdgeFeather(
+                            progress = { topFeatherProgress(listState) },
+                            topOffset = padding.calculateTopPadding(),
+                        )
+                    } else {
+                        Modifier
+                    },
                 ),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = CandySpacing.ScreenHorizontal,
@@ -387,36 +420,30 @@ fun SettingsScreen(
                 val langSpinnerItems = langEntries.map { lang ->
                     DropdownItem(text = languageLabel(lang))
                 }
-                OverlaySpinnerPreference(
+                CandyDropdownRow(
                     title = stringResource(R.string.settings_language),
                     items = langSpinnerItems,
                     selectedIndex = langEntries.indexOf(state.settings.language).coerceAtLeast(0),
                     onSelectedIndexChange = { idx ->
-                        val picked = langEntries.getOrNull(idx) ?: return@OverlaySpinnerPreference
+                        val picked = langEntries.getOrNull(idx) ?: return@CandyDropdownRow
                         if (picked != state.settings.language) vm.setLanguage(picked)
                     },
-                    startAction = {
-                        PrefLeadingIcon(icon = ImageVector.vectorResource(R.drawable.ic_globe))
-                    },
-                    insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    icon = ImageVector.vectorResource(R.drawable.ic_globe),
                 )
                 RowDivider()
                 val themeEntries = listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK)
                 val themeSpinnerItems = themeEntries.map { mode ->
                     DropdownItem(text = themeModeLabel(mode))
                 }
-                OverlaySpinnerPreference(
+                CandyDropdownRow(
                     title = stringResource(R.string.settings_theme_mode),
                     items = themeSpinnerItems,
                     selectedIndex = themeEntries.indexOf(state.settings.themeMode).coerceAtLeast(0),
                     onSelectedIndexChange = { idx ->
-                        val picked = themeEntries.getOrNull(idx) ?: return@OverlaySpinnerPreference
+                        val picked = themeEntries.getOrNull(idx) ?: return@CandyDropdownRow
                         if (picked != state.settings.themeMode) vm.setThemeMode(picked)
                     },
-                    startAction = {
-                        PrefLeadingIcon(icon = ImageVector.vectorResource(R.drawable.ic_theme))
-                    },
-                    insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    icon = ImageVector.vectorResource(R.drawable.ic_theme),
                 )
                 RowDivider()
                 val iconEntries = listOf(
@@ -427,22 +454,19 @@ fun SettingsScreen(
                 val iconSpinnerItems = iconEntries.map { mode ->
                     DropdownItem(text = appIconModeLabel(mode))
                 }
-                OverlaySpinnerPreference(
+                CandyDropdownRow(
                     title = stringResource(R.string.settings_app_icon),
                     items = iconSpinnerItems,
                     selectedIndex = iconEntries.indexOf(state.settings.appIconMode).coerceAtLeast(0),
                     onSelectedIndexChange = { idx ->
-                        val picked = iconEntries.getOrNull(idx) ?: return@OverlaySpinnerPreference
+                        val picked = iconEntries.getOrNull(idx) ?: return@CandyDropdownRow
                         if (picked != state.settings.appIconMode) {
                             // 仅落盘偏好并提示，实际组件切换延迟到退回后台时执行（避免前台禁用 alias 触发系统杀进程）
                             vm.setAppIconMode(picked)
                             Feedback.show(resources.getString(R.string.app_icon_switched))
                         }
                     },
-                    startAction = {
-                        PrefLeadingIcon(icon = ImageVector.vectorResource(R.drawable.ic_app_icon))
-                    },
-                    insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    icon = ImageVector.vectorResource(R.drawable.ic_app_icon),
                 )
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                     RowDivider()
@@ -469,6 +493,35 @@ fun SettingsScreen(
                             dynamicJob = scope.launch {
                                 if (dynamicMotion) kotlinx.coroutines.delay(120L)
                                 vm.setDynamicColor(next)
+                            }
+                        },
+                    )
+                }
+                if (io.candy.tick.ui.theme.isGlassEffectSupported()) {
+                    RowDivider()
+                    val glassMotion = io.candy.tick.ui.common.rememberMotionEnabled()
+                    var visualGlass by remember(state.settings.glassEffect) {
+                        mutableStateOf(state.settings.glassEffect)
+                    }
+                    var glassJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+                    val latestGlass by androidx.compose.runtime.rememberUpdatedState(state.settings.glassEffect)
+                    androidx.compose.runtime.DisposableEffect(Unit) {
+                        onDispose {
+                            glassJob?.cancel()
+                            if (visualGlass != latestGlass) vm.setGlassEffect(visualGlass)
+                        }
+                    }
+                    SwitchRow(
+                        title = stringResource(R.string.settings_glass_effect),
+                        summary = stringResource(R.string.settings_glass_effect_summary),
+                        checked = visualGlass,
+                        icon = ImageVector.vectorResource(R.drawable.ic_star),
+                        onChange = { next ->
+                            visualGlass = next
+                            glassJob?.cancel()
+                            glassJob = scope.launch {
+                                if (glassMotion) kotlinx.coroutines.delay(120L)
+                                vm.setGlassEffect(next)
                             }
                         },
                     )
@@ -549,17 +602,14 @@ fun SettingsScreen(
                 val freqSpinnerItems = freqEntries.map { freq ->
                     DropdownItem(text = frequencyLabel(freq))
                 }
-                OverlaySpinnerPreference(
+                CandyDropdownRow(
                     title = stringResource(R.string.settings_sync_frequency),
                     items = freqSpinnerItems,
                     selectedIndex = freqEntries.indexOf(state.settings.syncFrequency).coerceAtLeast(0),
                     onSelectedIndexChange = { idx ->
                         freqEntries.getOrNull(idx)?.let(vm::setSyncFrequency)
                     },
-                    startAction = {
-                        PrefLeadingIcon(icon = ImageVector.vectorResource(R.drawable.ic_timer))
-                    },
-                    insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    icon = ImageVector.vectorResource(R.drawable.ic_timer),
                 )
                 RowDivider()
                 SwitchRow(
@@ -650,17 +700,14 @@ fun SettingsScreen(
                         summary = stringResource(descRes),
                     )
                 }
-                OverlaySpinnerPreference(
+                CandyDropdownRow(
                     title = stringResource(R.string.store_metered_title),
                     items = meteredSpinnerItems,
                     selectedIndex = meteredPolicies.indexOfFirst { it.first == state.settings.storePrefs.meteredDownloadPolicy }.coerceAtLeast(0),
                     onSelectedIndexChange = { idx ->
                         meteredPolicies.getOrNull(idx)?.first?.let(vm::setMeteredDownloadPolicy)
                     },
-                    startAction = {
-                        PrefLeadingIcon(icon = ImageVector.vectorResource(R.drawable.ic_wifi))
-                    },
-                    insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    icon = ImageVector.vectorResource(R.drawable.ic_wifi),
                 )
                 RowDivider()
                 // 安装权限 = 安装功能的先决条件：与自动安装成对呈现

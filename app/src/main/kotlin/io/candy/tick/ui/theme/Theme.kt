@@ -148,6 +148,7 @@ val CandyDarkColors = darkColorScheme(
 fun CandyTickTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     dynamicColor: Boolean = false,
+    glassEffect: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -157,6 +158,7 @@ fun CandyTickTheme(
         ThemeMode.DARK -> true
     }
     val useMonet = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val glassEnabled = glassEffect && isGlassEffectSupported()
     val semanticColors = if (dark) DarkCandySemanticColors else LightCandySemanticColors
 
     @Composable
@@ -171,6 +173,7 @@ fun CandyTickTheme(
             CompositionLocalProvider(
                 LocalContentColor provides activeColors.onBackground,
                 LocalDarkTheme provides dark,
+                LocalGlassEffectEnabled provides glassEnabled,
                 LocalCandySemanticColors provides semanticColors,
                 LocalIndication provides indication,
             ) {

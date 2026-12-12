@@ -94,7 +94,7 @@ internal fun ResetDefaultsSheet(
     }
     val noteText = stringResource(R.string.settings_reset_confirm_note)
 
-    io.candy.tick.ui.common.CandyDialog(
+    io.candy.tick.ui.common.CandyConfirmDialog(
         show = show,
         title = stringResource(R.string.settings_reset_defaults),
         summary = "$bodyText\n$noteText",
@@ -105,19 +105,19 @@ internal fun ResetDefaultsSheet(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TextButton(
+            io.candy.tick.ui.common.CandyConfirmButton(
                 text = stringResource(R.string.cancel),
                 onClick = onDismiss,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(
+            io.candy.tick.ui.common.CandyConfirmButton(
                 text = stringResource(R.string.settings_reset_confirm_action),
                 onClick = {
                     haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
                     onConfirm()
                 },
                 modifier = Modifier.weight(1f),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
+                role = top.yukonga.miuix.kmp.glass.GlassDialogButtonRole.Primary,
             )
         }
     }

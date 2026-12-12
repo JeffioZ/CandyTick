@@ -4,7 +4,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -30,7 +32,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -47,11 +51,15 @@ import androidx.compose.ui.unit.Dp
 import io.candy.tick.R
 import kotlin.math.abs
 import kotlinx.coroutines.launch
+import io.candy.tick.ui.theme.LocalGlassEffectEnabled
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.verticalScrollBar
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -139,31 +147,47 @@ internal fun TopBarActionRow(minimum: Dp, content: @Composable RowScope.() -> Un
     }
 }
 
-/** 二级页面统一顶栏：返回钮 + 左对齐 title3 标题 + 可选右侧操作槽。 */
+/** 二级页面统一顶栏：返回钮 + 左对齐 title3 标题 + 可选右侧操作槽（支持液态玻璃与实底回退）。 */
 @Composable
 internal fun SecondaryScrollToTopBar(
     title: String,
     onBack: () -> Unit,
     onTitleClick: () -> Unit,
+    backdrop: Backdrop? = null,
+    isContentScrolled: Boolean = false,
     endActions: (@Composable RowScope.() -> Unit)? = null,
+    bottomContent: (@Composable () -> Unit)? = null,
+    enableBarProgressiveBlur: Boolean = true,
 ) {
-    val backInset = TopAppBarDefaults.NavigationIconPadding
-    SmallTopAppBar(
-        title = "",
-        color = MiuixTheme.colorScheme.background,
-        navigationIconPadding = 0.dp,
-        navigationIcon = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = backInset),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PressIconButton(
+    if (LocalGlassEffectEnabled.current && backdrop != null) {
+        val scrollLabel = stringResource(R.string.scroll_to_top)
+        val bg = MiuixTheme.colorScheme.background
+        val topBandBrush = when {
+            !enableBarProgressiveBlur -> SolidColor(Color.Transparent)
+            bottomContent != null -> Brush.verticalGradient(
+                0.0f to bg.copy(alpha = 0.82f),
+                0.45f to bg.copy(alpha = 0.28f),
+                1.0f to Color.Transparent,
+            )
+            else -> GlassTopAppBarDefaults.bandBrush(bg)
+        }
+        GlassTopAppBar(
+            title = title,
+            isContentScrolled = isContentScrolled,
+            expandable = false,
+            progressiveBlur = enableBarProgressiveBlur,
+            backdrop = backdrop,
+            bandBrush = topBandBrush,
+            contentModifier = Modifier.clickable(
+                interactionSource = null,
+                indication = null,
+                onClickLabel = scrollLabel,
+                onClick = onTitleClick,
+            ),
+            navigationIcon = {
+                TopBarIconButton(
                     onClick = onBack,
                     contentDescription = stringResource(R.string.back),
-                    containerColor = Color.Unspecified,
-                    outlined = true,
                 ) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_back),
@@ -171,19 +195,69 @@ internal fun SecondaryScrollToTopBar(
                         tint = MiuixTheme.colorScheme.onBackground,
                     )
                 }
-                Spacer(Modifier.width(8.dp))
-                ScrollToTopTitle(
-                    text = title,
-                    onClick = onTitleClick,
-                    alignment = Alignment.CenterStart,
-                    modifier = Modifier.weight(1f).padding(end = 4.dp),
-                )
+            },
+            actions = {
                 if (endActions != null) {
                     endActions()
                 }
-            }
-        },
-    )
+            },
+            bottomContent = {
+                bottomContent?.invoke()
+            },
+        )
+        return
+    }
+    val backInset = TopAppBarDefaults.NavigationIconPadding
+    val topBarContent: @Composable () -> Unit = {
+        SmallTopAppBar(
+            title = "",
+            color = MiuixTheme.colorScheme.background,
+            navigationIconPadding = 0.dp,
+            navigationIcon = {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = backInset),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PressIconButton(
+                        onClick = onBack,
+                        contentDescription = stringResource(R.string.back),
+                        containerColor = Color.Unspecified,
+                        outlined = true,
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_back),
+                            contentDescription = null,
+                            tint = MiuixTheme.colorScheme.onBackground,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    ScrollToTopTitle(
+                        text = title,
+                        onClick = onTitleClick,
+                        alignment = Alignment.CenterStart,
+                        modifier = Modifier.weight(1f).padding(end = 4.dp),
+                    )
+                    if (endActions != null) {
+                        endActions()
+                    }
+                }
+            },
+        )
+    }
+    if (bottomContent != null) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MiuixTheme.colorScheme.background),
+        ) {
+            topBarContent()
+            bottomContent()
+        }
+    } else {
+        topBarContent()
+    }
 }
 
 internal suspend fun LazyListState.scrollToTop(animated: Boolean) {

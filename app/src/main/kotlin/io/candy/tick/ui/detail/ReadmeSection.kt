@@ -60,8 +60,10 @@ import com.mikepenz.markdown.model.parseMarkdown
 import io.candy.tick.R
 import io.candy.tick.data.ReadmeDocument
 import io.candy.tick.data.SourceError
+import androidx.compose.ui.graphics.lerp
 import io.candy.tick.ui.common.CandyMarkdown
 import io.candy.tick.ui.common.CompactTextAction
+import io.candy.tick.ui.common.ErrorBannerActionPill
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.rememberMotionEnabled
@@ -288,29 +290,32 @@ internal fun LazyListScope.readmeSection(
             }
         }
 
-        // 无缓存且加载失败
+        // 无缓存且加载失败：与正常 README 共用同款 surfaceContainer 卡片容器，重试后原地无缝切回骨架/正文
         doc == null && state.readmeError != null && !state.readmeLoading -> {
             val err: SourceError = state.readmeError
             item(key = "readme:error", contentType = DetailViewModel.DetailTab.README) {
-                val emptyMinHeight = LocalDetailEmptyMinHeight.current
-                val emptyHeightMod = if (emptyMinHeight != Dp.Unspecified) {
-                    Modifier.heightIn(min = emptyMinHeight)
-                } else {
-                    Modifier.fillParentMaxHeight(0.45f)
-                }
                 val title = state.readmeTargetPath?.let {
                     stringResource(R.string.readme_subdoc_load_failed, it)
                 } ?: stringResource(R.string.readme_load_failed)
-                StatusPage(
-                    isError = true,
-                    title = title,
-                    subtitle = sourceErrorText(err),
-                    actionLabel = stringResource(R.string.retry),
-                    onAction = onRetry,
-                    secondaryActionLabel = if (inSubDoc) stringResource(R.string.readme_back_to_main) else null,
-                    onSecondaryAction = if (inSubDoc) onResetToMain else null,
-                    modifier = contentModifier.then(emptyHeightMod).fillMaxWidth().padding(vertical = 12.dp),
-                )
+                CandyCard(
+                    modifier = contentModifier.fillMaxWidth(),
+                    containerColor = MiuixTheme.colorScheme.surfaceContainer,
+                    contentColor = MiuixTheme.colorScheme.onSurfaceContainer,
+                ) {
+                    StatusPage(
+                        isError = true,
+                        title = title,
+                        subtitle = sourceErrorText(err),
+                        actionLabel = stringResource(R.string.retry),
+                        onAction = onRetry,
+                        primaryAction = false,
+                        secondaryActionLabel = if (inSubDoc) stringResource(R.string.readme_back_to_main) else null,
+                        onSecondaryAction = if (inSubDoc) onResetToMain else null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 28.dp),
+                    )
+                }
             }
         }
 
@@ -330,6 +335,7 @@ internal fun LazyListScope.readmeSection(
                             ReadmeCardBanners(
                                 document = doc,
                                 isStale = state.readmeStale,
+                                retrying = state.readmeLoading,
                                 inSubDoc = inSubDoc,
                                 hasDeepStack = state.readmeStack.size > 1,
                                 translateProgress = renderState.translateProgress,
@@ -386,6 +392,7 @@ internal fun LazyListScope.readmeSection(
                         ReadmeCardBanners(
                             document = doc,
                             isStale = state.readmeStale,
+                            retrying = state.readmeLoading,
                             inSubDoc = inSubDoc,
                             hasDeepStack = state.readmeStack.size > 1,
                             translateProgress = renderState.translateProgress,
@@ -554,6 +561,7 @@ private fun ReadmeChunkBody(
 private fun ReadmeCardBanners(
     document: ReadmeDocument?,
     isStale: Boolean,
+    retrying: Boolean,
     inSubDoc: Boolean,
     hasDeepStack: Boolean,
     translateProgress: Pair<Int, Int>?,
@@ -656,6 +664,7 @@ private fun ReadmeCardBanners(
         enter = bannerEnter,
         exit = bannerExit,
     ) {
+        val pillBg = lerp(semantic.warningContainer, semantic.warning, 0.14f)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -665,29 +674,31 @@ private fun ReadmeCardBanners(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
-                    .padding(start = 16.dp, end = 6.dp),
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_info),
+                    contentDescription = null,
+                    tint = semantic.warning,
+                    modifier = Modifier.size(16.dp),
+                )
                 Text(
                     text = stringResource(R.string.readme_stale_hint),
                     color = semantic.warning,
                     style = MiuixTheme.textStyles.footnote1,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = 10.dp),
                 )
-                Spacer(Modifier.width(8.dp))
-                CompactTextAction(
+                ErrorBannerActionPill(
+                    text = stringResource(R.string.retry),
+                    containerColor = pillBg,
+                    contentColor = semantic.warning,
+                    enabled = !retrying,
                     onClick = onRetry,
-                    surface = semantic.warningContainer,
-                    alignment = Alignment.CenterEnd,
-                ) {
-                    Text(
-                        text = stringResource(R.string.retry),
-                        color = semantic.warning,
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                )
             }
             HorizontalDivider(thickness = CandyStroke.Hairline)
         }

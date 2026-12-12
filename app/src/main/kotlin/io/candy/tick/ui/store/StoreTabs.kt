@@ -1,13 +1,17 @@
 package io.candy.tick.ui.store
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.LocalDarkTheme
+import io.candy.tick.ui.theme.LocalGlassEffectEnabled
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal data class StoreTabItem(
@@ -25,6 +29,7 @@ internal fun StoreTabs(
     items: List<StoreTabItem>,
     onSelect: (StoreFilterTab) -> Unit,
     modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
     val dark = LocalDarkTheme.current
@@ -38,6 +43,27 @@ internal fun StoreTabs(
             val count = item?.count ?: 0
             if (count > 0) "$base $count" else base
         }
+    }
+
+    if (LocalGlassEffectEnabled.current && backdrop != null) {
+        GlassSegmentedTabRow(
+            tabs = labels,
+            selectedIndex = selected.ordinal,
+            onSelect = { idx ->
+                tabs.getOrNull(idx)?.let { target ->
+                    if (target != selected) onSelect(target)
+                }
+            },
+            backdrop = backdrop,
+            modifier = modifier.fillMaxWidth(),
+            surfaceAlpha = 1f,
+            shadow = null,
+            height = 42.dp,
+            trackColor = trackColor,
+            selectedContentColor = scheme.onSurface,
+            contentColor = scheme.onBackgroundVariant,
+        )
+        return
     }
 
     TabRowWithContour(

@@ -62,6 +62,10 @@ import io.candy.tick.ui.common.shouldPromptMeteredDownload
 import io.candy.tick.ui.common.PressIconButton
 import io.candy.tick.ui.common.ScrollToTopTitle
 import io.candy.tick.ui.common.TopBarActionRow
+import io.candy.tick.ui.common.TopBarIconButton
+import io.candy.tick.ui.theme.LocalGlassEffectEnabled
+import io.candy.tick.ui.theme.captureGlassBackdrop
+import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
 import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.data.InstallManager
@@ -77,12 +81,21 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
+import top.yukonga.miuix.kmp.blur.ProgressiveBlur
+import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
 import io.candy.tick.ui.common.Motion
@@ -678,6 +691,32 @@ fun DetailScreen(
         onTranslatingChange = { readmeTranslating = it },
         onHasTranslationChange = { readmeHasTranslation = it },
     )
+    val glassEnabled = LocalGlassEffectEnabled.current
+    val topBackdrop = rememberOptionalGlassBackdrop(enabled = glassEnabled)
+    val density = LocalDensity.current
+    var measuredTopPad by remember { mutableStateOf(0.dp) }
+    val tabsStuck by remember {
+        derivedStateOf {
+            val idx = detailListState.firstVisibleItemIndex
+            idx > HISTORY_TABS_INDEX || (idx == HISTORY_TABS_INDEX &&
+                (detailListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == HISTORY_TABS_INDEX }?.offset ?: 0) <= 0)
+        }
+    }
+    val onSelectTab: (DetailViewModel.DetailTab) -> Unit = { selected ->
+        interacted = true
+        savedTab = selected
+        vm.setTab(selected)
+        browsing = true
+        packageTag = null
+        // 若页签已吸顶，切页时复位到吸顶栏起始位置，避免带着旧页深处索引越界跳闪
+        if (detailListState.firstVisibleItemIndex > HISTORY_TABS_INDEX ||
+            (detailListState.firstVisibleItemIndex == HISTORY_TABS_INDEX &&
+                detailListState.firstVisibleItemScrollOffset > 0)
+        ) {
+            scope.launch { detailListState.scrollToItem(HISTORY_TABS_INDEX) }
+        }
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         modifier = Modifier
             .onPreviewKeyEvent {
@@ -694,9 +733,151 @@ fun DetailScreen(
             },
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
-            SmallTopAppBar(
-                color = scheme.background,
-                title = "",
+            val titleRevealPx = with(LocalDensity.current) { 56.dp.roundToPx() }
+            val showTopTitle by remember(hasRepoIdentity, titleRevealPx) {
+                derivedStateOf {
+                    !hasRepoIdentity ||
+                        detailListState.firstVisibleItemIndex > 0 ||
+                        detailListState.firstVisibleItemScrollOffset > titleRevealPx
+                }
+            }
+            val topTitleProgress by animateFloatAsState(
+                targetValue = if (showTopTitle) 1f else 0f,
+                animationSpec = if (motion) {
+                    tween(if (showTopTitle) Motion.PHASE else Motion.MICRO, easing = Motion.Decelerate)
+                } else snap(),
+                label = "detailTopTitle",
+            )
+            val titleText = state.displayTitle ?: stringResource(R.string.detail_title)
+            val titleActionLabelRes = if (detailAtTop && (
+                    (releasesTab && expandedNotes.count { it in releaseTagNames } > 0) ||
+                        (commitsTab && expandedCommits.count { it in commitShas } > 0)
+                    )
+            ) R.string.collapse_all else R.string.scroll_to_top
+            val titleClickAction: () -> Unit = {
+                browsing = true
+                val visibleNotesExpanded = expandedNotes.count { it in releaseTagNames }
+                val visibleCommitsExpanded = expandedCommits.count { it in commitShas }
+                when {
+                    detailAtTop && releasesTab && visibleNotesExpanded > 0 -> {
+                        expandedNotes = emptySet()
+                    }
+                    detailAtTop && commitsTab && visibleCommitsExpanded > 0 -> {
+                        expandedCommits = emptySet()
+                    }
+                    else -> scope.launch { detailListState.scrollToTop(motion) }
+                }
+            }
+            val showPreviewAdd = state.isPreview && hasRepoIdentity && showTopTitle
+            val endActionsContent: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showPreviewAdd,
+                    enter = if (motion) {
+                        androidx.compose.animation.expandHorizontally(
+                            tween(Motion.PRESS, easing = Motion.Decelerate), expandFrom = Alignment.Start, clip = false,
+                        ) + fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS))
+                    } else androidx.compose.animation.EnterTransition.None,
+                    exit = if (motion) {
+                        fadeOut(tween(Motion.PRESS)) +
+                            androidx.compose.animation.shrinkHorizontally(
+                                tween(Motion.PRESS, delayMillis = Motion.PRESS, easing = Motion.Decelerate),
+                                shrinkTowards = Alignment.Start, clip = false,
+                            )
+                    } else androidx.compose.animation.ExitTransition.None,
+                ) {
+                    TopBarIconButton(
+                        onClick = {
+                            if (!showPreviewAdd) return@TopBarIconButton
+                            vm.addToSubscriptions()
+                        },
+                        enabled = !state.addingSubscription,
+                        contentDescription = stringResource(R.string.add_confirm),
+                        containerColor = scheme.primaryContainer,
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_add),
+                            contentDescription = null,
+                            tint = scheme.primaryVariant,
+                        )
+                    }
+                }
+                if (hasTranslationKey && hasRepoIdentity) {
+                    TranslateTopBarButton(
+                        translateEnabled = translateEnabled,
+                        anyTranslating = anyTranslating,
+                        motion = motion,
+                        onClick = {
+                            val nextEnabled = !translateEnabled
+                            failedBodies = emptySet()
+                            failedShortTexts = emptySet()
+                            translateEnabled = nextEnabled
+                        },
+                    )
+                }
+                if (hasRepoIdentity) {
+                    TopBarIconButton(
+                        onClick = { showMoreSheet = true },
+                        contentDescription = stringResource(R.string.detail_more_actions),
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_more),
+                            contentDescription = null,
+                            tint = scheme.onBackground,
+                        )
+                    }
+                }
+            }
+            if (glassEnabled && topBackdrop != null) {
+                val clickLabel = stringResource(titleActionLabelRes)
+                val unifiedStickyBlur = hasRepoIdentity && tabsStuck
+                GlassTopAppBar(
+                    title = titleText,
+                    isContentScrolled = detailListState.canScrollBackward,
+                    expandable = false,
+                    progressiveBlur = !unifiedStickyBlur,
+                    backdrop = topBackdrop,
+                    scrollBehavior = scrollBehavior,
+                    bandBrush = if (unifiedStickyBlur) {
+                        androidx.compose.ui.graphics.SolidColor(Color.Transparent)
+                    } else {
+                        GlassTopAppBarDefaults.bandBrush(scheme.background)
+                    },
+                    titleAlpha = { topTitleProgress },
+                    contentModifier = if (showTopTitle) {
+                        Modifier.clickable(
+                            interactionSource = null,
+                            indication = null,
+                            onClickLabel = clickLabel,
+                            onClick = titleClickAction,
+                        )
+                    } else {
+                        Modifier
+                    },
+                    navigationIcon = {
+                        TopBarIconButton(
+                            onClick = { if (showAppPicker) showAppPicker = false else onBack() },
+                            contentDescription = stringResource(R.string.back),
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_back),
+                                contentDescription = null,
+                                tint = scheme.onBackground,
+                            )
+                        }
+                    },
+                    actions = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            endActionsContent()
+                        }
+                    },
+                )
+            } else {
+                SmallTopAppBar(
+                    color = scheme.background,
+                    title = "",
                     actions = {
                         TopBarActionRow(minimum = 48.dp * 4 + 12.dp) {
                             PressIconButton(
@@ -712,21 +893,6 @@ fun DetailScreen(
                                 )
                             }
                             Spacer(Modifier.width(8.dp))
-                            val titleRevealPx = with(LocalDensity.current) { 56.dp.roundToPx() }
-                            val showTopTitle by remember(hasRepoIdentity, titleRevealPx) {
-                                derivedStateOf {
-                                    !hasRepoIdentity ||
-                                        detailListState.firstVisibleItemIndex > 0 ||
-                                        detailListState.firstVisibleItemScrollOffset > titleRevealPx
-                                }
-                            }
-                            val topTitleProgress by animateFloatAsState(
-                                targetValue = if (showTopTitle) 1f else 0f,
-                                animationSpec = if (motion) {
-                                    tween(if (showTopTitle) Motion.PHASE else Motion.MICRO, easing = Motion.Decelerate)
-                                } else snap(),
-                                label = "detailTopTitle",
-                            )
                             Box(
                                 Modifier
                                     .weight(1f)
@@ -734,12 +900,8 @@ fun DetailScreen(
                                     .then(if (!showTopTitle) Modifier.clearAndSetSemantics { } else Modifier),
                             ) {
                                 ScrollToTopTitle(
-                                    text = state.displayTitle ?: stringResource(R.string.detail_title),
-                                    actionLabel = if (detailAtTop && (
-                                            (releasesTab && expandedNotes.count { it in releaseTagNames } > 0) ||
-                                                (commitsTab && expandedCommits.count { it in commitShas } > 0)
-                                            )
-                                    ) R.string.collapse_all else R.string.scroll_to_top,
+                                    text = titleText,
+                                    actionLabel = titleActionLabelRes,
                                     animateText = true,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -747,99 +909,27 @@ fun DetailScreen(
                                             alpha = topTitleProgress
                                             translationY = (1f - topTitleProgress) * 6.dp.toPx()
                                         },
-                                    onClick = if (showTopTitle) {
-                                        {
-                                            browsing = true
-                                            // 已在顶部再点一下：收起当前页签全部已展开的更新日志 / 提交详情
-                                            val visibleNotesExpanded = expandedNotes.count { it in releaseTagNames }
-                                            val visibleCommitsExpanded = expandedCommits.count { it in commitShas }
-                                            when {
-                                                detailAtTop && releasesTab && visibleNotesExpanded > 0 -> {
-                                                    expandedNotes = emptySet()
-                                                }
-                                                detailAtTop && commitsTab && visibleCommitsExpanded > 0 -> {
-                                                    expandedCommits = emptySet()
-                                                }
-                                                else -> scope.launch { detailListState.scrollToTop(motion) }
-                                            }
-                                        }
-                                    } else null,
+                                    onClick = if (showTopTitle) titleClickAction else null,
                                 )
                             }
-                            // 预览态且头卡已滚出视口时，在顶栏浮现快捷「添加订阅」按钮，无需滚回顶部
-                            val showPreviewAdd = state.isPreview && hasRepoIdentity && showTopTitle
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = showPreviewAdd,
-                                enter = if (motion) {
-                                    androidx.compose.animation.expandHorizontally(
-                                        tween(Motion.PRESS, easing = Motion.Decelerate), expandFrom = Alignment.Start, clip = false,
-                                    ) + fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS))
-                                } else androidx.compose.animation.EnterTransition.None,
-                                exit = if (motion) {
-                                    fadeOut(tween(Motion.PRESS)) +
-                                        androidx.compose.animation.shrinkHorizontally(
-                                            tween(Motion.PRESS, delayMillis = Motion.PRESS, easing = Motion.Decelerate),
-                                            shrinkTowards = Alignment.Start, clip = false,
-                                        )
-                                } else androidx.compose.animation.ExitTransition.None,
-                            ) {
-                                PressIconButton(
-                                    onClick = {
-                                        if (!showPreviewAdd) return@PressIconButton
-                                        vm.addToSubscriptions()
-                                    },
-                                    enabled = !state.addingSubscription,
-                                    contentDescription = stringResource(R.string.add_confirm),
-                                    containerColor = scheme.primaryContainer,
-                                    outlined = true,
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_add),
-                                        contentDescription = null,
-                                        tint = scheme.primaryVariant,
-                                    )
-                                }
-                            }
-                            // 一键翻译总开关：仅在用户配置了 BYOK API 密钥后展示，翻译中在绘制层柔和呼吸避免顶栏全量重组
-                            if (hasTranslationKey && hasRepoIdentity) {
-                                TranslateTopBarButton(
-                                    translateEnabled = translateEnabled,
-                                    anyTranslating = anyTranslating,
-                                    motion = motion,
-                                    onClick = {
-                                        val nextEnabled = !translateEnabled
-                                        failedBodies = emptySet()
-                                        failedShortTexts = emptySet()
-                                        translateEnabled = nextEnabled
-                                    },
-                                )
-                            }
-                            // 低频仓库级动作（打开网页 / 复制链接 / 移除订阅）统一收进「更多」，释放顶栏标题空间
-                            if (hasRepoIdentity) {
-                                PressIconButton(
-                                    onClick = { showMoreSheet = true },
-                                    contentDescription = stringResource(R.string.detail_more_actions),
-                                    containerColor = androidx.compose.ui.graphics.Color.Unspecified,
-                                    outlined = true,
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_more),
-                                        contentDescription = null,
-                                        tint = scheme.onBackground,
-                                    )
-                                }
-                            }
+                            endActionsContent()
                         }
                     },
                     scrollBehavior = scrollBehavior,
                 )
+            }
         },
     ) { padding ->
         val topPad = padding.calculateTopPadding()
+        androidx.compose.runtime.SideEffect {
+            if (measuredTopPad != topPad) measuredTopPad = topPad
+        }
         if (!hasRepoIdentity) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .captureGlassBackdrop(topBackdrop)
+                    .background(scheme.background)
                     .padding(top = topPad, bottom = padding.calculateBottomPadding(), start = 16.dp, end = 16.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -860,80 +950,62 @@ fun DetailScreen(
         }
         val bottomPad = padding.calculateBottomPadding()
         androidx.compose.foundation.layout.BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = topPad),
+            modifier = Modifier.fillMaxSize(),
         ) {
             // 在 CandyPullToRefresh 外层锁定稳定视口高度，下拉时头卡/Tab 与下方空态 1:1 刚体同步位移
-            val detailEmptyMinHeight = (maxHeight - bottomPad).coerceAtLeast(0.dp) * 0.45f
-            androidx.compose.runtime.CompositionLocalProvider(
-                LocalDetailEmptyMinHeight provides detailEmptyMinHeight,
-            ) {
-                io.candy.tick.ui.common.CandyPullToRefresh(
-                    requestState = vm.state,
-                    refreshing = { it.refreshing },
-                    onRefresh = {
-                        pullFrame = vm.state.value
-                        vm.refresh()
-                    },
-                    pullToRefreshState = pullState,
-                    topAppBarScrollBehavior = scrollBehavior,
-                    topOffset = 0.dp,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-            val density = LocalDensity.current
-            val tabsStuck by remember {
-                derivedStateOf {
-                    val idx = detailListState.firstVisibleItemIndex
-                    idx > HISTORY_TABS_INDEX || (idx == HISTORY_TABS_INDEX &&
-                        (detailListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == HISTORY_TABS_INDEX }?.offset ?: 0) <= 0)
-                }
-            }
+            val detailEmptyMinHeight = (maxHeight - topPad - bottomPad).coerceAtLeast(0.dp) * 0.45f
             val tabsTopPadding = if (state.banner != null) 4.dp else 8.dp
             val stickyFeatherOffset = if (tabsStuck) with(density) { stickyTabsHeightPx.toDp() } else 0.dp
-            val onSelectTab: (DetailViewModel.DetailTab) -> Unit = { selected ->
-                interacted = true
-                savedTab = selected
-                vm.setTab(selected)
-                browsing = true
-                packageTag = null
-                // 若页签已吸顶，切页时复位到吸顶栏起始位置，避免带着旧页深处索引越界跳闪
-                if (detailListState.firstVisibleItemIndex > HISTORY_TABS_INDEX ||
-                    (detailListState.firstVisibleItemIndex == HISTORY_TABS_INDEX &&
-                        detailListState.firstVisibleItemScrollOffset > 0)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .captureGlassBackdrop(topBackdrop)
+                    .background(scheme.background),
+            ) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalDetailEmptyMinHeight provides detailEmptyMinHeight,
                 ) {
-                    scope.launch { detailListState.scrollToItem(HISTORY_TABS_INDEX) }
-                }
-            }
-            Box(Modifier.fillMaxSize()) {
-                val overscrollMotion = rememberMotionEnabled()
-                LazyColumn(
-                    state = detailListState,
-                    overscrollEffect = null,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .overScrollVertical(isEnabled = { overscrollMotion && state.tab != DetailViewModel.DetailTab.README })
-                        .scrollEndHaptic()
-                        .candyScrollBar(
+                    io.candy.tick.ui.common.CandyPullToRefresh(
+                        requestState = vm.state,
+                        refreshing = { it.refreshing },
+                        onRefresh = {
+                            pullFrame = vm.state.value
+                            vm.refresh()
+                        },
+                        pullToRefreshState = pullState,
+                        topAppBarScrollBehavior = scrollBehavior,
+                        topOffset = topPad,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        val overscrollMotion = rememberMotionEnabled()
+                        LazyColumn(
                             state = detailListState,
-                            trackPadding = PaddingValues(top = stickyFeatherOffset, bottom = 32.dp + bottomPad),
-                        )
-                        .topEdgeFeather(
-                            progress = { topFeatherProgress(detailListState) },
-                            enabled = pullState.refreshState == RefreshState.Idle,
-                            topOffset = stickyFeatherOffset,
-                        ),
-                    // 顶部由外层容器承接 topPad，保证吸顶页签像素级贴合实底顶栏下沿（不被顶栏遮挡）
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 32.dp + bottomPad),
-                    verticalArrangement = Arrangement.spacedBy(if (commitsTab || readmeTab) 0.dp else HistoryItemSpacing),
-                ) {
+                            overscrollEffect = null,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .overScrollVertical(isEnabled = { overscrollMotion && state.tab != DetailViewModel.DetailTab.README })
+                                .scrollEndHaptic()
+                                .candyScrollBar(
+                                    state = detailListState,
+                                    trackPadding = PaddingValues(top = topPad + stickyFeatherOffset, bottom = 32.dp + bottomPad),
+                                )
+                                .topEdgeFeather(
+                                    progress = { topFeatherProgress(detailListState) },
+                                    enabled = pullState.refreshState == RefreshState.Idle,
+                                    topOffset = topPad + stickyFeatherOffset,
+                                ),
+                            // 列表延伸至屏顶（y=0），通过 topPad 让位给 GlassTopAppBar，滚动时头卡与内容自然穿过顶栏渐进模糊带
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPad, bottom = 32.dp + bottomPad),
+                            verticalArrangement = Arrangement.spacedBy(if (commitsTab || readmeTab) 0.dp else HistoryItemSpacing),
+                        ) {
                 item {
                     // 头卡组（头卡 + 错误横幅）：banner 隐藏时 0 高度收在组内
                     androidx.compose.foundation.layout.Column(
-                        // 顶栏自带视觉底隙：6dp 与下方 HistoryItemSpacing(10dp) 视觉对称
+                        // 顶栏自带视觉底隙：6dp 与下方 HistoryItemSpacing(10dp) 视觉对称；
+                        // 将页签上方间距（tabsTopPadding）吸收在头卡底部，使吸顶页签紧贴顶栏下沿零缝隙
                         modifier = Modifier.padding(
                             top = 6.dp,
-                            bottom = if (commitsTab || readmeTab) HistoryItemSpacing else 0.dp,
+                            bottom = tabsTopPadding + (if (commitsTab || readmeTab) HistoryItemSpacing else 0.dp),
                         ),
                     ) {
                         HeaderCard(
@@ -1023,8 +1095,8 @@ fun DetailScreen(
                                 unreadCommitProgress = unreadCommitProgress,
                                 onSelect = onSelectTab,
                                 modifier = Modifier.padding(
-                                    top = tabsTopPadding,
-                                    bottom = 8.dp,
+                                    top = 0.dp,
+                                    bottom = if (topBackdrop != null) 10.dp else 8.dp,
                                 ),
                             )
                         }
@@ -1202,36 +1274,85 @@ fun DetailScreen(
                     }
                 }
                 }
-                if (tabsStuck) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .background(scheme.background)
-                            .pointerInput(Unit) {
-                                detectTapGestures { }
-                            }
-                            .padding(horizontal = 16.dp)
-                            .onSizeChanged { stickyTabsHeightPx = it.height },
-                    ) {
-                        DetailTabs(
-                            selected = tab,
-                            unreadRelease = unreadRelease,
-                            unreadCommit = unreadCommit,
-                            unreadReleaseProgress = unreadReleaseProgress,
-                            unreadCommitProgress = unreadCommitProgress,
-                            onSelect = onSelectTab,
-                            modifier = Modifier.padding(
-                                top = tabsTopPadding,
-                                bottom = 8.dp,
-                            ),
-                        )
-                    }
+                }
                 }
             }
-        }
+            // 吸顶时用覆盖 y=0..topPad+stickyTabsHeight 的单一连续 progressiveTextureBlur 托底：
+            // 位于 captureGlassBackdrop 外部（合法采样）且位于 Scaffold.topBar 之下（绝不压暗顶栏标题与按钮）
+            if (topBackdrop != null) {
+                val stickyHeightDp = if (stickyTabsHeightPx > 0) with(density) { stickyTabsHeightPx.toDp() } else 52.dp
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(topPad + stickyHeightDp)
+                        .graphicsLayer { alpha = if (tabsStuck) 1f else 0f }
+                        .progressiveTextureBlur(
+                            backdrop = topBackdrop,
+                            shape = RectangleShape,
+                            blurRadius = 20f,
+                            gradient = ProgressiveBlur.Top.copy(startFraction = 0.45f, endFraction = 0.92f),
+                            enabled = tabsStuck,
+                        )
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to scheme.background.copy(alpha = 0.72f),
+                                0.45f to scheme.background.copy(alpha = 0.22f),
+                                0.92f to Color.Transparent,
+                            ),
+                        ),
+                )
             }
         }
+    }
+    // 吸顶页签位于 Scaffold 之后（z-order 高于 GlassTopAppBar），避免顶栏遮挡上半截；常驻组合树消除首次吸顶掉帧
+    if (hasRepoIdentity) {
+        val stickyVisibleAlpha = if (tabsStuck) 1f else 0f
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = measuredTopPad)
+                .fillMaxWidth()
+                .graphicsLayer {
+                    alpha = stickyVisibleAlpha
+                    translationY = if (tabsStuck) 0f else -10000f
+                }
+                .then(if (!tabsStuck) Modifier.clearAndSetSemantics { } else Modifier)
+                .then(
+                    if (topBackdrop == null) {
+                        Modifier.background(scheme.background)
+                    } else {
+                        Modifier
+                    },
+                )
+                .then(
+                    if (tabsStuck) {
+                        Modifier.pointerInput(Unit) {
+                            detectTapGestures { }
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(horizontal = 16.dp)
+                .onSizeChanged { stickyTabsHeightPx = it.height },
+        ) {
+            DetailTabs(
+                selected = tab,
+                backdrop = topBackdrop,
+                isContentScrolled = tabsStuck,
+                unreadRelease = unreadRelease,
+                unreadCommit = unreadCommit,
+                unreadReleaseProgress = unreadReleaseProgress,
+                unreadCommitProgress = unreadCommitProgress,
+                onSelect = onSelectTab,
+                modifier = Modifier.padding(
+                    top = 0.dp,
+                    bottom = if (topBackdrop != null) 10.dp else 8.dp,
+                ),
+            )
+        }
+    }
     }
 
     AppPickerSheet(

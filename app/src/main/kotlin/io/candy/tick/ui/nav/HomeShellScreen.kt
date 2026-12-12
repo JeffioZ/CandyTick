@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -62,6 +63,9 @@ import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.list.ListScreen
 import io.candy.tick.ui.settings.SettingsScreen
 import io.candy.tick.ui.store.StoreUpdatesScreen
+import io.candy.tick.ui.theme.LocalGlassEffectEnabled
+import io.candy.tick.ui.theme.captureGlassBackdrop
+import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import top.yukonga.miuix.kmp.basic.Badge
@@ -71,6 +75,10 @@ import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationRail
 import top.yukonga.miuix.kmp.basic.NavigationRailItem
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.glass.GlassNavigationRail
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private enum class HomeNavTab { REPOS, STORE, SETTINGS }
@@ -232,44 +240,102 @@ internal fun HomeShellScreen(
         }
 
         if (useRail) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                NativeNavigationRail(
-                    selected = selectedTab,
-                    showStoreTab = storeEnabled,
-                    storeBadgeCount = storeBadgeCount,
-                    onSelect = ::onTabSelected,
-                )
-                TabContent(modifier = Modifier.weight(1f).fillMaxSize())
-            }
-        } else {
-            Box(modifier = Modifier.fillMaxSize()) {
-                TabContent(modifier = Modifier.fillMaxSize())
-                AnimatedVisibility(
-                    visible = showBottomBar,
-                    enter = if (motion) {
-                        slideInVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) { it } +
-                            fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate))
-                    } else {
-                        EnterTransition.None
-                    },
-                    exit = if (motion) {
-                        slideOutVertically(tween(Motion.MICRO)) { it } +
-                            fadeOut(tween(Motion.PRESS))
-                    } else {
-                        ExitTransition.None
-                    },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                ) {
-                    NativeBottomNavigationBar(
+            val glassEnabled = LocalGlassEffectEnabled.current
+            val railBackdrop = rememberOptionalGlassBackdrop(enabled = glassEnabled)
+            if (glassEnabled && railBackdrop != null) {
+                val scheme = MiuixTheme.colorScheme
+                val destinations = rememberNavDestinations(storeEnabled, storeBadgeCount)
+                val selectedIndex = destinations.indexOfFirst { it.tab == selectedTab }.coerceAtLeast(0)
+                val items = destinations.map { dest ->
+                    GlassNavigationItem(
+                        icon = ImageVector.vectorResource(dest.iconRes),
+                        label = dest.label,
+                        contentDescription = dest.label,
+                        badge = if (dest.badgeCount > 0) {
+                            { NavBadge(dest.badgeCount) }
+                        } else null,
+                    )
+                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    TabContent(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .captureGlassBackdrop(railBackdrop),
+                    )
+                    GlassNavigationRail(
+                        items = items,
+                        selectedIndex = selectedIndex,
+                        onSelect = { idx ->
+                            destinations.getOrNull(idx)?.let { onTabSelected(it.tab) }
+                        },
+                        backdrop = railBackdrop,
+                        selectedColor = scheme.primaryVariant,
+                        unselectedColor = scheme.onSurfaceContainer,
+                        modifier = Modifier.align(Alignment.CenterStart),
+                    )
+                }
+            } else {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    NativeNavigationRail(
                         selected = selectedTab,
                         showStoreTab = storeEnabled,
                         storeBadgeCount = storeBadgeCount,
+                        onSelect = ::onTabSelected,
+                    )
+                    TabContent(modifier = Modifier.weight(1f).fillMaxSize())
+                }
+            }
+        } else {
+            val glassEnabled = LocalGlassEffectEnabled.current
+            val navBackdrop = rememberOptionalGlassBackdrop(enabled = glassEnabled)
+            Box(modifier = Modifier.fillMaxSize()) {
+                TabContent(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .captureGlassBackdrop(navBackdrop),
+                )
+                if (glassEnabled && navBackdrop != null) {
+                    GlassBottomNavigationBar(
+                        selected = selectedTab,
+                        showStoreTab = storeEnabled,
+                        storeBadgeCount = storeBadgeCount,
+                        visible = showBottomBar,
+                        backdrop = navBackdrop,
                         onSelect = ::onTabSelected,
                         onContentHeightChanged = { px ->
                             val dp = with(density) { px.toDp() }
                             if (dp > 0.dp) measuredBarHeight = dp
                         },
+                        modifier = Modifier.align(Alignment.BottomCenter),
                     )
+                } else {
+                    AnimatedVisibility(
+                        visible = showBottomBar,
+                        enter = if (motion) {
+                            slideInVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) { it } +
+                                fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate))
+                        } else {
+                            EnterTransition.None
+                        },
+                        exit = if (motion) {
+                            slideOutVertically(tween(Motion.MICRO)) { it } +
+                                fadeOut(tween(Motion.PRESS))
+                        } else {
+                            ExitTransition.None
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    ) {
+                        NativeBottomNavigationBar(
+                            selected = selectedTab,
+                            showStoreTab = storeEnabled,
+                            storeBadgeCount = storeBadgeCount,
+                            onSelect = ::onTabSelected,
+                            onContentHeightChanged = { px ->
+                                val dp = with(density) { px.toDp() }
+                                if (dp > 0.dp) measuredBarHeight = dp
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -314,6 +380,56 @@ private fun NavBadge(count: Int) {
             text = if (count > 99) "99+" else count.toString(),
             maxLines = 1,
             softWrap = false,
+        )
+    }
+}
+
+@Composable
+private fun GlassBottomNavigationBar(
+    selected: HomeNavTab,
+    showStoreTab: Boolean,
+    storeBadgeCount: Int,
+    visible: Boolean,
+    backdrop: Backdrop,
+    onSelect: (HomeNavTab) -> Unit,
+    onContentHeightChanged: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val destinations = rememberNavDestinations(showStoreTab, storeBadgeCount)
+    val selectedIndex = destinations.indexOfFirst { it.tab == selected }.coerceAtLeast(0)
+    val items = destinations.map { dest ->
+        GlassNavigationItem(
+            icon = ImageVector.vectorResource(dest.iconRes),
+            label = dest.label,
+            contentDescription = dest.label,
+            badge = if (dest.badgeCount > 0) {
+                { NavBadge(dest.badgeCount) }
+            } else null,
+        )
+    }
+    // onSizeChanged 置于 padding(bottom = 10.dp) 之前：上报高度 = 胶囊本体 + 下方 10dp 浮空，
+    // 使列表底部的 FooterText 与胶囊顶边保持 32dp/32dp 严格上下对称
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+            .onSizeChanged { onContentHeightChanged(it.height) }
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        GlassNavigationBar(
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelect = { idx ->
+                destinations.getOrNull(idx)?.let { onSelect(it.tab) }
+            },
+            backdrop = backdrop,
+            defaultWindowInsetsPadding = false,
+            visible = visible,
+            selectedColor = scheme.primaryVariant,
+            unselectedColor = scheme.onSurfaceContainer,
         )
     }
 }

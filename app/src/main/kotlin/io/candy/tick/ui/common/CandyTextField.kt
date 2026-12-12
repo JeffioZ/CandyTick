@@ -18,12 +18,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.DpSize
 import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.LocalGlassEffectEnabled
 import kotlinx.coroutines.flow.first
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.glass.GlassTextField
+import top.yukonga.miuix.kmp.glass.GlassTextFieldDefaults
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glass
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -44,6 +52,7 @@ fun CandyTextField(
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null,
     insideMargin: DpSize = TextFieldDefaults.InsideMargin,
+    glassBackdrop: Backdrop? = null,
 ) {
     val state = rememberTextFieldState(initialText = value)
     val latestValue by rememberUpdatedState(value)
@@ -87,24 +96,52 @@ fun CandyTextField(
         } else null
     }
     val scheme = MiuixTheme.colorScheme
-    TextField(
-        state = state,
-        modifier = modifier.fillMaxWidth(),
-        colors = TextFieldDefaults.textFieldColors(
-            backgroundColor = scheme.surfaceContainerHigh,
-            borderColor = scheme.primary,
-        ),
-        cornerRadius = CandyRadius.Control,
-        label = label,
-        insideMargin = insideMargin,
-        inputTransformation = inputTransformation,
-        lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.Default,
-        keyboardOptions = keyboardOptions,
-        onKeyboardAction = actionHandler,
-        outputTransformation = outputTransformation,
-        leadingIcon = leadingIcon,
-        trailingIcon = trailingIcon,
-    )
+    val glassEnabled = LocalGlassEffectEnabled.current
+    if (glassEnabled && glassBackdrop != null) {
+        GlassTextField(
+            state = state,
+            modifier = modifier
+                .fillMaxWidth()
+                .glass(
+                    backdrop = glassBackdrop,
+                    shape = GlassShape(CandyRadius.Control),
+                    stroke = GlassTopAppBarDefaults.buttonStroke(),
+                ),
+            // 保留 GlassTextFieldDefaults 的半透明 tonal 填充，避免纯透明导致深浅背景下看不清输入框与文字
+            colors = GlassTextFieldDefaults.textFieldColors(
+                borderColor = scheme.primary,
+            ),
+            cornerRadius = CandyRadius.Control,
+            label = label,
+            insideMargin = insideMargin,
+            inputTransformation = inputTransformation,
+            lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.Default,
+            keyboardOptions = keyboardOptions,
+            onKeyboardAction = actionHandler,
+            outputTransformation = outputTransformation,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+        )
+    } else {
+        TextField(
+            state = state,
+            modifier = modifier.fillMaxWidth(),
+            colors = TextFieldDefaults.textFieldColors(
+                backgroundColor = scheme.surfaceContainerHigh,
+                borderColor = scheme.primary,
+            ),
+            cornerRadius = CandyRadius.Control,
+            label = label,
+            insideMargin = insideMargin,
+            inputTransformation = inputTransformation,
+            lineLimits = if (singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.Default,
+            keyboardOptions = keyboardOptions,
+            onKeyboardAction = actionHandler,
+            outputTransformation = outputTransformation,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+        )
+    }
 }
 
 private object EmptyKeyboardActionScope : KeyboardActionScope {

@@ -38,7 +38,16 @@ import io.candy.tick.ui.common.ScrollToTopTitle
 import io.candy.tick.ui.common.TopBarActionRow
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
+import io.candy.tick.ui.common.TopBarIconButton
+import io.candy.tick.ui.theme.LocalGlassEffectEnabled
+import io.candy.tick.ui.theme.captureGlassBackdrop
+import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
+import androidx.compose.ui.graphics.RectangleShape
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.blur.ProgressiveBlur
+import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -358,10 +367,15 @@ fun StoreUpdatesScreen(
     // 记录本次「可更新」检查是否由手动下拉手势触发：供空错态按触发源收敛单一状态焦点
     var pullTriggeredCheck by remember { mutableStateOf(false) }
 
+    val glassEnabled = LocalGlassEffectEnabled.current
+    val topBackdrop = rememberOptionalGlassBackdrop(enabled = glassEnabled)
+    val currentListScrolled = listStates.getOrNull(pagerState.currentPage)?.canScrollBackward == true
+
     Scaffold(
         modifier = Modifier.imePadding(),
         containerColor = Color.Transparent,
         topBar = {
+            val scrollToTopAction: () -> Unit = { scope.launch { listStates[pagerState.currentPage].scrollToTop(motionEnabled) } }
             val endActionsContent: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
                 // 「更多（仅可更新有可忽略项）」与「搜索（仅已安装）」互斥，共享同一 48dp 顶栏槽位；
                 // 刷新统一由下拉手势与检查详情浮层承接（与订阅/详情页一致），避免与进度卡叠加多重转圈
@@ -371,7 +385,7 @@ fun StoreUpdatesScreen(
                     else -> null
                 }
                 when (primaryTopAction) {
-                    "search" -> PressIconButton(
+                    "search" -> TopBarIconButton(
                         onClick = {
                             if (showSearch) {
                                 closeSearch()
@@ -381,8 +395,6 @@ fun StoreUpdatesScreen(
                             }
                         },
                         contentDescription = stringResource(if (showSearch) R.string.close_search else R.string.action_search),
-                        containerColor = Color.Unspecified,
-                        outlined = true,
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(if (showSearch) R.drawable.ic_back else R.drawable.ic_search),
@@ -391,11 +403,9 @@ fun StoreUpdatesScreen(
                             modifier = Modifier.size(24.dp),
                         )
                     }
-                    "more" -> PressIconButton(
+                    "more" -> TopBarIconButton(
                         onClick = { showMoreSheet = true },
                         contentDescription = stringResource(R.string.store_more_actions),
-                        containerColor = Color.Unspecified,
-                        outlined = true,
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_more),
@@ -406,28 +416,156 @@ fun StoreUpdatesScreen(
                     else -> Unit
                 }
             }
-            if (onBack != null) {
-                SecondaryScrollToTopBar(
-                    title = stringResource(R.string.store_updates_title),
-                    onBack = onBack,
-                    onTitleClick = { scope.launch { listStates[pagerState.currentPage].scrollToTop(motionEnabled) } },
-                    endActions = endActionsContent,
-                )
-            } else {
-                SmallTopAppBar(
-                    title = "",
-                    color = Color.Transparent,
-                    actions = {
-                        TopBarActionRow(minimum = 48.dp * 2) {
-                            ScrollToTopTitle(
-                                text = stringResource(R.string.store_updates_title),
-                                modifier = Modifier.weight(1f),
-                                onClick = { scope.launch { listStates[pagerState.currentPage].scrollToTop(motionEnabled) } },
+            val storeBarOverlay: (@Composable () -> Unit)? = if (state.enabledStores.isNotEmpty()) {
+                {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (topBackdrop == null) Modifier.background(scheme.background) else Modifier),
+                    ) {
+                        StoreTabs(
+                            selected = StoreFilterTab.entries[tabJump.selectedPage],
+                            items = listOf(
+                                StoreTabItem(stringResource(R.string.store_tab_updatable_name), state.availableCount),
+                                StoreTabItem(stringResource(R.string.store_tab_all_name), state.allInstalled.size),
+                                StoreTabItem(stringResource(R.string.store_tab_skipped_name), state.skipped.size),
+                            ),
+                            onSelect = { tab ->
+                                val idx = StoreFilterTab.entries.indexOf(tab)
+                                if (idx >= 0) tabJump.selectPage(idx, motionEnabled)
+                            },
+                            backdrop = topBackdrop,
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .padding(
+                                    top = 0.dp,
+                                    bottom = when {
+                                        searchVisibility.currentState || searchVisibility.targetState -> 6.dp
+                                        topBackdrop != null -> 10.dp
+                                        else -> 6.dp
+                                    },
+                                ),
+                        )
+                        AnimatedVisibility(
+                            visibleState = searchVisibility,
+                            enter = if (motionEnabled) {
+                                expandVertically(
+                                    tween(Motion.PANEL, easing = Motion.Decelerate),
+                                    expandFrom = Alignment.Top,
+                                ) + fadeIn(tween(Motion.PHASE, easing = Motion.Decelerate))
+                            } else EnterTransition.None,
+                            exit = if (motionEnabled) {
+                                shrinkVertically(
+                                    tween(Motion.PHASE, easing = Motion.Decelerate),
+                                    shrinkTowards = Alignment.Top,
+                                ) + fadeOut(tween(Motion.MICRO, easing = Motion.Decelerate))
+                            } else ExitTransition.None,
+                        ) {
+                            CandyTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                maxLength = InputLimits.SEARCH,
+                                singleLine = true,
+                                label = stringResource(R.string.picker_search_app),
+                                glassBackdrop = topBackdrop,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                                trailingIcon = if (query.isNotEmpty()) {
+                                    { TextFieldActionButton(onClick = clearSearch) }
+                                } else null,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(searchFocus)
+                                    .padding(horizontal = 16.dp)
+                                    .padding(top = 2.dp, bottom = 10.dp),
                             )
-                            endActionsContent()
+                            FocusOnOpen(
+                                active = searchActive,
+                                pendingFocus = pendingSearchFocus,
+                                focusRequester = searchFocus,
+                                onFocusConsumed = { pendingSearchFocus = false },
+                            )
                         }
-                    },
-                )
+                    }
+                }
+            } else {
+                null
+            }
+            // 顶栏 + 页签/搜索框作为单一整体施加连续 progressiveTextureBlur（关闭 GlassTopAppBar 内部重复模糊），
+            // 从状态栏到页签下沿一气呵成、彻底消除「上面减弱、页签处重新开始」的断层
+            val useUnifiedHeaderBlur = glassEnabled && topBackdrop != null && storeBarOverlay != null
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (useUnifiedHeaderBlur) {
+                            Modifier
+                                .progressiveTextureBlur(
+                                    backdrop = topBackdrop,
+                                    shape = RectangleShape,
+                                    blurRadius = 20f,
+                                    gradient = ProgressiveBlur.Top.copy(startFraction = 0.45f, endFraction = 0.92f),
+                                )
+                                .background(
+                                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                                        0.0f to scheme.background.copy(alpha = 0.72f),
+                                        0.45f to scheme.background.copy(alpha = 0.22f),
+                                        0.92f to Color.Transparent,
+                                    ),
+                                )
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                if (onBack != null) {
+                    SecondaryScrollToTopBar(
+                        title = stringResource(R.string.store_updates_title),
+                        onBack = onBack,
+                        onTitleClick = scrollToTopAction,
+                        backdrop = topBackdrop,
+                        isContentScrolled = currentListScrolled,
+                        endActions = endActionsContent,
+                        enableBarProgressiveBlur = !useUnifiedHeaderBlur,
+                    )
+                } else if (glassEnabled && topBackdrop != null) {
+                    val scrollLabel = stringResource(R.string.scroll_to_top)
+                    GlassTopAppBar(
+                        title = stringResource(R.string.store_updates_title),
+                        isContentScrolled = currentListScrolled,
+                        expandable = false,
+                        progressiveBlur = !useUnifiedHeaderBlur,
+                        backdrop = topBackdrop,
+                        bandBrush = if (useUnifiedHeaderBlur) {
+                            androidx.compose.ui.graphics.SolidColor(Color.Transparent)
+                        } else {
+                            GlassTopAppBarDefaults.bandBrush(scheme.background)
+                        },
+                        contentModifier = Modifier.clickable(
+                            interactionSource = null,
+                            indication = null,
+                            onClickLabel = scrollLabel,
+                            onClick = scrollToTopAction,
+                        ),
+                        actions = endActionsContent,
+                    )
+                } else {
+                    SmallTopAppBar(
+                        title = "",
+                        color = scheme.background,
+                        actions = {
+                            TopBarActionRow(minimum = 48.dp * 2) {
+                                ScrollToTopTitle(
+                                    text = stringResource(R.string.store_updates_title),
+                                    modifier = Modifier.weight(1f),
+                                    onClick = scrollToTopAction,
+                                )
+                                endActionsContent()
+                            }
+                        },
+                    )
+                }
+                storeBarOverlay?.invoke()
             }
         },
     ) { padding ->
@@ -435,6 +573,8 @@ fun StoreUpdatesScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .captureGlassBackdrop(topBackdrop)
+                    .background(scheme.background)
                     .padding(padding)
                     .padding(bottom = extraBottomPadding),
                 contentAlignment = Alignment.Center,
@@ -449,70 +589,17 @@ fun StoreUpdatesScreen(
                 )
             }
         } else {
-            val topPad = padding.calculateTopPadding()
+            val contentTopPad = padding.calculateTopPadding()
             val bottomPad = padding.calculateBottomPadding()
-            Column(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = topPad),
+                    .captureGlassBackdrop(topBackdrop)
+                    .background(scheme.background),
             ) {
-                    StoreTabs(
-                        selected = StoreFilterTab.entries[tabJump.selectedPage],
-                        items = listOf(
-                            StoreTabItem(stringResource(R.string.store_tab_updatable_name), state.availableCount),
-                            StoreTabItem(stringResource(R.string.store_tab_all_name), state.allInstalled.size),
-                            StoreTabItem(stringResource(R.string.store_tab_skipped_name), state.skipped.size),
-                        ),
-                        onSelect = { tab ->
-                            val idx = StoreFilterTab.entries.indexOf(tab)
-                            if (idx >= 0) tabJump.selectPage(idx, motionEnabled)
-                        },
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp)
-                            .padding(top = 6.dp, bottom = 6.dp),
-                    )
-                    AnimatedVisibility(
-                        visibleState = searchVisibility,
-                        enter = if (motionEnabled) {
-                            expandVertically(
-                                tween(Motion.PANEL, easing = Motion.Decelerate),
-                                expandFrom = Alignment.Top,
-                            ) + fadeIn(tween(Motion.PHASE, easing = Motion.Decelerate))
-                        } else EnterTransition.None,
-                        exit = if (motionEnabled) {
-                            shrinkVertically(
-                                tween(Motion.PHASE, easing = Motion.Decelerate),
-                                shrinkTowards = Alignment.Top,
-                            ) + fadeOut(tween(Motion.MICRO, easing = Motion.Decelerate))
-                        } else ExitTransition.None,
-                    ) {
-                        CandyTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            maxLength = InputLimits.SEARCH,
-                            singleLine = true,
-                            label = stringResource(R.string.picker_search_app),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                            trailingIcon = if (query.isNotEmpty()) {
-                                { TextFieldActionButton(onClick = clearSearch) }
-                            } else null,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(searchFocus)
-                                .padding(horizontal = 16.dp, vertical = 6.dp),
-                        )
-                        FocusOnOpen(
-                            active = searchActive,
-                            pendingFocus = pendingSearchFocus,
-                            focusRequester = searchFocus,
-                            onFocusConsumed = { pendingSearchFocus = false },
-                        )
-                    }
-                    BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        // 在 CandyPullToRefresh 外层锁定稳定视口高度：下拉时上方状态卡与下方居中空态 1:1 刚体同步位移，
-                        // 消除 fillParentMaxHeight 随下拉动态缩水导致的“上快下慢”拉扯感
-                        val pagerViewportHeight = maxHeight
+                // 在 CandyPullToRefresh 外层锁定稳定视口高度：下拉时上方状态卡与下方居中空态 1:1 刚体同步位移，
+                // 消除 fillParentMaxHeight 随下拉动态缩水导致的“上快下慢”拉扯感
+                val pagerViewportHeight = (maxHeight - contentTopPad).coerceAtLeast(0.dp)
                         HorizontalPager(
                             state = pagerState,
                             beyondViewportPageCount = 1,
@@ -582,7 +669,7 @@ fun StoreUpdatesScreen(
                                 contentPadding = PaddingValues(
                                     start = 16.dp,
                                     end = 16.dp,
-                                    top = listTopPad,
+                                    top = contentTopPad + listTopPad,
                                     bottom = 32.dp + bottomPad + extraBottomPadding,
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -592,11 +679,12 @@ fun StoreUpdatesScreen(
                                     .scrollEndHaptic()
                                     .candyScrollBar(
                                         state = pageListState,
-                                        trackPadding = PaddingValues(top = listTopPad, bottom = 32.dp + bottomPad + extraBottomPadding),
+                                        trackPadding = PaddingValues(top = contentTopPad + listTopPad, bottom = 32.dp + bottomPad + extraBottomPadding),
                                     )
                                     .topEdgeFeather(
                                         progress = { topFeatherProgress(pageListState) },
                                         enabled = pagePullState.refreshState == top.yukonga.miuix.kmp.basic.RefreshState.Idle,
+                                        topOffset = contentTopPad,
                                     ),
                             ) {
                                 if (pageTab == StoreFilterTab.UPDATABLE) {
@@ -978,7 +1066,7 @@ fun StoreUpdatesScreen(
                                                 .padding(
                                                     start = 16.dp,
                                                     end = 16.dp,
-                                                    top = listTopPad,
+                                                    top = contentTopPad + listTopPad,
                                                     bottom = 32.dp + bottomPad + extraBottomPadding,
                                                 ),
                                         ) {
@@ -1087,7 +1175,7 @@ fun StoreUpdatesScreen(
                                 onRefresh = onPullRefresh,
                                 pullToRefreshState = pagePullState,
                                 topAppBarScrollBehavior = null,
-                                topOffset = 0.dp,
+                                topOffset = contentTopPad,
                                 // 仅允许用户手指手动下拉拉出「正在刷新」圆圈，点按钮/重试/浮层重查不重复拽出下拉头
                                 observeExternalRefresh = false,
                                 holdRefreshingHeader = holdPullHeader,
@@ -1103,7 +1191,6 @@ fun StoreUpdatesScreen(
                         }
                     }
                     }
-                }
         }
     }
 

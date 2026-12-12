@@ -88,10 +88,15 @@ import io.candy.tick.ui.common.topEdgeFeather
 import io.candy.tick.ui.common.topFeatherProgress
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandySpacing
+import io.candy.tick.ui.theme.captureGlassBackdrop
+import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
 import io.candy.tick.util.UrlParser
 import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.RectangleShape
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.ProgressiveBlur
+import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
@@ -130,108 +135,176 @@ fun AddScreen(
         onOpenRepo(info, info.githubId in state.subscribedIds)
     }
 
+    val topBackdrop = rememberOptionalGlassBackdrop()
+    val isAddScrolled = (resultsScroll?.canScrollBackward == true) ||
+        (discoverScroll?.canScrollBackward == true)
+    val showDiscoverTabs = state.directMatch !is AddViewModel.DirectMatchState.Loading &&
+        state.directMatch !is AddViewModel.DirectMatchState.Failed &&
+        state.directMatch !is AddViewModel.DirectMatchState.Loaded &&
+        !state.searching &&
+        state.searchError == null &&
+        resultsScroll == null &&
+        !state.searched &&
+        !state.parseError
+    val discoverCategories = DiscoverCategory.entries
+    val discoverPagerState = androidx.compose.foundation.pager.rememberPagerState(
+        initialPage = discoverCategories.indexOf(state.discover.category).coerceAtLeast(0),
+        pageCount = { discoverCategories.size },
+    )
+    val discoverTabJump = io.candy.tick.ui.common.rememberPagerTabJumpController(
+        discoverPagerState,
+        discoverCategories.size,
+    )
+
     Scaffold(
         // 键盘弹出时整页收缩到 ime 上方：居中的 loading/引导不被键盘盖住
         modifier = Modifier.imePadding(),
         containerColor = Color.Transparent,
         topBar = {
-            SecondaryScrollToTopBar(
-                title = stringResource(R.string.add_repo),
-                onBack = onClose,
-                onTitleClick = {
-                    scope.launch {
-                        when {
-                            resultsScroll != null -> resultsScroll.scrollToTop(animateScroll)
-                            else -> discoverScroll?.scrollToTop(animateScroll)
-                        }
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        val bottomPad = padding.calculateBottomPadding()
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = padding.calculateTopPadding())
-                .padding(top = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(CandySpacing.Md),
-        ) {
-            CandyTextField(
-                value = state.input,
-                onValueChange = { vm.onInput(it) },
-                maxLength = InputLimits.SEARCH,
-                label = stringResource(R.string.add_input_hint),
-                // 单行：IME 确定显示「搜索」而非换行；长链接也不会被折行截断
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = {
-                    keyboardController?.hide()
-                    val parsed = UrlParser.parse(state.input)
-                    if (parsed != null) {
-                        val loaded = state.directMatch as? AddViewModel.DirectMatchState.Loaded
-                        if (loaded != null) {
-                            onOpenRepo(loaded.info, loaded.info.githubId in state.subscribedIds)
-                        } else {
-                            vm.cancelPendingLookup()
-                            onOpenDirectPreview(parsed.first, parsed.second)
-                        }
-                    } else {
-                        vm.submit()
-                    }
-                }),
-                // 非空时显示清空钮；为空时提供主动「粘贴」图标钮（与全站清空/显隐图标同源 48dp 热区，点击时才读剪贴板避免隐私弹窗）
-                trailingIcon = if (state.input.isNotEmpty()) {
-                    { TextFieldActionButton(onClick = clearTextFieldAction(inputFocus) { vm.onInput("") }) }
-                } else {
-                    {
-                        TextFieldActionButton(
-                            icon = R.drawable.ic_clipboard,
-                            actionLabel = R.string.add_paste_action,
-                            onClick = {
-                                val pasted = runCatching {
-                                    clipboard?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
-                                }.getOrNull()?.trim().orEmpty()
-                                if (pasted.isEmpty()) {
-                                    Feedback.show(emptyClipMsg)
-                                } else {
-                                    vm.onInput(pasted)
-                                    val parsed = UrlParser.parse(pasted)
-                                    if (parsed != null) {
-                                        keyboardController?.hide()
-                                    } else {
-                                        inputFocus.requestFocus()
-                                        keyboardController?.show()
-                                    }
-                                }
-                            },
-                        )
-                    }
-                },
+            // 顶栏 + 搜索框 + 分类页签作为单一整体施加连续 progressiveTextureBlur（关闭内部 GlassTopAppBar 重复模糊），
+            // 从状态栏到页签下沿一气呵成、彻底消除衔接断层，同时保持 GlassTextField 与 GlassSegmentedTabRow 的真通透质感
+            val bg = MiuixTheme.colorScheme.background
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = CandySpacing.ScreenHorizontal)
-                    .focusRequester(inputFocus),
-            )
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                SearchContent(
-                    state = state,
-                    resultsScroll = resultsScroll,
-                    onActiveDiscoverListState = { discoverScroll = it },
-                    onReleaseDiscoverListState = { releasing ->
-                        if (discoverScroll === releasing) discoverScroll = null
+                    .then(
+                        if (topBackdrop != null) {
+                            Modifier
+                                .progressiveTextureBlur(
+                                    backdrop = topBackdrop,
+                                    shape = RectangleShape,
+                                    blurRadius = 20f,
+                                    gradient = ProgressiveBlur.Top.copy(startFraction = 0.45f, endFraction = 0.92f),
+                                )
+                                .background(
+                                    Brush.verticalGradient(
+                                        0.0f to bg.copy(alpha = 0.72f),
+                                        0.45f to bg.copy(alpha = 0.22f),
+                                        0.92f to Color.Transparent,
+                                    ),
+                                )
+                        } else {
+                            Modifier.background(bg)
+                        },
+                    ),
+            ) {
+                SecondaryScrollToTopBar(
+                    title = stringResource(R.string.add_repo),
+                    onBack = onClose,
+                    onTitleClick = {
+                        scope.launch {
+                            when {
+                                resultsScroll != null -> resultsScroll.scrollToTop(animateScroll)
+                                else -> discoverScroll?.scrollToTop(animateScroll)
+                            }
+                        }
                     },
-                    iconRevision = iconRevision,
-                    extraBottomPadding = bottomPad,
-                    onClearInput = clearTextFieldAction(inputFocus) { vm.onInput("") },
-                    onRetry = vm::submit,
-                    onRetryDirect = vm::retryDirectMatch,
-                    onSelectDiscoverCategory = vm::selectDiscoverCategory,
-                    onShuffleDiscover = vm::shuffleRandomPicks,
-                    onRetryDiscover = vm::retryDiscover,
-                    onPick = ::openRepo,
+                    backdrop = topBackdrop,
+                    isContentScrolled = isAddScrolled,
+                    enableBarProgressiveBlur = false,
                 )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    CandyTextField(
+                        value = state.input,
+                        onValueChange = { vm.onInput(it) },
+                        maxLength = InputLimits.SEARCH,
+                        label = stringResource(R.string.add_input_hint),
+                        glassBackdrop = topBackdrop,
+                        // 单行：IME 确定显示「搜索」而非换行；长链接也不会被折行截断
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = {
+                            keyboardController?.hide()
+                            val parsed = UrlParser.parse(state.input)
+                            if (parsed != null) {
+                                val loaded = state.directMatch as? AddViewModel.DirectMatchState.Loaded
+                                if (loaded != null) {
+                                    onOpenRepo(loaded.info, loaded.info.githubId in state.subscribedIds)
+                                } else {
+                                    vm.cancelPendingLookup()
+                                    onOpenDirectPreview(parsed.first, parsed.second)
+                                }
+                            } else {
+                                vm.submit()
+                            }
+                        }),
+                        // 非空时显示清空钮；为空时提供主动「粘贴」图标钮（与全站清空/显隐图标同源 48dp 热区，点击时才读剪贴板避免隐私弹窗）
+                        trailingIcon = if (state.input.isNotEmpty()) {
+                            { TextFieldActionButton(onClick = clearTextFieldAction(inputFocus) { vm.onInput("") }) }
+                        } else {
+                            {
+                                TextFieldActionButton(
+                                    icon = R.drawable.ic_clipboard,
+                                    actionLabel = R.string.add_paste_action,
+                                    onClick = {
+                                        val pasted = runCatching {
+                                            clipboard?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+                                        }.getOrNull()?.trim().orEmpty()
+                                        if (pasted.isEmpty()) {
+                                            Feedback.show(emptyClipMsg)
+                                        } else {
+                                            vm.onInput(pasted)
+                                            val parsed = UrlParser.parse(pasted)
+                                            if (parsed != null) {
+                                                keyboardController?.hide()
+                                            } else {
+                                                inputFocus.requestFocus()
+                                                keyboardController?.show()
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = CandySpacing.ScreenHorizontal)
+                            .padding(top = 0.dp, bottom = if (showDiscoverTabs) 8.dp else CandySpacing.Md)
+                            .focusRequester(inputFocus),
+                    )
+                    if (showDiscoverTabs) {
+                        DiscoverHeaderBar(
+                            selected = discoverCategories[discoverTabJump.selectedPage],
+                            backdrop = topBackdrop,
+                            onSelectCategory = { cat ->
+                                val idx = discoverCategories.indexOf(cat)
+                                if (idx >= 0) discoverTabJump.selectPage(idx, animateScroll)
+                            },
+                            modifier = Modifier.padding(bottom = 10.dp),
+                        )
+                    }
+                }
             }
+        },
+    ) { padding ->
+        val contentTopPad = padding.calculateTopPadding()
+        val bottomPad = padding.calculateBottomPadding()
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .captureGlassBackdrop(topBackdrop)
+                .background(MiuixTheme.colorScheme.background),
+        ) {
+            SearchContent(
+                state = state,
+                resultsScroll = resultsScroll,
+                discoverPagerState = discoverPagerState,
+                discoverTabJump = discoverTabJump,
+                onActiveDiscoverListState = { discoverScroll = it },
+                onReleaseDiscoverListState = { releasing ->
+                    if (discoverScroll === releasing) discoverScroll = null
+                },
+                iconRevision = iconRevision,
+                extraTopPadding = contentTopPad,
+                extraBottomPadding = bottomPad,
+                onClearInput = clearTextFieldAction(inputFocus) { vm.onInput("") },
+                onRetry = vm::submit,
+                onRetryDirect = vm::retryDirectMatch,
+                onSelectDiscoverCategory = vm::selectDiscoverCategory,
+                onShuffleDiscover = vm::shuffleRandomPicks,
+                onRetryDiscover = vm::retryDiscover,
+                onPick = ::openRepo,
+            )
         }
     }
 }
@@ -259,9 +332,12 @@ private sealed interface AddContentPhase {
 private fun SearchContent(
     state: AddViewModel.UiState,
     resultsScroll: LazyListState?,
+    discoverPagerState: androidx.compose.foundation.pager.PagerState,
+    discoverTabJump: io.candy.tick.ui.common.PagerTabJumpController,
     onActiveDiscoverListState: (LazyListState) -> Unit,
     onReleaseDiscoverListState: (LazyListState) -> Unit,
     iconRevision: Int,
+    extraTopPadding: Dp = 0.dp,
     extraBottomPadding: Dp = 0.dp,
     onClearInput: () -> Unit,
     onRetry: () -> Unit,
@@ -309,6 +385,7 @@ private fun SearchContent(
             AddContentPhase.DirectGrace, AddContentPhase.SearchGrace -> Box(Modifier.fillMaxSize())
             AddContentPhase.DirectLoading -> CenteredLoadingState(
                 message = stringResource(R.string.add_resolving_repo),
+                extraTopPadding = extraTopPadding,
                 extraBottomPadding = extraBottomPadding,
             )
             is AddContentPhase.DirectFailed -> StatusPage(
@@ -324,7 +401,7 @@ private fun SearchContent(
                     .padding(
                         start = CandySpacing.ScreenHorizontal,
                         end = CandySpacing.ScreenHorizontal,
-                        top = 16.dp,
+                        top = extraTopPadding + 16.dp,
                         bottom = 16.dp + extraBottomPadding,
                     ),
             )
@@ -335,7 +412,7 @@ private fun SearchContent(
                     .padding(
                         start = CandySpacing.ScreenHorizontal,
                         end = CandySpacing.ScreenHorizontal,
-                        top = 2.dp,
+                        top = extraTopPadding + 2.dp,
                         bottom = 32.dp + extraBottomPadding,
                     ),
             ) {
@@ -349,6 +426,7 @@ private fun SearchContent(
             }
             AddContentPhase.Searching -> CenteredLoadingState(
                 message = stringResource(R.string.add_searching),
+                extraTopPadding = extraTopPadding,
                 extraBottomPadding = extraBottomPadding,
             )
             is AddContentPhase.SearchError -> StatusPage(
@@ -364,7 +442,7 @@ private fun SearchContent(
                     .padding(
                         start = CandySpacing.ScreenHorizontal,
                         end = CandySpacing.ScreenHorizontal,
-                        top = 16.dp,
+                        top = extraTopPadding + 16.dp,
                         bottom = 16.dp + extraBottomPadding,
                     ),
             )
@@ -380,14 +458,17 @@ private fun SearchContent(
                         .scrollEndHaptic()
                             .candyScrollBar(
                                 state = phase.scroll,
-                                trackPadding = PaddingValues(top = 2.dp, bottom = 32.dp + extraBottomPadding),
+                                trackPadding = PaddingValues(top = extraTopPadding + 2.dp, bottom = 32.dp + extraBottomPadding),
                             )
-                            .topEdgeFeather(progress = { topFeatherProgress(phase.scroll) }),
+                            .topEdgeFeather(
+                                progress = { topFeatherProgress(phase.scroll) },
+                                topOffset = extraTopPadding,
+                            ),
                         // 顶部留 2dp 安全边距、水平留 ScreenHorizontal，避免首卡顶边与卡片左右 0.5dp 描边紧贴裁切边缘
                         contentPadding = PaddingValues(
                             start = CandySpacing.ScreenHorizontal,
                             end = CandySpacing.ScreenHorizontal,
-                            top = 2.dp,
+                            top = extraTopPadding + 2.dp,
                             bottom = 32.dp + extraBottomPadding,
                         ),
                         verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
@@ -420,7 +501,7 @@ private fun SearchContent(
                     .padding(
                         start = CandySpacing.ScreenHorizontal,
                         end = CandySpacing.ScreenHorizontal,
-                        top = 16.dp,
+                        top = extraTopPadding + 16.dp,
                         bottom = 16.dp + extraBottomPadding,
                     ),
             )
@@ -438,7 +519,7 @@ private fun SearchContent(
                     .padding(
                         start = CandySpacing.ScreenHorizontal,
                         end = CandySpacing.ScreenHorizontal,
-                        top = 16.dp,
+                        top = extraTopPadding + 16.dp,
                         bottom = 16.dp + extraBottomPadding,
                     ),
             )
@@ -446,9 +527,12 @@ private fun SearchContent(
                 discover = state.discover,
                 discoverPackages = state.discoverPackages,
                 subscribedIds = state.subscribedIds,
+                pagerState = discoverPagerState,
+                tabJump = discoverTabJump,
                 onActiveListStateChange = onActiveDiscoverListState,
                 onReleaseListState = onReleaseDiscoverListState,
                 iconRevision = iconRevision,
+                extraTopPadding = extraTopPadding,
                 extraBottomPadding = extraBottomPadding,
                 onSelectCategory = onSelectDiscoverCategory,
                 onShuffle = onShuffleDiscover,
@@ -525,10 +609,13 @@ internal fun RepoResultCard(
 @Composable
 private fun CenteredLoadingState(
     message: String,
+    extraTopPadding: Dp = 0.dp,
     extraBottomPadding: Dp,
 ) {
     Box(
-        modifier = Modifier.fillMaxSize().padding(bottom = extraBottomPadding),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = extraTopPadding, bottom = extraBottomPadding),
         contentAlignment = Alignment.Center,
     ) {
         Column(
