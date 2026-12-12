@@ -17,8 +17,6 @@ import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.data.model.MeteredDownloadPolicy
 import io.candy.tick.util.CountFormat
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.TextButton
 
 fun isMeteredNetwork(context: Context): Boolean {
     val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -36,7 +34,7 @@ fun shouldPromptMeteredDownload(
 
 /**
  * 移动网络下载确认弹窗（仓库 Release APK 与本机应用批量更新共用）：
- * 采用 Miuix 原生 [OverlayDialog]（L3 实底 + 冷墨遮罩 + 原生 [TextButton] 双按钮）。
+ * 采用 [CandyConfirmDialog]（开启液态玻璃时采样根内容，否则 L3 实底 + 冷墨遮罩）+ [CandyConfirmButton] 双按钮。
  */
 @Composable
 fun MeteredDownloadConfirmSheet(

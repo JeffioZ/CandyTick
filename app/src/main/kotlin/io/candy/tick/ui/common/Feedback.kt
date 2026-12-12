@@ -74,6 +74,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.theme.LocalDarkTheme
+import io.candy.tick.ui.theme.LocalGlassEffectEnabled
+import io.candy.tick.ui.theme.LocalRootBackdrop
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
+import top.yukonga.miuix.kmp.glass.glass
+import top.yukonga.miuix.kmp.material.GlassShape
 import io.candy.tick.ui.theme.MonoTokenStyle
 
 /**
@@ -299,8 +304,20 @@ fun FeedbackHost() {
                 } else {
                     scheme.outline
                 }
-                val surfaceModifier = Modifier
-                    .background(toastBg, feedbackShape)
+                val glassBackdrop = if (LocalGlassEffectEnabled.current) LocalRootBackdrop.current else null
+                val surfaceBase = if (glassBackdrop != null) {
+                    // 液态玻璃：采样根内容，叠半透明 tonal 底保证文字对比度
+                    Modifier
+                        .glass(
+                            backdrop = glassBackdrop,
+                            shape = GlassShape(feedbackRadius),
+                            stroke = GlassTopAppBarDefaults.buttonStroke(),
+                        )
+                        .background(toastBg.copy(alpha = if (dark) 0.62f else 0.70f), feedbackShape)
+                } else {
+                    Modifier.background(toastBg, feedbackShape)
+                }
+                val surfaceModifier = surfaceBase
                     .border(
                         width = CandyStroke.Hairline,
                         color = borderColor,
