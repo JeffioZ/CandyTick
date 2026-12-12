@@ -80,6 +80,9 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
+import top.yukonga.miuix.kmp.glass.GlassBottomSheetDefaults
+import top.yukonga.miuix.kmp.glass.GlassCardDefaults
+import top.yukonga.miuix.kmp.glass.GlassDialogDefaults
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
@@ -93,9 +96,16 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  */
 @Composable
 internal fun sheetCardColor(): Color {
+    // 玻璃浮层内改用 miuix 官方 GlassCard 的半透明填充，让模糊后的页面透出，避免实色「膏药」
+    if (isGlassSheetSurface()) return GlassCardDefaults.color()
     val scheme = MiuixTheme.colorScheme
     return if (LocalDarkTheme.current) scheme.surfaceContainer else scheme.background
 }
+
+/** 浮层当前是否渲染为玻璃面（开关开启 且 根 Backdrop 可用）；与 [CandyDialog] / [CandyConfirmDialog] 判定一致 */
+@Composable
+internal fun isGlassSheetSurface(): Boolean =
+    LocalGlassEffectEnabled.current && LocalRootBackdrop.current != null
 
 /** 浮层内卡片/区块外框描边色：统一走 `outline`（深色下与 L3 浮层拉开清晰边界，避免与 `dividerLine` 融边） */
 @Composable
@@ -452,7 +462,7 @@ internal fun CandyDialog(
             modifier = modifier,
             title = title,
             cornerRadius = CandyRadius.Sheet,
-            containerColor = scheme.surfaceContainerHighest,
+            containerColor = GlassBottomSheetDefaults.containerColor(),
             dimColor = dim,
             insideMargin = DpSize(0.dp, 0.dp),
             defaultWindowInsetsPadding = false,
@@ -519,7 +529,7 @@ internal fun CandyConfirmDialog(
         modifier = modifier,
         title = title,
         summary = summary,
-        containerColor = scheme.surfaceContainerHighest,
+        containerColor = if (backdrop != null) GlassDialogDefaults.containerColor() else scheme.surfaceContainerHighest,
         dimColor = if (dark) DarkWindowDimming else LightWindowDimming,
         renderInRootScaffold = true,
         onDismissFinished = {

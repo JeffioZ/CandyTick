@@ -512,6 +512,8 @@ internal fun TranslationSettingsSheet(
             }
 
             // 校验反馈提示（对齐 TokenDialog：成功走 InlineSuccessRow，失败走 InlineErrorRow）
+            // 校验反馈 + 主按钮合并为一组：反馈隐藏时不再留下空子项造成的额外 12dp 间距（按钮距上方元素过远）
+            Column(modifier = Modifier.fillMaxWidth()) {
             io.candy.tick.ui.common.CandyExpandableVisibility(
                 visible = statusFeedback != null,
                 motionEnabled = motion,
@@ -520,10 +522,12 @@ internal fun TranslationSettingsSheet(
                 var lastFb by remember { mutableStateOf(statusFeedback) }
                 if (statusFeedback != null) lastFb = statusFeedback
                 lastFb?.let { fb ->
-                    if (fb.kind != TranslationFeedbackKind.ERROR) {
-                        io.candy.tick.ui.common.InlineSuccessRow(message = fb.message)
-                    } else {
-                        InlineErrorRow(message = fb.message, onRetry = null)
+                    Box(modifier = Modifier.padding(bottom = 12.dp)) {
+                        if (fb.kind != TranslationFeedbackKind.ERROR) {
+                            io.candy.tick.ui.common.InlineSuccessRow(message = fb.message)
+                        } else {
+                            InlineErrorRow(message = fb.message, onRetry = null)
+                        }
                     }
                 }
             }
@@ -543,6 +547,7 @@ internal fun TranslationSettingsSheet(
                 onClick = ::submit,
                 modifier = Modifier.fillMaxWidth(),
             )
+            }
 
             // 余额 + 累计 Token 居中注脚（仅在当前查看已保存服务商时展示，避免切换预览产生归属误解）
             val viewingSavedProvider = providerId == config.providerId &&

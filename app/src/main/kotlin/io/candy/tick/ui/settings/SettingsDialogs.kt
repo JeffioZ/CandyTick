@@ -15,7 +15,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -821,20 +823,39 @@ private fun TokenRateLimitCard(
                     }
                 }
                 val spinning = io.candy.tick.ui.common.rememberMinDwellBusy(loading)
-                top.yukonga.miuix.kmp.basic.IconButton(
-                    onClick = onRefresh,
-                    enabled = !spinning,
-                    minWidth = 48.dp,
-                    minHeight = 48.dp,
+                // 48dp 触控热区保留，按压反馈只画 32dp 圆形淡底（原生 IconButton 的按压矩形铺满 48dp，视觉过大）
+                val refreshPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val refreshPressed by refreshPress.collectIsPressedAsState()
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clickable(
+                            interactionSource = refreshPress,
+                            indication = null,
+                            enabled = !spinning,
+                            role = Role.Button,
+                            onClick = onRefresh,
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_refresh),
-                        contentDescription = stringResource(R.string.action_refresh),
-                        tint = scheme.primaryVariant,
+                    Box(
                         modifier = Modifier
-                            .size(16.dp)
-                            .refreshRotation(spinning),
-                    )
+                            .size(32.dp)
+                            .background(
+                                scheme.onSurfaceContainer.copy(alpha = if (refreshPressed) 0.10f else 0f),
+                                androidx.compose.foundation.shape.CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_refresh),
+                            contentDescription = stringResource(R.string.action_refresh),
+                            tint = scheme.primaryVariant,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .refreshRotation(spinning),
+                        )
+                    }
                 }
             }
         }
