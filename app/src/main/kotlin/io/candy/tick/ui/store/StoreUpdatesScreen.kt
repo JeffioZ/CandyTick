@@ -767,8 +767,10 @@ fun StoreUpdatesScreen(
                                                 )
                                             }
                                             StoreFilterTab.ALL_INSTALLED -> {
-                                                val installedEmptyMinHeight = (pagerViewportHeight - bottomPad - extraBottomPadding)
-                                                    .coerceAtLeast(0.dp) * 0.68f
+                                                // 视觉居中：InstalledFilterBar 视觉底边在 43dp、item 槽位 48dp + spacedBy 10dp = 58dp，
+                                                // 上方已有 15dp 留白，扣除 43 + 15 + 15 = 73dp 使空态内容到筛选栏底边与键盘/底栏顶边严格等距。
+                                                val installedEmptyMinHeight = (pagerViewportHeight - bottomPad - extraBottomPadding - 73.dp)
+                                                    .coerceAtLeast(0.dp)
                                                 if (appListPermissionDenied && query.isBlank()) {
                                                     StatusPage(
                                                         isError = true,
@@ -1230,9 +1232,6 @@ fun StoreUpdatesScreen(
         onDismiss = { showMoreSheet = false },
     )
 
-    val dismissFilterSheet = io.candy.tick.ui.common.rememberDelayedDismiss(showFilterSheet) {
-        showFilterSheet = false
-    }
     StoreInstalledFilterSheet(
         show = showFilterSheet,
         selected = installedFilter,
@@ -1242,12 +1241,10 @@ fun StoreUpdatesScreen(
         headlessCount = headlessAppCount,
         showHeadless = state.includeSystemApps && headlessAppCount > 0,
         onSelect = { filter ->
-            dismissFilterSheet {
-                if (installedFilter != filter) {
-                    installedFilter = filter
-                    scope.launch {
-                        listStates[StoreFilterTab.ALL_INSTALLED.ordinal].scrollToItem(0)
-                    }
+            if (installedFilter != filter) {
+                installedFilter = filter
+                scope.launch {
+                    listStates[StoreFilterTab.ALL_INSTALLED.ordinal].scrollToItem(0)
                 }
             }
         },

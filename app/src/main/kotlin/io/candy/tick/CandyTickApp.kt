@@ -3,6 +3,7 @@ package io.candy.tick
 import io.candy.tick.util.runQuietly
 import android.app.Activity
 import android.app.Application
+import android.content.res.Configuration
 import io.candy.tick.data.Notifications
 import io.candy.tick.data.RepoDownloadState
 import io.candy.tick.data.SelfUpdater
@@ -31,9 +32,13 @@ class CandyTickApp : Application() {
     private val visible = MutableStateFlow(false)
     private var resumedActivities = 0
     private val resumed = MutableStateFlow(false)
+    @Volatile
+    private var lastNightMode = Configuration.UI_MODE_NIGHT_UNDEFINED
+    private var iconSyncJob: kotlinx.coroutines.Job? = null
 
     override fun onCreate() {
         super.onCreate()
+        lastNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         // 全局崩溃日志：写入外部私有目录（Android/data/io.candy.tick/files/crash.log）
         val crashDir = getExternalFilesDir(null) ?: filesDir
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
@@ -212,20 +217,7 @@ class CandyTickApp : Application() {
                     // 延迟到真正退后台（非旋转/改语言/深浅模式重建）且无进行中下载时再切换桌面图标，
                     // 避免前台禁用 activity-alias 触发系统杀进程闪退，且不打断后台 APK 下载
                     if (!activity.isChangingConfigurations) {
-                        container.appScope.launch(Dispatchers.IO) {
-                            runQuietly {
-                                val pending = AppIconManager.peekPending()
-                                val desired = if (pending != null) {
-                                    pending
-                                } else {
-                                    container.appStateStore.awaitLoaded()
-                                    container.appStateStore.state.value.settings.appIconMode
-                                }
-                                if (visible.value) return@launch
-                                if (container.hasActiveDownloads()) return@launch
-                                AppIconManager.applyIfNeeded(this@CandyTickApp, desired)
-                            }
-                        }
+                        syncLauncherIcon()
                     }
                 }
             }
@@ -241,6 +233,42 @@ class CandyTickApp : Application() {
             }
             override fun onActivityDestroyed(activity: Activity) {}
         })
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val nightMode = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        if (nightMode != lastNightMode) {
+            lastNightMode = nightMode
+            // 进程仍在后台存活时，系统切换深浅模式可立即同步「跟随系统」桌面图标别名
+            if (!visible.value && ::container.isInitialized) {
+                syncLauncherIcon()
+            }
+        }
+    }
+
+    private fun syncLauncherIcon() {
+        iconSyncJob?.cancel()
+        iconSyncJob = container.appScope.launch(Dispatchers.IO) {
+            runQuietly {
+                val pending = AppIconManager.peekPending()
+                val desired = if (pending != null) {
+                    pending
+                } else {
+                    container.appStateStore.awaitLoaded()
+                    container.appStateStore.state.value.settings.appIconMode
+                }
+                if (visible.value) return@launch
+                if (container.hasActiveDownloads()) return@launch
+                val nightMode = lastNightMode
+                val systemNight = if (nightMode != Configuration.UI_MODE_NIGHT_UNDEFINED) {
+                    nightMode == Configuration.UI_MODE_NIGHT_YES
+                } else {
+                    AppIconManager.isSystemNight(this@CandyTickApp)
+                }
+                AppIconManager.applyIfNeeded(this@CandyTickApp, desired, systemNight = systemNight)
+            }
+        }
     }
 
     override fun onTrimMemory(level: Int) {

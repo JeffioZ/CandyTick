@@ -199,6 +199,9 @@ fun AddScreen(
                                     val parsed = UrlParser.parse(pasted)
                                     if (parsed != null) {
                                         keyboardController?.hide()
+                                    } else {
+                                        inputFocus.requestFocus()
+                                        keyboardController?.show()
                                     }
                                 }
                             },
