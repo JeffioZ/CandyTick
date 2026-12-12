@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[0.9.0-rc.5]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-rc.5
 [0.9.0-rc.4]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-rc.4
 [0.9.0-rc.3]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-rc.3
 [0.9.0-rc.2]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-rc.2
@@ -42,6 +43,33 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [0.9.0-rc.5] - 2026-12-12
+
+### 新增
+
+- 液态玻璃效果（Android 13 及以上）：底栏、侧栏、顶栏、页签、浮层、确认框、下拉菜单和搜索框改用实时模糊的玻璃质感，可在「设置 → 外观」关闭；Android 12 及以下自动使用实底。
+- 设置新增「恢复默认设置」：还原偏好，保留订阅与密钥，恢复后可撤销。
+
+### 优化
+
+- 「发现」入口从底栏移到首页顶栏的添加按钮里。
+- README 与更新日志改用原生 Markdown 渲染，不再依赖 WebView。
+- 重做「已安装」页的筛选浮层，空状态居中显示。
+- 弹层、列表拖动、切换页签和页面时会自动收起键盘并清除输入焦点。
+- 界面组件和弹层统一改用 Miuix 原生实现，并缩短多处设置项的副标题，让它们尽量单行显示。
+
+### 修复
+
+- 修复在后台切换系统深浅色后回到应用，会被部分系统直接杀掉并回到首页的问题：「跟随系统」桌面图标改为在应用退到后台时再同步。
+- 修复翻译设置浮层里主按钮与上方内容间距过大的问题，并缩小令牌页刷新按钮的按压反馈。
+
+### English summary
+
+- Added a liquid glass effect (Android 13+) to the navigation bar and rail, top bars, tabs, sheets, dialogs, dropdown menus and search fields. It can be turned off in Settings → Appearance, and older Android versions keep solid surfaces.
+- Added "Restore default settings", which resets preferences while keeping subscriptions and keys, with undo.
+- Moved the Discover entry from the bottom bar to the add button in the home top bar, switched README and changelog rendering to a native Markdown renderer, redesigned the installed-apps filter sheet, and dismissed the keyboard and input focus when sheets open, lists are dragged, or tabs and pages change.
+- Fixed the app being killed after the system theme changed in the background, which brought users back to the home page: the follow-system launcher icon now syncs when the app moves to the background. Also fixed an oversized gap above the translation sheet's main button and reduced the token refresh button's press feedback.
 
 ## [0.9.0-rc.4] - 2026-12-10
 
