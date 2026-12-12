@@ -102,7 +102,6 @@ fun SettingsScreen(
             translator = app.container.translator,
             clearExtraMemoryCaches = {
                 app.container.clearStoreIndexMemoryCaches()
-                io.candy.tick.ui.detail.clearReadmeHeightCache()
                 io.candy.tick.ui.detail.clearDetailHistoryCache()
             },
         )

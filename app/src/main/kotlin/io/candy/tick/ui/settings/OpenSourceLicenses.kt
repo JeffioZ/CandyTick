@@ -48,6 +48,15 @@ internal object OpenSourceCatalog {
     /** 运行时使用的开源项目与静态资源（按名称 A–Z 排序） */
     val libraries: List<OpenSourceEntry> = listOf(
         OpenSourceEntry(
+            id = "androidsvg",
+            name = "AndroidSVG",
+            summaryRes = R.string.license_desc_androidsvg,
+            license = LicenseType.APACHE_2_0,
+            version = GeneratedDependencyVersions.ANDROIDSVG,
+            copyright = "Copyright © Paul LeBeau & AndroidSVG contributors",
+            url = "https://github.com/BigBadaboom/androidsvg",
+        ),
+        OpenSourceEntry(
             id = "androidx",
             name = "AndroidX & Jetpack Compose",
             summaryRes = R.string.license_desc_androidx,
@@ -64,22 +73,13 @@ internal object OpenSourceCatalog {
             url = "https://github.com/androidx/androidx",
         ),
         OpenSourceEntry(
-            id = "autolink",
-            name = "autolink-java",
-            summaryRes = R.string.license_desc_autolink,
-            license = LicenseType.MIT,
-            version = GeneratedDependencyVersions.AUTOLINK,
-            copyright = "Copyright © 2015 Robin Stocker",
-            url = "https://github.com/robinst/autolink-java",
-        ),
-        OpenSourceEntry(
-            id = "commonmark",
-            name = "CommonMark-Java",
-            summaryRes = R.string.license_desc_commonmark,
-            license = LicenseType.BSD_2_CLAUSE,
-            version = GeneratedDependencyVersions.COMMONMARK,
-            copyright = "Copyright © 2015, Atlassian Pty Ltd",
-            url = "https://github.com/commonmark/commonmark-java",
+            id = "coil",
+            name = "Coil",
+            summaryRes = R.string.license_desc_coil,
+            license = LicenseType.APACHE_2_0,
+            version = GeneratedDependencyVersions.COIL,
+            copyright = "Copyright © Coil Contributors",
+            url = "https://github.com/coil-kt/coil",
         ),
         OpenSourceEntry(
             id = "jbcrypt",
@@ -102,6 +102,15 @@ internal object OpenSourceCatalog {
             ),
             copyright = "Copyright © JetBrains s.r.o. and Kotlin contributors",
             url = "https://github.com/JetBrains/kotlin",
+        ),
+        OpenSourceEntry(
+            id = "markdown",
+            name = "Multiplatform Markdown Renderer",
+            summaryRes = R.string.license_desc_markdown,
+            license = LicenseType.APACHE_2_0,
+            version = GeneratedDependencyVersions.MARKDOWN,
+            copyright = "Copyright © Mike Penz",
+            url = "https://github.com/mikepenz/multiplatform-markdown-renderer",
         ),
         OpenSourceEntry(
             id = "miuix",

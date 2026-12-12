@@ -445,8 +445,9 @@
     <string name="license_desc_androidx">App architecture and UI toolkit</string>
     <string name="license_desc_kotlin">Standard library, Coroutines, and Serialization</string>
     <string name="license_desc_okhttp">HTTP client and I/O</string>
-    <string name="license_desc_commonmark">Markdown parser</string>
-    <string name="license_desc_autolink">Automatic URL linking in Markdown</string>
+    <string name="license_desc_androidsvg">SVG rendering engine for Android</string>
+    <string name="license_desc_coil">Compose image, SVG and animated GIF/WebP loading</string>
+    <string name="license_desc_markdown">Compose Markdown renderer</string>
     <string name="license_desc_jbcrypt">BCrypt hashing</string>
     <string name="license_desc_obtainium">Inspiration for version comparison and APK selection</string>
     <string name="license_credit_obtainium_note">CandyTick’s version normalization, comparison, and multi-APK selection rules reference Obtainium (GPL-3.0), with all code written independently in Kotlin.</string>
@@ -756,9 +757,6 @@
     <string name="readme_back_to_main">Back to README</string>
     <string name="readme_back_step">Back</string>
     <string name="readme_open_on_github">GitHub</string>
-    <string name="readme_diagram_view_github">View on GitHub</string>
-    <string name="readme_diagram_source">View source</string>
-    <string name="readme_diagram_unsupported">Interactive diagrams can’t be shown inline</string>
     <string name="readme_stale_hint">Showing cached document · Refresh failed</string>
     <string name="readme_download_sheet_title">Download package?</string>
     <string name="readme_download_via_app">Download &amp; install in CandyTick</string>

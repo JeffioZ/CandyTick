@@ -55,7 +55,6 @@ import io.candy.tick.data.SourceError
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.util.CountFormat
-import io.candy.tick.util.ReleaseNotes
 import io.candy.tick.util.VersionCompare
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
@@ -406,7 +405,6 @@ fun UpdateSheet(
                                 maxHeight = if (shortBody) null else bodyHeight,
                                 spaceAfter = 0.dp,
                                 showSource = false,
-                                showPreviewLink = false,
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                                 scrollState = scroll,
                                 showScrollBar = true,
@@ -690,20 +688,9 @@ fun UpdateSheet(
                 }
 
                 Spacer(Modifier.height(6.dp))
-                val loadedNotes = notesSlotState as? NotesSlotState.Loaded
-                val previewTag = loadedNotes?.takeIf { ReleaseNotes.isPreview(it.markdown) }?.tag
                 LinkText(
-                    text = stringResource(
-                        if (previewTag != null) R.string.release_view_on_github else R.string.self_update_view_releases,
-                    ),
-                    onClick = {
-                        val url = if (previewTag != null) {
-                            "$repoUrl/releases/tag/${Uri.encode(previewTag)}"
-                        } else {
-                            "$repoUrl/releases"
-                        }
-                        uriHandler.openUri(url)
-                    },
+                    text = stringResource(R.string.self_update_view_releases),
+                    onClick = { uriHandler.openUri("$repoUrl/releases") },
                     showIcon = true,
                     alignInk = true,
                 )

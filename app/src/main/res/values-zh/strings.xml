@@ -422,8 +422,9 @@
     <string name="license_desc_androidx">应用框架与界面工具包</string>
     <string name="license_desc_kotlin">标准库、协程与 JSON 序列化</string>
     <string name="license_desc_okhttp">HTTP 网络请求与 I/O</string>
-    <string name="license_desc_commonmark">Markdown 解析引擎</string>
-    <string name="license_desc_autolink">Markdown 链接自动识别</string>
+    <string name="license_desc_androidsvg">Android 原生 SVG 矢量渲染引擎</string>
+    <string name="license_desc_coil">Compose 图片、SVG 与动图加载引擎</string>
+    <string name="license_desc_markdown">Compose Markdown 渲染引擎</string>
     <string name="license_desc_jbcrypt">BCrypt 哈希实现</string>
     <string name="license_desc_obtainium">版本比较与安装包选择参考</string>
     <string name="license_credit_obtainium_note">CandyTick 的版本号规整、比较规则与多 APK 自动选择策略参考了 Obtainium（GPL-3.0），所有代码均以 Kotlin 独立实现。</string>
@@ -723,9 +724,6 @@
     <string name="readme_back_to_main">返回主 README</string>
     <string name="readme_back_step">返回</string>
     <string name="readme_open_on_github">GitHub</string>
-    <string name="readme_diagram_view_github">在 GitHub 查看</string>
-    <string name="readme_diagram_source">查看源码</string>
-    <string name="readme_diagram_unsupported">暂不支持页内显示交互图表</string>
     <string name="readme_stale_hint">当前为缓存内容 · 刷新失败</string>
     <string name="readme_download_sheet_title">下载该安装包？</string>
     <string name="readme_download_via_app">通过 CandyTick 下载安装</string>

@@ -49,7 +49,7 @@ interface SourceProvider {
         perPage: Int = 20,
     ): RepoSearchPage = RepoSearchPage()
 
-    /** 仓库默认 README（返回源渲染后的 HTML + 真实路径；支持 ETag 条件请求） */
+    /** 仓库默认 README（返回原始 Markdown + 真实路径；支持 ETag 条件请求） */
     suspend fun readme(
         owner: String,
         repo: String,
@@ -121,11 +121,11 @@ sealed interface SyncCommitTipResult {
     data object NotModified : SyncCommitTipResult
 }
 
-/** GitHub 服务端渲染后的 README / Markdown 文档 */
+/** 仓库 README / Markdown 原文文档 */
 data class ReadmeDocument(
     val path: String,
     val branch: String,
-    val html: String,
+    val markdown: String,
     val htmlUrl: String,
     val etag: String? = null,
 )

@@ -158,4 +158,53 @@ class ReadmeLinkResolverTest {
             ReadmeLinkResolver.resolve("port/ledger/", owner, repo, branch, "README.md"),
         )
     }
+
+    @Test
+    fun `resolveImageUrl handles relative, root-relative, GitHub blob, and external image URLs`() {
+        assertEquals(
+            "https://raw.githubusercontent.com/JeffioZ/CandyTick/main/assets/logo.png",
+            ReadmeLinkResolver.resolveImageUrl("./assets/logo.png", owner, repo, branch, "README.md"),
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/JeffioZ/CandyTick/main/images/demo.png",
+            ReadmeLinkResolver.resolveImageUrl("../images/demo.png", owner, repo, branch, "docs/README_zh.md"),
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/JeffioZ/CandyTick/main/docs/banner.png",
+            ReadmeLinkResolver.resolveImageUrl("/docs/banner.png", owner, repo, branch, "sub/README.md"),
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/JeffioZ/CandyTick/main/art/shot.png",
+            ReadmeLinkResolver.resolveImageUrl(
+                "https://github.com/JeffioZ/CandyTick/blob/main/art/shot.png?raw=true",
+                owner, repo, branch, "README.md",
+            ),
+        )
+        assertEquals(
+            "https://img.shields.io/github/v/release/JeffioZ/CandyTick",
+            ReadmeLinkResolver.resolveImageUrl(
+                "https://img.shields.io/github/v/release/JeffioZ/CandyTick",
+                owner, repo, branch, "README.md",
+            ),
+        )
+    }
+
+    @Test
+    fun `rewriteRelativeImageUrls rewrites markdown, img, and picture source srcset while skipping fences`() {
+        val md = """
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="./assets/dark.png">
+              <img src="assets/light.png" alt="Logo">
+            </picture>
+            ![Demo](../art/demo.png)
+            ```html
+            <img src="./keep-me.png">
+            ```
+        """.trimIndent()
+        val rewritten = ReadmeLinkResolver.rewriteRelativeImageUrls(md, owner, repo, branch, "docs/README.md")
+        assertTrue(rewritten.contains("""srcset="https://raw.githubusercontent.com/JeffioZ/CandyTick/main/docs/assets/dark.png""""))
+        assertTrue(rewritten.contains("""src="https://raw.githubusercontent.com/JeffioZ/CandyTick/main/docs/assets/light.png""""))
+        assertTrue(rewritten.contains("![Demo](https://raw.githubusercontent.com/JeffioZ/CandyTick/main/art/demo.png)"))
+        assertTrue(rewritten.contains("""<img src="./keep-me.png">"""))
+    }
 }

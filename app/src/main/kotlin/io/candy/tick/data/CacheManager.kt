@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit
 /**
  * 磁盘缓存与崩溃日志管理：仓库 APK（apks/{repoId}/）、商店 APK（apks/store/）、自身更新 APK（updates/）、
  * 分享临时文件（cache/shares/）、商店索引（cache/store-index/）、榜单推荐（cache/discover/）、
- * README 缓存（cache/readme/）、译文缓存（cache/translations/）、WebView 网页图片缓存与崩溃日志。
+ * README 缓存（cache/readme/）、译文缓存（cache/translations/）、图片缓存（cache/image_cache/）与崩溃日志。
  * 「清理缓存」只清安装包与可重建缓存（不动订阅数据与设备状态）；崩溃日志由专属浮层独立管理；App 启动时回收孤儿目录。
  */
 class CacheManager(private val context: Context, private val protectedStorePackages: () -> Set<String> = { emptySet() }) {
@@ -40,13 +40,7 @@ class CacheManager(private val context: Context, private val protectedStorePacka
     private val discoverDir: File get() = File(context.cacheDir, "discover")
     private val readmeDir: File get() = File(context.cacheDir, ReadmeCache.DIR_NAME)
     private val translationsDir: File get() = File(context.cacheDir, TranslationCache.DIR_NAME)
-    private val webViewCacheDirs: List<File>
-        get() = listOf(
-            File(context.cacheDir, "WebView/Default/HTTP Cache"),
-            File(context.cacheDir, "WebView/Default/Code Cache"),
-            File(context.cacheDir, "WebView/Default/GPUCache"),
-            File(context.cacheDir, "org.chromium.android_webview"),
-        )
+    private val imageCacheDir: File get() = File(context.cacheDir, "image_cache")
     private val crashLogFile: File
         get() = File(context.getExternalFilesDir(null) ?: context.filesDir, "crash.log")
 
@@ -82,12 +76,11 @@ class CacheManager(private val context: Context, private val protectedStorePacka
     }
 
     private fun otherCacheDirs(): Sequence<File> =
-        sequenceOf(sharesDir, storeIndexDir, discoverDir, readmeDir, translationsDir) +
-            webViewCacheDirs.asSequence()
+        sequenceOf(sharesDir, storeIndexDir, discoverDir, readmeDir, translationsDir, imageCacheDir)
 
     /**
-     * 可重建缓存（含 WebView/Chromium 缓存）不做 mtime/size 校验、直接现场遍历删除：
-     * Chromium 后台线程在 scan() 与 clean() 之间常刷写 HTTP/GPU Cache 索引，
+     * 可重建缓存不做 mtime/size 校验、直接现场遍历删除：
+     * 图片/磁盘缓存后台线程在 scan() 与 clean() 之间可能刷写索引，
      * 若沿用 APK 的快照校验会跳过这些文件导致第一次清理后仍残留缓存。
      * 仍跳过 .part 临时文件与 .lock 锁文件，并顺手回收空子目录。
      */

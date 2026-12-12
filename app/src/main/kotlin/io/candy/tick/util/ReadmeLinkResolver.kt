@@ -37,16 +37,81 @@ sealed interface ReadmeLinkAction {
 
 /**
  * GitHub README 链接与相对路径分类解析器。
- * 配合 `WebView.loadDataWithBaseURL(baseUrlFor(...))` 使用，统一识别多语言 `.md`、
- * 页内锚点、Release/Commit 跳转、APK 直链与外部链接。
+ * 统一识别多语言 `.md`、页内锚点、Release/Commit 跳转、APK 直链、相对图片地址与外部链接。
  */
 object ReadmeLinkResolver {
 
     private val markdownExtensions = setOf("md", "markdown", "mdown", "mkdn", "mkd")
+    private val mdImageRegex = Regex("""(!\[[^\]]*]\()([^)\s]+)([^)]*\))""")
+    private val htmlImgSrcRegex = Regex("""(<img\b[^>]*?\bsrc\s*=\s*)(["'])([^"']+)\2""", RegexOption.IGNORE_CASE)
+    private val htmlSourceSrcsetRegex = Regex("""(<source\b[^>]*?\bsrcset\s*=\s*)(["'])([^"']+)\2""", RegexOption.IGNORE_CASE)
 
     /**
-     * 生成供 `WebView.loadDataWithBaseURL` 使用的基准 URL（`raw.githubusercontent.com`）。
-     * 使相对路径图片无需改写即可直接加载，相对路径 `.md` 链接也能被准确解析为同仓库路径。
+     * 将 Markdown 正文中的相对图片路径（`![alt](...)`、`<img src="...">` 与 `<source srcset="...">`）
+     * 以及 GitHub `blob` 图片链接改写为 `raw.githubusercontent.com` 绝对地址，跳过围栏代码块（``` / ~~~）。
+     */
+    fun rewriteRelativeImageUrls(
+        markdown: String,
+        owner: String,
+        repo: String,
+        branch: String,
+        currentPath: String,
+    ): String {
+        if (!markdown.contains("![") &&
+            !markdown.contains("<img", ignoreCase = true) &&
+            !markdown.contains("<source", ignoreCase = true)
+        ) return markdown
+        val lines = markdown.lines()
+        val out = StringBuilder(markdown.length + 64)
+        var inFence = false
+        var fenceChar = '`'
+        for ((idx, line) in lines.withIndex()) {
+            if (idx > 0) out.append('\n')
+            val trimmed = line.trimStart()
+            if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+                val ch = trimmed[0]
+                if (!inFence) {
+                    inFence = true
+                    fenceChar = ch
+                } else if (ch == fenceChar) {
+                    inFence = false
+                }
+                out.append(line)
+                continue
+            }
+            if (inFence) {
+                out.append(line)
+                continue
+            }
+            var rewritten = line
+            if (rewritten.contains("![")) {
+                rewritten = mdImageRegex.replace(rewritten) { m ->
+                    val resolved = resolveImageUrl(m.groupValues[2], owner, repo, branch, currentPath)
+                    "${m.groupValues[1]}$resolved${m.groupValues[3]}"
+                }
+            }
+            if (rewritten.contains("<img", ignoreCase = true)) {
+                rewritten = htmlImgSrcRegex.replace(rewritten) { m ->
+                    val resolved = resolveImageUrl(m.groupValues[3], owner, repo, branch, currentPath)
+                    "${m.groupValues[1]}${m.groupValues[2]}$resolved${m.groupValues[2]}"
+                }
+            }
+            if (rewritten.contains("<source", ignoreCase = true)) {
+                rewritten = htmlSourceSrcsetRegex.replace(rewritten) { m ->
+                    val rawSrcset = m.groupValues[3].trim()
+                    val firstUrl = rawSrcset.substringBefore(',').trim().substringBefore(' ').trim()
+                    val resolved = resolveImageUrl(firstUrl, owner, repo, branch, currentPath)
+                    "${m.groupValues[1]}${m.groupValues[2]}$resolved${m.groupValues[2]}"
+                }
+            }
+            out.append(rewritten)
+        }
+        return out.toString()
+    }
+
+    /**
+     * 生成当前 Markdown 文件所在目录的 `raw.githubusercontent.com` 基准 URL，
+     * 用于将相对路径图片和相对路径 `.md` 链接解析为完整地址。
      */
     fun baseUrlFor(
         owner: String,
@@ -62,9 +127,48 @@ object ReadmeLinkResolver {
         if (dir.isNotEmpty()) {
             dir.split('/').filter { it.isNotEmpty() }.forEach(builder::addPathSegment)
         }
-        // 末尾补空段形成尾斜杠，确保 WebView 将其视为目录而非文件名
+        // 末尾补空段形成尾斜杠，确保 resolve() 将其视为目录而非文件名
         builder.addPathSegment("")
         return builder.build().toString()
+    }
+
+    /**
+     * 将 README 中出现的相对图片路径或 GitHub `blob` 图片链接解析为可直接拉取的绝对 URL。
+     */
+    fun resolveImageUrl(
+        rawUrl: String,
+        owner: String,
+        repo: String,
+        branch: String,
+        currentPath: String,
+    ): String {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty() || trimmed.startsWith("data:", ignoreCase = true)) return rawUrl
+        val parsed = trimmed.toHttpUrlOrNull()
+        if (parsed != null) {
+            val host = parsed.host.lowercase()
+            val segments = parsed.pathSegments.filter { it.isNotEmpty() }
+            if ((host == "github.com" || host == "www.github.com") &&
+                segments.size >= 5 &&
+                segments[2].equals("blob", ignoreCase = true)
+            ) {
+                return "https://raw.githubusercontent.com".toHttpUrl().newBuilder()
+                    .addPathSegment(segments[0])
+                    .addPathSegment(segments[1])
+                    .apply { segments.drop(3).forEach(::addPathSegment) }
+                    .build()
+                    .toString()
+            }
+            return trimmed
+        }
+        if (trimmed.startsWith("//")) return "https:$trimmed"
+        val resolved = if (trimmed.startsWith("/")) {
+            val repoRoot = baseUrlFor(owner, repo, branch, "README.md").toHttpUrl()
+            repoRoot.resolve(trimmed.removePrefix("/"))
+        } else {
+            baseUrlFor(owner, repo, branch, currentPath).toHttpUrl().resolve(trimmed)
+        }
+        return resolved?.toString() ?: rawUrl
     }
 
     /**
@@ -130,7 +234,7 @@ object ReadmeLinkResolver {
             val rest = segments.drop(2)
             val (ref, relPath) = splitRefAndPath(rest, branch)
 
-            // 同分支同目录空路径或同文件 + fragment（即 WebView 将 `#anchor` 拼接到 baseUrl 后的结果）
+            // 同分支同目录空路径或同文件 + fragment
             if (fragment != null && (ref.isEmpty() || ref == branch) &&
                 (relPath.isEmpty() || relPath == currentDir ||
                     relPath.equals(normalizedCurrentPath, ignoreCase = true))

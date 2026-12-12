@@ -109,7 +109,6 @@ class DetailViewModel(
         val readmeStack: List<ReadmeNavTarget> = emptyList(),
         val readmeTargetPath: String? = null,
         val readmeTargetRef: String? = null,
-        val pendingReadmeAnchor: String? = null,
         val commits: List<CommitRecord> = emptyList(),
         val commitsLoading: Boolean = false,
         val commitsEnd: Boolean = false,
@@ -163,7 +162,7 @@ class DetailViewModel(
         internal fun forNewBranch(): UiState = copy(
             readme = null, readmeLoading = false, readmeReloading = false,
             readmeNotFound = false, readmeError = null, readmeStale = false,
-            readmeStack = emptyList(), readmeTargetPath = null, readmeTargetRef = null, pendingReadmeAnchor = null,
+            readmeStack = emptyList(), readmeTargetPath = null, readmeTargetRef = null,
             commits = emptyList(), commitsEnd = false, commitsFailed = false, commitsError = null, commitsPagingPaused = false,
             commitsLoading = false, commitsReloading = syncing,
             banner = banner?.takeUnless { it == SourceError.BranchUnavailable },
@@ -534,18 +533,14 @@ class DetailViewModel(
         loadReadme(reloading = false, forceRefresh = true)
     }
 
-    fun openReadmeFile(path: String, ref: String? = null, anchor: String? = null) {
+    fun openReadmeFile(path: String, ref: String? = null) {
         val normalized = path.trim('/')
         if (normalized.isEmpty()) return
         val current = _state.value
-        // 若目标即当前正在浏览的文档且带锚点，直接触发页内滚动
         if (current.readme != null &&
             current.readme.path.equals(normalized, ignoreCase = true) &&
             (ref == null || ref == current.readme.branch)
         ) {
-            if (!anchor.isNullOrBlank()) {
-                _state.update { it.copy(pendingReadmeAnchor = anchor) }
-            }
             return
         }
         val prev = ReadmeNavTarget(path = current.readmeTargetPath, ref = current.readmeTargetRef)
@@ -563,7 +558,6 @@ class DetailViewModel(
                 readmeStack = it.readmeStack + prev,
                 readmeTargetPath = normalized,
                 readmeTargetRef = ref,
-                pendingReadmeAnchor = anchor,
             )
         }
         fetchReadmeDocument(path = normalized, refOverride = ref, forceRefresh = false, gen = readmeGen, isPullReload = false)
@@ -589,7 +583,6 @@ class DetailViewModel(
                 readmeStack = it.readmeStack.dropLast(1),
                 readmeTargetPath = prev.path,
                 readmeTargetRef = prev.ref,
-                pendingReadmeAnchor = null,
             )
         }
         fetchReadmeDocument(path = prev.path, refOverride = prev.ref, forceRefresh = false, gen = readmeGen, isPullReload = false)
@@ -609,19 +602,9 @@ class DetailViewModel(
                 readmeStack = emptyList(),
                 readmeTargetPath = null,
                 readmeTargetRef = null,
-                pendingReadmeAnchor = null,
             )
         }
         fetchReadmeDocument(path = null, refOverride = null, forceRefresh = false, gen = readmeGen, isPullReload = false)
-    }
-
-    fun consumePendingReadmeAnchor() {
-        _state.update { if (it.pendingReadmeAnchor != null) it.copy(pendingReadmeAnchor = null) else it }
-    }
-
-    fun triggerReadmeAnchor(slug: String) {
-        if (slug.isBlank()) return
-        _state.update { it.copy(pendingReadmeAnchor = slug) }
     }
 
     /** 根据 README 里的 APK 下载直链定位对应的 ReleaseRecord 与 ApkAsset，供走 CandyTick 下载管道 */

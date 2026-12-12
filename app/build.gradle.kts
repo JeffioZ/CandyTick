@@ -159,14 +159,14 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
 
-    implementation(libs.miuix.ui)
-    implementation(libs.miuix.preference)
-    implementation(libs.miuix.nav)
-    // 更新日志 Markdown 解析（GFM 表格/删除线/自动链接）——ReleaseNotes 渲染内核
-    implementation(libs.commonmark)
-    implementation(libs.commonmark.gfm.tables)
-    implementation(libs.commonmark.gfm.strikethrough)
-    implementation(libs.commonmark.autolink)
+    implementation(libs.bundles.miuix)
+    // 全应用 Markdown 渲染（README + 更新日志）及 Coil 3 图片 / SVG / 动图解码
+    implementation(libs.markdown.renderer)
+    implementation(libs.markdown.renderer.coil3)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
+    implementation(libs.coil.svg)
+    implementation(libs.coil.gif)
 
     implementation(libs.okhttp)
     implementation(libs.jbcrypt)
@@ -318,8 +318,16 @@ abstract class GenerateDependencyVersionsTask : DefaultTask() {
                 "androidx.annotation:annotation",
                 "androidx.annotation:annotation-jvm",
             ),
-            "AUTOLINK" to pick("org.nibor.autolink:autolink"),
-            "COMMONMARK" to pick("org.commonmark:commonmark"),
+            "ANDROIDSVG" to pick("com.caverock:androidsvg-aar"),
+            "COIL" to pick(
+                "io.coil-kt.coil3:coil-compose",
+                "io.coil-kt.coil3:coil-compose-android",
+                "io.coil-kt.coil3:coil-core",
+            ),
+            "MARKDOWN" to pick(
+                "com.mikepenz:multiplatform-markdown-renderer",
+                "com.mikepenz:multiplatform-markdown-renderer-android",
+            ),
             "JBCRYPT" to pick("org.mindrot:jbcrypt"),
             "KOTLIN" to pick("org.jetbrains.kotlin:kotlin-stdlib"),
             "KOTLINX_COROUTINES" to pick(

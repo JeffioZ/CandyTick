@@ -120,11 +120,6 @@ class Translator(
         val errorCode: String? = null,
     )
 
-    data class BlocksResult(
-        val succeeded: Boolean,
-        val errorCode: String? = null,
-    )
-
     private val cache = TranslationCache(cacheDir)
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     /** 已探测不支持 temperature 参数的推理模型键（baseUrl|model），避免每次翻译先吃一次 400 */
@@ -309,7 +304,7 @@ class Translator(
             val payload = buildJsonObject {
                 chunk.forEachIndexed { i, s -> put(i.toString(), s) }
             }.toString()
-            val outcome = callChatCompletion(cfg, buildJsonMapPrompt(targetLang, isHtml = false), payload)
+            val outcome = callChatCompletion(cfg, buildJsonMapPrompt(targetLang), payload)
             if (outcome is CallOutcome.Failure) {
                 lastErr = outcome.code
                 if (isFatalError(outcome.code)) break
@@ -334,115 +329,72 @@ class Translator(
         return BatchResult(result, errorCode = if (result.isEmpty()) lastErr else null)
     }
 
-    /** Markdown 保结构翻译（用于 Release Notes；超长文本自动按安全段落边界分块） */
-    suspend fun translateMarkdown(markdown: String, targetLang: String): MarkdownResult {
+    /** Markdown 保结构翻译（用于 Release Notes 与 README；超长文本按安全段落边界分块，支持逐块回调流式上屏） */
+    suspend fun translateMarkdown(
+        markdown: String,
+        targetLang: String,
+        onChunkProgress: (suspend (done: Int, total: Int, partialMarkdown: String) -> Unit)? = null,
+    ): MarkdownResult {
         if (markdown.isBlank()) return MarkdownResult(markdown)
         val cfg = activeCredentials() ?: return MarkdownResult(null, errorCode = "E-CFG")
-        cache.get(targetLang, cfg.model, markdown)?.let { return MarkdownResult(it) }
+        cache.get(targetLang, cfg.model, markdown)?.let { cachedFull ->
+            onChunkProgress?.invoke(1, 1, cachedFull)
+            return MarkdownResult(cachedFull)
+        }
         val systemPrompt = buildMarkdownSystemPrompt(targetLang)
         val chunks = splitMarkdownChunks(markdown, MARKDOWN_CHUNK_MAX_CHARS)
-        if (chunks.size <= 1) {
+        val total = chunks.size
+        if (total <= 1) {
+            onChunkProgress?.invoke(0, 1, markdown)
             return when (val outcome = callChatCompletion(cfg, systemPrompt, markdown)) {
                 is CallOutcome.Success -> {
                     cache.put(targetLang, cfg.model, markdown, outcome.text)
+                    onChunkProgress?.invoke(1, 1, outcome.text)
                     MarkdownResult(outcome.text)
                 }
                 is CallOutcome.Failure -> MarkdownResult(null, errorCode = outcome.code)
             }
         }
-        val translatedParts = ArrayList<String>(chunks.size)
-        for (part in chunks) {
+        val currentParts = chunks.toMutableList()
+        var done = 0
+        var lastErr: String? = null
+        var anyTranslated = false
+        for (i in chunks.indices) {
+            val part = chunks[i]
             val cached = cache.get(targetLang, cfg.model, part)
             if (cached != null) {
-                translatedParts.add(cached)
-                continue
+                currentParts[i] = cached
+                done++
+                anyTranslated = true
             }
+        }
+        onChunkProgress?.invoke(done, total, currentParts.joinToString("\n\n"))
+        for (i in chunks.indices) {
+            val part = chunks[i]
+            if (cache.get(targetLang, cfg.model, part) != null) continue
             when (val outcome = callChatCompletion(cfg, systemPrompt, part)) {
                 is CallOutcome.Success -> {
                     cache.put(targetLang, cfg.model, part, outcome.text)
-                    translatedParts.add(outcome.text)
+                    currentParts[i] = outcome.text
+                    done++
+                    anyTranslated = true
+                    onChunkProgress?.invoke(done, total, currentParts.joinToString("\n\n"))
                 }
-                is CallOutcome.Failure -> return MarkdownResult(null, errorCode = outcome.code)
+                is CallOutcome.Failure -> {
+                    lastErr = outcome.code
+                    if (isFatalError(outcome.code)) {
+                        return if (anyTranslated) MarkdownResult(currentParts.joinToString("\n\n"), errorCode = lastErr)
+                        else MarkdownResult(null, errorCode = lastErr)
+                    }
+                }
             }
         }
-        val joined = translatedParts.joinToString("\n\n")
-        cache.put(targetLang, cfg.model, markdown, joined)
+        if (!anyTranslated) return MarkdownResult(null, errorCode = lastErr)
+        val joined = currentParts.joinToString("\n\n")
+        if (done == total) {
+            cache.put(targetLang, cfg.model, markdown, joined)
+        }
         return MarkdownResult(joined)
-    }
-
-    /**
-     * README HTML 块级逐段流式翻译：
-     * 1) 命中缓存的块 0ms 立即通过 [onChunkTranslated] 回填；
-     * 2) 其余块按 HTML 内容去重后，按约 1800 字符 / 5 块分批请求，每完成一批立即回调上屏并落盘缓存；
-     * 3) 保留所有内联 HTML 标签（`<code>`/`<a>`/`<strong>` 等），不再把句子拆碎。
-     */
-    suspend fun translateHtmlBlocks(
-        blocks: List<Pair<Int, String>>,
-        targetLang: String,
-        onChunkTranslated: suspend (Map<Int, String>) -> Unit,
-    ): BlocksResult {
-        if (blocks.isEmpty()) return BlocksResult(succeeded = false)
-        val cfg = activeCredentials() ?: return BlocksResult(succeeded = false, errorCode = "E-CFG")
-
-        val cachedHits = LinkedHashMap<Int, String>()
-        val missingByHtml = LinkedHashMap<String, MutableList<Int>>()
-        for ((id, html) in blocks) {
-            if (html.isBlank()) continue
-            val hit = cache.get(targetLang, cfg.model, html)
-            if (hit != null) {
-                cachedHits[id] = hit
-            } else {
-                missingByHtml.getOrPut(html) { ArrayList() }.add(id)
-            }
-        }
-        var anySucceeded = false
-        if (cachedHits.isNotEmpty()) {
-            anySucceeded = true
-            onChunkTranslated(cachedHits)
-        }
-        if (missingByHtml.isEmpty()) return BlocksResult(succeeded = anySucceeded)
-
-        val uniqueMissing = missingByHtml.entries.toList()
-        var lastErr: String? = null
-        var idx = 0
-        while (idx < uniqueMissing.size) {
-            val chunk = ArrayList<Map.Entry<String, MutableList<Int>>>()
-            var chars = 0
-            while (idx < uniqueMissing.size && chunk.size < HTML_CHUNK_MAX_BLOCKS) {
-                val next = uniqueMissing[idx]
-                if (chunk.isNotEmpty() && chars + next.key.length > HTML_CHUNK_MAX_CHARS) break
-                chunk.add(next)
-                chars += next.key.length
-                idx++
-            }
-            val payload = buildJsonObject {
-                chunk.forEachIndexed { i, entry -> put(i.toString(), entry.key) }
-            }.toString()
-            val outcome = callChatCompletion(cfg, buildJsonMapPrompt(targetLang, isHtml = true), payload)
-            if (outcome is CallOutcome.Failure) {
-                lastErr = outcome.code
-                if (isFatalError(outcome.code)) break
-            } else {
-                val parsed = parseIndexedJsonMap((outcome as CallOutcome.Success).text)
-                if (parsed.isEmpty()) {
-                    lastErr = "E-PARSE"
-                    continue
-                }
-                val delivered = LinkedHashMap<Int, String>()
-                chunk.forEachIndexed { i, (origHtml, ids) ->
-                    val translated = parsed[i]?.trim()?.takeIf { it.isNotEmpty() } ?: return@forEachIndexed
-                    cache.put(targetLang, cfg.model, origHtml, translated)
-                    for (id in ids) delivered[id] = translated
-                }
-                if (delivered.isNotEmpty()) {
-                    anySucceeded = true
-                    onChunkTranslated(delivered)
-                } else {
-                    lastErr = "E-PARSE"
-                }
-            }
-        }
-        return BlocksResult(succeeded = anySucceeded, errorCode = if (anySucceeded) null else lastErr)
     }
 
     private data class ActiveCreds(val baseUrl: String, val model: String, val apiKey: String)
@@ -588,8 +540,6 @@ class Translator(
         private const val CALL_TIMEOUT_S = 60L
         private const val BATCH_MAX_ITEMS = 12
         private const val BATCH_MAX_CHARS = 1800
-        private const val HTML_CHUNK_MAX_BLOCKS = 5
-        private const val HTML_CHUNK_MAX_CHARS = 1800
         internal const val MARKDOWN_CHUNK_MAX_CHARS = 3500
 
         private fun isFatalError(code: String?): Boolean =
@@ -736,16 +686,11 @@ class Translator(
             append("Output ONLY the translation without explanations or extra quotes.")
         }
 
-        private fun buildJsonMapPrompt(targetLang: String, isHtml: Boolean): String = buildString {
+        private fun buildJsonMapPrompt(targetLang: String): String = buildString {
             append("You are a concise technical translator for GitHub software projects. ")
-            append("The user sends a JSON object mapping numeric string keys to ")
-            append(if (isHtml) "HTML snippets. " else "short strings. ")
+            append("The user sends a JSON object mapping numeric string keys to short strings. ")
             append("Translate every value naturally into ").append(languageName(targetLang)).append(". ")
-            if (isHtml) {
-                append("Keep all HTML tags (such as <code>, <a>, <strong>, <em>, <kbd>, <br>) and their attributes untouched; do NOT translate text inside <code> or <kbd>. ")
-            } else {
-                append("Keep code identifiers, package names, and version numbers intact. ")
-            }
+            append("Keep code identifiers, package names, and version numbers intact. ")
             append("Return ONLY a valid JSON object with the exact same keys and translated string values, with no markdown fences or commentary.")
         }
     }

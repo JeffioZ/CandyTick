@@ -67,13 +67,36 @@ private val DetailTab.placeholderHeight
 
 /** A quick response skips the skeleton. Completing the request immediately disposes its timer. */
 @Composable
-internal fun firstPagePlaceholderReady(pending: Boolean): Boolean {
+internal fun firstPagePlaceholderReady(
+    pending: Boolean,
+    graceMillis: Long = FIRST_PAGE_GRACE_MILLIS,
+): Boolean {
     if (!pending) return false
-    val ready by produceState(false) {
-        delay(FIRST_PAGE_GRACE_MILLIS)
+    val ready by produceState(false, graceMillis) {
+        delay(graceMillis)
         value = true
     }
     return ready
+}
+
+/**
+ * README 专用防闪烁骨架门控：
+ * - 磁盘缓存/快网在 [graceMillis] 内返回时完全不展示骨架；
+ * - 慢网确实露出骨架后，至少停留 [minDwellMillis] 再切正文，避免 1~2 帧闪一下。
+ */
+@Composable
+internal fun rememberReadmePlaceholderVisible(
+    pending: Boolean,
+    motionEnabled: Boolean,
+    graceMillis: Long = 260L,
+    minDwellMillis: Long = 320L,
+): Boolean {
+    val pastGrace = firstPagePlaceholderReady(pending, graceMillis)
+    val dwelling = io.candy.tick.ui.common.rememberMinDwellBusy(
+        busy = pastGrace,
+        minDwellMs = if (motionEnabled) minDwellMillis else 0L,
+    )
+    return pastGrace || dwelling
 }
 
 /** Measure the free space after the tabs (or the notification lookup message). Using the actual

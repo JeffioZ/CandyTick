@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * README HTML 与 ETag 缓存（纯 JVM 同步 LRU + `cacheDir/readme/` 磁盘持久化）。
+ * README Markdown 与 ETag 缓存（纯 JVM 同步 LRU + `cacheDir/readme/` 磁盘持久化）。
  * 磁盘缓存文件纳入 [CacheManager] 统计与清理。
  */
 internal class ReadmeCache(private val cacheDir: File?) {
@@ -19,7 +19,7 @@ internal class ReadmeCache(private val cacheDir: File?) {
     private data class DiskEntry(
         val path: String,
         val branch: String,
-        val html: String,
+        val markdown: String,
         val htmlUrl: String,
         val etag: String? = null,
         val fetchedAtMs: Long = 0L,
@@ -27,7 +27,7 @@ internal class ReadmeCache(private val cacheDir: File?) {
         fun toDocument() = ReadmeDocument(
             path = path,
             branch = branch,
-            html = html,
+            markdown = markdown,
             htmlUrl = htmlUrl,
             etag = etag,
         )
@@ -91,7 +91,7 @@ internal class ReadmeCache(private val cacheDir: File?) {
                 val entry = DiskEntry(
                     path = doc.path,
                     branch = doc.branch,
-                    html = doc.html,
+                    markdown = doc.markdown,
                     htmlUrl = doc.htmlUrl,
                     etag = doc.etag,
                     fetchedAtMs = System.currentTimeMillis(),

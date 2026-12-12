@@ -292,7 +292,7 @@ class GitHubApi(
     }
 
     /**
-     * 拉取仓库默认 README（GitHub 服务端直接渲染为清洗后的 HTML）。
+     * 拉取仓库默认 README（原始 Markdown 文本 + 真实路径）。
      * 304 复用缓存；404 或空仓库返回 [ReadmeResult.NotFound]（私有仓 Token 失效仍正常抛 TokenRejected）。
      */
     suspend fun readme(
@@ -300,7 +300,7 @@ class GitHubApi(
         repo: String,
         ref: String? = null,
         etag: String? = null,
-    ): ReadmeResult = fetchHtmlDocument(
+    ): ReadmeResult = fetchMarkdownDocument(
         url = apiUrl("repos", owner, repo, "readme").newBuilder().apply {
             if (!ref.isNullOrBlank()) addQueryParameter("ref", ref)
         }.build(),
@@ -312,7 +312,7 @@ class GitHubApi(
     )
 
     /**
-     * 拉取同仓库指定 Markdown 文件的渲染 HTML（用于多语言 README 等页内切换）。
+     * 拉取同仓库指定 Markdown 文件的原始内容（用于多语言 README 等页内切换）。
      */
     suspend fun markdownFile(
         owner: String,
@@ -333,7 +333,7 @@ class GitHubApi(
                 if (!ref.isNullOrBlank()) addQueryParameter("ref", ref)
             }
             .build()
-        return fetchHtmlDocument(
+        return fetchMarkdownDocument(
             url = url,
             owner = owner,
             repo = repo,
@@ -343,7 +343,7 @@ class GitHubApi(
         )
     }
 
-    private suspend fun fetchHtmlDocument(
+    private suspend fun fetchMarkdownDocument(
         url: HttpUrl,
         owner: String,
         repo: String,
@@ -352,82 +352,45 @@ class GitHubApi(
         etag: String?,
     ): ReadmeResult = withContext(Dispatchers.IO) {
         try {
-            readAuthenticated(request(url, etag = etag, accept = ACCEPT_HTML)) { response ->
-                if (response.code == 304) return@readAuthenticated ReadmeResult.NotModified
-                if (response.isEmptyRepo()) return@readAuthenticated ReadmeResult.NotFound
+            val first = readAuthenticated(request(url, etag = etag)) { response ->
+                if (response.code == 304) return@readAuthenticated null
+                if (response.isEmptyRepo()) return@readAuthenticated Pair<GhContentFile?, String?>(null, null)
                 checkHttp(response)
-                val html = response.body.string()
-                val resolvedPath = DATA_PATH_REGEX.find(html)?.groupValues?.getOrNull(1)
-                    ?.trim()?.trimStart('/')?.takeIf { it.isNotEmpty() } ?: fallbackPath
-                val resolvedBranch = ref?.takeIf { it.isNotBlank() } ?: "HEAD"
-                val htmlUrl = buildGitHubBlobUrl(owner, repo, resolvedBranch, resolvedPath)
-                ReadmeResult.Fetched(
-                    ReadmeDocument(
-                        path = resolvedPath,
-                        branch = resolvedBranch,
-                        html = html,
-                        htmlUrl = htmlUrl,
-                        etag = response.header("ETag"),
-                    ),
-                )
+                val dto = json.decodeFromString<GhContentFile>(response.body.string())
+                Pair<GhContentFile?, String?>(dto, response.header("ETag"))
+            } ?: return@withContext ReadmeResult.NotModified
+
+            val (dto, responseEtag) = first
+            if (dto == null) return@withContext ReadmeResult.NotFound
+
+            val resolvedPath = dto.path.trim().trimStart('/').takeIf { it.isNotEmpty() } ?: fallbackPath
+            val resolvedBranch = ref?.takeIf { it.isNotBlank() } ?: "HEAD"
+            val htmlUrl = dto.html_url?.takeIf { it.isNotBlank() }
+                ?: buildGitHubBlobUrl(owner, repo, resolvedBranch, resolvedPath)
+
+            val markdown = when {
+                !dto.content.isNullOrEmpty() && dto.encoding.equals("base64", ignoreCase = true) ->
+                    String(java.util.Base64.getMimeDecoder().decode(dto.content), Charsets.UTF_8)
+                !dto.content.isNullOrEmpty() -> dto.content
+                else -> readAuthenticated(request(url, etag = null, accept = ACCEPT_RAW)) { rawResp ->
+                    checkHttp(rawResp)
+                    rawResp.body.string()
+                }
             }
+
+            ReadmeResult.Fetched(
+                ReadmeDocument(
+                    path = resolvedPath,
+                    branch = resolvedBranch,
+                    markdown = markdown,
+                    htmlUrl = htmlUrl,
+                    etag = responseEtag,
+                ),
+            )
         } catch (e: SourceException) {
             if (e.error == SourceError.NotFound) ReadmeResult.NotFound else throw e
         } catch (e: Exception) {
             rethrowMapped(e)
-        }
-    }
-
-    /**
-     * 供 WebView `shouldInterceptRequest` 在后台线程加载私有仓库 `raw.githubusercontent.com` 图片使用。
-     * 仅当已配置可用 Token 且目标主机为 `raw.githubusercontent.com` 时才附带认证头。
-     */
-    data class RawResource(
-        val mimeType: String,
-        val encoding: String?,
-        val statusCode: Int,
-        val reasonPhrase: String,
-        val stream: java.io.InputStream,
-    )
-
-    fun fetchAuthenticatedRawResource(url: String): RawResource? {
-        if (!hasToken) return null
-        val parsed = url.toHttpUrlOrNull() ?: return null
-        if (!parsed.isHttps || !parsed.host.equals("raw.githubusercontent.com", ignoreCase = true) || parsed.port != 443) {
-            return null
-        }
-        var response: Response? = null
-        return try {
-            val req = Request.Builder().url(parsed).apply { addToken() }.build()
-            response = client.newCall(req).execute()
-            // 非 2xx（含 Token 失效 401/403）直接关闭连接并回退交由 WebView 匿名加载，避免误伤公开仓图片
-            if (response.code !in 200..299) {
-                response.close()
-                return null
-            }
-            val res = response
-            val contentType = res.body.contentType()
-            val mime = contentType?.let { "${it.type}/${it.subtype}" }
-                ?: guessMimeFromPath(parsed.encodedPath)
-            val safeStream = object : java.io.FilterInputStream(res.body.byteStream()) {
-                override fun close() {
-                    try {
-                        super.close()
-                    } finally {
-                        res.close()
-                    }
-                }
-            }
-            RawResource(
-                mimeType = mime,
-                encoding = contentType?.charset()?.name(),
-                statusCode = res.code,
-                reasonPhrase = res.message.ifBlank { "OK" },
-                stream = safeStream,
-            )
-        } catch (_: Exception) {
-            runQuietly { response?.close() }
-            null
         }
     }
 
@@ -916,23 +879,11 @@ class GitHubApi(
             .build()
             .toString()
 
-    private fun guessMimeFromPath(path: String): String = when (path.substringAfterLast('.', "").lowercase()) {
-        "svg" -> "image/svg+xml"
-        "png" -> "image/png"
-        "jpg", "jpeg" -> "image/jpeg"
-        "gif" -> "image/gif"
-        "webp" -> "image/webp"
-        "avif" -> "image/avif"
-        "ico" -> "image/x-icon"
-        else -> "application/octet-stream"
-    }
-
     companion object {
         private const val BASE_URL = "https://api.github.com"
-        private const val ACCEPT_HTML = "application/vnd.github.html+json"
+        private const val ACCEPT_RAW = "application/vnd.github.raw+json"
         private const val TIMEOUT_S = 15L
         private const val ATOM_MAX_BYTES = 256 * 1024
-        private val DATA_PATH_REGEX = Regex("""data-path="([^"]+)"""")
         private val HEADING_REGEX = Regex("""<h([1-6])[^>]*>(.*?)</h\1>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
         private val LIST_ITEM_REGEX = Regex("""<li[^>]*>(.*?)</li>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
         private val LINK_REGEX = Regex("""<a\s+[^>]*href="([^"]+)"[^>]*>(.*?)</a>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
@@ -1190,6 +1141,14 @@ private data class GhSearch(
 
 @Serializable
 private data class GhUser(val login: String = "")
+
+@Serializable
+private data class GhContentFile(
+    val path: String = "",
+    val content: String? = null,
+    val encoding: String? = null,
+    val html_url: String? = null,
+)
 
 @Serializable
 private data class GhRateLimitResponse(val resources: GhRateLimitResources = GhRateLimitResources())

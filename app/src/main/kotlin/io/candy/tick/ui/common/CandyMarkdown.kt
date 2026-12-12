@@ -1,0 +1,1038 @@
+package io.candy.tick.ui.common
+
+import android.util.LruCache
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.ImageLoader
+import coil3.compose.LocalPlatformContext
+import coil3.compose.rememberAsyncImagePainter
+import coil3.decode.Decoder
+import coil3.decode.ImageSource
+import coil3.disk.DiskCache
+import coil3.gif.AnimatedImageDecoder
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.ImageRequest
+import coil3.size.Dimension
+import coil3.size.Precision
+import coil3.size.Scale
+import coil3.svg.SvgDecoder
+import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
+import com.mikepenz.markdown.compose.Markdown
+import com.mikepenz.markdown.compose.MarkdownElement
+import com.mikepenz.markdown.compose.MarkdownSuccess
+import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.compose.elements.MarkdownHeader
+import com.mikepenz.markdown.compose.elements.MarkdownTableBasicText
+import com.mikepenz.markdown.compose.extendedspans.ExtendedSpans
+import com.mikepenz.markdown.compose.extendedspans.RoundedCornerSpanPainter
+import com.mikepenz.markdown.model.DefaultMarkdownColors
+import com.mikepenz.markdown.model.DefaultMarkdownTypography
+import com.mikepenz.markdown.model.ImageData
+import com.mikepenz.markdown.model.ImageTransformer
+import com.mikepenz.markdown.model.ImageWidth
+import com.mikepenz.markdown.model.PlaceholderConfig
+import com.mikepenz.markdown.model.State
+import com.mikepenz.markdown.model.markdownAlertColors
+import com.mikepenz.markdown.model.markdownAnimations
+import com.mikepenz.markdown.model.markdownAnnotator
+import com.mikepenz.markdown.model.markdownDimens
+import com.mikepenz.markdown.model.markdownExtendedSpans
+import com.mikepenz.markdown.model.markdownPadding
+import com.mikepenz.markdown.model.parseMarkdown
+import io.candy.tick.CandyTickApp
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandyStroke
+import io.candy.tick.ui.theme.LocalDarkTheme
+import io.candy.tick.ui.theme.MonoCodeBlockStyle
+import io.candy.tick.util.GitHubMarkdownNormalizer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okio.Path.Companion.toOkioPath
+import org.intellij.markdown.MarkdownElementTypes
+import org.intellij.markdown.ast.ASTNode
+import org.intellij.markdown.ast.getTextInNode
+import org.intellij.markdown.flavours.gfm.GFMElementTypes
+import org.intellij.markdown.flavours.gfm.GFMTokenTypes
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+private val NoOpAnimateTextSize: Modifier.() -> Modifier = { this }
+
+private data class ParsedDocKey(val markdown: String, val isDark: Boolean, val cacheScope: String)
+
+/** 进程级已解析 Markdown State 缓存：跨 Tab 切回或再次进入同一仓库 0ms 复用 */
+private val parsedStateCache = LruCache<ParsedDocKey, State>(24)
+
+/** 按屏幕物理 DPI 光栅化 SVG：配合各分支的 density 像素尺寸解码，既保持 3x 高分屏锐利清晰，又避免 Picture 直绘与 Compose Alignment 坐标系错位 */
+private val DensitySvgDecoderFactory = SvgDecoder.Factory(
+    useViewBoundsAsIntrinsicSize = true,
+    renderToBitmap = true,
+    scaleToDensity = true,
+)
+
+private val embeddedSvgImageTagRegex = Regex(
+    """<image\b([^>]*?)(?:xlink:)?href\s*=\s*["']data:image/svg\+xml;base64,([^"']+)["']([^>]*?)/?>""",
+    RegexOption.IGNORE_CASE,
+)
+private val svgOpenTagRegex = Regex("""<svg\b([^>]*)>""", RegexOption.IGNORE_CASE)
+private val svgGeomAttrRegex = Regex("""\b(x|y|width|height)\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
+
+/**
+ * AndroidSVG 不支持 `<image href="data:image/svg+xml;base64,..."/>`（Shields.io 的 `?logo=` 图标写法），
+ * 会把左侧图标留成一块空白。将其解码并内联为标准嵌套 `<svg x y width height ...>`，即可原生清晰渲染。
+ */
+internal fun inlineEmbeddedSvgImages(svgText: String): String {
+    if ("data:image/svg+xml;base64," !in svgText) return svgText
+    return embeddedSvgImageTagRegex.replace(svgText) { m ->
+        val outerAttrs = "${m.groupValues[1]} ${m.groupValues[3]}"
+        val b64 = m.groupValues[2].trim()
+        val decoded = runCatching {
+            android.util.Base64.decode(b64, android.util.Base64.DEFAULT).toString(Charsets.UTF_8)
+        }.getOrNull() ?: return@replace m.value
+        val innerMatch = svgOpenTagRegex.find(decoded) ?: return@replace m.value
+        val geom = LinkedHashMap<String, String>()
+        for (am in svgGeomAttrRegex.findAll(outerAttrs)) {
+            geom[am.groupValues[1].lowercase()] = am.groupValues[2]
+        }
+        val cleanedInnerAttrs = svgGeomAttrRegex.replace(innerMatch.groupValues[1], "").trim()
+        val geomStr = geom.entries.joinToString(" ") { (k, v) -> """$k="$v"""" }
+        val mergedOpen = buildString {
+            append("<svg")
+            if (geomStr.isNotEmpty()) append(' ').append(geomStr)
+            if (cleanedInnerAttrs.isNotEmpty()) append(' ').append(cleanedInnerAttrs)
+            append('>')
+        }
+        decoded.replaceRange(innerMatch.range, mergedOpen)
+            .replace(Regex("""<\?xml[^>]*\?>""", RegexOption.IGNORE_CASE), "")
+            .trim()
+    }
+}
+
+private val InlineSvgLogoDecoderFactory = Decoder.Factory { result, options, imageLoader ->
+    DensitySvgDecoderFactory.create(result, options, imageLoader) ?: return@Factory null
+    Decoder {
+        val rawBytes = result.source.source().use { it.readByteArray() }
+        val text = rawBytes.toString(Charsets.UTF_8)
+        val finalBytes = if ("data:image/svg+xml;base64," in text) {
+            inlineEmbeddedSvgImages(text).toByteArray(Charsets.UTF_8)
+        } else {
+            rawBytes
+        }
+        val memSource = ImageSource(
+            source = okio.Buffer().write(finalBytes),
+            fileSystem = options.fileSystem,
+        )
+        SvgDecoder(
+            source = memSource,
+            options = options,
+            useViewBoundsAsIntrinsicSize = true,
+            renderToBitmap = true,
+            scaleToDensity = true,
+        ).decode()
+    }
+}
+
+@Volatile
+private var markdownImageLoader: ImageLoader? = null
+
+private fun getMarkdownImageLoader(context: android.content.Context): ImageLoader =
+    markdownImageLoader ?: synchronized(CandyImageTransformer) {
+        val appContext = context.applicationContext
+        markdownImageLoader ?: ImageLoader.Builder(appContext)
+            .components {
+                // 复用进程唯一根 OkHttpClient，共享连接池与线程池，避免重复建池占内存
+                val sharedHttp = (appContext as? CandyTickApp)?.container?.httpClient
+                if (sharedHttp != null) {
+                    add(OkHttpNetworkFetcherFactory(callFactory = { sharedHttp }))
+                }
+                add(InlineSvgLogoDecoderFactory)
+                // minSdk = 29，Android 原生 ImageDecoder 同时支持 GIF 与动态 WebP 播放
+                add(AnimatedImageDecoder.Factory())
+            }
+            .diskCache {
+                // 显式对齐 CacheManager 管理的 cache/image_cache 目录
+                DiskCache.Builder()
+                    .directory(appContext.cacheDir.resolve("image_cache").toOkioPath())
+                    .build()
+            }
+            .build()
+            .also { markdownImageLoader = it }
+    }
+
+private fun isLikelyBadgeSvgUrl(url: String): Boolean {
+    val lower = url.lowercase()
+    val path = lower.substringBefore('?').substringBefore('#')
+    return "img.shields.io" in lower ||
+        "badgen.net" in lower ||
+        "badges.crowdin.net" in lower ||
+        "badge.fury.io" in lower ||
+        "trendshift.io/api/badge" in lower ||
+        "upstar.dev/badge" in lower ||
+        path.endsWith("/badge.svg") ||
+        (path.endsWith(".svg") && ("/actions/workflows/" in path || "/badges/" in path))
+}
+
+private fun isFullWidthSvgChartUrl(url: String): Boolean {
+    val lower = url.lowercase()
+    return "star-history.com/" in lower || "hosted.weblate.org/widget" in lower
+}
+
+private fun isLikelySvgUrl(url: String): Boolean {
+    val lower = url.lowercase()
+    val path = lower.substringBefore('?').substringBefore('#')
+    return path.endsWith(".svg") ||
+        isLikelyBadgeSvgUrl(lower) ||
+        isFullWidthSvgChartUrl(lower)
+}
+
+private val widthHintRegex = Regex("""[#&]ct-w=(\d+)""")
+private val heightHintRegex = Regex("""[#&]ct-h=(\d+)""")
+private val widthPctHintRegex = Regex("""[#&]ct-wp=(\d+)""")
+
+private fun parseWidthHintDp(url: String): Float? =
+    widthHintRegex.find(url)?.groupValues?.getOrNull(1)?.toFloatOrNull()?.takeIf { it in 8f..1200f }
+
+private fun parseHeightHintDp(url: String): Float? =
+    heightHintRegex.find(url)?.groupValues?.getOrNull(1)?.toFloatOrNull()?.takeIf { it in 8f..1200f }
+
+private fun parseWidthPctHint(url: String): Float? =
+    widthPctHintRegex.find(url)?.groupValues?.getOrNull(1)?.toFloatOrNull()?.takeIf { it in 10f..94f }
+
+private object CandyImageTransformer : ImageTransformer {
+    @Composable
+    override fun transform(link: String): ImageData {
+        val context = LocalPlatformContext.current
+        val imageLoader = remember(context) { getMarkdownImageLoader(context) }
+        val widthHintDp = remember(link) { parseWidthHintDp(link) }
+        val heightHintDp = remember(link) { parseHeightHintDp(link) }
+        val widthPctHint = remember(link) { parseWidthPctHint(link) }
+        val isBadgeSvg = remember(link) { isLikelyBadgeSvgUrl(link) }
+        val isChartSvg = remember(link) { isFullWidthSvgChartUrl(link) }
+        val isSvg = remember(link) { isLikelySvgUrl(link) }
+        val request = remember(context, link, widthHintDp, heightHintDp, isBadgeSvg, isChartSvg, isSvg) {
+            val dm = context.resources.displayMetrics
+            val maxWidthPx = dm.widthPixels.coerceIn(720, 1440)
+            val builder = ImageRequest.Builder(context).data(link)
+            when {
+                widthHintDp != null -> {
+                    // 显式 <img width="96">：按 96dp * density 精确解码（3x 屏 288px），避免 1x 96px 缩成 32dp
+                    val targetPx = (widthHintDp * dm.density).toInt().coerceIn(24, maxWidthPx)
+                    builder
+                        .size(coil3.size.Size(Dimension.Pixels(targetPx), Dimension.Undefined))
+                        .scale(Scale.FIT)
+                }
+                heightHintDp != null -> {
+                    // 显式 <img height="32">（如 Argus 语言切换 SVG、知乎++ 18px 表情）：按 height * density 精确解码
+                    val targetPx = (heightHintDp * dm.density).toInt().coerceIn(24, maxWidthPx)
+                    builder
+                        .size(coil3.size.Size(Dimension.Undefined, Dimension.Pixels(targetPx)))
+                        .scale(Scale.FIT)
+                }
+                isBadgeSvg -> {
+                    // Shields.io / Badgen / GitHub Actions 徽章标准高度 20dp（for-the-badge 为 28dp），按 height * density 精确解码
+                    val badgeHeightDp = if ("for-the-badge" in link.lowercase()) 28f else 20f
+                    val badgeHeightPx = (badgeHeightDp * dm.density).toInt().coerceIn(36, 128)
+                    builder
+                        .size(coil3.size.Size(Dimension.Undefined, Dimension.Pixels(badgeHeightPx)))
+                        .scale(Scale.FIT)
+                }
+                isChartSvg -> {
+                    // Star History / Weblate 等整宽图表 SVG：按屏幕宽度精确解码，避免 Size.ORIGINAL 在缺省尺寸下缩得很小
+                    builder
+                        .size(coil3.size.Size(Dimension.Pixels(maxWidthPx), Dimension.Undefined))
+                        .scale(Scale.FIT)
+                }
+                isSvg -> {
+                    // 普通窄 SVG（如 Argus 官网按钮）：按 viewBox 原始比例解码，保留真实宽度并正确居中
+                    builder.size(coil3.size.Size.ORIGINAL)
+                }
+                else -> {
+                    // 位图（PNG/JPG/WebP/GIF）：限制最大宽度为屏幕宽度，避免 4K 截图解码 20MB 位图卡死渲染线程
+                    builder
+                        .size(coil3.size.Size(Dimension.Pixels(maxWidthPx), Dimension.Undefined))
+                        .scale(Scale.FIT)
+                        .precision(Precision.INEXACT)
+                }
+            }
+            builder.build()
+        }
+        val painter = rememberAsyncImagePainter(model = request, imageLoader = imageLoader)
+        val dm = context.resources.displayMetrics
+        val cardInnerWidthDp = ((dm.widthPixels / dm.density) - 64f).coerceAtLeast(240f)
+        return when {
+            widthHintDp != null -> ImageData(
+                painter = painter,
+                modifier = Modifier.width(minOf(widthHintDp, cardInnerWidthDp).dp),
+                alignment = Alignment.Center,
+                contentScale = ContentScale.FillWidth,
+            )
+            heightHintDp != null -> ImageData(
+                painter = painter,
+                modifier = Modifier.height(heightHintDp.dp),
+                alignment = Alignment.Center,
+                contentScale = ContentScale.FillHeight,
+            )
+            widthPctHint != null -> {
+                // 按卡片内宽一次性算出固定 dp 宽度：无论走 MarkdownImage（独立块）还是 InlineTextContent（行内），
+                // 都精确等于 widthPctHint%，既不会二次相乘缩成 16%，也不会被 fillMaxSize 撑满 100%
+                val targetW = (cardInnerWidthDp * (widthPctHint / 100f)).coerceAtLeast(24f)
+                ImageData(
+                    painter = painter,
+                    modifier = Modifier.width(targetW.dp),
+                    alignment = Alignment.Center,
+                    contentScale = ContentScale.FillWidth,
+                )
+            }
+            isBadgeSvg -> ImageData(
+                painter = painter,
+                modifier = Modifier.fillMaxSize().padding(vertical = 2.dp),
+                contentScale = ContentScale.Fit,
+            )
+            isChartSvg -> ImageData(
+                painter = painter,
+                modifier = Modifier.fillMaxWidth(),
+                alignment = Alignment.Center,
+                contentScale = ContentScale.FillWidth,
+            )
+            isSvg -> ImageData(
+                painter = painter,
+                modifier = Modifier.fillMaxSize(),
+                alignment = Alignment.Center,
+                contentScale = ContentScale.Fit,
+            )
+            else -> ImageData(
+                painter = painter,
+                modifier = Modifier.fillMaxWidth(),
+                alignment = Alignment.Center,
+                contentScale = ContentScale.Fit,
+            )
+        }
+    }
+
+    @Composable
+    override fun intrinsicSize(painter: Painter): Size = Coil3ImageTransformerImpl.intrinsicSize(painter)
+
+    override fun placeholderConfig(
+        link: String,
+        density: Density,
+        containerSize: Size,
+        imageWidth: ImageWidth,
+        imageSize: Size,
+        imageSizeChanged: ((String, Size) -> Unit)?,
+    ): PlaceholderConfig {
+        val containerWidthDp = if (containerSize.isSpecified && containerSize.width > 0f) {
+            with(density) { containerSize.width.toDp().value }
+        } else 320f
+        val widthHintDp = parseWidthHintDp(link)
+        val heightHintDp = parseHeightHintDp(link)
+        val widthPctHint = parseWidthPctHint(link)
+        val isSvg = isLikelySvgUrl(link)
+
+        // 1) 未加载完成时：用贴近真实尺寸的占位，避免 200x200 方块把整行撑爆
+        if (!imageSize.isSpecified || imageSize.width <= 0f || imageSize.height <= 0f) {
+            if (widthHintDp != null) {
+                val w = minOf(widthHintDp, containerWidthDp)
+                return PlaceholderConfig(Size(w, w), PlaceholderVerticalAlign.Center)
+            }
+            if (heightHintDp != null) {
+                return PlaceholderConfig(Size(minOf(heightHintDp * 2.5f, containerWidthDp), heightHintDp), PlaceholderVerticalAlign.Center)
+            }
+            if (widthPctHint != null) {
+                val w = containerWidthDp * (widthPctHint / 100f)
+                return PlaceholderConfig(Size(w, w), PlaceholderVerticalAlign.Center)
+            }
+            if (isSvg) {
+                return PlaceholderConfig(Size(minOf(88f, containerWidthDp), 20f), PlaceholderVerticalAlign.Center)
+            }
+            return Coil3ImageTransformerImpl.placeholderConfig(
+                link, density, containerSize, imageWidth, imageSize, imageSizeChanged,
+            )
+        }
+
+        val aspect = imageSize.height / imageSize.width
+        // 2) HTML <img width="96"> / <img width="42%"> / <img height="32"> 显式尺寸约束
+        if (widthHintDp != null) {
+            val w = minOf(widthHintDp, containerWidthDp)
+            return PlaceholderConfig(Size(w, (w * aspect).coerceAtLeast(12f)), PlaceholderVerticalAlign.Center)
+        }
+        if (heightHintDp != null) {
+            val rawW = (heightHintDp / aspect).coerceAtLeast(12f)
+            val w = minOf(rawW, containerWidthDp)
+            val h = if (rawW > containerWidthDp) w * aspect else heightHintDp
+            return PlaceholderConfig(Size(w, h), PlaceholderVerticalAlign.Center)
+        }
+        if (widthPctHint != null) {
+            val w = containerWidthDp * (widthPctHint / 100f)
+            return PlaceholderConfig(Size(w, (w * aspect).coerceAtLeast(12f)), PlaceholderVerticalAlign.Center)
+        }
+
+        // 3) SVG 徽章（shields.io / badgen / GitHub Actions 等）与普通 SVG
+        if (isSvg) {
+            val isBadge = isLikelyBadgeSvgUrl(link)
+            val rawW = with(density) { imageSize.width.toDp().value }
+            val rawH = with(density) { imageSize.height.toDp().value }
+            val (targetW, targetH) = if (rawH < 18f && imageSize.height >= 16f) {
+                imageSize.width to imageSize.height
+            } else {
+                rawW to rawH
+            }
+            val w = minOf(targetW, containerWidthDp)
+            val h = (if (targetW > containerWidthDp) w * aspect else targetH) + if (isBadge) 4f else 0f
+            return PlaceholderConfig(Size(w, h), PlaceholderVerticalAlign.Center)
+        }
+
+        return Coil3ImageTransformerImpl.placeholderConfig(
+            link, density, containerSize, imageWidth, imageSize, imageSizeChanged,
+        )
+    }
+}
+
+/**
+ * 全应用统一 Markdown 渲染入口（封装 `mikepenz/multiplatform-markdown-renderer` + Coil 3 + OkHttp + SVG）：
+ * - 在后台线程（`Dispatchers.Default`）异步完成图片路径改写、GitHub HTML 归一化与 AST 解析并缓存；
+ * - 对齐 Miuix 亮/暗主题色、GitHub Alert 告警色与正文/代码排印；
+ * - 行内代码使用库内置 `RoundedCornerSpanPainter` 绘制圆角胶囊，换行不粘连；
+ * - 表格外框描边 + 多行单元格不截断；SVG 徽章按屏幕 DPI 清晰光栅化。
+ */
+@Composable
+internal fun CandyMarkdown(
+    markdown: String,
+    modifier: Modifier = Modifier,
+    onLinkClick: (String) -> Unit = {},
+    preprocess: ((String) -> String)? = null,
+    cacheScope: String = "",
+    alreadyNormalized: Boolean = false,
+    preParsedState: State? = null,
+    centered: Boolean = false,
+    enableSelection: Boolean = true,
+    compact: Boolean = false,
+    loadingPlaceholder: (@Composable () -> Unit)? = null,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val isDark = LocalDarkTheme.current
+    val paragraphStyle = MiuixTheme.textStyles.paragraph
+    val currentOnLinkClick by rememberUpdatedState(onLinkClick)
+
+    val activeState: State? = if (preParsedState != null) {
+        preParsedState
+    } else {
+        val cacheKey = remember(markdown, isDark, cacheScope) { ParsedDocKey(markdown, isDark, cacheScope) }
+        val cached = remember(cacheKey) { parsedStateCache.get(cacheKey) }
+        var parsedState by remember(cacheScope) { mutableStateOf(cached) }
+        if (cached != null && parsedState !== cached) {
+            parsedState = cached
+        }
+
+        LaunchedEffect(cacheKey, preprocess, alreadyNormalized) {
+            if (cached != null) return@LaunchedEffect
+            val parsed = withContext(Dispatchers.Default) {
+                val pre = if (preprocess != null) preprocess(markdown) else markdown
+                val normalized = if (alreadyNormalized) pre else GitHubMarkdownNormalizer.normalize(pre, isDark = isDark)
+                parseMarkdown(normalized)
+            }
+            parsedStateCache.put(cacheKey, parsed)
+            parsedState = parsed
+        }
+        parsedState
+    }
+
+    if (activeState == null) {
+        loadingPlaceholder?.invoke()
+        return
+    }
+
+    val colors = remember(scheme, isDark) {
+        DefaultMarkdownColors(
+            text = scheme.onSurface,
+            codeBackground = scheme.surfaceContainerHigh,
+            inlineCodeBackground = scheme.onSurface.copy(alpha = if (isDark) 0.12f else 0.07f),
+            dividerColor = scheme.dividerLine,
+            tableBackground = scheme.surfaceContainerHigh.copy(alpha = 0.45f),
+            alert = markdownAlertColors(isDark),
+            highlightText = scheme.onSurface,
+            highlightBackground = scheme.primaryContainer,
+        )
+    }
+
+    val typography = remember(paragraphStyle, scheme, compact, centered) {
+        val align = if (centered) TextAlign.Center else TextAlign.Unspecified
+        // 留空 color 与 fontWeight：让 LocalContentColor 透传给 GitHub Alert 标题色，且不干扰 **加粗** SpanStyle
+        val body = paragraphStyle.copy(
+            color = Color.Unspecified,
+            fontWeight = null,
+            textAlign = align,
+        )
+        val inlineCode = body.copy(
+            fontFamily = FontFamily.Monospace,
+            fontSize = 13.5.sp,
+            fontFeatureSettings = "tnum",
+        )
+        val codeBlock = MonoCodeBlockStyle.copy(color = scheme.onSurface)
+        val quote = body.copy(color = scheme.onSurfaceVariantSummary, fontStyle = FontStyle.Italic)
+        val linkStyles = TextLinkStyles(
+            style = SpanStyle(
+                color = scheme.primaryVariant,
+                textDecoration = TextDecoration.Underline,
+            ),
+            pressedStyle = SpanStyle(
+                color = scheme.primaryVariant,
+                background = scheme.primaryVariant.copy(alpha = 0.14f),
+            ),
+        )
+        DefaultMarkdownTypography(
+            h1 = if (compact) body.copy(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
+            else body.copy(fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
+            h2 = if (compact) body.copy(fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold)
+            else body.copy(fontSize = 19.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold),
+            h3 = if (compact) body.copy(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+            else body.copy(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
+            h4 = body.copy(fontSize = 15.5.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+            h5 = body.copy(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
+            h6 = body.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = scheme.onSurfaceVariantSummary),
+            text = body,
+            code = codeBlock,
+            inlineCode = inlineCode,
+            quote = quote,
+            paragraph = body,
+            ordered = body,
+            bullet = body,
+            list = body,
+            textLink = linkStyles,
+            table = body.copy(fontSize = 13.5.sp, lineHeight = 20.sp, textAlign = TextAlign.Unspecified),
+            alertTitle = body.copy(fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Unspecified),
+        )
+    }
+
+    val padding = markdownPadding(
+        block = if (compact) 4.dp else 6.dp,
+        list = 2.dp,
+        listItemTop = 2.dp,
+        listItemBottom = 2.dp,
+    )
+
+    val dimens = markdownDimens(
+        dividerThickness = CandyStroke.Hairline,
+        codeBackgroundCornerSize = CandyRadius.Compact,
+        tableCornerSize = CandyRadius.Compact,
+    )
+
+    val hasInlineCode = remember(markdown) { '`' in markdown }
+    val extendedSpans = if (hasInlineCode) {
+        markdownExtendedSpans {
+            remember {
+                ExtendedSpans(
+                    RoundedCornerSpanPainter(
+                        cornerRadius = 4.sp,
+                        // 配合自定义 CODE_SPAN annotator 去掉首尾可换行空格，左右 3.sp 紧凑圆角、不留行尾空色块
+                        padding = RoundedCornerSpanPainter.TextPaddingValues(horizontal = 3.sp, vertical = 0.sp),
+                        topMargin = 4.sp,
+                        bottomMargin = 1.sp,
+                    ),
+                )
+            }
+        }
+    } else {
+        markdownExtendedSpans()
+    }
+
+    val inlineCodeSpanStyle = remember(typography, colors) {
+        typography.inlineCode.toSpanStyle().copy(background = colors.inlineCodeBackground)
+    }
+    val annotator = remember(inlineCodeSpanStyle) {
+        markdownAnnotator { content, child ->
+            if (child.type == MarkdownElementTypes.CODE_SPAN) {
+                val raw = child.getTextInNode(content).toString()
+                val trimmed = raw.trim('`').trim()
+                if (trimmed.isNotEmpty()) {
+                    withStyle(inlineCodeSpanStyle) {
+                        append(trimmed)
+                    }
+                }
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    val tableBorderColor = scheme.dividerLine
+    val tableZebraBg = scheme.surfaceContainerHigh.copy(alpha = 0.45f)
+    val tableTextColor = scheme.onSurface
+    val tableSubColor = scheme.onSurfaceVariantSummary
+    val tableLinkStyles = typography.textLink
+    val components = remember(tableBorderColor, tableZebraBg, tableTextColor, tableSubColor, tableLinkStyles, compact, centered) {
+        val headerAlign = if (centered) Alignment.CenterHorizontally else Alignment.Start
+        markdownComponents(
+            heading1 = { model ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = headerAlign,
+                ) {
+                    MarkdownHeader(model.content, model.node, model.typography.h1)
+                    if (!compact) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 6.dp)
+                                .fillMaxWidth()
+                                .height(CandyStroke.Hairline)
+                                .background(tableBorderColor),
+                        )
+                    }
+                }
+            },
+            heading2 = { model ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = headerAlign,
+                ) {
+                    MarkdownHeader(model.content, model.node, model.typography.h2)
+                    if (!compact) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 6.dp)
+                                .fillMaxWidth()
+                                .height(CandyStroke.Hairline)
+                                .background(tableBorderColor),
+                        )
+                    }
+                }
+            },
+            table = { model ->
+                CandyMarkdownTable(
+                    content = model.content,
+                    tableNode = model.node,
+                    textStyle = model.typography.table,
+                    borderColor = tableBorderColor,
+                    zebraBackground = tableZebraBg,
+                    textColor = tableTextColor,
+                    subTextColor = tableSubColor,
+                    linkStyles = tableLinkStyles,
+                )
+            },
+        )
+    }
+
+    val uriHandler = remember {
+        object : UriHandler {
+            override fun openUri(uri: String) {
+                currentOnLinkClick(uri)
+            }
+        }
+    }
+
+    val animations = markdownAnimations(animateTextSize = NoOpAnimateTextSize)
+
+    val render: @Composable () -> Unit = {
+        CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+            Markdown(
+                state = activeState,
+                colors = colors,
+                typography = typography,
+                padding = padding,
+                dimens = dimens,
+                imageTransformer = CandyImageTransformer,
+                annotator = annotator,
+                extendedSpans = extendedSpans,
+                components = components,
+                animations = animations,
+                modifier = modifier,
+                success = { successState, comps, mod ->
+                    if (centered) {
+                        Column(
+                            modifier = mod.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            successState.node.children.forEach { childNode ->
+                                MarkdownElement(childNode, comps, successState.content)
+                            }
+                        }
+                    } else {
+                        MarkdownSuccess(successState, comps, mod)
+                    }
+                },
+            )
+        }
+    }
+
+    if (enableSelection) {
+        SelectionContainer { render() }
+    } else {
+        render()
+    }
+}
+
+/**
+ * GitHub 风格全边框表格：
+ * - 外框 + 行间横线 + 列间竖线，彻底解决默认表格无竖线、底色发灰、3 列右侧截断问题；
+ * - ≤3 列自适应撑满卡片宽度不裁切，≥4 列横向顺滑滚动；
+ * - 单元格使用 `MarkdownTableBasicText` 保留加粗、链接、行内代码等行内富文本。
+ */
+@Composable
+private fun CandyMarkdownTable(
+    content: String,
+    tableNode: ASTNode,
+    textStyle: TextStyle,
+    borderColor: Color,
+    zebraBackground: Color,
+    textColor: Color,
+    subTextColor: Color,
+    linkStyles: TextLinkStyles,
+) {
+    val headerNode = remember(tableNode) {
+        tableNode.children.firstOrNull { it.type == GFMElementTypes.HEADER }
+    }
+    val separatorNode = remember(tableNode) {
+        tableNode.children.firstOrNull { it.type == GFMTokenTypes.TABLE_SEPARATOR }
+    }
+    val rowNodes = remember(tableNode) {
+        tableNode.children.filter { it.type == GFMElementTypes.ROW }
+    }
+    val headerCells = remember(headerNode) {
+        headerNode?.children?.filter { it.type == GFMTokenTypes.CELL }.orEmpty()
+    }
+    val hasNonEmptyHeader = remember(headerCells, content) {
+        headerCells.any { it.getTextInNode(content).isNotBlank() }
+    }
+    val bodyRows = remember(rowNodes) {
+        rowNodes.map { row -> row.children.filter { it.type == GFMTokenTypes.CELL } }
+    }
+    val colCount = remember(headerCells, bodyRows) {
+        maxOf(headerCells.size, bodyRows.maxOfOrNull { it.size } ?: 0)
+    }
+    if (colCount == 0) return
+
+    val colAligns = remember(separatorNode, content, colCount) {
+        val raw = separatorNode?.getTextInNode(content)?.toString().orEmpty()
+        val parts = raw.trim().trim('|').split('|')
+        List(colCount) { idx ->
+            val seg = parts.getOrNull(idx)?.trim().orEmpty()
+            val left = seg.startsWith(":")
+            val right = seg.endsWith(":")
+            when {
+                left && right -> TextAlign.Center
+                right -> TextAlign.End
+                else -> TextAlign.Start
+            }
+        }
+    }
+
+    val hasImageCell = remember(headerCells, bodyRows, content) {
+        headerCells.any { "![" in it.getTextInNode(content) } ||
+            bodyRows.any { row -> row.any { "![" in it.getTextInNode(content) } }
+    }
+
+    val shape = RoundedCornerShape(CandyRadius.Compact)
+    val headerStyle = remember(textStyle) { textStyle.copy(fontWeight = FontWeight.Bold) }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val minColDp = if (hasImageCell && colCount >= 3) 160.dp else 116.dp
+        val scrollNeeded = (colCount >= 4 || (hasImageCell && colCount >= 3)) && maxWidth < (minColDp * colCount)
+        val tableWidth: Dp = if (scrollNeeded) minColDp * colCount else maxWidth
+        val outerMod = if (scrollNeeded) {
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+        } else {
+            Modifier.fillMaxWidth()
+        }
+
+        Box(modifier = outerMod) {
+            Column(
+                modifier = Modifier
+                    .width(tableWidth)
+                    .clip(shape)
+                    .border(CandyStroke.Hairline, borderColor, shape),
+            ) {
+                if (hasNonEmptyHeader) {
+                    // 对齐 GitHub 表格样式：表头透明底加粗，正文从第 2 行起隔行斑马纹（tr:nth-child(2n)）
+                    CandyTableRow(
+                        content = content,
+                        cells = headerCells,
+                        colCount = colCount,
+                        colAligns = colAligns,
+                        style = headerStyle,
+                        borderColor = borderColor,
+                        rowBackground = Color.Transparent,
+                        textColor = textColor,
+                        subTextColor = subTextColor,
+                        linkStyles = linkStyles,
+                    )
+                }
+                bodyRows.forEachIndexed { rowIdx, cells ->
+                    if (hasNonEmptyHeader || rowIdx > 0) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(CandyStroke.Hairline)
+                                .background(borderColor),
+                        )
+                    }
+                    CandyTableRow(
+                        content = content,
+                        cells = cells,
+                        colCount = colCount,
+                        colAligns = colAligns,
+                        style = textStyle,
+                        borderColor = borderColor,
+                        rowBackground = if (rowIdx % 2 == 1) zebraBackground else Color.Transparent,
+                        textColor = textColor,
+                        subTextColor = subTextColor,
+                        linkStyles = linkStyles,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CandyTableRow(
+    content: String,
+    cells: List<ASTNode>,
+    colCount: Int,
+    colAligns: List<TextAlign>,
+    style: TextStyle,
+    borderColor: Color,
+    rowBackground: Color,
+    textColor: Color,
+    subTextColor: Color,
+    linkStyles: TextLinkStyles,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .background(rowBackground),
+    ) {
+        for (colIdx in 0 until colCount) {
+            if (colIdx > 0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .width(CandyStroke.Hairline)
+                        .background(borderColor),
+                )
+            }
+            val textAlign = colAligns.getOrElse(colIdx) { TextAlign.Start }
+            val cellNode = cells.getOrNull(colIdx)
+            val hasImg = cellNode != null && "![" in cellNode.getTextInNode(content)
+            val boxAlignment = when {
+                hasImg -> when (textAlign) {
+                    TextAlign.Center -> Alignment.TopCenter
+                    TextAlign.End -> Alignment.TopEnd
+                    else -> Alignment.TopStart
+                }
+                textAlign == TextAlign.Center -> Alignment.Center
+                textAlign == TextAlign.End -> Alignment.CenterEnd
+                else -> Alignment.CenterStart
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                contentAlignment = boxAlignment,
+            ) {
+                if (cellNode != null) {
+                    val rawText = cellNode.getTextInNode(content).toString()
+                    val cellStyle = if (textAlign != TextAlign.Start) style.copy(textAlign = textAlign) else style
+                    when {
+                        "![" in rawText -> {
+                            // 含图片的单元格（如 Arke Features / Performance 双列截图与动图表格）：
+                            // 在带边框格子内原样渲染整宽图片 + 标题/说明，还原 GitHub 网格效果
+                            CandyImageTableCell(
+                                rawText = rawText,
+                                style = cellStyle,
+                                textColor = textColor,
+                                subTextColor = subTextColor,
+                                linkStyles = linkStyles,
+                            )
+                        }
+                        '\u0002' in rawText -> {
+                            // 原 HTML 单元格含 <h1>..<h3> / <sub> / <small> / <br>：严格按原始数据语义还原字号与换行
+                            val annotated = remember(rawText, textColor, subTextColor) {
+                                buildRichTableCellText(rawText, textColor, subTextColor)
+                            }
+                            BasicText(
+                                text = annotated,
+                                style = cellStyle.copy(color = textColor),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        else -> {
+                            MarkdownTableBasicText(
+                                content = content,
+                                cell = cellNode,
+                                style = cellStyle,
+                                maxLines = Int.MAX_VALUE,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun buildRichTableCellText(
+    raw: String,
+    textColor: Color,
+    subTextColor: Color,
+) = buildAnnotatedString {
+    val headingStyle = SpanStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = textColor)
+    val subStyle = SpanStyle(fontSize = 11.5.sp, color = subTextColor)
+    val text = raw.trim().replace(GitHubMarkdownNormalizer.CELL_BR, "\n")
+    var idx = 0
+    while (idx < text.length) {
+        when {
+            text.startsWith(GitHubMarkdownNormalizer.CELL_HEADING_START, idx) -> {
+                val start = idx + GitHubMarkdownNormalizer.CELL_HEADING_START.length
+                val end = text.indexOf(GitHubMarkdownNormalizer.CELL_HEADING_END, start)
+                if (end >= 0) {
+                    withStyle(headingStyle) { append(text.substring(start, end)) }
+                    idx = end + GitHubMarkdownNormalizer.CELL_HEADING_END.length
+                } else {
+                    idx = start
+                }
+            }
+            text.startsWith(GitHubMarkdownNormalizer.CELL_SUB_START, idx) -> {
+                val start = idx + GitHubMarkdownNormalizer.CELL_SUB_START.length
+                val end = text.indexOf(GitHubMarkdownNormalizer.CELL_SUB_END, start)
+                if (end >= 0) {
+                    withStyle(subStyle) { append(text.substring(start, end)) }
+                    idx = end + GitHubMarkdownNormalizer.CELL_SUB_END.length
+                } else {
+                    idx = start
+                }
+            }
+            else -> {
+                val nextH = text.indexOf(GitHubMarkdownNormalizer.CELL_HEADING_START, idx).let { if (it < 0) text.length else it }
+                val nextS = text.indexOf(GitHubMarkdownNormalizer.CELL_SUB_START, idx).let { if (it < 0) text.length else it }
+                val next = minOf(nextH, nextS)
+                append(text.substring(idx, next))
+                idx = next
+            }
+        }
+    }
+}
+
+private val cellImageRegex = Regex("""\[?!\[([^\]]*)]\(([^)\s]+)\)(?:\]\([^)\s]+\))?""")
+private val cellInlineTokenRegex = Regex("""\*\*(.+?)\*\*|\[([^\]]+)]\(([^)\s]+)\)""")
+
+@Composable
+private fun CandyImageTableCell(
+    rawText: String,
+    style: TextStyle,
+    textColor: Color,
+    subTextColor: Color,
+    linkStyles: TextLinkStyles,
+) {
+    val images = remember(rawText) {
+        cellImageRegex.findAll(rawText).map { m ->
+            m.groupValues[1] to m.groupValues[2]
+        }.toList()
+    }
+    val captionRaw = remember(rawText) {
+        cellImageRegex.replace(rawText, "")
+            .replace(GitHubMarkdownNormalizer.CELL_BR, "\n")
+            .lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .joinToString("\n")
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        images.forEach { (alt, url) ->
+            val imgData = CandyImageTransformer.transform(url)
+            Image(
+                painter = imgData.painter,
+                contentDescription = alt.takeIf { it.isNotBlank() },
+                contentScale = ContentScale.FillWidth,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(4.dp)),
+            )
+        }
+        if (captionRaw.isNotEmpty()) {
+            val annotated = remember(captionRaw, textColor, subTextColor, linkStyles) {
+                buildAnnotatedString {
+                    val rich = buildRichTableCellText(captionRaw, textColor, subTextColor).text
+                    var cursor = 0
+                    for (m in cellInlineTokenRegex.findAll(rich)) {
+                        if (m.range.first > cursor) append(rich.substring(cursor, m.range.first))
+                        val boldText = m.groupValues[1]
+                        if (boldText.isNotEmpty()) {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = textColor)) {
+                                append(boldText)
+                            }
+                        } else {
+                            val label = m.groupValues[2]
+                            val url = m.groupValues[3]
+                            withLink(LinkAnnotation.Url(url = url, styles = linkStyles)) {
+                                append(label)
+                            }
+                        }
+                        cursor = m.range.last + 1
+                    }
+                    if (cursor < rich.length) append(rich.substring(cursor))
+                }
+            }
+            BasicText(
+                text = annotated,
+                style = style.copy(color = textColor),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}

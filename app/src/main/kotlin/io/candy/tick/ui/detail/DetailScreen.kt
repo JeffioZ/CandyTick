@@ -182,30 +182,18 @@ fun DetailScreen(
             lookupError = vm.findRelease(tag)
         }
     }
+    val motion = rememberMotionEnabled()
     val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     // miuix-nav 中 RESUMED = 落定栈顶；离开/退栈中的页面降至 CREATED（不随手势抖动反复翻转）
     val entrySettled = lifecycleState == Lifecycle.State.RESUMED
-    val isExiting = lifecycleState == Lifecycle.State.CREATED
-    // WebView 延迟到进场转场完全落定后再挂载，并在页面生命周期内跨 Tab 复用（切回 README 0ms 无闪烁）
-    var webViewAllowed by remember(stateKey) { mutableStateOf(false) }
-    val readmeWebViewHolder = remember(stateKey) { ReadmeWebViewHolder() }
-    androidx.compose.runtime.DisposableEffect(stateKey) {
-        onDispose { readmeWebViewHolder.dispose() }
-    }
-    val currentExiting by androidx.compose.runtime.rememberUpdatedState(isExiting)
-    androidx.compose.runtime.DisposableEffect(lifecycleOwner, readmeWebViewHolder) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_PAUSE -> readmeWebViewHolder.pause()
-                Lifecycle.Event.ON_RESUME -> if (!currentExiting) readmeWebViewHolder.resume()
-                else -> Unit
-            }
+    // README 挂载让出完整进场滑入动画（~280ms），同时后台线程已提前并行完成归一化与 AST 预解析
+    var readmeRenderAllowed by remember(stateKey) { mutableStateOf(false) }
+    LaunchedEffect(entrySettled, motion) {
+        if (entrySettled && !readmeRenderAllowed) {
+            androidx.compose.runtime.withFrameNanos { }
+            if (motion) kotlinx.coroutines.delay(280L)
+            readmeRenderAllowed = true
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    LaunchedEffect(entrySettled) {
-        if (entrySettled) webViewAllowed = true
     }
     val scheme = MiuixTheme.colorScheme
     val pullSettled by remember(pullState) {
@@ -215,7 +203,6 @@ fun DetailScreen(
     val readmeTab = tab == DetailViewModel.DetailTab.README
     val commitsTab = tab == DetailViewModel.DetailTab.COMMITS
     val releasesTab = tab == DetailViewModel.DetailTab.RELEASES
-    val motion = rememberMotionEnabled()
     val targetPosition = when (tab) {
         DetailViewModel.DetailTab.README -> 0f
         DetailViewModel.DetailTab.RELEASES -> 1f
@@ -300,7 +287,9 @@ fun DetailScreen(
         }
     }
     // Requests start on entry/tab selection, so switching tabs should not restart each grace period.
-    val readmePlaceholderReady = key(stateKey, state.displayExplicitBranch, state.readmeTargetPath) { firstPagePlaceholderReady(readmePending) }
+    val readmePlaceholderReady = key(stateKey, state.displayExplicitBranch, state.readmeTargetPath) {
+        rememberReadmePlaceholderVisible(readmePending, motionEnabled = motion)
+    }
     val commitsPlaceholderReady = key(stateKey, state.displayExplicitBranch) { firstPagePlaceholderReady(commitsPending) }
     val releasesPlaceholderReady = key(stateKey) { firstPagePlaceholderReady(releasesPending) }
     val showPlaceholders = when (tab) {
@@ -504,11 +493,9 @@ fun DetailScreen(
     LaunchedEffect(hasTranslationKey) {
         if (!hasTranslationKey) translateEnabled = false
     }
-    LaunchedEffect(translationConfigKey) {
-        readmeWebViewHolder.appliedLang = null
-    }
     var translating by remember { mutableStateOf(false) }
     var readmeTranslating by remember { mutableStateOf(false) }
+    var readmeHasTranslation by remember(stateKey, targetLang, translationConfigKey) { mutableStateOf(false) }
     val anyTranslating = translating || readmeTranslating
     var failedBodies by remember(stateKey, targetLang, translationConfigKey) { mutableStateOf<Set<String>>(emptySet()) }
     var failedShortTexts by remember(stateKey, targetLang, translationConfigKey) { mutableStateOf<Set<String>>(emptySet()) }
@@ -565,7 +552,7 @@ fun DetailScreen(
             // 1) 仓库简介
             collectShort(description)
 
-            // 2) 当前页签可见内容（不展示的不翻；README 正文由 WebView DOM 桥独立批量翻译）
+            // 2) 当前页签可见内容（不展示的不翻；README 正文由 ReadmeSection 独立按块流式翻译）
             when (tab) {
                 DetailViewModel.DetailTab.COMMITS -> {
                     val visibleIndices = commitList.indices.filter { "commits:${commitList[it].sha}" in keys }
@@ -655,7 +642,7 @@ fun DetailScreen(
                         isError = true,
                         errorCode = lastErrCode ?: "E-TR",
                     )
-                    if (translations.isEmpty() && !readmeWebViewHolder.hasAppliedDomTranslations && !readmeTranslating) {
+                    if (translations.isEmpty() && !readmeHasTranslation && !readmeTranslating) {
                         translateEnabled = false
                     }
                 }
@@ -664,6 +651,33 @@ fun DetailScreen(
             }
         }
     }
+    val readmeRenderState = rememberReadmeRenderState(
+        document = state.readme,
+        owner = displayOwner.orEmpty(),
+        repo = displayRepo.orEmpty(),
+        activeTabIsReadme = readmeTab,
+        allowRender = readmeRenderAllowed && !tabMoving,
+        translateEnabled = translateEnabled && hasTranslationKey,
+        targetLang = targetLang,
+        translationConfigKey = translationConfigKey,
+        onRequestTranslateMarkdown = { md, onProgress ->
+            val res = app.container.translator.translateMarkdown(md, targetLang, onProgress)
+            val ok = res.text != null
+            if (!ok && md.isNotBlank()) {
+                io.candy.tick.ui.common.Feedback.show(
+                    text = translateFailedMsg,
+                    isError = true,
+                    errorCode = res.errorCode ?: "E-TR",
+                )
+                if (translations.isEmpty() && !readmeHasTranslation && !translating) {
+                    translateEnabled = false
+                }
+            }
+            ok
+        },
+        onTranslatingChange = { readmeTranslating = it },
+        onHasTranslationChange = { readmeHasTranslation = it },
+    )
     Scaffold(
         modifier = Modifier
             .onPreviewKeyEvent {
@@ -911,7 +925,7 @@ fun DetailScreen(
                         ),
                     // 顶部由外层容器承接 topPad，保证吸顶页签像素级贴合实底顶栏下沿（不被顶栏遮挡）
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 32.dp + bottomPad),
-                    verticalArrangement = Arrangement.spacedBy(if (commitsTab) 0.dp else HistoryItemSpacing),
+                    verticalArrangement = Arrangement.spacedBy(if (commitsTab || readmeTab) 0.dp else HistoryItemSpacing),
                 ) {
                 item {
                     // 头卡组（头卡 + 错误横幅）：banner 隐藏时 0 高度收在组内
@@ -919,7 +933,7 @@ fun DetailScreen(
                         // 顶栏自带视觉底隙：6dp 与下方 HistoryItemSpacing(10dp) 视觉对称
                         modifier = Modifier.padding(
                             top = 6.dp,
-                            bottom = if (commitsTab) HistoryItemSpacing else 0.dp,
+                            bottom = if (commitsTab || readmeTab) HistoryItemSpacing else 0.dp,
                         ),
                     ) {
                         HeaderCard(
@@ -1049,33 +1063,10 @@ fun DetailScreen(
                             state = state,
                             owner = displayOwner,
                             repo = displayRepo,
-                            githubApi = app.container.githubApi,
-                            webViewHolder = readmeWebViewHolder,
-                            // README 卡片承载硬件加速 WebView：不叠加逐帧 Modifier.offset 布局位移；
-                            // 且等待 DetailTabs 滑块动画落定（!tabMoving）再复挂 WebView，防止 Chromium 附着抢帧导致页签动画卡顿
-                            contentModifier = Modifier,
-                            allowWebView = webViewAllowed && !tabMoving,
-                            isExiting = isExiting,
+                            renderState = readmeRenderState,
+                            contentModifier = historyRowModifier,
                             showLoadingPlaceholder = readmePlaceholderReady,
-                            translateEnabled = translateEnabled && hasTranslationKey,
-                            targetLang = targetLang,
-                            translationConfigKey = translationConfigKey,
-                            onRequestTranslateBlocks = { blocks, onChunk ->
-                                val res = app.container.translator.translateHtmlBlocks(blocks, targetLang, onChunk)
-                                if (!res.succeeded && blocks.isNotEmpty()) {
-                                    io.candy.tick.ui.common.Feedback.show(
-                                        text = translateFailedMsg,
-                                        isError = true,
-                                        errorCode = res.errorCode ?: "E-TR",
-                                    )
-                                    if (translations.isEmpty() && !readmeWebViewHolder.hasAppliedDomTranslations && !translating) {
-                                        translateEnabled = false
-                                    }
-                                }
-                                res.succeeded
-                            },
                             onStopTranslate = { translateEnabled = false },
-                            onTranslatingChange = { readmeTranslating = it },
                             onLinkClick = { action ->
                                 fun scrollToList(index: Int, scrollOffset: Int = 0) {
                                     scope.launch {
@@ -1087,14 +1078,10 @@ fun DetailScreen(
                                     }
                                 }
                                 when (action) {
-                                    is io.candy.tick.util.ReadmeLinkAction.Anchor -> {
-                                        vm.triggerReadmeAnchor(action.slug)
-                                    }
+                                    is io.candy.tick.util.ReadmeLinkAction.Anchor -> Unit
                                     is io.candy.tick.util.ReadmeLinkAction.InRepoMarkdown -> {
-                                        vm.openReadmeFile(action.path, action.ref, action.anchor)
-                                        if (action.anchor == null) {
-                                            scrollToList(HISTORY_TABS_INDEX)
-                                        }
+                                        vm.openReadmeFile(action.path, action.ref)
+                                        scrollToList(HISTORY_TABS_INDEX)
                                     }
                                     is io.candy.tick.util.ReadmeLinkAction.InRepoReleases -> {
                                         interacted = true
@@ -1147,23 +1134,6 @@ fun DetailScreen(
                                     }
                                 }
                             },
-                            onScrollToWebOffsetPx = { webOffsetPx ->
-                                scope.launch {
-                                    val offset = (webOffsetPx - stickyTabsHeightPx).coerceAtLeast(0)
-                                    if (motion) {
-                                        detailListState.animateScrollToItem(
-                                            HISTORY_TABS_INDEX + 1,
-                                            scrollOffset = offset,
-                                        )
-                                    } else {
-                                        detailListState.scrollToItem(
-                                            HISTORY_TABS_INDEX + 1,
-                                            scrollOffset = offset,
-                                        )
-                                    }
-                                }
-                            },
-                            onAnchorConsumed = vm::consumePendingReadmeAnchor,
                             onNavigateBack = vm::navigateReadmeBack,
                             onResetToMain = vm::resetToDefaultReadme,
                             onRetry = vm::retryReadme,

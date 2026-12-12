@@ -25,26 +25,26 @@ class CacheManagerTest {
     }
 
     @Test
-    fun cleanSweepsModifiedAndNewlyCreatedWebViewAndRebuildableCachesInOnePass() {
+    fun cleanSweepsModifiedAndNewlyCreatedImageAndRebuildableCachesInOnePass() {
         val ctx = testContext()
         val manager = CacheManager(ctx)
 
-        val httpCache = File(ctx.cacheDir, "WebView/Default/HTTP Cache/Cache_Data").apply { mkdirs() }
-        val indexFile = File(httpCache, "index").apply { writeBytes(ByteArray(128)) }
-        val lockFile = File(httpCache, "lock").apply { writeBytes(ByteArray(16)) }
+        val imgCache = File(ctx.cacheDir, "image_cache").apply { mkdirs() }
+        val indexFile = File(imgCache, "journal").apply { writeBytes(ByteArray(128)) }
+        val lockFile = File(imgCache, "lock").apply { writeBytes(ByteArray(16)) }
         val readmeDir = File(ctx.cacheDir, "readme").apply { mkdirs() }
-        val readmeFile = File(readmeDir, "a.html").apply { writeText("hello") }
+        val readmeFile = File(readmeDir, "a.json").apply { writeText("hello") }
         val writingTmp = File(readmeDir, "writing.json.123.tmp").apply { writeText("partial") }
 
         val firstScan = manager.scan()
         assertEquals(0L, firstScan.apkBytes)
         assertEquals(128L + 5L, firstScan.otherBytes)
 
-        // Simulate Chromium modifying index file + writing a new cache entry between scan() and clean().
+        // Simulate image cache modifying journal + writing a new cache entry between scan() and clean().
         indexFile.writeBytes(ByteArray(256))
         indexFile.setLastModified(indexFile.lastModified() + 5_000L)
-        val flushedEntry = File(httpCache, "f_000001").apply { writeBytes(ByteArray(64)) }
-        val newReadme = File(readmeDir, "b.html").apply { writeText("world!") }
+        val flushedEntry = File(imgCache, "f_000001").apply { writeBytes(ByteArray(64)) }
+        val newReadme = File(readmeDir, "b.json").apply { writeText("world!") }
 
         val freed = firstScan.clean()
 
