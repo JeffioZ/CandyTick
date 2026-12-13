@@ -12,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -55,7 +57,10 @@ internal fun CandyDropdownRow(
         { PrefLeadingIcon(icon = it) }
     }
     val rootBackdrop = LocalRootBackdrop.current
-    if (LocalGlassEffectEnabled.current && rootBackdrop != null) {
+    // GlassDropdownPreference 仅接受纯文本列表；当选项携带说明副标题（如移动网络策略、F-Droid 镜像源）时，
+    // 统一走支持 DropdownItem.summary 的 OverlaySpinnerPreference，避免玻璃态下静默丢失选项解释。
+    val hasSummary = items.any { !it.summary.isNullOrBlank() }
+    if (LocalGlassEffectEnabled.current && rootBackdrop != null && !hasSummary) {
         GlassDropdownPreference(
             title = title,
             items = items.map { it.text },
@@ -87,6 +92,7 @@ internal fun SettingsGroup(
     Column(modifier = modifier.fillMaxWidth()) {
         SmallTitle(
             text = title,
+            modifier = Modifier.semantics { heading() },
             insideMargin = PaddingValues(start = 12.dp, top = topPadding, bottom = 8.dp),
         )
         CandyCard(modifier = Modifier.fillMaxWidth(), content = content)

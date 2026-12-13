@@ -138,6 +138,7 @@
     </plurals>
     <string name="sync_result_with_failures">%1$s · %2$d failed</string>
     <string name="sync_rate_limited_until">Rate limit reached. Try again %1$s.</string>
+    <string name="sync_rate_limited_plain">Rate limit reached. Try again later.</string>
     <plurals name="sync_result_all_failed">
         <item quantity="one">Sync failed for %1$d repository</item>
         <item quantity="other">Sync failed for all %1$d repositories</item>
@@ -487,6 +488,14 @@
     <string name="settings_reset_done">Default settings restored</string>
     <string name="settings_crash_log">Crash log</string>
     <string name="settings_crash_log_summary">Export, share, or clear crash log</string>
+    <string name="settings_help_faq">FAQ</string>
+    <string name="faq_token_q">Why does refreshing hit a rate limit?</string>
+    <string name="faq_token_a">Without a token, GitHub allows 60 requests per hour, which fills up quickly with many subscriptions. Add a Personal Access Token in Sources &amp; Services › GitHub token to raise the limit to 5,000/hour. Tokens stay encrypted on your device and are never included in backups.</string>
+    <string name="faq_signature_q">What does a signature conflict mean?</string>
+    <string name="faq_signature_a">APKs from GitHub Releases and app stores may be signed differently, so Android blocks overwriting directly. Switch to the channel that matches your installed app, or back up your data before reinstalling.</string>
+    <string name="faq_gestures_q">What quick gestures are available?</string>
+    <string name="faq_gestures_a">On home cards: swipe right to remove (5-second undo), swipe left to pin or unpin, and long-press for quick actions. Tap any top bar title to scroll back to top; tap again at the top to collapse all expanded items.</string>
+    <string name="action_check_settings">Check settings</string>
     <string name="crash_log_empty">No crashes recorded</string>
     <string name="crash_log_saved">Crash log saved</string>
     <string name="crash_log_save_failed">Couldn’t save crash log</string>
@@ -519,7 +528,7 @@
     <string name="detail_translate">Translate</string>
     <string name="detail_show_original">Original</string>
     <string name="detail_translating">Translating…</string>
-    <string name="detail_translate_failed">Translation failed. Check your connection or translation settings.</string>
+    <string name="detail_translate_failed">Translation failed. Check network or settings.</string>
     <string name="detail_more_actions">More</string>
 
     <!-- 桌面图标颜色 -->
@@ -551,13 +560,13 @@
     <string name="store_metered_title">Mobile data prompt</string>
     <string name="store_metered_confirm_title">Download on mobile data</string>
     <string name="store_metered_always_allow">Never</string>
-    <string name="store_metered_always_allow_desc">Download directly on mobile data</string>
+    <string name="store_metered_always_allow_desc">Download without prompting</string>
     <string name="store_metered_over_50">Over 50 MB</string>
-    <string name="store_metered_over_50_desc">Confirm over 50 MB</string>
+    <string name="store_metered_over_50_desc">Ask before downloading</string>
     <string name="store_metered_over_200">Over 200 MB</string>
-    <string name="store_metered_over_200_desc">Recommended · over 200 MB</string>
+    <string name="store_metered_over_200_desc">Recommended · ask first</string>
     <string name="store_metered_always_ask">Always</string>
-    <string name="store_metered_always_ask_desc">Always confirm before downloading</string>
+    <string name="store_metered_always_ask_desc">Ask before every download</string>
     <string name="store_settings_master_toggle">Installed app updates</string>
     <string name="store_settings_master_toggle_desc">Hides the Stores tab and pauses checks when off</string>
     <string name="store_settings_master_toggle_desc_off">Enable to check installed apps across app stores</string>

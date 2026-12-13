@@ -892,6 +892,7 @@ fun StoreUpdatesScreen(
                                                     title = stringResource(R.string.store_empty_updatable_title),
                                                     subtitle = stringResource(R.string.store_empty_updatable_desc),
                                                     secondaryActionLabel = stringResource(R.string.store_check_manage_sources),
+                                                    secondaryActionIcon = R.drawable.ic_sliders_horizontal,
                                                     onSecondaryAction = onOpenStoreSettings,
                                                     modifier = emptyMod.fillMaxWidth().heightIn(min = updatableEmptyMinHeight),
                                                 )

@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -937,5 +939,65 @@ private fun TokenRateLimitCard(
             }
         }
     }
+    }
+}
+
+private val HelpFaqEntries = listOf(
+    R.string.faq_token_q to R.string.faq_token_a,
+    R.string.faq_signature_q to R.string.faq_signature_a,
+    R.string.faq_gestures_q to R.string.faq_gestures_a,
+)
+
+/** 轻量本地常见问题浮层：集中解答 GitHub 限流、APK 签名冲突与首页快捷手势，不强制外跳浏览器。 */
+@Composable
+internal fun HelpFaqSheet(
+    show: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val dividerColor = io.candy.tick.ui.common.sheetDividerColor()
+    io.candy.tick.ui.common.CandyDialog(
+        show = show,
+        title = stringResource(R.string.settings_help_faq),
+        onDismissRequest = onDismiss,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.68f)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            io.candy.tick.ui.common.SheetCard {
+                HelpFaqEntries.forEachIndexed { index, (qRes, aRes) ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = stringResource(qRes),
+                            style = MiuixTheme.textStyles.headline2.copy(
+                                lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
+                            ),
+                            color = scheme.onSurface,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        Text(
+                            text = stringResource(aRes),
+                            style = MiuixTheme.textStyles.body2,
+                            color = scheme.onBackgroundVariant,
+                        )
+                    }
+                    if (index < HelpFaqEntries.lastIndex) {
+                        top.yukonga.miuix.kmp.basic.HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = CandyStroke.Hairline,
+                            color = dividerColor,
+                        )
+                    }
+                }
+            }
+        }
     }
 }

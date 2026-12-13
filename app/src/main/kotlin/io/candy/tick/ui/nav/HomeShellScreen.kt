@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -72,6 +73,8 @@ private enum class HomeNavTab { REPOS, STORE, SETTINGS }
 
 private val BottomNavHeight = NavigationBarDefaults.ItemHeight
 private val RailBreakpoint = 600.dp
+private val DefaultRailWidth = 80.dp
+private val MaxContentWidth = 640.dp
 
 /**
  * 首页三栏工作台壳层（订阅 / 商店 / 设置；商店总开关关闭时自动收敛为两栏）：
@@ -220,12 +223,23 @@ internal fun HomeShellScreen(
                         } else null,
                     )
                 }
+                var measuredRailWidth by remember { mutableStateOf(DefaultRailWidth) }
                 Box(modifier = Modifier.fillMaxSize()) {
-                    TabContent(
+                    // 玻璃侧栏位于最左侧：内容列向右避让实测侧栏宽度并居中限宽 640dp，避免遮挡左侧卡片与图标
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .captureGlassBackdrop(railBackdrop),
-                    )
+                            .captureGlassBackdrop(railBackdrop)
+                            .background(scheme.background)
+                            .padding(start = measuredRailWidth),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        TabContent(
+                            modifier = Modifier
+                                .widthIn(max = MaxContentWidth)
+                                .fillMaxSize(),
+                        )
+                    }
                     GlassNavigationRail(
                         items = items,
                         selectedIndex = selectedIndex,
@@ -235,7 +249,12 @@ internal fun HomeShellScreen(
                         backdrop = railBackdrop,
                         selectedColor = scheme.primaryVariant,
                         unselectedColor = scheme.onSurfaceContainer,
-                        modifier = Modifier.align(Alignment.CenterStart),
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .onSizeChanged { size ->
+                                val dp = with(density) { size.width.toDp() }
+                                if (dp > 0.dp) measuredRailWidth = dp
+                            },
                     )
                 }
             } else {
@@ -246,7 +265,16 @@ internal fun HomeShellScreen(
                         storeBadgeCount = storeBadgeCount,
                         onSelect = ::onTabSelected,
                     )
-                    TabContent(modifier = Modifier.weight(1f).fillMaxSize())
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        TabContent(
+                            modifier = Modifier
+                                .widthIn(max = MaxContentWidth)
+                                .fillMaxSize(),
+                        )
+                    }
                 }
             }
         } else {
@@ -443,7 +471,7 @@ private fun NativeNavigationRail(
     val unselectedColors = remember(scheme) {
         scheme.copy(
             surfaceContainerHigh = Color.Transparent,
-            onSurfaceContainer = scheme.onSurfaceContainer.copy(alpha = 0.4f),
+            onSurfaceContainer = scheme.onSurfaceContainerVariant,
         )
     }
     val textStyles = MiuixTheme.textStyles

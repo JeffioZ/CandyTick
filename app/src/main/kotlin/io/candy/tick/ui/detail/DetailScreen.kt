@@ -538,6 +538,7 @@ fun DetailScreen(
     var failedShortTexts by remember(stateKey, targetLang, translationConfigKey) { mutableStateOf<Set<String>>(emptySet()) }
     var translations by remember(stateKey, targetLang, translationConfigKey) { mutableStateOf<Map<String, String>>(emptyMap()) }
     val translateFailedMsg = stringResource(R.string.detail_translate_failed)
+    val checkSettingsAction = stringResource(R.string.action_check_settings)
     val visibleItemKeys by remember(detailListState) {
         derivedStateOf { detailListState.layoutInfo.visibleItemsInfo.map { it.key }.toSet() }
     }
@@ -547,6 +548,7 @@ fun DetailScreen(
     val currentReleases by androidx.compose.runtime.rememberUpdatedState(releases)
     val currentExpandedNotes by androidx.compose.runtime.rememberUpdatedState(expandedNotes)
     val currentExpandedCommits by androidx.compose.runtime.rememberUpdatedState(expandedCommits)
+    val currentOnOpenTranslationSettings by androidx.compose.runtime.rememberUpdatedState(onOpenTranslationSettings)
     LaunchedEffect(
         translateEnabled,
         hasTranslationKey,
@@ -674,9 +676,12 @@ fun DetailScreen(
                     }
                 }
                 if (!anySucceeded && cachedHits.isEmpty()) {
+                    val openTrans = currentOnOpenTranslationSettings
                     io.candy.tick.ui.common.Feedback.show(
-                        translateFailedMsg,
+                        text = translateFailedMsg,
                         isError = true,
+                        actionLabel = if (openTrans != null) checkSettingsAction else null,
+                        onAction = openTrans,
                         errorCode = lastErrCode ?: "E-TR",
                     )
                     if (translations.isEmpty() && !readmeHasTranslation && !readmeTranslating) {
@@ -701,9 +706,12 @@ fun DetailScreen(
             val res = app.container.translator.translateMarkdown(md, targetLang, onProgress)
             val ok = res.text != null
             if (!ok && md.isNotBlank()) {
+                val openTrans = currentOnOpenTranslationSettings
                 io.candy.tick.ui.common.Feedback.show(
                     text = translateFailedMsg,
                     isError = true,
+                    actionLabel = if (openTrans != null) checkSettingsAction else null,
+                    onAction = openTrans,
                     errorCode = res.errorCode ?: "E-TR",
                 )
                 if (translations.isEmpty() && !readmeHasTranslation && !translating) {

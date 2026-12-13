@@ -194,6 +194,7 @@ fun StatusPage(
     secondaryActionLabel: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
     secondaryActionEnabled: Boolean = true,
+    @androidx.annotation.DrawableRes secondaryActionIcon: Int? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
     val semantic = LocalCandySemanticColors.current
@@ -278,12 +279,18 @@ fun StatusPage(
             }
         }
         if (secondaryActionLabel != null && onSecondaryAction != null) {
-            // 相邻可点击热区保留 ≥ 8dp 净距（DESIGN.md §6.4）
-            Spacer(Modifier.height(8.dp))
+            val hasPrimaryAction = actionLabel != null && onAction != null
+            // 有主按钮时保留 ≥ 8dp 可点击目标净距；无主按钮时紧贴说明文案（6dp + 内置 8dp = 14dp，与图标→标题对称）
+            Spacer(Modifier.height(if (hasPrimaryAction) 8.dp else 6.dp))
             LinkText(
                 text = secondaryActionLabel,
                 onClick = onSecondaryAction,
                 enabled = secondaryActionEnabled,
+                leadingIcon = secondaryActionIcon,
+                textStyle = MiuixTheme.textStyles.body2.copy(
+                    fontWeight = FontWeight.Medium,
+                    lineHeightStyle = io.candy.tick.ui.theme.OpticalCenterLineHeightStyle,
+                ),
                 alignment = Alignment.Center,
             )
         }

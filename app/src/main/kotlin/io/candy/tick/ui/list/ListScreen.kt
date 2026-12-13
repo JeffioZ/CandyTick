@@ -261,6 +261,7 @@ fun ListScreen(
     val canPullWithoutRepos = !embeddedInBottomNav && storePrefs.isActive && state.query.isBlank()
     val currentPull by rememberUpdatedState(pullState.takeIf { state.items.isNotEmpty() || canPullWithoutRepos })
     val currentRows by rememberUpdatedState(rows)
+    val currentOnOpenTokenSettings by rememberUpdatedState(onOpenTokenSettings)
     LaunchedEffect(syncResult) {
         val d = syncResult ?: return@LaunchedEffect
         if (d.changed == 0 && d.failed == 0) return@LaunchedEffect
@@ -283,11 +284,13 @@ fun ListScreen(
                         val pattern = if (it.atZone(zone).toLocalDate() == java.time.LocalDate.now(zone)) "HH:mm" else "MM-dd HH:mm"
                         val clock = java.time.format.DateTimeFormatter.ofPattern(pattern).withZone(zone).format(it)
                         resources.getString(R.string.sync_rate_limited_until, clock)
-                    } ?: resources.getString(R.string.err_rate_limited_plain)
+                    } ?: resources.getString(R.string.sync_rate_limited_plain)
                 } else {
                     resources.getQuantityString(R.plurals.sync_result_all_failed, d.failed, d.failed)
                 },
                 isError = true,
+                actionLabel = if (d.rateLimited) resources.getString(R.string.action_configure_token) else null,
+                onAction = if (d.rateLimited) { { currentOnOpenTokenSettings() } } else null,
                 errorCode = if (d.rateLimited) "HTTP 403" else "E-SYNC",
             )
             d.failed > 0 && d.changed == 0 -> io.candy.tick.ui.common.Feedback.show(

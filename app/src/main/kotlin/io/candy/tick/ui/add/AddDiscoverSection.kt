@@ -52,7 +52,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -510,8 +509,7 @@ private fun RandomHeaderRow(
 ) {
     val scheme = MiuixTheme.colorScheme
     val motion = rememberMotionEnabled()
-    // 禁用色预合成到页面底色成为不透明实色，避免 skeleton→loaded 交叉淡入淡出时双层半透明叠加变深再变浅产生「呼吸感」
-    val disabledColor = scheme.onBackgroundVariant.copy(alpha = 0.45f).compositeOver(scheme.background)
+    val disabledColor = scheme.disabledOnSecondaryVariant
     val actionColor by androidx.compose.animation.animateColorAsState(
         targetValue = if (shuffleEnabled) scheme.primaryVariant else disabledColor,
         animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),

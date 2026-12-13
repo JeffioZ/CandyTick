@@ -143,9 +143,8 @@ fun AppNavHost(
             keyboard?.hide()
         }
     }
-    // 大屏/折叠屏适配（单点规则，全部页面共用）：背景全宽 + 内容列限宽 640dp 居中——
-    // 手机（<600dp）与现状零差异；折叠展开/平板的行长落回可读区间（65-75 字符）。
-    // 顶栏随内容列对齐；转场位移以列宽为基准。新页面自动获得该形态，无需逐页适配
+    // 大屏/折叠屏适配：背景全宽；二级页在 OpaquePage 内居中限宽 640dp，
+    // 首页由 HomeShellScreen 接管全宽以便 NavigationRail 贴屏左缘、右侧内容区保持 640dp 居中可读行长。
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -154,22 +153,34 @@ fun AppNavHost(
     ) {
         val pageBg = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.background
         @Composable
-        fun OpaquePage(content: @Composable () -> Unit) {
+        fun OpaquePage(
+            constrainWidth: Boolean = true,
+            content: @Composable () -> Unit,
+        ) {
             // 每页自备不透明背景（覆盖式转场前置）：背景画在页与页之间而非最外层，
-            // 否则滑入的透明页会把下层页整块透出来；640dp 列外的留白仍由外层 Box 负责
-            Box(Modifier.fillMaxSize().background(pageBg)) { content() }
+            // 否则滑入的透明页会把下层页整块透出来；二级页内容列居中限宽 640dp
+            Box(
+                modifier = Modifier.fillMaxSize().background(pageBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (constrainWidth) {
+                    Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) { content() }
+                } else {
+                    content()
+                }
+            }
         }
         NavDisplay(
             backStack = backStack,
             onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
             transition = if (motionEnabled) NavTransitions.MiuixDefault else NavTransitions.None,
-            // 内容列限宽：横屏消费两侧 displayCutout 安全区，同时收窄至 640dp 并水平居中（外层 Box 背景补全两侧）
+            // 横屏消费两侧 displayCutout 安全区；640dp 内容列限宽下沉至各页内部，使平板侧栏贴屏左缘
             modifier = Modifier
-                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                .widthIn(max = 640.dp),
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
         ) {
             entry<RouteHome> {
-                OpaquePage {
+                OpaquePage(constrainWidth = false) {
                     HomeShellScreen(
                         isTopRoute = backStack.lastOrNull() == RouteHome,
                         onOpenAdd = { openFromHome(RouteAdd) },

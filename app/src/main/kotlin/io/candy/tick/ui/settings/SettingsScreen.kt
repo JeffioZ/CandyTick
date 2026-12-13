@@ -190,6 +190,7 @@ fun SettingsScreen(
     var showCacheCleanup by rememberSaveable { mutableStateOf(false) }
     var showResetDefaultsSheet by rememberSaveable { mutableStateOf(false) }
     var showTranslationSheet by rememberSaveable { mutableStateOf(false) }
+    var showHelpFaqSheet by rememberSaveable { mutableStateOf(false) }
     val customizedSettingsCount = remember(state.settings) { state.settings.customizedPreferenceCount() }
     val hasCustomizedSettings = remember(state.settings, customizedSettingsCount) {
         customizedSettingsCount > 0 || state.settings != state.settings.restoredToDefaults()
@@ -816,6 +817,12 @@ fun SettingsScreen(
                 )
                 RowDivider()
                 SettingRow(
+                    icon = ImageVector.vectorResource(R.drawable.ic_question),
+                    title = stringResource(R.string.settings_help_faq),
+                    onClick = { showHelpFaqSheet = true },
+                )
+                RowDivider()
+                SettingRow(
                     icon = ImageVector.vectorResource(R.drawable.ic_external_link),
                     title = stringResource(R.string.settings_github_repo),
                     value = "JeffioZ/CandyTick",
@@ -1109,6 +1116,10 @@ fun SettingsScreen(
                 commitResetDefaults()
             }
         },
+    )
+    HelpFaqSheet(
+        show = showHelpFaqSheet,
+        onDismiss = { showHelpFaqSheet = false },
     )
 }
 

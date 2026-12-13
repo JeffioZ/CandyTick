@@ -446,7 +446,7 @@ fun FeedbackHost() {
                                 style = bodyStyle,
                                 color = textTint,
                             )
-                            current.errorCode?.let { code ->
+                            if (current.actionLabel == null) current.errorCode?.let { code ->
                                 Spacer(Modifier.width(8.dp))
                                 // 紧凑技术标签（L3 浮层深浅呼应：深色叠亮防融边，浅色走 errorContainer）
                                 val tagBg = if (dark) {
@@ -509,6 +509,8 @@ fun FeedbackHost() {
                                         style = MiuixTheme.textStyles.body2,
                                         color = chipTextColor,
                                         fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false,
                                     )
                                 }
                             }

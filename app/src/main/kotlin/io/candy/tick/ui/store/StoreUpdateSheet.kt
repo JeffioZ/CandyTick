@@ -162,7 +162,7 @@ internal fun StoreSheetLinkRow(
             if (idx > 0) {
                 top.yukonga.miuix.kmp.basic.VerticalDivider(
                     modifier = Modifier
-                        .padding(horizontal = 10.dp)
+                        .padding(horizontal = 4.dp)
                         .height(12.dp),
                     thickness = CandyStroke.Hairline,
                     color = sheetDividerColor(),

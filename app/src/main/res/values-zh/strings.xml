@@ -135,6 +135,7 @@
     </plurals>
     <string name="sync_result_with_failures">%1$s，%2$d 个仓库同步失败</string>
     <string name="sync_rate_limited_until">请求已达上限，%1$s可重试</string>
+    <string name="sync_rate_limited_plain">请求已达上限，请稍后重试</string>
     <plurals name="sync_result_all_failed">
         <item quantity="other">%1$d 个仓库均未能同步</item>
     </plurals>
@@ -226,7 +227,7 @@
     <string name="detail_select_asset_hint">选择要下载的安装包</string>
     <string name="detail_no_apk">未提供安装包</string>
     <string name="detail_link_app">关联本机应用</string>
-    <string name="detail_link_app_subtitle">自动比对版本，有新包时提醒更新</string>
+    <string name="detail_link_app_subtitle">自动对比当前版本，发现新版本时提醒更新</string>
     <string name="preview_add_to_download">添加仓库后可下载安装包</string>
     <string name="add_rate_limit_hint">匿名每小时限 60 次\n配置令牌可升至 5,000 次</string>
     <string name="detail_translate_menu">翻译页面</string>
@@ -463,6 +464,14 @@
     <string name="settings_reset_done">已恢复默认设置</string>
     <string name="settings_crash_log">崩溃日志</string>
     <string name="settings_crash_log_summary">导出、分享或清空崩溃日志</string>
+    <string name="settings_help_faq">常见问题</string>
+    <string name="faq_token_q">为什么刷新会提示请求受限？</string>
+    <string name="faq_token_a">不填令牌时，GitHub 每小时只允许 60 次请求，订阅多了容易用完。在「数据源与服务 › GitHub 令牌」填入个人访问令牌后，额度会提到每小时 5,000 次。令牌只加密存在本机，导出备份时不会带出。</string>
+    <string name="faq_signature_q">安装更新时提示签名冲突怎么办？</string>
+    <string name="faq_signature_a">GitHub 发布页和各应用商店的安装包可能签名不同，系统不允许直接覆盖安装。建议改用和本机一致的更新渠道，或先备份应用数据再卸载重装。</string>
+    <string name="faq_gestures_q">首页和列表有哪些快捷操作？</string>
+    <string name="faq_gestures_a">首页卡片右滑删除（5 秒内可撤销），左滑置顶或取消置顶，长按可打开快捷菜单。点任意页面顶栏标题可回到顶部，已在顶部再点一次会收起全部展开项。</string>
+    <string name="action_check_settings">检查配置</string>
     <string name="crash_log_empty">无崩溃记录</string>
     <string name="crash_log_saved">已保存崩溃日志</string>
     <string name="crash_log_save_failed">保存崩溃日志失败</string>
@@ -495,7 +504,7 @@
     <string name="detail_translate">翻译</string>
     <string name="detail_show_original">原文</string>
     <string name="detail_translating">翻译中…</string>
-    <string name="detail_translate_failed">翻译失败，请检查网络或翻译服务配置</string>
+    <string name="detail_translate_failed">翻译失败，请检查网络或配置</string>
     <string name="detail_more_actions">更多</string>
 
     <!-- 桌面图标颜色 -->
@@ -527,13 +536,13 @@
     <string name="store_metered_title">流量下载提醒</string>
     <string name="store_metered_confirm_title">使用移动数据下载</string>
     <string name="store_metered_always_allow">不提醒</string>
-    <string name="store_metered_always_allow_desc">流量下直接下载</string>
+    <string name="store_metered_always_allow_desc">移动网络直接下载</string>
     <string name="store_metered_over_50">超过 50 MB</string>
-    <string name="store_metered_over_50_desc">超 50 MB 时先确认</string>
+    <string name="store_metered_over_50_desc">超出后下载前提醒</string>
     <string name="store_metered_over_200">超过 200 MB</string>
-    <string name="store_metered_over_200_desc">推荐 · 超 200 MB 先确认</string>
+    <string name="store_metered_over_200_desc">推荐 · 超出后提醒</string>
     <string name="store_metered_always_ask">每次询问</string>
-    <string name="store_metered_always_ask_desc">下载前始终确认</string>
+    <string name="store_metered_always_ask_desc">每次下载前都提醒</string>
     <string name="store_settings_master_toggle">开启本机应用更新</string>
     <string name="store_settings_master_toggle_desc">关闭后隐藏「商店」并停止检查</string>
     <string name="store_settings_master_toggle_desc_off">开启后可从多家商店检查本机更新</string>
