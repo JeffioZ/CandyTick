@@ -589,13 +589,13 @@ internal fun CandyMarkdown(
     val hasInlineCode = remember(markdown) { '`' in markdown }
     val extendedSpans = if (hasInlineCode) {
         markdownExtendedSpans {
-            remember {
+            remember(compact) {
                 ExtendedSpans(
                     RoundedCornerSpanPainter(
                         cornerRadius = 4.sp,
-                        // 配合自定义 CODE_SPAN annotator 去掉首尾可换行空格，左右 3.sp 紧凑圆角、不留行尾空色块
-                        padding = RoundedCornerSpanPainter.TextPaddingValues(horizontal = 3.sp, vertical = 0.sp),
-                        topMargin = 4.sp,
+                        // 配合自定义 CODE_SPAN annotator 去掉首尾可换行空格，左右 2.5.sp 紧凑圆角、不留行尾空色块
+                        padding = RoundedCornerSpanPainter.TextPaddingValues(horizontal = 2.5.sp, vertical = 0.sp),
+                        topMargin = if (compact) 4.5.sp else 4.sp,
                         bottomMargin = 1.sp,
                     ),
                 )
@@ -618,8 +618,18 @@ internal fun CandyMarkdown(
                     val raw = child.getTextInNode(content).toString()
                     val trimmed = raw.trim('`').trim()
                     if (trimmed.isNotEmpty()) {
+                        val prevChar = content.getOrNull(child.startOffset - 1)
+                        val nextChar = content.getOrNull(child.endOffset)
+                        // 紧邻非空白可见字符（如 `)`、`）`、`、`、中文）时在胶囊外侧补窄不换行空格，
+                        // 为绘制层水平外扩留出真实排版边距，避免圆角底色撞到相邻标点
+                        if (prevChar != null && !prevChar.isWhitespace() && prevChar !in "*_~[") {
+                            append('\u202F')
+                        }
                         withStyle(inlineCodeSpanStyle) {
                             append(trimmed)
+                        }
+                        if (nextChar != null && !nextChar.isWhitespace() && nextChar !in "*_~]") {
+                            append('\u202F')
                         }
                     }
                     true
