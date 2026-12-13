@@ -152,6 +152,7 @@ fun SwipeToDelete(
                     var totalDx = 0f
                     var totalDy = 0f
                     var claimed = false
+                    var hapticFired = false
                     var rawLogical = offsetX
                     var cancelled = false
                     var lastChange: PointerInputChange? = null
@@ -227,6 +228,7 @@ fun SwipeToDelete(
                         }
                         if (crossed && !overThreshold) {
                             haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                            hapticFired = true
                         }
                         overThreshold = crossed
                     }
@@ -252,8 +254,14 @@ fun SwipeToDelete(
                             (logicalVelocity < -pinFlingVelocityPx && offsetX < -pinFlingMinDistancePx)
 
                     when {
-                        shouldDelete -> settle(deleting = true, commit = currentOnDelete)
-                        shouldPin -> settle(commit = currentOnPin)
+                        shouldDelete -> {
+                            if (!hapticFired) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                            settle(deleting = true, commit = currentOnDelete)
+                        }
+                        shouldPin -> {
+                            if (!hapticFired) haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                            settle(commit = currentOnPin)
+                        }
                         else -> settle()
                     }
                 }

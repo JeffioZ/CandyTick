@@ -472,6 +472,9 @@ internal fun CandyDialog(
 ) {
     val releaseOccupancy = rememberOverlayOccupancyRelease(show, trackOccupancy)
     DismissKeyboardOnOverlayToggle(show)
+    LaunchedEffect(show) {
+        if (show) Feedback.dismissActionable()
+    }
     if (toastClearance > 0.dp) {
         val clearanceToken = remember { Any() }
         DisposableEffect(show, toastClearance) {
@@ -580,6 +583,9 @@ internal fun CandyConfirmDialog(
 ) {
     val releaseOccupancy = rememberOverlayOccupancyRelease(show, trackOccupancy)
     DismissKeyboardOnOverlayToggle(show)
+    LaunchedEffect(show) {
+        if (show) Feedback.dismissActionable()
+    }
     val scheme = MiuixTheme.colorScheme
     val dark = LocalDarkTheme.current
     val glassEnabled = LocalGlassEffectEnabled.current

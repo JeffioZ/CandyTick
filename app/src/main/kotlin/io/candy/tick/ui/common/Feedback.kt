@@ -182,6 +182,17 @@ object Feedback {
 
     internal fun dismiss(message: Message): Boolean = _current.compareAndSet(message, null)
 
+    /** 收起当前及暂存的带操作按钮反馈（如滑删/批量撤销），避免浮层打开时旧撤销胶囊遮挡内容 */
+    fun dismissActionable() {
+        synchronized(heldLock) {
+            held = null
+            val cur = _current.value
+            if (cur?.onAction != null) {
+                _current.compareAndSet(cur, null)
+            }
+        }
+    }
+
     /** Only actions explicitly bound to a retained ViewModel can outlive their Activity. */
     internal fun detach(changingConfiguration: Boolean) {
         synchronized(heldLock) {
