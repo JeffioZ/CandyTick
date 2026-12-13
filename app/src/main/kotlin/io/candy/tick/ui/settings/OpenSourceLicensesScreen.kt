@@ -52,6 +52,7 @@ import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.common.topEdgeFeather
+import io.candy.tick.ui.common.isScrolledPastTop
 import io.candy.tick.ui.common.topFeatherProgress
 import io.candy.tick.ui.theme.CandyCard
 import io.candy.tick.ui.theme.CandyRadius
@@ -91,6 +92,7 @@ fun OpenSourceLicensesScreen(
     }
 
     val topBackdrop = rememberOptionalGlassBackdrop()
+    val isListScrolled by remember { androidx.compose.runtime.derivedStateOf { listState.isScrolledPastTop } }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -100,7 +102,7 @@ fun OpenSourceLicensesScreen(
                 onBack = onBack,
                 onTitleClick = { scope.launch { listState.scrollToTop(motionEnabled) } },
                 backdrop = topBackdrop,
-                isContentScrolled = listState.canScrollBackward,
+                isContentScrolled = isListScrolled,
             )
         },
     ) { padding ->

@@ -84,6 +84,7 @@ import io.candy.tick.ui.common.sheetCardBorderColor
 import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.topEdgeFeather
+import io.candy.tick.ui.common.isScrolledPastTop
 import io.candy.tick.ui.common.topFeatherProgress
 import io.candy.tick.ui.settings.RowDivider
 import io.candy.tick.ui.settings.SettingIconTone
@@ -227,6 +228,7 @@ fun StoreSettingsScreen(
     }
 
     val topBackdrop = rememberOptionalGlassBackdrop()
+    val isListScrolled by remember { androidx.compose.runtime.derivedStateOf { listState.isScrolledPastTop } }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -236,7 +238,7 @@ fun StoreSettingsScreen(
                 onBack = onBack,
                 onTitleClick = { scope.launch { listState.scrollToTop(motionEnabled) } },
                 backdrop = topBackdrop,
-                isContentScrolled = listState.canScrollBackward,
+                isContentScrolled = isListScrolled,
             )
         },
     ) { padding ->

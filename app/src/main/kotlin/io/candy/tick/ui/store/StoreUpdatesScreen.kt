@@ -127,6 +127,7 @@ import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.statusTextTransition
 import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.ui.common.topEdgeFeather
+import io.candy.tick.ui.common.isScrolledPastTop
 import io.candy.tick.ui.common.topFeatherProgress
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
@@ -369,7 +370,11 @@ fun StoreUpdatesScreen(
 
     val glassEnabled = LocalGlassEffectEnabled.current
     val topBackdrop = rememberOptionalGlassBackdrop(enabled = glassEnabled)
-    val currentListScrolled = listStates.getOrNull(pagerState.currentPage)?.canScrollBackward == true
+    val currentListScrolled by remember {
+        androidx.compose.runtime.derivedStateOf {
+            listStates.getOrNull(pagerState.currentPage)?.isScrolledPastTop == true
+        }
+    }
 
     Scaffold(
         modifier = Modifier.imePadding(),

@@ -85,6 +85,7 @@ import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.ui.common.sourceErrorText
 import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.topEdgeFeather
+import io.candy.tick.ui.common.isScrolledPastTop
 import io.candy.tick.ui.common.topFeatherProgress
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandySpacing
@@ -136,8 +137,12 @@ fun AddScreen(
     }
 
     val topBackdrop = rememberOptionalGlassBackdrop()
-    val isAddScrolled = (resultsScroll?.canScrollBackward == true) ||
-        (discoverScroll?.canScrollBackward == true)
+    val isAddScrolled by remember(resultsScroll, discoverScroll) {
+        androidx.compose.runtime.derivedStateOf {
+            (resultsScroll?.isScrolledPastTop == true) ||
+                (discoverScroll?.isScrolledPastTop == true)
+        }
+    }
     val showDiscoverTabs = state.directMatch !is AddViewModel.DirectMatchState.Loading &&
         state.directMatch !is AddViewModel.DirectMatchState.Failed &&
         state.directMatch !is AddViewModel.DirectMatchState.Loaded &&

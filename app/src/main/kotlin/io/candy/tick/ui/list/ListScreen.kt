@@ -7,6 +7,7 @@ import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.ui.text.style.TextOverflow
 import io.candy.tick.ui.common.drawSearchHeaderVeil
+import io.candy.tick.ui.common.isScrolledPastTop
 import io.candy.tick.ui.common.topFeatherProgress
 import io.candy.tick.ui.theme.CandySpacing
 
@@ -221,8 +222,8 @@ fun ListScreen(
     // 瞬时反馈走全局 FeedbackHost（撤销动作由胶囊承载）
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val emptyScroll = rememberScrollState()
-    // 标题「已在顶部」判定：derivedStateOf 只在越过边界时重组标题（canScrollBackward 逐帧变）
-    val homeAtTop by remember { androidx.compose.runtime.derivedStateOf { !listState.canScrollBackward && !listState.isScrollInProgress } }
+    // 标题「已在顶部」判定：derivedStateOf 只在越过边界时重组标题（isScrolledPastTop 首帧即同步检查偏移量，避免切回已滚页时顶栏先清晰再模糊）
+    val homeAtTop by remember { androidx.compose.runtime.derivedStateOf { !listState.isScrolledPastTop && !listState.isScrollInProgress } }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val motionEnabled = rememberMotionEnabled()
     // A foreground sync can start after the sheet closes. Keep the just-shown ranking

@@ -4,6 +4,7 @@ import io.candy.tick.util.runQuietly
 import androidx.compose.foundation.layout.fillMaxWidth
 import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.topEdgeFeather
+import io.candy.tick.ui.common.isScrolledPastTop
 import io.candy.tick.ui.common.topFeatherProgress
 import io.candy.tick.ui.theme.CandySpacing
 import io.candy.tick.ui.theme.LocalCandySemanticColors
@@ -351,6 +352,7 @@ fun SettingsScreen(
     val links = rememberExternalUriHandler()
     val glassEnabled = LocalGlassEffectEnabled.current
     val topBackdrop = rememberOptionalGlassBackdrop(enabled = glassEnabled)
+    val isListScrolled by remember { androidx.compose.runtime.derivedStateOf { listState.isScrolledPastTop } }
 
     Scaffold(
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -362,13 +364,13 @@ fun SettingsScreen(
                     onBack = onBack,
                     onTitleClick = scrollToTopAction,
                     backdrop = topBackdrop,
-                    isContentScrolled = listState.canScrollBackward,
+                    isContentScrolled = isListScrolled,
                 )
             } else if (glassEnabled && topBackdrop != null) {
                 val scrollLabel = stringResource(R.string.scroll_to_top)
                 GlassTopAppBar(
                     title = stringResource(R.string.settings_title),
-                    isContentScrolled = listState.canScrollBackward,
+                    isContentScrolled = isListScrolled,
                     expandable = false,
                     progressiveBlur = true,
                     backdrop = topBackdrop,

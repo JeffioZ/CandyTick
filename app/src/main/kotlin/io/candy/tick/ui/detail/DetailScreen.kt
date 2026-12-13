@@ -1,6 +1,7 @@
 package io.candy.tick.ui.detail
 
 import io.candy.tick.ui.common.topEdgeFeather
+import io.candy.tick.ui.common.isScrolledPastTop
 import io.candy.tick.ui.common.topFeatherProgress
 
 import android.net.Uri
@@ -277,7 +278,8 @@ fun DetailScreen(
     // 列表状态提升：点标题回顶部需要驱动滚动动画（真实滚动让折叠顶栏自动展开）
     val detailListState = androidx.compose.foundation.lazy.rememberLazyListState()
     // 标题「已在顶部」判定：derivedStateOf 只在越过边界时重组标题
-    val detailAtTop by remember { derivedStateOf { !detailListState.canScrollBackward && !detailListState.isScrollInProgress } }
+    val detailAtTop by remember { derivedStateOf { !detailListState.isScrolledPastTop && !detailListState.isScrollInProgress } }
+    val isDetailScrolled by remember { derivedStateOf { detailListState.isScrolledPastTop } }
     val lookupTag = tag?.takeIf { awaitingTag && pageAvailable && localTarget == null }
     val obscured = showAppPicker || showBranchSheet || showRemoveDialog || showMoreSheet ||
         pendingRemoveConfirm || pendingMeteredDownload != null || pendingReadmeDownload != null
@@ -832,7 +834,7 @@ fun DetailScreen(
                 val unifiedStickyBlur = hasRepoIdentity && tabsStuck
                 GlassTopAppBar(
                     title = titleText,
-                    isContentScrolled = detailListState.canScrollBackward,
+                    isContentScrolled = isDetailScrolled,
                     expandable = false,
                     progressiveBlur = !unifiedStickyBlur,
                     backdrop = topBackdrop,
