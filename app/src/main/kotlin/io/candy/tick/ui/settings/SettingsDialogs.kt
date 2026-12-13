@@ -534,6 +534,46 @@ fun GlobalTokenSheet(
 }
 
 /**
+ * 全局原地翻译配置浮层：挂在根 Scaffold 内，供详情页「更多」直接唤起，
+ * 配完密钥后留在当前 README/更新日志上下文并自动解锁顶栏翻译按钮。
+ */
+@Composable
+fun GlobalTranslationSheet(
+    show: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val app = context.applicationContext as io.candy.tick.CandyTickApp
+    val vm: SettingsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "globalTranslationSheet") {
+        SettingsViewModel(
+            repository = app.container.repoRepository,
+            githubApi = app.container.githubApi,
+            selfUpdater = app.container.selfUpdater,
+            cacheManager = app.container.cacheManager,
+            reconcileStoreDownloads = { app.container.storeDownloadHost.reconcileFiles() },
+            translationKeyStore = app.container.translationKeyStore,
+            translator = app.container.translator,
+            clearExtraMemoryCaches = {
+                app.container.clearStoreIndexMemoryCaches()
+                io.candy.tick.ui.detail.clearDetailHistoryCache()
+            },
+        )
+    }
+    val state by vm.state.collectAsStateWithLifecycle()
+    val hasKey by app.container.translator.isConfigured.collectAsStateWithLifecycle()
+    TranslationSettingsSheet(
+        show = show,
+        config = state.settings.translationConfig,
+        hasKey = hasKey,
+        onReadApiKey = vm::readTranslationApiKey,
+        onFetchBalance = vm::fetchTranslationBalance,
+        onVerifyAndSave = vm::verifyAndSaveTranslation,
+        onRemoveKey = vm::removeTranslationKey,
+        onDismiss = onDismiss,
+    )
+}
+
+/**
  * Token 弹窗：标题/说明走 Dialog 内置槽位；关闭 = 底部「取消」+ scrim 点击 + 返回键。
  * 输入框单行密码式，眼睛切换在原生 trailingIcon 槽位；帮助链接为下划线超链接样式。
  */

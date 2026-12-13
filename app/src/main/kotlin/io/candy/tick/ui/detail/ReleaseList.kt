@@ -116,6 +116,7 @@ fun LazyListScope.releaseList(
     onDeleteDownloaded: (DownloadedApk) -> Unit,
     onCancelDownload: () -> Unit,
     allowDownload: Boolean = true,
+    onAddSubscription: (() -> Unit)? = null,
     translatedTexts: Map<String, String> = emptyMap(),
     translateEnabled: Boolean = false,
     failedBodies: Set<String> = emptySet(),
@@ -164,6 +165,8 @@ fun LazyListScope.releaseList(
             onDeleteDownloaded = onDeleteDownloaded,
             onCancelDownload = onCancelDownload,
             allowDownload = allowDownload,
+            addingSubscription = state.addingSubscription,
+            onAddSubscription = onAddSubscription,
             translatedName = release.name?.trim()?.let { translatedTexts[it] },
             translatedBody = translatedTexts[release.body],
             translateEnabled = translateEnabled,
@@ -214,6 +217,8 @@ private fun ReleaseCard(
     onDeleteDownloaded: (DownloadedApk) -> Unit,
     onCancelDownload: () -> Unit,
     allowDownload: Boolean = true,
+    addingSubscription: Boolean = false,
+    onAddSubscription: (() -> Unit)? = null,
     translatedName: String? = null,
     translatedBody: String? = null,
     translateEnabled: Boolean = false,
@@ -440,6 +445,17 @@ private fun ReleaseCard(
                                 onInstallDownloaded = onInstallDownloaded,
                                 onDeleteDownloaded = onDeleteDownloaded,
                                 onCancelDownload = onCancelDownload,
+                            )
+                        } else if (!allowDownload && candidates.isNotEmpty() && onAddSubscription != null) {
+                            io.candy.tick.ui.common.SecondaryButton(
+                                text = stringResource(R.string.preview_add_to_download),
+                                leadingIcon = R.drawable.ic_add,
+                                onClick = onAddSubscription,
+                                enabled = !addingSubscription,
+                                busyText = if (addingSubscription) stringResource(R.string.add_saving) else null,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp),
                             )
                         }
                     }

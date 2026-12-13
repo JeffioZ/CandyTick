@@ -111,6 +111,7 @@ fun DetailScreen(
     onBack: () -> Unit,
     onRemoved: () -> Unit,
     onOpenTokenSettings: (() -> Unit)? = null,
+    onOpenTranslationSettings: (() -> Unit)? = null,
 ) {
     val stateKey = target.routeKey
     val app = LocalContext.current.applicationContext as CandyTickApp
@@ -254,6 +255,8 @@ fun DetailScreen(
     var showRemoveDialog by remember(stateKey) { mutableStateOf(false) }
     var showMoreSheet by remember(stateKey) { mutableStateOf(false) }
     var pendingRemoveConfirm by remember(stateKey) { mutableStateOf(false) }
+    var pendingTranslationConfig by remember(stateKey) { mutableStateOf(false) }
+    var showInstallPermDialog by remember(stateKey) { mutableStateOf(false) }
     var pendingMeteredDownload by remember(stateKey) { mutableStateOf<Pair<Long?, () -> Unit>?>(null) }
     var pendingReadmeDownload by remember(stateKey) { mutableStateOf<io.candy.tick.util.ReadmeLinkAction.DirectPackageDownload?>(null) }
     LaunchedEffect(showBranchSheet) { if (showBranchSheet) vm.loadBranches() }
@@ -282,7 +285,7 @@ fun DetailScreen(
     val isDetailScrolled by remember { derivedStateOf { detailListState.isScrolledPastTop } }
     val lookupTag = tag?.takeIf { awaitingTag && pageAvailable && localTarget == null }
     val obscured = showAppPicker || showBranchSheet || showRemoveDialog || showMoreSheet ||
-        pendingRemoveConfirm || pendingMeteredDownload != null || pendingReadmeDownload != null
+        pendingRemoveConfirm || pendingTranslationConfig || showInstallPermDialog || pendingMeteredDownload != null || pendingReadmeDownload != null
     val accessibility = remember(context) { context.getSystemService(android.view.accessibility.AccessibilityManager::class.java) }
     val touchExploration by produceState(accessibility?.isTouchExplorationEnabled == true, accessibility) {
         if (accessibility == null) return@produceState
@@ -429,8 +432,8 @@ fun DetailScreen(
     val failedWithReason = stringResource(R.string.install_failed_format)
     val mismatchMsg = stringResource(R.string.install_signature_mismatch)
     val autoLinkedFmt = stringResource(R.string.detail_auto_linked)
-    val needPermMsg = stringResource(R.string.detail_need_install_permission)
     val missingDownloadMsg = stringResource(R.string.download_missing)
+    val sysSettingsUnavailableMsg = stringResource(R.string.system_settings_unavailable)
     val addedToast = stringResource(R.string.toast_subscription_added)
     val removedFmt = stringResource(R.string.removed_named)
     val localVersion = remember(context, state.repo, state.installEpoch) {
@@ -459,7 +462,9 @@ fun DetailScreen(
                         InstallManager.InstallResult.PendingUserAction -> Unit // 系统确认界面已接管
                         InstallManager.InstallResult.Cancelled -> Unit // 用户取消≠失败（design.md:180）
                         InstallManager.InstallResult.NeedsInstallPermission ->
-                            io.candy.tick.ui.common.Feedback.show(text = needPermMsg, isError = true, errorCode = "E-PERM")
+                            if (!app.container.installManager.canRequestInstalls()) {
+                                showInstallPermDialog = true
+                            }
                     }
                     is DetailViewModel.Event.AutoLinked -> io.candy.tick.ui.common.Feedback.show(autoLinkedFmt.format(event.displayName))
                     DetailViewModel.Event.DownloadMissing ->
@@ -1068,7 +1073,15 @@ fun DetailScreen(
                                 }?.takeIf { it > 0L }
                                 guardMeteredDownload(targetSize) { vm.downloadUpdate() }
                             },
-                            onInstallUpdate = { repo?.downloadedApk?.let { vm.installDownloaded(it, fromHeader = true) } },
+                            onInstallUpdate = {
+                                repo?.downloadedApk?.let { apk ->
+                                    if (app.container.installManager.canRequestInstalls()) {
+                                        vm.installDownloaded(apk, fromHeader = true)
+                                    } else {
+                                        showInstallPermDialog = true
+                                    }
+                                }
+                            },
                             onCancelDownload = vm::cancelDownload,
                             onAddSubscription = {
                                 vm.addToSubscriptions()
@@ -1302,10 +1315,17 @@ fun DetailScreen(
                                     vm.retryDownload(release, asset)
                                 }
                             },
-                            onInstallDownloaded = { vm.installDownloaded(it) },
+                            onInstallDownloaded = { apk ->
+                                if (app.container.installManager.canRequestInstalls()) {
+                                    vm.installDownloaded(apk)
+                                } else {
+                                    showInstallPermDialog = true
+                                }
+                            },
                             onDeleteDownloaded = vm::deleteDownloaded,
                             onCancelDownload = vm::cancelDownload,
                             allowDownload = state.isTracked,
+                            onAddSubscription = if (!state.isTracked) ({ vm.addToSubscriptions() }) else null,
                             translatedTexts = activeTranslations,
                             translateEnabled = translateEnabled,
                             failedBodies = failedBodies,
@@ -1442,15 +1462,28 @@ fun DetailScreen(
         onDismiss = {
             if (showMoreSheet) {
                 pendingRemoveConfirm = false
+                pendingTranslationConfig = false
                 showMoreSheet = false
             }
         },
         onDismissFinished = {
-            if (pendingRemoveConfirm) {
-                pendingRemoveConfirm = false
-                showRemoveDialog = true
+            when {
+                pendingRemoveConfirm -> {
+                    pendingRemoveConfirm = false
+                    showRemoveDialog = true
+                }
+                pendingTranslationConfig -> {
+                    pendingTranslationConfig = false
+                    onOpenTranslationSettings?.invoke()
+                }
             }
         },
+        onConfigureTranslation = if (!hasTranslationKey && onOpenTranslationSettings != null) {
+            {
+                pendingTranslationConfig = true
+                showMoreSheet = false
+            }
+        } else null,
     )
 
     // 移除确认（破坏性操作）：show 直通，退场有动效；按关联应用与已下载包状态给出精准说明
@@ -1472,6 +1505,19 @@ fun DetailScreen(
             vm.removeRepo(onRemoved)
         },
         onDismiss = { showRemoveDialog = false },
+    )
+    DetailConfirmationSheet(
+        show = showInstallPermDialog,
+        title = stringResource(R.string.install_perm_dialog_title),
+        message = stringResource(R.string.install_perm_dialog_body),
+        confirmText = stringResource(R.string.install_perm_dialog_action),
+        onConfirm = {
+            showInstallPermDialog = false
+            if (!app.container.installManager.openInstallPermissionSettings()) {
+                Feedback.show(sysSettingsUnavailableMsg, isError = true, errorCode = "E-SYS")
+            }
+        },
+        onDismiss = { showInstallPermDialog = false },
     )
     MeteredDownloadConfirmSheet(
         show = pendingMeteredDownload != null,

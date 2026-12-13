@@ -279,7 +279,10 @@ fun StoreSettingsScreen(
                 CandyCard(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
                     SwitchRow(
                         title = stringResource(R.string.store_settings_master_toggle),
-                        summary = stringResource(R.string.store_settings_master_toggle_desc),
+                        summary = stringResource(
+                            if (prefs.enabled) R.string.store_settings_master_toggle_desc
+                            else R.string.store_settings_master_toggle_desc_off,
+                        ),
                         checked = prefs.enabled,
                         icon = ImageVector.vectorResource(R.drawable.ic_package),
                         onChange = { nextEnabled ->

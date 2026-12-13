@@ -187,6 +187,7 @@ internal fun DetailMoreActionsSheet(
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
     onDismissFinished: (() -> Unit)? = null,
+    onConfigureTranslation: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val resources = androidx.compose.ui.platform.LocalResources.current
@@ -237,6 +238,17 @@ internal fun DetailMoreActionsSheet(
                             }
                         },
                     )
+                    if (onConfigureTranslation != null) {
+                        DetailSheetDivider(dividerColor)
+                        DetailSheetActionRow(
+                            icon = R.drawable.ic_translate,
+                            title = stringResource(R.string.detail_translate_menu),
+                            titleColor = scheme.onSurface,
+                            iconTint = scheme.primaryVariant,
+                            endValue = stringResource(R.string.token_unset),
+                            onClick = onConfigureTranslation,
+                        )
+                    }
                 }
             }
             if (showRemove) {
@@ -269,6 +281,7 @@ private fun DetailSheetActionRow(
     title: String,
     titleColor: androidx.compose.ui.graphics.Color,
     iconTint: androidx.compose.ui.graphics.Color,
+    endValue: String? = null,
     onClick: () -> Unit,
 ) {
     top.yukonga.miuix.kmp.basic.BasicComponent(
@@ -282,6 +295,15 @@ private fun DetailSheetActionRow(
                 tint = iconTint,
                 modifier = Modifier.padding(end = 4.dp).size(20.dp),
             )
+        },
+        endActions = {
+            if (endValue != null) {
+                top.yukonga.miuix.kmp.basic.Text(
+                    text = endValue,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceContainerVariant,
+                )
+            }
         },
         onClick = onClick,
         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),

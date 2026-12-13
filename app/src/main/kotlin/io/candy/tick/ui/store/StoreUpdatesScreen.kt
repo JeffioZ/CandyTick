@@ -174,11 +174,34 @@ fun StoreUpdatesScreen(
     var showMoreSheet by remember { mutableStateOf(false) }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
     var showSortSheet by rememberSaveable { mutableStateOf(false) }
+    var showInstallPermDialog by remember { mutableStateOf(false) }
+    var requestedAppListPermOnce by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val installer = app.container.installManager
     var canInstall by remember(installer) { mutableStateOf(installer.canRequestInstalls()) }
     var appListPermissionDenied by remember(context) {
         mutableStateOf(io.candy.tick.data.store.needsInstalledAppsPermission(context))
+    }
+    val appListPermLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        appListPermissionDenied = !granted && io.candy.tick.data.store.needsInstalledAppsPermission(context)
+        if (!appListPermissionDenied && vm.uiState.value.enabledStores.isNotEmpty() && !vm.checking.value && !vm.refreshing.value) {
+            vm.refresh()
+        }
+    }
+    fun requestAppListAccess() {
+        if (!requestedAppListPermOnce && io.candy.tick.data.store.needsInstalledAppsPermission(context)) {
+            requestedAppListPermOnce = true
+            appListPermLauncher.launch(io.candy.tick.data.store.PERM_GET_INSTALLED_APPS)
+        } else {
+            context.openAppSettings(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", context.packageName, null),
+                ),
+            )
+        }
     }
     androidx.lifecycle.compose.LifecycleResumeEffect(installer, context) {
         canInstall = installer.canRequestInstalls()
@@ -855,6 +878,8 @@ fun StoreUpdatesScreen(
                                                     icon = ImageVector.vectorResource(R.drawable.ic_check_circle),
                                                     title = stringResource(R.string.store_empty_updatable_title),
                                                     subtitle = stringResource(R.string.store_empty_updatable_desc),
+                                                    secondaryActionLabel = stringResource(R.string.store_check_manage_sources),
+                                                    onSecondaryAction = onOpenStoreSettings,
                                                     modifier = emptyMod.fillMaxWidth().heightIn(min = updatableEmptyMinHeight),
                                                 )
                                             }
@@ -865,19 +890,14 @@ fun StoreUpdatesScreen(
                                                     .coerceAtLeast(0.dp)
                                                 if (appListPermissionDenied && query.isBlank()) {
                                                     StatusPage(
-                                                        isError = true,
+                                                        icon = ImageVector.vectorResource(R.drawable.ic_shield),
                                                         title = stringResource(R.string.store_permission_needed),
                                                         subtitle = stringResource(R.string.store_permission_settings),
-                                                        subtitleMinLines = 2,
-                                                        actionLabel = stringResource(R.string.store_permission_open_settings),
-                                                        onAction = {
-                                                            context.openAppSettings(
-                                                                Intent(
-                                                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                                                    Uri.fromParts("package", context.packageName, null),
-                                                                ),
-                                                            )
-                                                        },
+                                                        actionLabel = stringResource(
+                                                            if (requestedAppListPermOnce) R.string.store_permission_open_settings
+                                                            else R.string.store_permission_grant,
+                                                        ),
+                                                        onAction = ::requestAppListAccess,
                                                         modifier = emptyMod.fillMaxWidth().heightIn(min = installedEmptyMinHeight),
                                                     )
                                                 } else if (
@@ -996,7 +1016,13 @@ fun StoreUpdatesScreen(
                                                     sheetPackage = row.local.packageName
                                                 }
                                             },
-                                            onInstallReady = { expected -> vm.installReady(row.local.packageName, expected) },
+                                            onInstallReady = { expected ->
+                                                if (installer.canRequestInstalls()) {
+                                                    vm.installReady(row.local.packageName, expected)
+                                                } else {
+                                                    showInstallPermDialog = true
+                                                }
+                                            },
                                             onCancel = { vm.cancelDownload(row.local.packageName) },
                                             onDismissError = { vm.clearFailure(row.local.packageName) },
                                             onOpenInMarket = { storeId -> openInMarket(storeId, row.local.packageName) },
@@ -1102,23 +1128,18 @@ fun StoreUpdatesScreen(
                                                 when (mode) {
                                                     "permission" -> {
                                                         StatusPage(
-                                                            isError = true,
+                                                            icon = ImageVector.vectorResource(R.drawable.ic_shield),
                                                             title = stringResource(R.string.store_permission_needed),
                                                             subtitle = if (keepErrorBusy) {
                                                                 lastProgressLabel
                                                             } else {
                                                                 stringResource(R.string.store_permission_settings)
                                                             },
-                                                            subtitleMinLines = 2,
-                                                            actionLabel = stringResource(R.string.store_permission_open_settings),
-                                                            onAction = {
-                                                                context.openAppSettings(
-                                                                    Intent(
-                                                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                                                        Uri.fromParts("package", context.packageName, null),
-                                                                    ),
-                                                                )
-                                                            },
+                                                            actionLabel = stringResource(
+                                                                if (requestedAppListPermOnce) R.string.store_permission_open_settings
+                                                                else R.string.store_permission_grant,
+                                                            ),
+                                                            onAction = ::requestAppListAccess,
                                                             actionEnabled = !keepErrorBusy,
                                                             actionBusyText = if (buttonOwnsBusy) stringResource(R.string.store_checking_empty_title) else null,
                                                             modifier = Modifier.fillMaxWidth().heightIn(min = emptyErrorMinHeight),
@@ -1199,10 +1220,15 @@ fun StoreUpdatesScreen(
     }
 
     var pendingExcludePkg by remember { mutableStateOf<String?>(null) }
+    var pendingInstallPermDialog by remember { mutableStateOf(false) }
     LaunchedEffect(sheetPackage) {
-        if (sheetPackage != null) pendingExcludePkg = null
+        if (sheetPackage != null) {
+            pendingExcludePkg = null
+            pendingInstallPermDialog = false
+        }
     }
     // 弹层始终保持在组合树中（show 直通 CandySheet），确保关闭时播放完整退场动画
+    val sysSettingsUnavailableMsg = stringResource(R.string.system_settings_unavailable)
     StoreUpdateSheet(
         show = sheetItem != null,
         item = sheetItem,
@@ -1221,11 +1247,21 @@ fun StoreUpdatesScreen(
                     actionLabel = resources.getString(R.string.undo),
                     onAction = { vm.unexcludePackage(pkg) },
                 )
+            } else if (sheetPackage == null && pendingInstallPermDialog) {
+                pendingInstallPermDialog = false
+                showInstallPermDialog = true
             }
         },
         onDownload = vm::startUpdate,
         onCancelDownload = { sheetItem?.let { vm.cancelDownload(it.local.packageName) } },
-        onInstallReady = vm::installReady,
+        onInstallReady = { pkg, expected ->
+            if (installer.canRequestInstalls()) {
+                vm.installReady(pkg, expected)
+            } else {
+                pendingInstallPermDialog = true
+                sheetPackage = null
+            }
+        },
         singleChecking = singleCheckPackage != null || checking,
         checkingThisApp = singleCheckPackage != null && singleCheckPackage == sheetPackage,
         onCheckSingle = {
@@ -1375,6 +1411,19 @@ fun StoreUpdatesScreen(
             pendingBatch = null
         },
         onDismiss = { pendingBatch = null },
+    )
+    io.candy.tick.ui.detail.DetailConfirmationSheet(
+        show = showInstallPermDialog,
+        title = stringResource(R.string.install_perm_dialog_title),
+        message = stringResource(R.string.install_perm_dialog_body),
+        confirmText = stringResource(R.string.install_perm_dialog_action),
+        onConfirm = {
+            showInstallPermDialog = false
+            if (!installer.openInstallPermissionSettings()) {
+                Feedback.show(sysSettingsUnavailableMsg, isError = true, errorCode = "E-SYS")
+            }
+        },
+        onDismiss = { showInstallPermDialog = false },
     )
 }
 

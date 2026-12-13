@@ -443,7 +443,7 @@ private fun LinkedAppRow(
         onUnlink = if (linked) onUnlink else null,
     ) {
         AnimatedContent(
-            targetState = rowText to suggested,
+            targetState = Triple(rowText, suggested, link == null),
             contentAlignment = Alignment.CenterStart,
             transitionSpec = {
                 statusTextTransition(
@@ -454,14 +454,36 @@ private fun LinkedAppRow(
                 )
             },
             label = "linkedAppLabel",
-        ) { (text, isSuggested) ->
-            Text(
-                text = text,
-                style = MiuixTheme.textStyles.footnote1,
-                color = if (isSuggested) scheme.onPrimaryContainer else scheme.onBackgroundVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+        ) { (text, isSuggested, isUnlinked) ->
+            if (isUnlinked) {
+                Column(
+                    modifier = Modifier.padding(vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = text,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(R.string.detail_link_app_subtitle),
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = scheme.onBackgroundVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
+                Text(
+                    text = text,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = if (isSuggested) scheme.onPrimaryContainer else scheme.onBackgroundVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

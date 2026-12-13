@@ -41,6 +41,7 @@ import io.candy.tick.ui.theme.OpticalCenterLineHeightStyle
 import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -73,7 +74,7 @@ internal fun EmptyState(onAdd: () -> Unit, onImport: () -> Unit, modifier: Modif
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.empty_subtitle),
-                    style = MiuixTheme.textStyles.body2,
+                    style = MiuixTheme.textStyles.body2.copy(lineBreak = LineBreak.Heading),
                     color = scheme.onBackgroundVariant,
                     // 居中换行：窄屏两行时避免「孤字挂左」的失衡断行
                     textAlign = TextAlign.Center,
@@ -179,6 +180,69 @@ private fun CadenceEchoMark(accent: Color) {
                 size = 34.dp,
                 ringColor = scheme.primary,
                 modifier = Modifier.absoluteOffset(x = 0.7.dp, y = (-0.5).dp),
+            )
+        }
+    }
+}
+
+/** 非六大 OEM 新装默认隐藏「商店」Tab 时，首页空态底部安静呈现的 L1 发现卡，避免把次级链接挤进主轴。 */
+@Composable
+internal fun StoreDiscoveryCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MiuixTheme.colorScheme
+    io.candy.tick.ui.common.PressableCard(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .squircleBackground(
+                        color = scheme.surfaceContainerHigh,
+                        cornerRadius = io.candy.tick.ui.theme.CandyRadius.Inner,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_package),
+                    contentDescription = null,
+                    tint = scheme.primaryVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.store_settings_title),
+                    style = MiuixTheme.textStyles.headline2,
+                    color = scheme.onSurface,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.empty_store_card_desc),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = scheme.onSurfaceContainerVariant,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = scheme.onSurfaceContainerVariant,
+                modifier = Modifier.size(16.dp),
             )
         }
     }

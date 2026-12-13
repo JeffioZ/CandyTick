@@ -75,6 +75,7 @@ fun AppNavHost(
     onNavConsumed: (AppRoute) -> Unit = {},
     onOpenTokenSettings: () -> Unit = {},
     onOpenImport: () -> Unit = {},
+    onOpenTranslationSettings: () -> Unit = {},
 ) {
     val app = LocalContext.current.applicationContext as CandyTickApp
     // 冷启动：初始栈直达目标（返回语义：目标 → 首页 → 桌面）；显式指定超类型 AppRoute 确保完整 sealed 层级可序列化
@@ -197,6 +198,7 @@ fun AppNavHost(
                             val next = RoutePreview(owner = owner, repo = repo)
                             if (backStack.lastOrNull() == k) backStack.add(next)
                         },
+                        onOpenTokenSettings = onOpenTokenSettings,
                     )
                 }
             }
@@ -241,6 +243,7 @@ fun AppNavHost(
                         target = DetailTarget.Tracked(k.repoId),
                         onBack = { goBackFrom(k) },
                         onOpenTokenSettings = onOpenTokenSettings,
+                        onOpenTranslationSettings = onOpenTranslationSettings,
                         onRemoved = {
                             backStack.removeAll {
                                 (it is RouteDetail && it.repoId == k.repoId) ||
@@ -263,6 +266,7 @@ fun AppNavHost(
                         ),
                         onBack = { goBackFrom(k) },
                         onOpenTokenSettings = onOpenTokenSettings,
+                        onOpenTranslationSettings = onOpenTranslationSettings,
                         onRemoved = {
                             backStack.removeAll {
                                 it == k || (k.repoId > 0L && it is RouteDetail && it.repoId == k.repoId)

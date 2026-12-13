@@ -188,6 +188,8 @@ class MainActivity : ComponentActivity() {
                             var showGlobalTokenSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                             var importSheetMounted by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                             var showGlobalImportSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                            var translationSheetMounted by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                            var showGlobalTranslationSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                             val openGlobalToken = {
                                 tokenSheetMounted = true
                                 showGlobalTokenSheet = true
@@ -195,6 +197,10 @@ class MainActivity : ComponentActivity() {
                             val openGlobalImport = {
                                 importSheetMounted = true
                                 showGlobalImportSheet = true
+                            }
+                            val openGlobalTranslation = {
+                                translationSheetMounted = true
+                                showGlobalTranslationSheet = true
                             }
                             androidx.compose.runtime.CompositionLocalProvider(
                                 LocalRootBackdrop provides rootBackdrop,
@@ -215,6 +221,7 @@ class MainActivity : ComponentActivity() {
                                             onNavConsumed = { if (pendingNavTarget == requested && it == target) pendingNavTarget = null },
                                             onOpenTokenSettings = openGlobalToken,
                                             onOpenImport = openGlobalImport,
+                                            onOpenTranslationSettings = openGlobalTranslation,
                                         )
                                     }
                                 }
@@ -235,6 +242,13 @@ class MainActivity : ComponentActivity() {
                                     io.candy.tick.ui.settings.GlobalImportSheet(
                                         show = showGlobalImportSheet,
                                         onDismiss = { showGlobalImportSheet = false },
+                                    )
+                                }
+                                // 全局翻译配置浮层：详情页「更多」原地弹出，配完直接解锁顶栏翻译按钮
+                                if (translationSheetMounted) {
+                                    io.candy.tick.ui.settings.GlobalTranslationSheet(
+                                        show = showGlobalTranslationSheet,
+                                        onDismiss = { showGlobalTranslationSheet = false },
                                     )
                                 }
                             }

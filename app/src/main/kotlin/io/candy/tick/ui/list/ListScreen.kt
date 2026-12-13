@@ -151,6 +151,7 @@ fun ListScreen(
     onOpenSettings: () -> Unit,
     onOpenImport: () -> Unit,
     onOpenStoreUpdates: () -> Unit = {},
+    onOpenStoreSettings: (() -> Unit)? = null,
     onOpenTokenSettings: () -> Unit = onOpenSettings,
     embeddedInBottomNav: Boolean = false,
     reselectSignal: Int = 0,
@@ -736,9 +737,12 @@ fun ListScreen(
                                 val topGap = contentTopPad + 8.dp
                                 var cardHeightPx by remember { mutableIntStateOf(0) }
                                 val cardReserve = with(LocalDensity.current) { cardHeightPx.toDp() }
+                                var storeHintHeightPx by remember { mutableIntStateOf(0) }
+                                val showStoreHint = embeddedInBottomNav && !storePrefs.enabled && onOpenStoreSettings != null
+                                val storeHintReserve = if (showStoreHint) with(LocalDensity.current) { storeHintHeightPx.toDp() } else 0.dp
                                 val emptyTopPad = if (embeddedInBottomNav) contentTopPad else 0.dp
                                 val emptyBottomPad = bottomPad + extraBottomPadding
-                                val emptyMinHeight = (viewportHeight - cardReserve - emptyTopPad - emptyBottomPad)
+                                val emptyMinHeight = (viewportHeight - cardReserve - storeHintReserve - emptyTopPad - emptyBottomPad)
                                     .coerceAtLeast(0.dp)
                                 Column(modifier = viewport) {
                                     if (!embeddedInBottomNav) {
@@ -758,9 +762,21 @@ fun ListScreen(
                                         onImport = { leaveHome(onOpenImport) },
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(top = emptyTopPad, bottom = emptyBottomPad)
+                                            .padding(top = emptyTopPad, bottom = if (showStoreHint) 0.dp else emptyBottomPad)
                                             .heightIn(min = emptyMinHeight),
                                     )
+                                    if (showStoreHint) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .onSizeChanged { storeHintHeightPx = it.height }
+                                                .padding(start = 16.dp, end = 16.dp, bottom = emptyBottomPad + 12.dp),
+                                        ) {
+                                            StoreDiscoveryCard(
+                                                onClick = { leaveHome { onOpenStoreSettings.invoke() } },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

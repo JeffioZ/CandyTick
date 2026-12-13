@@ -180,6 +180,7 @@ internal fun HomeShellScreen(
                             onOpenImport = onOpenImport,
                             onOpenTokenSettings = onOpenTokenSettings,
                             onOpenStoreUpdates = { selectedTab = HomeNavTab.STORE },
+                            onOpenStoreSettings = onOpenStoreSettings,
                             embeddedInBottomNav = true,
                             reselectSignal = reposReselect,
                             extraBottomPadding = effectiveBottomPadding,

@@ -110,6 +110,7 @@ fun AddScreen(
     onClose: () -> Unit,
     onOpenRepo: (RepoInfo, Boolean) -> Unit,
     onOpenDirectPreview: (String, String) -> Unit,
+    onOpenTokenSettings: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as CandyTickApp
@@ -308,6 +309,7 @@ fun AddScreen(
                 onSelectDiscoverCategory = vm::selectDiscoverCategory,
                 onShuffleDiscover = vm::shuffleRandomPicks,
                 onRetryDiscover = vm::retryDiscover,
+                onOpenTokenSettings = onOpenTokenSettings,
                 onPick = ::openRepo,
             )
         }
@@ -350,6 +352,7 @@ private fun SearchContent(
     onSelectDiscoverCategory: (DiscoverCategory) -> Unit,
     onShuffleDiscover: (DiscoverCategory) -> Unit,
     onRetryDiscover: (DiscoverCategory, Boolean) -> Unit,
+    onOpenTokenSettings: () -> Unit,
     onPick: (RepoInfo) -> Unit,
 ) {
     val motion = rememberMotionEnabled()
@@ -393,23 +396,28 @@ private fun SearchContent(
                 extraTopPadding = extraTopPadding,
                 extraBottomPadding = extraBottomPadding,
             )
-            is AddContentPhase.DirectFailed -> StatusPage(
-                isError = true,
-                title = stringResource(R.string.add_preview_failed),
-                subtitle = sourceErrorText(phase.error),
-                actionLabel = stringResource(R.string.retry),
-                onAction = onRetryDirect,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .wrapContentHeight()
-                    .padding(
-                        start = CandySpacing.ScreenHorizontal,
-                        end = CandySpacing.ScreenHorizontal,
-                        top = extraTopPadding + 16.dp,
-                        bottom = 16.dp + extraBottomPadding,
-                    ),
-            )
+            is AddContentPhase.DirectFailed -> {
+                val isRateLimited = phase.error is io.candy.tick.data.SourceError.RateLimited
+                StatusPage(
+                    isError = true,
+                    title = stringResource(if (isRateLimited) R.string.banner_rate_limit_title else R.string.add_preview_failed),
+                    subtitle = if (isRateLimited) stringResource(R.string.add_rate_limit_hint) else sourceErrorText(phase.error),
+                    actionLabel = stringResource(if (isRateLimited) R.string.action_configure_token else R.string.retry),
+                    onAction = if (isRateLimited) onOpenTokenSettings else onRetryDirect,
+                    secondaryActionLabel = if (isRateLimited) stringResource(R.string.retry) else null,
+                    onSecondaryAction = if (isRateLimited) onRetryDirect else null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .wrapContentHeight()
+                        .padding(
+                            start = CandySpacing.ScreenHorizontal,
+                            end = CandySpacing.ScreenHorizontal,
+                            top = extraTopPadding + 16.dp,
+                            bottom = 16.dp + extraBottomPadding,
+                        ),
+                )
+            }
             is AddContentPhase.DirectLoaded -> Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -434,23 +442,28 @@ private fun SearchContent(
                 extraTopPadding = extraTopPadding,
                 extraBottomPadding = extraBottomPadding,
             )
-            is AddContentPhase.SearchError -> StatusPage(
-                isError = true,
-                title = stringResource(R.string.add_search_failed),
-                subtitle = sourceErrorText(phase.error),
-                actionLabel = stringResource(R.string.retry),
-                onAction = onRetry,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .wrapContentHeight()
-                    .padding(
-                        start = CandySpacing.ScreenHorizontal,
-                        end = CandySpacing.ScreenHorizontal,
-                        top = extraTopPadding + 16.dp,
-                        bottom = 16.dp + extraBottomPadding,
-                    ),
-            )
+            is AddContentPhase.SearchError -> {
+                val isRateLimited = phase.error is io.candy.tick.data.SourceError.RateLimited
+                StatusPage(
+                    isError = true,
+                    title = stringResource(if (isRateLimited) R.string.banner_rate_limit_title else R.string.add_search_failed),
+                    subtitle = if (isRateLimited) stringResource(R.string.add_rate_limit_hint) else sourceErrorText(phase.error),
+                    actionLabel = stringResource(if (isRateLimited) R.string.action_configure_token else R.string.retry),
+                    onAction = if (isRateLimited) onOpenTokenSettings else onRetry,
+                    secondaryActionLabel = if (isRateLimited) stringResource(R.string.retry) else null,
+                    onSecondaryAction = if (isRateLimited) onRetry else null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .wrapContentHeight()
+                        .padding(
+                            start = CandySpacing.ScreenHorizontal,
+                            end = CandySpacing.ScreenHorizontal,
+                            top = extraTopPadding + 16.dp,
+                            bottom = 16.dp + extraBottomPadding,
+                        ),
+                )
+            }
             is AddContentPhase.SearchResults -> {
                 io.candy.tick.ui.common.DismissKeyboardOnDrag(phase.scroll.interactionSource)
                 val overscrollMotion = rememberMotionEnabled()
@@ -542,6 +555,7 @@ private fun SearchContent(
                 onSelectCategory = onSelectDiscoverCategory,
                 onShuffle = onShuffleDiscover,
                 onRetry = onRetryDiscover,
+                onOpenTokenSettings = onOpenTokenSettings,
                 onPick = onPick,
             )
         }

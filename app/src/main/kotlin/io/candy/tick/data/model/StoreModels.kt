@@ -105,7 +105,7 @@ data class StorePreferences(
     val enabledStores: List<String> = emptyList(),
     val priorityCustomized: Boolean = false,
     val includeSystemApps: Boolean = false,
-    val meteredDownloadPolicy: MeteredDownloadPolicy = MeteredDownloadPolicy.OVER_50MB,
+    val meteredDownloadPolicy: MeteredDownloadPolicy = MeteredDownloadPolicy.OVER_200MB,
     val fdroidMirror: FdroidMirror = FdroidMirror.TUNA,
     val excludedPackages: Set<String> = emptySet(),
     val skippedVersions: Map<String, Long> = emptyMap(),

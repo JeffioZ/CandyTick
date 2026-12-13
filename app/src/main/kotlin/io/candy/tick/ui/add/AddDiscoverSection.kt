@@ -114,6 +114,7 @@ internal fun AddDiscoverSection(
     onSelectCategory: (DiscoverCategory) -> Unit,
     onShuffle: (DiscoverCategory) -> Unit,
     onRetry: (DiscoverCategory, Boolean) -> Unit,
+    onOpenTokenSettings: () -> Unit = {},
     onPick: (RepoInfo) -> Unit,
 ) {
     val motion = rememberMotionEnabled()
@@ -156,6 +157,7 @@ internal fun AddDiscoverSection(
                 isInitialPage = pageIndex == 0,
                 onShuffle = { onShuffle(category) },
                 onRetry = { force -> onRetry(category, force) },
+                onOpenTokenSettings = onOpenTokenSettings,
                 onPick = onPick,
             )
         }
@@ -176,6 +178,7 @@ private fun DiscoverCategoryPage(
     isInitialPage: Boolean,
     onShuffle: () -> Unit,
     onRetry: (Boolean) -> Unit,
+    onOpenTokenSettings: () -> Unit,
     onPick: (RepoInfo) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -230,23 +233,28 @@ private fun DiscoverCategoryPage(
     ) { phase ->
         when (phase) {
             "grace" -> Box(Modifier.fillMaxSize())
-            "error" -> StatusPage(
-                isError = true,
-                title = stringResource(R.string.add_discover_load_failed),
-                subtitle = pageState.error?.let { sourceErrorText(it) },
-                actionLabel = stringResource(R.string.retry),
-                onAction = { onRetry(false) },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .wrapContentHeight()
-                    .padding(
-                        start = CandySpacing.ScreenHorizontal,
-                        end = CandySpacing.ScreenHorizontal,
-                        top = extraTopPadding + 16.dp,
-                        bottom = 16.dp + extraBottomPadding,
-                    ),
-            )
+            "error" -> {
+                val isRateLimited = pageState.error is io.candy.tick.data.SourceError.RateLimited
+                StatusPage(
+                    isError = true,
+                    title = stringResource(if (isRateLimited) R.string.banner_rate_limit_title else R.string.add_discover_load_failed),
+                    subtitle = if (isRateLimited) stringResource(R.string.add_rate_limit_hint) else pageState.error?.let { sourceErrorText(it) },
+                    actionLabel = stringResource(if (isRateLimited) R.string.action_configure_token else R.string.retry),
+                    onAction = if (isRateLimited) onOpenTokenSettings else { { onRetry(false) } },
+                    secondaryActionLabel = if (isRateLimited) stringResource(R.string.retry) else null,
+                    onSecondaryAction = if (isRateLimited) ({ onRetry(false) }) else null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .wrapContentHeight()
+                        .padding(
+                            start = CandySpacing.ScreenHorizontal,
+                            end = CandySpacing.ScreenHorizontal,
+                            top = extraTopPadding + 16.dp,
+                            bottom = 16.dp + extraBottomPadding,
+                        ),
+                )
+            }
             "empty" -> StatusPage(
                 icon = ImageVector.vectorResource(R.drawable.ic_search),
                 title = stringResource(R.string.add_discover_empty),

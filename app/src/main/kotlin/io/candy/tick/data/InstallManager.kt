@@ -304,7 +304,7 @@ class InstallManager(
             if (silentSelfUpdate) {
                 onFailure(InstallResult.Failed(null, false))
             } else {
-                val result = if (key is DownloadKey.Store || openInstallPermissionSettings()) {
+                val result = if (key is DownloadKey.Store || key is DownloadKey.Repo || openInstallPermissionSettings()) {
                     InstallResult.NeedsInstallPermission
                 } else {
                     InstallResult.Failed(localizedString(R.string.system_settings_unavailable), false)

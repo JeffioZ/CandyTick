@@ -73,9 +73,10 @@
     <string name="action_cancel">取消</string>
     <string name="action_got_it">知道了</string>
     <string name="action_remove">移除仓库</string>
-    <string name="empty_title">尚未订阅仓库</string>
-    <string name="empty_subtitle">订阅后可查看最新提交和版本更新</string>
-    <string name="empty_cta">添加第一个仓库</string>
+    <string name="empty_title">还没有订阅仓库</string>
+    <string name="empty_subtitle">追踪 GitHub 仓库动态与版本更新</string>
+    <string name="empty_cta">添加或发现仓库</string>
+    <string name="empty_store_card_desc">从 13 家应用商店检查已装应用</string>
     <string name="banner_old_data_kept">仍可查看上次同步的仓库信息</string>
     <string name="banner_dismiss">关闭提示</string>
     <string name="banner_rate_limit_title">GitHub 请求已达上限</string>
@@ -225,6 +226,13 @@
     <string name="detail_select_asset_hint">选择要下载的安装包</string>
     <string name="detail_no_apk">未提供安装包</string>
     <string name="detail_link_app">关联本机应用</string>
+    <string name="detail_link_app_subtitle">自动比对版本，有新包时提醒更新</string>
+    <string name="preview_add_to_download">添加仓库后可下载安装包</string>
+    <string name="add_rate_limit_hint">匿名每小时限 60 次\n配置令牌可升至 5,000 次</string>
+    <string name="detail_translate_menu">翻译页面</string>
+    <string name="install_perm_dialog_title">需要安装权限</string>
+    <string name="install_perm_dialog_body">需先在系统设置中允许 CandyTick 安装应用，授权后返回即可继续。</string>
+    <string name="install_perm_dialog_action">前往授权</string>
     <string name="detail_link_app_other">选择其他应用</string>
     <string name="detail_auto_link_hint">关联已安装的「%1$s」</string>
     <string name="detail_auto_linked">已自动关联：%1$s</string>
@@ -348,7 +356,7 @@
     <string name="settings_sync_wifi_only">移动数据暂停自动同步</string>
     <string name="settings_sync_wifi_only_summary">仍可手动下拉刷新</string>
     <string name="settings_token_row">GitHub 令牌</string>
-    <string name="settings_token_hint_short">可提高 API 请求上限</string>
+    <string name="settings_token_hint_short">匿名限 60 次/时，配置后升至 5,000 次</string>
     <string name="token_input_hint">粘贴令牌</string>
     <string name="token_set">已设置</string>
     <string name="token_unset">未设置</string>
@@ -385,7 +393,6 @@
     <string name="system_settings_unavailable">无法打开系统设置</string>
     <string name="share_unavailable">无法打开分享菜单</string>
     <string name="file_picker_unavailable">无法打开文件选择器</string>
-    <string name="detail_need_install_permission">请在系统设置中允许 CandyTick 安装未知应用，然后重试。</string>
     <string name="settings_app_updates">更新与安装</string>
     <string name="settings_current_version_title">检查更新</string>
     <string name="settings_version_and_updates">版本与更新</string>
@@ -501,8 +508,8 @@
     <!-- 本机应用更新 -->
     <string name="store_updates_title">本机应用更新</string>
     <string name="store_settings_title">本机应用更新</string>
-    <string name="store_settings_entry_summary">检查已安装应用的更新</string>
-    <string name="store_settings_off">未开启</string>
+    <string name="store_settings_entry_summary">通过应用商店检查更新</string>
+    <string name="store_settings_off">未开启 · 13 家商店</string>
     <string name="store_settings_enabled_count">已开启 %1$d 个</string>
     <string name="store_settings_privacy_note">• 本地目录比对：F-Droid 与 IzzyOnDroid 下载索引后仅在本机比对版本。\n\n• 在线接口查询：其余商店会接收应用包名，部分来源还会收到已装版本、签名摘要或设备信息。</string>
     <string name="store_settings_oem_stores_section">手机厂商商店</string>
@@ -529,6 +536,7 @@
     <string name="store_metered_always_ask_desc">下载前始终确认</string>
     <string name="store_settings_master_toggle">开启本机应用更新</string>
     <string name="store_settings_master_toggle_desc">关闭后隐藏「商店」并停止检查</string>
+    <string name="store_settings_master_toggle_desc_off">开启后可从多家商店检查本机更新</string>
     <string name="store_settings_excluded_apps">已排除的应用</string>
     <string name="store_settings_excluded_apps_desc">不参与本机更新检查</string>
     <string name="store_settings_excluded_short">%1$d 个</string>
@@ -579,7 +587,7 @@
     <string name="store_empty_updatable_title">未发现可用更新</string>
     <string name="store_empty_updatable_desc">检查范围仅包括已启用的更新源</string>
     <string name="store_recheck_now">检查更新</string>
-    <string name="store_check_start_hint">点击右上角检查更新</string>
+    <string name="store_check_start_hint">下拉刷新，或点此查看检查详情</string>
     <string name="store_empty_skipped_desc">在更新弹窗中忽略的版本会显示在这里</string>
     <string name="store_action_check_single">检查此应用更新</string>
     <string name="store_current_version_label">当前版本</string>
@@ -647,7 +655,8 @@
     <string name="store_download_size">下载 · %1$s</string>
     <string name="store_confirm_final_size">请确认流量用量后继续下载。</string>
     <string name="store_permission_needed">需要读取应用列表权限</string>
-    <string name="store_permission_settings">点此进入系统设置，允许读取应用列表。</string>
+    <string name="store_permission_settings">用于识别本机已安装的应用</string>
+    <string name="store_permission_grant">授予权限</string>
     <string name="branch_unavailable">找不到当前跟踪的分支</string>
     <string name="branch_use_default">切换到默认分支</string>
     <string name="store_failed_sources">暂时无法从%1$s获取完整的更新信息。</string>

@@ -76,8 +76,9 @@
     <string name="action_got_it">Got it</string>
     <string name="action_remove">Remove repository</string>
     <string name="empty_title">No repositories yet</string>
-    <string name="empty_subtitle">Subscribe to see the latest commits and releases</string>
-    <string name="empty_cta">Add your first repository</string>
+    <string name="empty_subtitle">Track GitHub activity and app releases</string>
+    <string name="empty_cta">Add or discover repos</string>
+    <string name="empty_store_card_desc">Check 13 app stores for updates</string>
     <string name="banner_old_data_kept">Saved details are still available</string>
     <string name="banner_dismiss">Dismiss notice</string>
     <string name="banner_rate_limit_title">GitHub rate limit reached</string>
@@ -240,6 +241,13 @@
     <string name="detail_select_asset_hint">Select a package to download</string>
     <string name="detail_no_apk">No APK available</string>
     <string name="detail_link_app">Link an installed app</string>
+    <string name="detail_link_app_subtitle">Compare versions and get update alerts</string>
+    <string name="preview_add_to_download">Add repo to download APK</string>
+    <string name="add_rate_limit_hint">60 requests/hr anonymously\nAdd a token for 5,000/hr</string>
+    <string name="detail_translate_menu">Translate page</string>
+    <string name="install_perm_dialog_title">Install permission needed</string>
+    <string name="install_perm_dialog_body">Allow CandyTick to install apps in system settings, then return to continue.</string>
+    <string name="install_perm_dialog_action">Open settings</string>
     <string name="detail_link_app_other">Choose another app</string>
     <string name="detail_auto_link_hint">Link to %1$s</string>
     <string name="detail_auto_linked">Auto-linked: %1$s</string>
@@ -371,7 +379,7 @@
     <string name="settings_sync_wifi_only">Pause auto-sync on mobile data</string>
     <string name="settings_sync_wifi_only_summary">Pull to refresh still works</string>
     <string name="settings_token_row">GitHub token</string>
-    <string name="settings_token_hint_short">Raises the API rate limit</string>
+    <string name="settings_token_hint_short">60/hr anonymously, 5,000/hr with token</string>
     <string name="token_input_hint">Paste a token</string>
     <string name="token_set">Set</string>
     <string name="token_unset">Not set</string>
@@ -408,7 +416,6 @@
     <string name="system_settings_unavailable">Couldn’t open system settings</string>
     <string name="share_unavailable">Couldn’t open the share menu</string>
     <string name="file_picker_unavailable">Couldn’t open the file picker</string>
-    <string name="detail_need_install_permission">Allow CandyTick to install unknown apps in system settings, then try again.</string>
     <string name="settings_app_updates">Updates &amp; installation</string>
     <string name="settings_current_version_title">Check for updates</string>
     <string name="settings_version_and_updates">Version &amp; updates</string>
@@ -525,8 +532,8 @@
     <!-- Installed app updates -->
     <string name="store_updates_title">Installed app updates</string>
     <string name="store_settings_title">Installed app updates</string>
-    <string name="store_settings_entry_summary">Check for installed app updates</string>
-    <string name="store_settings_off">Off</string>
+    <string name="store_settings_entry_summary">Check for updates via app stores</string>
+    <string name="store_settings_off">Off · 13 stores</string>
     <string name="store_settings_enabled_count">%1$d enabled</string>
     <string name="store_settings_privacy_note">• Local catalog: F-Droid and IzzyOnDroid download their index for on-device version checks.\n\n• Online sources: Other stores receive app package names, and some also receive installed versions, signing hashes, or device info.</string>
     <string name="store_settings_oem_stores_section">Manufacturer stores</string>
@@ -553,6 +560,7 @@
     <string name="store_metered_always_ask_desc">Always confirm before downloading</string>
     <string name="store_settings_master_toggle">Installed app updates</string>
     <string name="store_settings_master_toggle_desc">Hides the Stores tab and pauses checks when off</string>
+    <string name="store_settings_master_toggle_desc_off">Enable to check installed apps across app stores</string>
     <string name="store_settings_excluded_apps">Excluded apps</string>
     <string name="store_settings_excluded_apps_desc">Skipped during update checks</string>
     <string name="store_settings_excluded_short">%1$d</string>
@@ -605,7 +613,7 @@
     <string name="store_empty_updatable_title">No available updates found</string>
     <string name="store_empty_updatable_desc">Only enabled sources were checked</string>
     <string name="store_recheck_now">Check for updates</string>
-    <string name="store_check_start_hint">Tap the refresh icon to check for updates</string>
+    <string name="store_check_start_hint">Pull to refresh, or tap for check details</string>
     <string name="store_empty_skipped_desc">Versions you ignore from an app’s update details will appear here</string>
     <string name="store_action_check_single">Check for update</string>
     <string name="store_current_version_label">Installed version</string>
@@ -679,7 +687,8 @@
     <string name="store_download_size">Download · %1$s</string>
     <string name="store_confirm_final_size">Confirm mobile data usage to continue.</string>
     <string name="store_permission_needed">App list access needed</string>
-    <string name="store_permission_settings">Open system settings to grant access.</string>
+    <string name="store_permission_settings">Used to detect your installed apps</string>
+    <string name="store_permission_grant">Grant access</string>
     <string name="branch_unavailable">Tracked branch not found</string>
     <string name="branch_use_default">Switch to default branch</string>
     <string name="store_failed_sources">Couldn’t retrieve all update info from %1$s.</string>
