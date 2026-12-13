@@ -216,6 +216,31 @@ class StoreProtocolTest {
     }
 
     @Test
+    fun `AppchinaProtocol upgrades allowlisted gateway 302 and rejects lookalike targets`() {
+        val gateway = "https://mobile.d.appchina.com/McDonald/e/7721802/package_3220.1"
+        val cdnPath = "qn.yingyonghui.com/apk/7721802/data?sign=a%2Bb&t=123&attname=app.apk"
+
+        assertTrue(AppchinaProtocol.isDownloadGateway(gateway))
+        assertFalse(AppchinaProtocol.isDownloadGateway("http://mobile.d.appchina.com/McDonald/e/1/package_1.1"))
+        assertFalse(AppchinaProtocol.isDownloadGateway("https://mobile.d.appchina.com.evil.test/package_1.1"))
+        assertFalse(AppchinaProtocol.isDownloadGateway("https://example.test/download"))
+
+        assertEquals(
+            "https://$cdnPath",
+            AppchinaProtocol.upgradeGatewayRedirect(gateway, "http://$cdnPath"),
+        )
+        assertEquals(
+            "https://$cdnPath",
+            AppchinaProtocol.upgradeGatewayRedirect(gateway, "https://$cdnPath"),
+        )
+        assertNull(AppchinaProtocol.upgradeGatewayRedirect(gateway, "http://qn.yingyonghui.com.evil.test/apk/file"))
+        assertNull(AppchinaProtocol.upgradeGatewayRedirect(gateway, "http://qn.yingyonghui.com@evil.test/apk/file"))
+        assertNull(AppchinaProtocol.upgradeGatewayRedirect(gateway, "http://qn.yingyonghui.com:8080/apk/file"))
+        assertNull(AppchinaProtocol.upgradeGatewayRedirect(gateway, "http://qn.yingyonghui.com/other/file"))
+        assertNull(AppchinaProtocol.upgradeGatewayRedirect("https://example.test/download", "http://$cdnPath"))
+    }
+
+    @Test
     fun `CoolapkProtocol parses detail response`() {
         val json = """
             {

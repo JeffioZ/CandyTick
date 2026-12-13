@@ -4,6 +4,7 @@ import io.candy.tick.data.SourceError
 import io.candy.tick.data.SourceException
 import io.candy.tick.data.model.StoreAppUpdate
 import io.candy.tick.data.model.StoreReleaseInfo
+import io.candy.tick.data.store.appchina.AppchinaStore
 import io.candy.tick.data.store.samsung.SamsungProtocol
 import io.candy.tick.data.store.samsung.SamsungStore
 import io.candy.tick.data.store.xiaomi.XiaomiStore
@@ -304,6 +305,63 @@ class StoreResilienceTest {
             assertEquals("MI:EMPTY_APKS", e.detailCode)
             assertEquals(listOf("upgrade", "detail"), refs)
         }
+    }
+
+    @Test
+    fun `AppchinaStore upgrades gateway 302 to https CDN and ignores non-allowlisted redirects`() = runBlocking {
+        val gateway = "https://mobile.d.appchina.com/McDonald/e/7721802/package_3220.1"
+        val cdn = "qn.yingyonghui.com/apk/7721802/data?sign=a%2Bb&t=123&attname=app.apk"
+        val methods = mutableListOf<String>()
+        val scenario = AtomicInteger(0)
+
+        val client = mockClient { req ->
+            when (req.url.host) {
+                "m.appchina.com" -> textResponse(
+                    req,
+                    200,
+                    """<a class="normal-down-btn" href="$gateway">下载</a>""",
+                )
+                "mobile.d.appchina.com" -> {
+                    methods += req.method
+                    when (scenario.get()) {
+                        0 -> Response.Builder()
+                            .request(req)
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(302)
+                            .message("Found")
+                            .header("Location", "http://$cdn")
+                            .body("".toResponseBody("text/plain".toMediaType()))
+                            .build()
+                        1 -> Response.Builder()
+                            .request(req)
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(302)
+                            .message("Found")
+                            .header("Location", "http://qn.yingyonghui.com.evil.test/apk/file")
+                            .body("".toResponseBody("text/plain".toMediaType()))
+                            .build()
+                        else -> textResponse(req, 200, "direct")
+                    }
+                }
+                else -> textResponse(req, 404, "unexpected")
+            }
+        }
+
+        val store = AppchinaStore(httpClient = client)
+        val app = LocalInstalledApp("com.demo.app", "Demo", 100L, "1.0", isSystemApp = false)
+        val release = StoreReleaseInfo(StoreCatalog.ID_APPCHINA, 3220L, "3.2", downloadUrl = gateway)
+
+        val upgraded = store.resolveDownload(app, release)
+        assertEquals("https://$cdn", upgraded.url)
+        assertEquals(listOf("GET"), methods)
+        assertFalse("Referer" in upgraded.headers)
+
+        methods.clear()
+        scenario.set(1)
+        val rejected = store.resolveDownload(app, release)
+        assertEquals(gateway, rejected.url)
+        assertEquals(listOf("GET"), methods)
+        assertTrue("Referer" in rejected.headers)
     }
 
     private fun mockClient(handler: (Request) -> Response): OkHttpClient =

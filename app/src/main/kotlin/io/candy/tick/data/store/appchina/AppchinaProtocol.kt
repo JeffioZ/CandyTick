@@ -5,6 +5,7 @@ import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.data.store.StoreHttp
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * 应用汇网页查询协议：按包名搜索获取 versionCode，下载时从详情页提取直链。
@@ -13,6 +14,9 @@ internal object AppchinaProtocol {
     const val WEB_BASE = "https://m.appchina.com"
     const val USER_AGENT =
         "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
+    private const val DOWNLOAD_GATEWAY_HOST = "mobile.d.appchina.com"
+    private const val DOWNLOAD_CDN_HOST = "qn.yingyonghui.com"
+    private const val DOWNLOAD_CDN_PATH_PREFIX = "/apk/"
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
     private val pkgVerRegex = Regex("""package_(\d+)(?:[./]|$)""")
@@ -27,6 +31,36 @@ internal object AppchinaProtocol {
     fun searchUrl(packageName: String): String = "$WEB_BASE/ajax/search/$packageName/1"
 
     fun detailUrl(packageName: String): String = "$WEB_BASE/app/$packageName"
+
+    fun isDownloadGateway(url: String): Boolean {
+        val parsed = url.trim().toHttpUrlOrNull() ?: return false
+        return parsed.scheme == "https" &&
+            parsed.host.equals(DOWNLOAD_GATEWAY_HOST, ignoreCase = true) &&
+            parsed.port == 443 &&
+            parsed.username.isEmpty() &&
+            parsed.password.isEmpty()
+    }
+
+    /**
+     * 应用汇下载网关（mobile.d.appchina.com）对 GET 返回 302 指向明文七牛 CDN（http://qn.yingyonghui.com/apk/...）。
+     * 仅对白名单网关到白名单 CDN 的跳转做受限 HTTPS 升级，完整保留签名查询参数。
+     */
+    fun upgradeGatewayRedirect(gatewayUrl: String, location: String?): String? {
+        if (!isDownloadGateway(gatewayUrl)) return null
+        val target = location?.trim()?.takeIf { it.isNotEmpty() }?.toHttpUrlOrNull() ?: return null
+        if (!target.host.equals(DOWNLOAD_CDN_HOST, ignoreCase = true) ||
+            !target.encodedPath.startsWith(DOWNLOAD_CDN_PATH_PREFIX) ||
+            target.username.isNotEmpty() ||
+            target.password.isNotEmpty()
+        ) return null
+        return when {
+            target.scheme == "http" && target.port == 80 ->
+                target.newBuilder().scheme("https").port(443).build().toString()
+            target.scheme == "https" && target.port == 443 ->
+                target.toString()
+            else -> null
+        }
+    }
 
     fun parseSearchMatch(rawJson: String, packageName: String): StoreReleaseInfo? {
         val resp = json.decodeFromString<SearchResp>(rawJson)
