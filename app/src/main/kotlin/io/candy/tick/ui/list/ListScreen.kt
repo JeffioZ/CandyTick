@@ -1048,7 +1048,7 @@ fun ListScreen(
             onDismissFinished = { if (!cardActionOpen) cardActionItem = null },
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // 紧凑仓库身份头（与首页卡片同源 40dp 图标 + 名称 + owner/repo + 状态徽章）
+                // 紧凑仓库身份头（与首页卡片同源 48dp 图标 + 名称 + owner/repo + 状态徽章）
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1089,8 +1089,16 @@ fun ListScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    val pinBg = if (pinned) scheme.primaryContainer else io.candy.tick.ui.common.sheetCardColor()
-                    val pinContent = if (pinned) scheme.onPrimaryContainer else scheme.onSurface
+                    val pinBg = if (pinned) {
+                        if (io.candy.tick.ui.common.isGlassSheetSurface()) {
+                            scheme.primary.copy(alpha = 0.16f)
+                        } else {
+                            io.candy.tick.ui.common.sheetSelectedRowColor()
+                        }
+                    } else {
+                        io.candy.tick.ui.common.sheetCardColor()
+                    }
+                    val pinContent = if (pinned) io.candy.tick.ui.common.sheetSelectedAccentColor() else scheme.onSurface
                     val pinBorder = if (pinned) scheme.primary.copy(alpha = 0.24f) else io.candy.tick.ui.common.sheetCardBorderColor()
                     Row(
                         modifier = Modifier
@@ -1112,7 +1120,7 @@ fun ListScreen(
                                     vm.togglePin(target)
                                 }
                             }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1130,13 +1138,15 @@ fun ListScreen(
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                             ),
                             color = pinContent,
-                            maxLines = 1,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                     io.candy.tick.ui.common.SheetDestructiveAction(
                         text = stringResource(R.string.swipe_delete),
                         iconRes = R.drawable.ic_delete,
+                        maxLines = 2,
                         modifier = Modifier.weight(1f),
                         onClick = {
                             if (cardActionOpen) {
