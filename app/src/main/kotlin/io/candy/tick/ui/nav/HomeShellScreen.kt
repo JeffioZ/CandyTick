@@ -1,7 +1,6 @@
 package io.candy.tick.ui.nav
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -10,7 +9,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -195,21 +193,12 @@ internal fun HomeShellScreen(
 
         @Composable
         fun TabContent(modifier: Modifier = Modifier) {
-            AnimatedContent(
-                targetState = selectedTab,
-                transitionSpec = {
-                    if (motion) {
-                        (fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith
-                            fadeOut(tween(Motion.PRESS))).using(null)
-                    } else {
-                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                    }
-                },
-                label = "homeNavTab",
-                modifier = modifier,
-            ) { tab ->
-                stateHolder.SaveableStateProvider(key = tab) {
-                    when (tab) {
+            // 直接按当前页签挂载（保留 rememberSaveableStateHolder 滚动与状态恢复）：
+            // 避免 AnimatedContent 交叉淡入期间两整页同时录制到 captureGlassBackdrop 离屏玻璃层，
+            // 消除底栏胶囊滑移首帧掉帧；底栏自身指示胶囊已提供流畅切换反馈。
+            Box(modifier = modifier) {
+                stateHolder.SaveableStateProvider(key = selectedTab) {
+                    when (selectedTab) {
                         HomeNavTab.REPOS -> ListScreen(
                             onAdd = onOpenAdd,
                             onOpenDetail = onOpenDetail,
@@ -357,12 +346,14 @@ private fun rememberNavDestinations(
     val reposLabel = stringResource(R.string.nav_tab_repos)
     val storeLabel = stringResource(R.string.nav_tab_store)
     val settingsLabel = stringResource(R.string.settings_title)
-    return buildList {
-        add(NavDestination(HomeNavTab.REPOS, reposLabel, R.drawable.ic_book_open))
-        if (showStoreTab) {
-            add(NavDestination(HomeNavTab.STORE, storeLabel, R.drawable.ic_package, storeBadgeCount))
+    return remember(showStoreTab, storeBadgeCount, reposLabel, storeLabel, settingsLabel) {
+        buildList {
+            add(NavDestination(HomeNavTab.REPOS, reposLabel, R.drawable.ic_book_open))
+            if (showStoreTab) {
+                add(NavDestination(HomeNavTab.STORE, storeLabel, R.drawable.ic_package, storeBadgeCount))
+            }
+            add(NavDestination(HomeNavTab.SETTINGS, settingsLabel, R.drawable.ic_settings))
         }
-        add(NavDestination(HomeNavTab.SETTINGS, settingsLabel, R.drawable.ic_settings))
     }
 }
 

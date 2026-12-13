@@ -126,23 +126,42 @@ fun SettingsScreen(
     var showTokenDialog by rememberSaveable { mutableStateOf(false) }
     var tokenVisible by rememberSaveable { mutableStateOf(false) }
 
-    // 权限状态：进入页面 / 从系统设置返回（ON_RESUME）时刷新
-    var installPermGranted by remember { mutableStateOf(app.container.installManager.canRequestInstalls()) }
-    var notifGranted by remember { mutableStateOf(Notifications.canNotify(app)) }
+    // 权限状态与崩溃日志：首帧不在主线程跑同步 Binder IPC / 磁盘查询，统一放 IO 异步刷新，
+    // 并在从系统设置返回（后续 ON_RESUME）时同步更新。
+    var installPermGranted by remember { mutableStateOf(true) }
+    var notifGranted by remember { mutableStateOf(true) }
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) {
-        notifGranted = Notifications.canNotify(app)
+        scope.launch {
+            notifGranted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                Notifications.canNotify(app)
+            }
+        }
     }
-    // 崩溃日志存在性走状态（ON_RESUME 在 IO 线程刷新），避免主线程查磁盘
     var crashLogPresent by remember { mutableStateOf(false) }
+    suspend fun refreshSystemStatus() {
+        val (installOk, notifOk, hasCrash) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            Triple(
+                app.container.installManager.canRequestInstalls(),
+                Notifications.canNotify(app),
+                vm.crashLogBytes() > 0L,
+            )
+        }
+        installPermGranted = installOk
+        notifGranted = notifOk
+        crashLogPresent = hasCrash
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
+        var skipInitialResume = true
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                installPermGranted = app.container.installManager.canRequestInstalls()
-                notifGranted = Notifications.canNotify(app)
-                scope.launch { crashLogPresent = vm.crashLogBytes() > 0L }
+                if (skipInitialResume) {
+                    skipInitialResume = false
+                    return@LifecycleEventObserver
+                }
+                scope.launch { refreshSystemStatus() }
                 vm.refreshCacheScan()
             }
         }
@@ -151,9 +170,7 @@ fun SettingsScreen(
     }
 
     LaunchedEffect(Unit) {
-        installPermGranted = app.container.installManager.canRequestInstalls()
-        notifGranted = Notifications.canNotify(app)
-        crashLogPresent = vm.crashLogBytes() > 0L
+        refreshSystemStatus()
         vm.refreshCacheScan()
         vm.refreshRateLimit()
     }
