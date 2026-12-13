@@ -23,6 +23,7 @@ Thumbs.db
 # Internal docs (local only, excluded from official commits)
 docs/*
 !docs/fastlane/
+!docs/images/
 
 # Kotlin workspace (K2)
 .kotlin/
