@@ -57,7 +57,7 @@
 ## 🔒 隐私与网络
 
 - **本地存储与 GitHub 令牌：** CandyTick 无需注册，订阅保存在手机本地。匿名调用 GitHub API 时每小时最多发起 60 次请求；在设置中添加 [GitHub 令牌](https://docs.github.com/zh/rest/using-the-rest-api/rate-limits-for-the-rest-api) 后，限额通常可提高到每小时 5,000 次。令牌仅加密保存在本机，不参与备份与导出。
-- **本机应用更新：** 仅在本地读取已安装应用列表，用于关联仓库与比对版本，不采集或上传无关统计数据。检查更新时会把待检查应用的包名发给你启用的在线商店，部分商店还会收到应用版本、手机型号等信息；使用 F-Droid 或 IzzyOnDroid 时，CandyTick 会下载应用目录并在本机比对版本。
+- **本机应用更新：** 仅在本地读取已安装应用列表，用于关联仓库与比对版本，不采集或上传无关统计数据。检查更新时会把待检查应用的包名发给你启用的在线商店，部分商店还会收到应用版本、手机型号等信息；使用 F-Droid 或 IzzyOnDroid 时，CandyTick 会下载应用目录并在本机比对版本。下载安装包时直接连接对应来源，不经过中转或托管服务器，也不修改安装包，安装前会在本地校验签名。
 - **页面翻译：** 默认关闭。只有在设置中填好自己的 OpenAI 兼容 API 密钥并手动开启翻译后，CandyTick 才会把当前页面待翻译的文本发往你指定的接口服务商。密钥仅加密保存在本机，不参与备份与导出。
 
 ## 🚀 快速上手
@@ -84,8 +84,10 @@ bash gradlew assembleDebug
 
 ## 🤝 致谢
 
-CandyTick 的界面使用 [Miuix](https://github.com/compose-miuix-ui/miuix) 和 [Phosphor 图标](https://phosphoricons.com)（完整开源协议清单可在应用内 **设置 → 开源许可** 查看）。版本比较和安装包选择参考了 [Obtainium](https://github.com/ImranR98/Obtainium)，部分应用商店更新检查协议参考了 [Trove](https://github.com/BeiChen-CN/Trove)。
+CandyTick 的界面使用 [Miuix](https://github.com/compose-miuix-ui/miuix) 和 [Phosphor 图标](https://phosphoricons.com)（完整开源协议清单可在应用内 **设置 → 开源许可** 查看）。版本比较和安装包选择参考了 [Obtainium](https://github.com/ImranR98/Obtainium)，部分应用商店的更新检查协议参考了 [Trove](https://github.com/BeiChen-CN/Trove)，相关代码均由 CandyTick 独立实现。
 
 ## 📄 许可证
 
 [GPL-3.0](LICENSE)
+
+CandyTick 是独立开源项目，与 GitHub 及各应用商店无关联，相关商标与安装包的版权归原权利方所有。权利方如需移除某个更新源，请提交 Issue 联系。

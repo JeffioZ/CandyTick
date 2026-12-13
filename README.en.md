@@ -57,7 +57,7 @@
 ## 🔒 Privacy & Network
 
 - **Local storage & GitHub token:** CandyTick requires no account and stores your subscriptions locally on your phone. Anonymous GitHub API requests are limited to 60 per hour; adding a [GitHub token](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) in Settings typically raises that limit to 5,000 per hour. Tokens are encrypted locally and excluded from backups and exports.
-- **Installed app updates:** CandyTick reads your installed app list locally to match repositories and compare versions without collecting unrelated analytics. It sends the package names of checked apps to the online stores you enable, and some stores also receive details such as the installed version and phone model. For F-Droid and IzzyOnDroid, CandyTick downloads the catalog and compares versions on your phone.
+- **Installed app updates:** CandyTick reads your installed app list locally to match repositories and compare versions without collecting unrelated analytics. It sends the package names of checked apps to the online stores you enable, and some stores also receive details such as the installed version and phone model. For F-Droid and IzzyOnDroid, CandyTick downloads the catalog and compares versions on your phone. Packages are downloaded directly from the selected source without relay or hosting servers, left unmodified, and signature-verified locally before installation.
 - **Page translation:** Off by default. Only after you configure your own OpenAI-compatible API key in Settings and turn translation on does CandyTick send text on the current page to your chosen endpoint. API keys are encrypted locally and excluded from backups and exports.
 
 ## 🚀 Get Started
@@ -84,8 +84,10 @@ In Windows PowerShell, run `.\gradlew.bat assembleDebug`. The APK is written to 
 
 ## 🤝 Credits
 
-CandyTick uses [Miuix](https://github.com/compose-miuix-ui/miuix) components and [Phosphor](https://phosphoricons.com) icons (full open-source license attributions are available in **Settings → Licenses**). [Obtainium](https://github.com/ImranR98/Obtainium) inspired how CandyTick compares versions and selects packages, and [Trove](https://github.com/BeiChen-CN/Trove) served as a reference for parts of the app store update protocols.
+CandyTick uses [Miuix](https://github.com/compose-miuix-ui/miuix) components and [Phosphor](https://phosphoricons.com) icons (full open-source license attributions are available in **Settings → Licenses**). [Obtainium](https://github.com/ImranR98/Obtainium) inspired how CandyTick compares versions and selects packages, and [Trove](https://github.com/BeiChen-CN/Trove) served as a reference for parts of the app store update protocols; all code is written independently in CandyTick.
 
 ## 📄 License
 
 [GPL-3.0](LICENSE)
+
+CandyTick is an independent open-source project and is not affiliated with GitHub or any app store. All trademarks and app packages belong to their respective owners. Rights holders who need a source removed can open an issue.

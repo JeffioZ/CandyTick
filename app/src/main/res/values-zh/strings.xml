@@ -439,7 +439,7 @@
     <string name="license_desc_obtainium">版本比较与安装包选择参考</string>
     <string name="license_credit_obtainium_note">CandyTick 的版本号规整、比较规则与多 APK 自动选择策略参考了 Obtainium（GPL-3.0），所有代码均以 Kotlin 独立实现。</string>
     <string name="license_desc_trove">应用商店更新检查协议参考</string>
-    <string name="license_credit_trove_note">CandyTick 的部分应用商店更新检查协议参考了 Trove（BeiChen-CN/Trove），感谢原作者开源分享。</string>
+    <string name="license_credit_trove_note">CandyTick 的部分应用商店更新检查协议参考了 Trove（BeiChen-CN/Trove），所有代码均以 Kotlin 独立实现。</string>
     <string name="settings_cache_summary">安装包与其他缓存</string>
     <string name="settings_cache_cleanup">清理缓存</string>
     <string name="settings_cache_apk">已下载的安装包</string>

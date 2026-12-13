@@ -157,7 +157,7 @@ internal object SamsungProtocol {
         params: List<Pair<String, String>>,
     ): String = buildString(1024) {
         // SM-S9280 + One UI 6.1 对应 Android 14（API 34）；高版本 Android 15/16/17 实机直接透传 SDK_INT
-        // 容易与 oneUiVersion=60100 不匹配导致 ODC 拒收，统一封顶在 34（与参考项目兼容区间一致）。
+        // 容易与 oneUiVersion=60100 不匹配导致 ODC 拒收，统一封顶在 34。
         val sdk = (Build.VERSION.SDK_INT.takeIf { it > 0 } ?: 34).coerceAtMost(34)
         val abi64 = StoreDevice.abis.joinToString(":").ifBlank { "arm64-v8a:armeabi-v7a:armeabi" }
         val transactionId = computeTransactionId(stduk, epochMillis)
@@ -301,7 +301,7 @@ internal object SamsungProtocol {
     }
 
     /**
-     * 容错 XML 解析（严格对齐参考项目 SamsungXml）：
+     * 容错 XML 解析：
      * 三星批量接口返回的应用名/更新日志经常夹带未转义裸 `&`、控制字符或多重转义实体，
      * Android 严格 DOM 解析器（DocumentBuilderFactory）会直接抛 SAXParseException 导致整批检测失败。
      */

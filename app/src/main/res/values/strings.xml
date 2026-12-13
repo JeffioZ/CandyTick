@@ -462,7 +462,7 @@
     <string name="license_desc_obtainium">Version comparison &amp; APK selection</string>
     <string name="license_credit_obtainium_note">CandyTick’s version normalization, comparison, and multi-APK selection rules reference Obtainium (GPL-3.0), with all code written independently in Kotlin.</string>
     <string name="license_desc_trove">App store update check protocols</string>
-    <string name="license_credit_trove_note">Parts of CandyTick’s app store update-checking protocols reference Trove (BeiChen-CN/Trove). Thanks to the author for sharing their work.</string>
+    <string name="license_credit_trove_note">Parts of CandyTick’s app store update-checking protocols reference Trove (BeiChen-CN/Trove), with all code written independently in Kotlin.</string>
     <string name="settings_cache_summary">Downloaded packages and cached data</string>
     <string name="settings_cache_cleanup">Clear cache</string>
     <string name="settings_cache_apk">Downloaded packages</string>
