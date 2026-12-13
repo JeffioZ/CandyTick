@@ -47,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -206,7 +207,10 @@ private fun PinSourceIconButton(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .semantics { this.contentDescription = contentDescription },
+            .semantics {
+                this.contentDescription = contentDescription
+                this.selected = pinned
+            },
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -217,7 +221,7 @@ private fun PinSourceIconButton(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_pin),
+                imageVector = ImageVector.vectorResource(if (pinned) R.drawable.ic_pin_fill else R.drawable.ic_pin),
                 contentDescription = null,
                 tint = tint,
                 modifier = Modifier.size(16.dp),

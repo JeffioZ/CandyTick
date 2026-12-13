@@ -142,7 +142,7 @@ internal fun HomeStoreCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_package),
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_store),
                         contentDescription = null,
                         tint = scheme.onPrimaryContainer,
                         modifier = Modifier.size(20.dp),

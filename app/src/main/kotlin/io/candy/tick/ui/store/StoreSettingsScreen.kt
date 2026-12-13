@@ -284,7 +284,7 @@ fun StoreSettingsScreen(
                             else R.string.store_settings_master_toggle_desc_off,
                         ),
                         checked = prefs.enabled,
-                        icon = ImageVector.vectorResource(R.drawable.ic_package),
+                        icon = ImageVector.vectorResource(R.drawable.ic_store),
                         onChange = { nextEnabled ->
                             if (nextEnabled && prefs.enabledStores.isNotEmpty()) {
                                 requestAppListPermissionIfNeeded()

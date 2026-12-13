@@ -319,7 +319,7 @@ internal fun RepoIdentityHeader(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_pin),
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_pin_fill),
                         contentDescription = null,
                         tint = pinTint,
                         modifier = Modifier.size(13.dp),

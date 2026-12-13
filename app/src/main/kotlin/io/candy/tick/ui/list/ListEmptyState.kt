@@ -213,7 +213,7 @@ internal fun StoreDiscoveryCard(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_package),
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_store),
                     contentDescription = null,
                     tint = scheme.primaryVariant,
                     modifier = Modifier.size(18.dp),

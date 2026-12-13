@@ -1156,12 +1156,10 @@ fun ListScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         top.yukonga.miuix.kmp.basic.Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_pin),
+                            imageVector = ImageVector.vectorResource(if (pinned) R.drawable.ic_pin_slash else R.drawable.ic_pin),
                             contentDescription = null,
                             tint = pinContent,
-                            modifier = Modifier
-                                .size(16.dp)
-                                .graphicsLayer { rotationZ = if (pinned) 45f else 0f },
+                            modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = stringResource(if (pinned) R.string.action_unpin else R.string.action_pin),

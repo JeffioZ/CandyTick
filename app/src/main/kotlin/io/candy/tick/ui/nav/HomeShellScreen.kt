@@ -226,8 +226,9 @@ internal fun HomeShellScreen(
                 val destinations = rememberNavDestinations(storeEnabled, storeBadgeCount)
                 val selectedIndex = destinations.indexOfFirst { it.tab == selectedTab }.coerceAtLeast(0)
                 val items = destinations.map { dest ->
+                    val isSelected = selectedTab == dest.tab
                     GlassNavigationItem(
-                        icon = ImageVector.vectorResource(dest.iconRes),
+                        icon = ImageVector.vectorResource(if (isSelected) dest.selectedIconRes else dest.iconRes),
                         label = dest.label,
                         contentDescription = dest.label,
                         badge = if (dest.badgeCount > 0) {
@@ -339,6 +340,7 @@ private data class NavDestination(
     val tab: HomeNavTab,
     val label: String,
     val iconRes: Int,
+    val selectedIconRes: Int,
     val badgeCount: Int = 0,
 )
 
@@ -352,11 +354,11 @@ private fun rememberNavDestinations(
     val settingsLabel = stringResource(R.string.settings_title)
     return remember(showStoreTab, storeBadgeCount, reposLabel, storeLabel, settingsLabel) {
         buildList {
-            add(NavDestination(HomeNavTab.REPOS, reposLabel, R.drawable.ic_book_open))
+            add(NavDestination(HomeNavTab.REPOS, reposLabel, R.drawable.ic_book_open, R.drawable.ic_book_open_fill))
             if (showStoreTab) {
-                add(NavDestination(HomeNavTab.STORE, storeLabel, R.drawable.ic_package, storeBadgeCount))
+                add(NavDestination(HomeNavTab.STORE, storeLabel, R.drawable.ic_store, R.drawable.ic_store_fill, storeBadgeCount))
             }
-            add(NavDestination(HomeNavTab.SETTINGS, settingsLabel, R.drawable.ic_settings))
+            add(NavDestination(HomeNavTab.SETTINGS, settingsLabel, R.drawable.ic_settings, R.drawable.ic_settings_fill))
         }
     }
 }
@@ -393,8 +395,9 @@ private fun GlassBottomNavigationBar(
     val destinations = rememberNavDestinations(showStoreTab, storeBadgeCount)
     val selectedIndex = destinations.indexOfFirst { it.tab == selected }.coerceAtLeast(0)
     val items = destinations.map { dest ->
+        val isSelected = selected == dest.tab
         GlassNavigationItem(
-            icon = ImageVector.vectorResource(dest.iconRes),
+            icon = ImageVector.vectorResource(if (isSelected) dest.selectedIconRes else dest.iconRes),
             label = dest.label,
             contentDescription = dest.label,
             badge = if (dest.badgeCount > 0) {
@@ -456,10 +459,11 @@ private fun NativeBottomNavigationBar(
             defaultWindowInsetsPadding = false,
         ) {
             destinations.forEach { dest ->
+                val isSelected = selected == dest.tab
                 NavigationBarItem(
-                    selected = selected == dest.tab,
+                    selected = isSelected,
                     onClick = { onSelect(dest.tab) },
-                    icon = ImageVector.vectorResource(dest.iconRes),
+                    icon = ImageVector.vectorResource(if (isSelected) dest.selectedIconRes else dest.iconRes),
                     label = dest.label,
                     colors = itemColors,
                     badge = if (dest.badgeCount > 0) {
@@ -507,7 +511,7 @@ private fun NativeNavigationRail(
                     NavigationRailItem(
                         selected = isSelected,
                         onClick = { onSelect(dest.tab) },
-                        icon = ImageVector.vectorResource(dest.iconRes),
+                        icon = ImageVector.vectorResource(if (isSelected) dest.selectedIconRes else dest.iconRes),
                         label = dest.label,
                         badge = if (dest.badgeCount > 0) {
                             { NavBadge(dest.badgeCount) }

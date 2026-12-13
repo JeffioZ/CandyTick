@@ -21,7 +21,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -340,7 +339,13 @@ fun SwipeToDelete(
                         )
                     }
                     Icon(
-                        imageVector = ImageVector.vectorResource(if (movingRight) R.drawable.ic_delete else R.drawable.ic_pin),
+                        imageVector = ImageVector.vectorResource(
+                            when {
+                                movingRight -> R.drawable.ic_delete
+                                pinned -> R.drawable.ic_pin_slash
+                                else -> R.drawable.ic_pin
+                            },
+                        ),
                         contentDescription = null,
                         tint = fgTint,
                         modifier = Modifier
@@ -348,8 +353,7 @@ fun SwipeToDelete(
                             .graphicsLayer {
                                 scaleX = iconScale
                                 scaleY = iconScale
-                            }
-                            .rotate(if (!movingRight && pinned) 45f else 0f),
+                            },
                     )
                     if (movingRight && labelAlpha > 0.01f) {
                         Text(

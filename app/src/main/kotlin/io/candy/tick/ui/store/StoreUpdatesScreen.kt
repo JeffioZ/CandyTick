@@ -622,7 +622,7 @@ fun StoreUpdatesScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 StatusPage(
-                    icon = ImageVector.vectorResource(R.drawable.ic_package),
+                    icon = ImageVector.vectorResource(R.drawable.ic_store),
                     title = stringResource(R.string.store_empty_no_source_title),
                     subtitle = stringResource(R.string.store_empty_no_source_desc),
                     actionLabel = stringResource(R.string.store_choose_stores),

@@ -562,7 +562,7 @@ fun SettingsScreen(
                     } else {
                         stringResource(R.string.store_settings_enabled_count, state.settings.storePrefs.enabledStores.size)
                     },
-                    icon = ImageVector.vectorResource(R.drawable.ic_package),
+                    icon = ImageVector.vectorResource(R.drawable.ic_store),
                     onClick = onOpenStoreSettings,
                 )
                 RowDivider()
