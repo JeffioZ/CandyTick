@@ -12,7 +12,7 @@ kotlinxCoroutines = "1.11.0"
 kotlinxSerialization = "1.13.0"
 miuix = "0.9.5-rc06"
 markdown = "0.46.0"
-coil = "3.6.3"
+coil = "3.7.0"
 jbcrypt = "0.4"
 junit = "4.13.2"
 
