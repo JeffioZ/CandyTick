@@ -32,38 +32,39 @@
 
 ### 新增
 
-- **本机应用更新监控**：接入 13 家主流应用商店（小米、华为、荣耀、OPPO、vivo、三星、酷安、应用宝、豌豆荚、TapTap、应用汇、F-Droid、IzzyOnDroid），支持签名兼容性校验、Split APK 与 `.apks` / `.xapk` / `.apkm` 安装、更新源优先级排序（可恢复默认顺序）、固定来源、跳过版本、排除应用，以及按页签上下文提供的批量更新、取消与忽略（均支持撤销）。已安装列表支持「用户应用 / 系统应用 / 后台组件」筛选与多种排序，应用详情浮层支持一键跳转本机系统商店；新装在六大主流国产机型默认开启并启用本机商店，其他品牌默认关闭总开关；F-Droid 在中文环境默认使用清华镜像，非中文环境默认使用官方源。
-- **仓库 README 原生阅读**：仓库详情页新增「README」页签，原生渲染图片、表格、代码块、折叠块并跟随深浅色与动态取色，支持页内多语言/子文档切换、文档内 Release 与安装包链接直接走应用内下载，以及本地缓存和离线兜底。
-- **自定义 AI 翻译（自带密钥）**：设置中可配置 OpenAI 兼容接口（内置 DeepSeek、通义千问、智谱 GLM 及自定义 HTTPS 地址），密钥经系统 KeyStore 端侧加密保存且不随备份导出；支持一键翻译仓库简介、更新日志、提交记录与长篇 README（支持分段流式显示、随时停止与译文缓存）。
-- **发现榜单与随机推荐**：在首页顶栏添加入口内提供「Android / 飙升 / 新秀」三类 GitHub 热门榜单（前 20 项）与分类内「换一批」随机推荐，自动过滤已订阅仓库并内置本地缓存。
-- **视觉体系与可选液态玻璃**：换用「矿物钴蓝」色板与新版自适应桌面图标（默认浅色，可切换深色或跟随系统），主界面采用底部导航栏 / 宽屏侧边栏（订阅 / 商店 / 设置，关闭商店总开关时自动收起商店栏）；Android 13 及以上支持可选「液态玻璃」效果（覆盖导航栏、顶栏、页签、浮层、确认框、下拉菜单、搜索框与提示条，可在「设置 → 外观」关闭；Android 12 及以下自动使用实底）。
-- **版本、快捷操作与设置能力**：
+- **本机应用更新监控**：支持 13 家主流应用商店（小米、华为、荣耀、OPPO、vivo、三星、酷安、应用宝、豌豆荚、TapTap、应用汇、F-Droid、IzzyOnDroid），提供签名兼容性校验、Split APK 与 `.apks` / `.xapk` / `.apkm` 安装、更新源优先级排序（可恢复默认顺序）、固定来源、跳过版本、排除应用与批量操作（全部更新、取消下载、批量忽略，均支持撤销），并可随时查看各商店的检查状态与失败原因。已安装列表支持「用户应用 / 系统应用 / 后台组件」筛选与多种排序，应用详情浮层支持一键跳转本机系统商店；新装在六大主流国产机型默认开启并启用本机商店，其他品牌默认关闭；F-Droid 在中文环境默认使用清华镜像，非中文环境默认使用官方源。
+- **仓库 README 原生阅读**：仓库详情页新增「README」页签，原生渲染图片、表格、代码块与折叠块并跟随深浅色及动态取色，支持页内多语言/子文档切换、文档内 Release 与安装包链接直接走应用内下载，以及本地缓存与离线查看。
+- **自定义 AI 翻译（自带密钥）**：替代旧版内置免费翻译，可在设置中配置 OpenAI 兼容接口（内置 DeepSeek、通义千问、智谱 GLM 及自定义 HTTPS 地址），密钥端侧加密保存且不随备份导出；支持一键翻译仓库简介、更新日志、提交记录与长篇 README（支持分段流式显示、随时停止与译文缓存）。
+- **发现榜单与随机推荐**：在首页顶栏添加入口内新增「Android / 飙升 / 新秀」三类 GitHub 热门榜单（前 20 项）与分类内「换一批」随机推荐，自动过滤已订阅仓库并支持缓存兜底。
+- **外观与导航**：换用全新钴蓝色系与新版自适应桌面图标（默认浅色，可切换深色或跟随系统）；主界面采用底部导航栏，平板与折叠屏宽屏自动切换为侧边栏（订阅 / 商店 / 设置，关闭商店总开关时自动收起商店栏）；Android 12 及以上支持可选「动态取色（跟随壁纸）」，Android 13 及以上支持可选「液态玻璃」效果（覆盖导航栏、顶栏、页签、浮层、确认框、下拉菜单、搜索框与提示条，可在「设置 → 外观」关闭，低版本自动使用实底）。
+- **快捷操作与设置**：
   - 首页支持多关键词空格分词搜索，长按仓库卡片可唤起快捷操作浮层（置顶 / 删除）；未关联本机应用的仓库支持追踪不含 APK 的普通 Release 更新，首页与详情页展示当前分支信息。
   - 包名、应用名、版本号、更新日志、仓库名与 Commit SHA 等高频信息支持长按复制。
-  - 设置页新增「恢复默认设置」（保留订阅与密钥，支持撤销）、「开源许可」（含第三方开源库版本与致谢）、「常见问题」，以及合并后的「版本与更新」入口（支持在线查看当前版本更新日志与手动检测测试版；后台自动检查与自动下载保持仅限正式版），并展示构建号便于区分测试构建。
+  - 设置页新增「恢复默认设置」（保留订阅与密钥，支持撤销）、「开源许可」（含第三方开源库版本与致谢）、「常见问题」，以及合并后的「版本与更新」入口（支持在线查看当前版本更新日志与手动检测测试版；后台自动检查与自动下载仅限正式版），界面同步展示构建号以便区分不同构建。
 
 ### 优化
 
-- **界面组件与交互细节**：统一全应用卡片、弹层、输入框、下拉菜单、分段页签与 2×2 点阵加载指示；弹层打开、拖动列表、切换页签和页面时自动收起键盘并清除输入焦点；统一首页与详情页未读标识（新版本为钴蓝实心圆点、新提交为空心描边环）、两行对齐版本对比与状态胶囊；改进长列表回顶曲线、首次使用空态引导、缺权限直达设置、错误横幅原地重试与令牌/导入全局浮层。
-- **后台调度与性能**：后台同步与自更新下载改用系统原生调度（默认同步频率调整为每 12 小时），将冷启动磁盘读写与调度操作移出主线程；优化已安装应用排序缓存与安装包体积。
-- **更新与缓存管理**：自身更新在未配置令牌且触发 GitHub 限流时，自动回退公开 `releases.atom` 源继续检查更新；「流量下载提醒」合并至主设置，统一覆盖商店与 GitHub 下载；「清理缓存」拆分为已下载安装包与其他缓存（榜单、README、译文、商店索引与临时文件）。
-- **多语言、宽屏与无障碍**：全面润色中英文界面文案与单复数表达，完善大字体缩放、RTL 布局、折叠屏/平板宽屏侧栏适配及 TalkBack 朗读标签。
+- **界面与交互**：统一卡片、弹层、输入框、下拉菜单、分段页签与加载指示样式；打开弹层、拖动列表、切换页签或页面时自动收起键盘并清除焦点；统一首页与详情页未读标识（新版本实心圆点、新提交空心圆环）、两行对齐版本对比与状态胶囊；改进长列表回顶曲线、首次使用引导、缺权限直达系统设置、错误横幅原地重试，以及令牌配置与订阅导入的原地唤起体验。
+- **后台与性能**：后台同步与自更新下载改用系统原生调度（默认同步频率调整为每 12 小时），将冷启动的磁盘读写与调度操作移出主线程；优化已安装应用排序与安装包体积。
+- **更新与缓存**：自身更新在未配置令牌且触发 GitHub 限流时，自动回退公开 `releases.atom` 源继续检查更新；「流量下载提醒」合并至主设置，统一覆盖商店与 GitHub 下载；「清理缓存」拆分为已下载安装包与其他缓存（榜单、README、译文、商店索引与临时文件）。
+- **多语言、宽屏与无障碍**：润色中英文界面文案与单复数表达，改善大字体缩放、RTL 布局、折叠屏/平板宽屏适配及 TalkBack 朗读标签。
 
 ### 修复
 
-- **安装、下载与后台稳定性**：修复第三方安装器装完直接打开或回桌面时安装包未自动清理的问题（含 `.apks` / `.xapk` / `.apkm`）；修复「跟随系统」桌面图标在后台切深浅色后部分系统直接杀进程回首页的问题；修复磁盘写满（`ENOSPC`）被误报为网络错误、下载/取消/安装状态竞态卡死，以及手动下载测试版后可能被后台自动安装的问题。
-- **应用商店兼容与校验**：修复小米、三星、OPPO、应用汇（含网关跳转升级 HTTPS）等商店协议与解析边界问题，改进 F-Droid / IzzyOnDroid 同版本多 ABI 优选（64 位优先），补齐安装包签名校验与装包后签名指纹即时同步。
-- **详情、翻译与界面问题**：修复动态取色/液态玻璃开关切换后静默回退、商店更新浮层内下载进度冻结、预览模式刷新期间切分支卡死、README 切换吸顶跳回顶部与翻译中途切页签无法继续、翻译重复分块漏译与部分失败无错误提示、Markdown 图片未限制非 HTTP(S) 协议、返回手势跨页串扰，以及划删后快速撤销偶发卡片隐形的问题。
+- 修复第三方安装器装完直接打开或回桌面时安装包未自动清理的问题（含 `.apks` / `.xapk` / `.apkm`）。
+- 修复「跟随系统」桌面图标在后台切换系统深浅色后，部分系统直接杀进程并回到首页的问题。
+- 修复存储空间不足导致下载失败时被误报为网络错误的问题。
+- 修复部分场景下返回手势跨页串扰、划删后快速撤销偶发卡片隐形、预览模式刷新期间切分支卡死，以及手动下载测试版后可能被后台自动安装的问题。
 
 ### English summary
 
-- **Installed App Updates (13 Stores)**: Added local app update tracking across 13 app stores (Xiaomi, Huawei, Honor, OPPO, vivo, Samsung, CoolApk, Tencent, Wandoujia, TapTap, Appchina, F-Droid, and IzzyOnDroid) with signature compatibility checks, Split APK / `.apks` / `.xapk` / `.apkm` installs, source priority ordering (with reset to default), source pinning, version skipping, per-app exclusions, batch actions with undo, Installed tab filters/sorting, and one-tap jump to the device's OEM store. Enabled by default with the native OEM store on major Chinese OEM devices (off on other brands); F-Droid defaults to TUNA on Chinese locales and Official otherwise.
-- **Native README Reader**: Added a README tab on repository detail pages with native Markdown rendering (images, tables, code blocks, collapsible details, and light/dark/dynamic theme sync), in-app multi-language/sub-document switching, in-app handling for release and package links, and local caching with offline fallback.
-- **BYOK AI Translation**: Added Settings support for OpenAI-compatible endpoints (built-in DeepSeek, Qwen, Zhipu GLM, and custom HTTPS URLs) with Android KeyStore encryption excluded from backups, plus one-tap streaming translation and caching for repo descriptions, release notes, commits, and READMEs.
-- **Discover Rankings & Random Picks**: Added Android, Rising, and New GitHub top-20 rankings with local-pool shuffle inside the Home top-bar Add entry, filtering out subscribed repos with cached offline fallback.
-- **Mineral Cobalt Design & Optional Liquid Glass**: Introduced the Mineral Cobalt palette, updated adaptive launcher icons (defaulting to light, with dark and follow-system options), and a 3-tab bottom bar / wide-screen navigation rail (Repos / Stores / Settings). Android 13+ adds an optional Liquid Glass effect across bars, tabs, sheets, dialogs, dropdowns, search fields, and toasts (toggleable under Settings → Appearance; solid fallback on Android 12 and below).
-- **Navigation, Shortcuts & Settings**: Added multi-keyword home search, card long-press action sheets (pin/delete), Release tracking for repos without APK assets, current branch indicators, global long-press copy, Restore Default Settings (with undo), Open-Source Licenses with resolved versions, FAQ, a unified Version & Updates sheet (online changelog and manual pre-release checks, while background auto-updates stay stable-only), and commit-based build numbers.
-- **Performance, Polish & Fixes**: Migrated background sync and update downloads to native system scheduling (defaulting to every 12 hours), moved startup I/O off the main thread, added anonymous `releases.atom` fallback on GitHub rate limits, unified metered-download prompts and split cache cleanup, and fixed third-party installer APK cleanup, background theme-change kills, download/install state races, store protocol & HTTPS redirect edge cases, toggle revert on dispose, frozen sheet download progress, sticky scroll jumps, partial translation resumption, Markdown image scheme filtering, and back-gesture handling.
+- **Installed App Updates (13 Stores)**: Added local app update tracking across 13 app stores (Xiaomi, Huawei, Honor, OPPO, vivo, Samsung, CoolApk, Tencent, Wandoujia, TapTap, Appchina, F-Droid, and IzzyOnDroid) with signature checks, Split APK and `.apks` / `.xapk` / `.apkm` installs, source priority ordering (with reset to default), source pinning, version skipping, per-app exclusions, batch actions with undo, per-store check status & failure summaries, Installed tab filters/sorting, and one-tap jump to the device's OEM store. Enabled by default with the native OEM store on major Chinese OEM devices (off on other brands); F-Droid defaults to TUNA on Chinese locales and Official otherwise.
+- **Native README Reader**: Added a README tab on repository detail pages with native Markdown rendering (images, tables, code blocks, collapsible sections, and light/dark/dynamic theme sync), in-app multi-language/sub-document switching, in-app handling for release and package links, and local caching for offline viewing.
+- **Custom AI Translation (BYOK)**: Replaced the previous built-in free translation channels with configurable OpenAI-compatible endpoints (built-in DeepSeek, Qwen, Zhipu GLM, and custom HTTPS URLs) using on-device encrypted key storage excluded from backups, supporting one-tap streaming translation and caching for repo descriptions, release notes, commits, and READMEs.
+- **Discover Rankings & Random Picks**: Added Android, Rising, and New GitHub top-20 rankings with local-pool shuffle inside the Home top-bar Add entry, excluding subscribed repos with cached fallback.
+- **Visual System, Dynamic Color & Optional Liquid Glass**: Introduced a new cobalt-blue visual system, updated adaptive launcher icons (defaulting to light, with dark and follow-system options), and a bottom navigation bar that switches to a side rail on tablets and foldables (Repos / Stores / Settings). Android 12+ adds optional Dynamic Color (wallpaper-based), and Android 13+ adds an optional Liquid Glass effect across bars, tabs, sheets, dialogs, dropdowns, search fields, and toasts (toggleable under Settings → Appearance; solid surfaces on older versions).
+- **Shortcuts, Settings & Polish**: Added multi-keyword home search, card long-press action sheets (pin/delete), Release tracking for repos without APK assets, current branch indicators, global long-press copy, Restore Default Settings (with undo), Open-Source Licenses with resolved versions, FAQ, a unified Version & Updates sheet (online changelog and manual pre-release checks, while background auto-updates remain stable-only), and build numbers. Migrated background sync and update downloads to native system scheduling (defaulting to every 12 hours), moved startup I/O off the main thread, added anonymous `releases.atom` fallback on GitHub rate limits, and unified metered-download prompts and split cache cleanup.
+- **Fixes**: Fixed automatic APK cleanup after third-party installs (including `.apks` / `.xapk` / `.apkm`), background theme-change kills with the follow-system launcher icon, storage-full downloads misreported as network errors, cross-screen back-gesture interference, fast swipe-delete undo visibility, preview branch-switch refresh deadlocks, and background auto-install of manually downloaded pre-releases.
 
 ## [0.8.0] - 2026-11-28
 
