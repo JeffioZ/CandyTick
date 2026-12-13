@@ -315,7 +315,7 @@ internal fun LazyItemScope.HistoryFooter(
                 )
                 HistoryFooterState.Changed -> top.yukonga.miuix.kmp.basic.Text(
                     text = stringResource(R.string.detail_history_changed),
-                    modifier = Modifier.padding(top = 24.dp, start = 16.dp, end = 16.dp),
+                    modifier = Modifier.padding(top = 14.dp, start = 16.dp, end = 16.dp),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     style = MiuixTheme.textStyles.footnote2,
                     color = MiuixTheme.colorScheme.onSurfaceContainerVariant,

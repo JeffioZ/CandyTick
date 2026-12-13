@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.LocalDarkTheme
 import io.candy.tick.ui.theme.LocalGlassEffectEnabled
+import io.candy.tick.ui.theme.SegmentedTabTheme
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.blur.Backdrop
@@ -45,43 +46,44 @@ internal fun StoreTabs(
         }
     }
 
-    if (LocalGlassEffectEnabled.current && backdrop != null) {
-        GlassSegmentedTabRow(
-            tabs = labels,
-            selectedIndex = selected.ordinal,
-            onSelect = { idx ->
-                tabs.getOrNull(idx)?.let { target ->
-                    if (target != selected) onSelect(target)
-                }
-            },
-            backdrop = backdrop,
-            modifier = modifier.fillMaxWidth(),
-            surfaceAlpha = 1f,
-            shadow = null,
-            height = 42.dp,
-            trackColor = trackColor,
-            selectedContentColor = scheme.onSurface,
-            contentColor = scheme.onBackgroundVariant,
-        )
-        return
+    SegmentedTabTheme {
+        if (LocalGlassEffectEnabled.current && backdrop != null) {
+            GlassSegmentedTabRow(
+                tabs = labels,
+                selectedIndex = selected.ordinal,
+                onSelect = { idx ->
+                    tabs.getOrNull(idx)?.let { target ->
+                        if (target != selected) onSelect(target)
+                    }
+                },
+                backdrop = backdrop,
+                modifier = modifier.fillMaxWidth(),
+                surfaceAlpha = 1f,
+                shadow = null,
+                height = 42.dp,
+                trackColor = trackColor,
+                selectedContentColor = scheme.onSurface,
+                contentColor = scheme.onBackgroundVariant,
+            )
+        } else {
+            TabRowWithContour(
+                tabs = labels,
+                selectedTabIndex = selected.ordinal,
+                onTabSelected = { idx ->
+                    tabs.getOrNull(idx)?.let { target ->
+                        if (target != selected) onSelect(target)
+                    }
+                },
+                modifier = modifier,
+                height = 48.dp,
+                cornerRadius = CandyRadius.Compact,
+                colors = TabRowDefaults.tabRowColors(
+                    backgroundColor = trackColor,
+                    contentColor = scheme.onBackgroundVariant,
+                    selectedBackgroundColor = thumbColor,
+                    selectedContentColor = scheme.onSurface,
+                ),
+            )
+        }
     }
-
-    TabRowWithContour(
-        tabs = labels,
-        selectedTabIndex = selected.ordinal,
-        onTabSelected = { idx ->
-            tabs.getOrNull(idx)?.let { target ->
-                if (target != selected) onSelect(target)
-            }
-        },
-        modifier = modifier,
-        height = 48.dp,
-        cornerRadius = CandyRadius.Compact,
-        colors = TabRowDefaults.tabRowColors(
-            backgroundColor = trackColor,
-            contentColor = scheme.onBackgroundVariant,
-            selectedBackgroundColor = thumbColor,
-            selectedContentColor = scheme.onSurface,
-        ),
-    )
 }

@@ -945,7 +945,17 @@ fun DetailScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    io.candy.tick.ui.common.LoadingDots(size = 18.dp)
+                    androidx.compose.foundation.layout.Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        io.candy.tick.ui.common.LoadingDots(size = 18.dp, contentDescription = null)
+                        top.yukonga.miuix.kmp.basic.Text(
+                            text = stringResource(R.string.loading),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = scheme.onBackgroundVariant,
+                        )
+                    }
                 }
             }
             return@Scaffold
@@ -997,7 +1007,7 @@ fun DetailScreen(
                                 .scrollEndHaptic()
                                 .candyScrollBar(
                                     state = detailListState,
-                                    trackPadding = PaddingValues(top = topPad + stickyFeatherOffset, bottom = 32.dp + bottomPad),
+                                    trackPadding = PaddingValues(top = topPad + stickyFeatherOffset, bottom = 24.dp + bottomPad),
                                 )
                                 .topEdgeFeather(
                                     progress = { topFeatherProgress(detailListState) },
@@ -1005,7 +1015,7 @@ fun DetailScreen(
                                     topOffset = topPad + stickyFeatherOffset,
                                 ),
                             // 列表延伸至屏顶（y=0），通过 topPad 让位给 GlassTopAppBar，滚动时头卡与内容自然穿过顶栏渐进模糊带
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPad, bottom = 32.dp + bottomPad),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPad, bottom = 24.dp + bottomPad),
                             verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
                 item {

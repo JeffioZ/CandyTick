@@ -38,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -306,14 +307,15 @@ fun TopBarIconButton(
     content: @Composable () -> Unit,
 ) {
     if (LocalGlassEffectEnabled.current) {
-        val a11yModifier = if (!contentDescription.isNullOrEmpty()) {
-            modifier.semantics { this.contentDescription = contentDescription }
-        } else {
-            modifier
-        }
+        val a11yModifier = modifier
+            .semantics {
+                if (!contentDescription.isNullOrEmpty()) this.contentDescription = contentDescription
+                if (!enabled) disabled()
+            }
+            .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.38f })
         GlassIconButton(
             onClick = { if (enabled) onClick() },
-            surfaceAlpha = if (enabled) 1f else 0.45f,
+            surfaceAlpha = 1f,
             modifier = a11yModifier,
             content = content,
         )

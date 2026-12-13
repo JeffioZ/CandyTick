@@ -83,6 +83,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.focus.FocusRequester
@@ -135,7 +136,9 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.SinkFeedback
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.pressable
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
@@ -1425,6 +1428,8 @@ private fun StoreSummaryActionPill(
     ) {
         Box(
             modifier = Modifier
+                .then(if (motion && enabled) Modifier.pressable(pressSrc, SinkFeedback()) else Modifier)
+                .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.38f })
                 .heightIn(min = 34.dp)
                 .clip(CircleShape)
                 .background(animatedBg, CircleShape)

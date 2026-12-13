@@ -886,6 +886,7 @@ fun SettingsScreen(
                         style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
                         color = footerColor,
                         maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 }
             }

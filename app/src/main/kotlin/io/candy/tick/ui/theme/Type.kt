@@ -1,10 +1,13 @@
 package io.candy.tick.ui.theme
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.TextStyles
 import top.yukonga.miuix.kmp.theme.defaultTextStyles
 
@@ -151,3 +154,20 @@ val MonoCodeBlockStyle = TextStyle(
     lineHeight = 20.sp,
     fontWeight = FontWeight.Normal,
 )
+
+/**
+ * 分段页签局部排版覆写：Miuix 原生页签用 `body2`（未选中）与 `subtitle`（选中）；
+ * 本项目全局 `subtitle` 为 13sp 分组标题，局部覆写为与 `body2` 同字号（14sp SemiBold）消除选中缩字。
+ */
+@Composable
+internal fun SegmentedTabTheme(content: @Composable () -> Unit) {
+    val baseStyles = MiuixTheme.textStyles
+    val tabTextStyles = remember(baseStyles) {
+        baseStyles.copy(subtitle = baseStyles.body2.copy(fontWeight = FontWeight.SemiBold))
+    }
+    MiuixTheme(
+        colors = MiuixTheme.colorScheme,
+        textStyles = tabTextStyles,
+        content = content,
+    )
+}

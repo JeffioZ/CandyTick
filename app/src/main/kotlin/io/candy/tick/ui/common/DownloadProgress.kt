@@ -199,6 +199,12 @@ internal fun DownloadProgress(
                     colors = barColors,
                     modifier = Modifier.fillMaxWidth(),
                 )
+            } else if (!motion) {
+                LinearProgressIndicator(
+                    progress = { 0f },
+                    colors = barColors,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             } else {
                 LinearProgressIndicator(
                     progress = null,

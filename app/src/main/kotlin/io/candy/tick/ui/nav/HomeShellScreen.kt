@@ -356,7 +356,7 @@ private fun GlassBottomNavigationBar(
         )
     }
     // onSizeChanged 置于 padding(bottom = 10.dp) 之前：上报高度 = 胶囊本体 + 下方 10dp 浮空，
-    // 使列表底部的 FooterText 与胶囊顶边保持 32dp/32dp 严格上下对称
+    // 使列表底部的 FooterText 与胶囊顶边保持 24dp/24dp 严格上下对称
     Box(
         modifier = modifier
             .fillMaxWidth()

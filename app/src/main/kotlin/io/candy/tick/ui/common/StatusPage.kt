@@ -298,7 +298,7 @@ fun FooterText(@PluralsRes countLabel: Int, count: Int, modifier: Modifier = Mod
         contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 24.dp),
+            .padding(top = 14.dp),
     ) {
         Text(
             text = pluralStringResource(countLabel, count, count),

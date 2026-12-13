@@ -88,6 +88,7 @@ import io.candy.tick.ui.theme.CandySpacing
 import io.candy.tick.ui.theme.MonoTokenStyle
 import kotlinx.coroutines.launch
 import io.candy.tick.ui.theme.LocalGlassEffectEnabled
+import io.candy.tick.ui.theme.SegmentedTabTheme
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
@@ -596,49 +597,50 @@ internal fun DiscoverHeaderBar(
         )
     }
 
-    if (LocalGlassEffectEnabled.current && backdrop != null) {
-        GlassSegmentedTabRow(
-            tabs = labels,
-            selectedIndex = selected.ordinal,
-            onSelect = { idx ->
-                tabs.getOrNull(idx)?.let { target ->
-                    if (target != selected) onSelectCategory(target)
-                }
-            },
-            backdrop = backdrop,
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(horizontal = CandySpacing.ScreenHorizontal),
-            surfaceAlpha = 1f,
-            shadow = null,
-            height = 42.dp,
-            trackColor = trackColor,
-            selectedContentColor = scheme.onSurface,
-            contentColor = scheme.onBackgroundVariant,
-        )
-        return
+    SegmentedTabTheme {
+        if (LocalGlassEffectEnabled.current && backdrop != null) {
+            GlassSegmentedTabRow(
+                tabs = labels,
+                selectedIndex = selected.ordinal,
+                onSelect = { idx ->
+                    tabs.getOrNull(idx)?.let { target ->
+                        if (target != selected) onSelectCategory(target)
+                    }
+                },
+                backdrop = backdrop,
+                modifier = modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = CandySpacing.ScreenHorizontal),
+                surfaceAlpha = 1f,
+                shadow = null,
+                height = 42.dp,
+                trackColor = trackColor,
+                selectedContentColor = scheme.onSurface,
+                contentColor = scheme.onBackgroundVariant,
+            )
+        } else {
+            TabRowWithContour(
+                tabs = labels,
+                selectedTabIndex = selected.ordinal,
+                onTabSelected = { idx ->
+                    tabs.getOrNull(idx)?.let { target ->
+                        if (target != selected) onSelectCategory(target)
+                    }
+                },
+                modifier = modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = CandySpacing.ScreenHorizontal),
+                height = 48.dp,
+                cornerRadius = CandyRadius.Compact,
+                colors = TabRowDefaults.tabRowColors(
+                    backgroundColor = trackColor,
+                    contentColor = scheme.onBackgroundVariant,
+                    selectedBackgroundColor = thumbColor,
+                    selectedContentColor = scheme.onSurface,
+                ),
+            )
+        }
     }
-
-    TabRowWithContour(
-        tabs = labels,
-        selectedTabIndex = selected.ordinal,
-        onTabSelected = { idx ->
-            tabs.getOrNull(idx)?.let { target ->
-                if (target != selected) onSelectCategory(target)
-            }
-        },
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = CandySpacing.ScreenHorizontal),
-        height = 48.dp,
-        cornerRadius = CandyRadius.Compact,
-        colors = TabRowDefaults.tabRowColors(
-            backgroundColor = trackColor,
-            contentColor = scheme.onBackgroundVariant,
-            selectedBackgroundColor = thumbColor,
-            selectedContentColor = scheme.onSurface,
-        ),
-    )
 }
 
 @Composable

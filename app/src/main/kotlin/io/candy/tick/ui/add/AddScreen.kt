@@ -463,7 +463,7 @@ private fun SearchContent(
                         .scrollEndHaptic()
                             .candyScrollBar(
                                 state = phase.scroll,
-                                trackPadding = PaddingValues(top = extraTopPadding + 2.dp, bottom = 32.dp + extraBottomPadding),
+                                trackPadding = PaddingValues(top = extraTopPadding + 2.dp, bottom = 24.dp + extraBottomPadding),
                             )
                             .topEdgeFeather(
                                 progress = { topFeatherProgress(phase.scroll) },
@@ -474,7 +474,7 @@ private fun SearchContent(
                             start = CandySpacing.ScreenHorizontal,
                             end = CandySpacing.ScreenHorizontal,
                             top = extraTopPadding + 2.dp,
-                            bottom = 32.dp + extraBottomPadding,
+                            bottom = 24.dp + extraBottomPadding,
                         ),
                         verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
                     ) {

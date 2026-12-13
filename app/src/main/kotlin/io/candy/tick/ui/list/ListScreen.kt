@@ -815,7 +815,7 @@ fun ListScreen(
                                 .scrollEndHaptic()
                                 .candyScrollBar(
                                     state = listState,
-                                    trackPadding = PaddingValues(top = listTopPad, bottom = 32.dp + bottomPad + extraBottomPadding),
+                                    trackPadding = PaddingValues(top = listTopPad, bottom = 24.dp + bottomPad + extraBottomPadding),
                                 )
                                 .layoutBounds(readViewport.bounds),
                             contentPadding = PaddingValues(
@@ -824,7 +824,7 @@ fun ListScreen(
                                 // 4 + spacedBy(10) = 14：第 0 项为常驻横幅槽（隐藏时 0dp），
                                 // 无横幅时与首张卡片总顶隙保持 14dp，横幅出入场零瞬跳
                                 top = listTopPad,
-                                bottom = 32.dp + bottomPad + extraBottomPadding,
+                                bottom = 24.dp + bottomPad + extraBottomPadding,
                             ),
                             verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
                         ) {
@@ -912,9 +912,8 @@ fun ListScreen(
                             }
                             }
                         }
-                        // 列表末尾标记：始终渲染、紧跟最后一张卡（用户定案——不做按屏判定，
-                        // 颜色在 FooterText 内整体弱化以降噪）。FooterText 自带顶部留白 24：8 间距 + 24
-                        // = 32，与底部 contentPadding 32 上下对称（原版节奏）
+                        // 列表末尾标记：始终渲染、紧跟最后一张卡（颜色在 FooterText 内整体弱化以降噪）。
+                        // CardGap(10) + FooterText.top(14) = 24，与底部 contentPadding(24) 上下严格对称
                         item(key = HOME_LIST_FOOTER_KEY) {
                             io.candy.tick.ui.common.FooterText(
                                 countLabel = R.plurals.footer_repositories,

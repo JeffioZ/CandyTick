@@ -308,6 +308,11 @@ private fun StoreScanProgressBar(
                 progress = { ratio.value },
                 modifier = Modifier.fillMaxWidth().height(2.dp),
             )
+        } else if (!motion) {
+            LinearProgressIndicator(
+                progress = { 0f },
+                modifier = Modifier.fillMaxWidth().height(2.dp),
+            )
         } else {
             LinearProgressIndicator(
                 progress = null,
