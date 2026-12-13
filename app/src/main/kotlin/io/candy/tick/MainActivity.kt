@@ -99,6 +99,13 @@ class MainActivity : ComponentActivity() {
             }
             val duration = 200L
             val interpolator = android.view.animation.DecelerateInterpolator()
+            var removed = false
+            fun removeOnce() {
+                if (!removed) {
+                    removed = true
+                    provider.remove()
+                }
+            }
             runCatching { provider.iconView }.getOrNull()?.animate()
                 ?.scaleX(1.04f)
                 ?.scaleY(1.04f)
@@ -109,7 +116,10 @@ class MainActivity : ComponentActivity() {
                 .alpha(0f)
                 .setDuration(duration)
                 .setInterpolator(interpolator)
-                .withEndAction { provider.remove() }
+                .setListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) = removeOnce()
+                    override fun onAnimationCancel(animation: android.animation.Animator) = removeOnce()
+                })
                 .start()
         }
         // 仅真冷启动消费 extra：旋转/后台回收重建会带着原 intent 重走 onCreate，

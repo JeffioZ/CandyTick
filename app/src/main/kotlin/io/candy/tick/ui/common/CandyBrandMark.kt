@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -25,27 +26,41 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.cos
 import kotlin.math.sin
 
-// 极简节拍环（瓷白轻羽 + 亮钴清芯）色板，与 ic_launcher_{bg,fg}_{light,dark}.xml 严格对齐
-private val IconBgLightTop = Color(0xFFFFFFFF)
-private val IconBgLightBottom = Color(0xFFF6F8FB)
-private val IconRingLightTop = Color(0xFF2B60E0)
-private val IconRingLightBottom = Color(0xFF2151C9)
-private val IconCoreLightTop = Color(0xFF4A84FC)
-private val IconCoreLightBottom = Color(0xFF2B62E3)
-private val IconDotLightTop = Color(0xFF336AE8)
-private val IconDotLightBottom = Color(0xFF2558D4)
+// V3-B 海蓝宝石（浅色） + Dark-2 炭墨极夜（深色）+ 同源霜白琉璃前景，与 ic_launcher_{bg,fg}_{light,dark}.xml 严格对齐
+private val IconBgLightStops = arrayOf(
+    0.0f to Color(0xFF4585FF),
+    0.52f to Color(0xFF295EE0),
+    1.0f to Color(0xFF1C44BA),
+)
+private val IconSkyLight = Color(0x70A5CCFF)
+private val IconCyanLight = Color(0x5738BDF8)
 
-private val IconBgDarkTop = Color(0xFF1A2130)
-private val IconBgDarkBottom = Color(0xFF0E131D)
-private val IconGlowDark = Color(0x0F6B96FF)
-private val IconRingDarkTop = Color(0xFF709BFF)
-private val IconRingDarkBottom = Color(0xFF5B88F6)
-private val IconCoreDarkTop = Color(0xFFC4DAFF)
-private val IconCoreDarkBottom = Color(0xFF98BCFF)
-private val IconDotDarkTop = Color(0xFF80A8FF)
-private val IconDotDarkBottom = Color(0xFF6591FC)
+private val IconBgDarkStops = arrayOf(
+    0.0f to Color(0xFF222836),
+    0.55f to Color(0xFF151922),
+    1.0f to Color(0xFF0D1017),
+)
+private val IconSkyDark = Color(0x2660A5FA)
+private val IconCyanDark = Color(0x1A38BDF8)
+
+private val IconRingStops = arrayOf(
+    0.0f to Color(0xFFFFFFFF),
+    0.68f to Color(0xFFF2F7FF),
+    1.0f to Color(0xFFDCEBFF),
+)
+private val IconCoreStops = arrayOf(
+    0.0f to Color(0xFFFFFFFF),
+    0.52f to Color(0xFFE4F3FF),
+    1.0f to Color(0xFF9BC9FF),
+)
+private val IconDotStops = arrayOf(
+    0.0f to Color(0xFFF7FCFF),
+    0.48f to Color(0xFFC9E9FF),
+    1.0f to Color(0xFF85C5FA),
+)
 
 private data class ShadowLayer(
+    val offsetY: Float,
     val strokeWidth: Float,
     val coreRadius: Float,
     val dotRadius: Float,
@@ -53,18 +68,15 @@ private data class ShadowLayer(
 )
 
 private val LightShadowLayers = listOf(
-    ShadowLayer(12.0f, 12.2f, 6.4f, Color(0x032558D4)),
-    ShadowLayer(10.2f, 11.2f, 5.7f, Color(0x042558D4)),
-    ShadowLayer(8.6f, 10.3f, 5.0f, Color(0x052558D4)),
-    ShadowLayer(7.2f, 9.5f, 4.4f, Color(0x061F4BB8)),
-    ShadowLayer(6.0f, 8.9f, 4.0f, Color(0x051A3E99)),
+    ShadowLayer(2.8f, 6.6f, 7.7f, 3.8f, Color(0x14102A7A)),
+    ShadowLayer(1.9f, 5.8f, 7.3f, 3.5f, Color(0x1A102A7A)),
+    ShadowLayer(1.2f, 5.2f, 7.0f, 3.3f, Color(0x12102A7A)),
 )
 
 private val DarkShadowLayers = listOf(
-    ShadowLayer(11.2f, 11.6f, 6.0f, Color(0x08050811)),
-    ShadowLayer(9.4f, 10.6f, 5.3f, Color(0x0A050811)),
-    ShadowLayer(7.8f, 9.8f, 4.7f, Color(0x0D04070F)),
-    ShadowLayer(6.4f, 9.1f, 4.2f, Color(0x0E03050C)),
+    ShadowLayer(2.8f, 6.6f, 7.7f, 3.8f, Color(0x2402050D)),
+    ShadowLayer(1.9f, 5.8f, 7.3f, 3.5f, Color(0x2E02050D)),
+    ShadowLayer(1.2f, 5.2f, 7.0f, 3.3f, Color(0x1F02050D)),
 )
 
 /**
@@ -110,27 +122,43 @@ fun CandyAppIconBadge(
         val strokeCorner = (cornerRadius.toPx() - halfStroke).coerceAtLeast(0f)
 
         fun drawTile(dark: Boolean) {
+            val unit = this@Canvas.size.minDimension / 72f
+            fun pt(x108: Float, y108: Float): Offset = Offset(
+                x = center.x + (x108 - 54f) * unit,
+                y = center.y + (y108 - 54f) * unit,
+            )
+
             drawRect(
-                brush = Brush.verticalGradient(
-                    colors = if (dark) listOf(IconBgDarkTop, IconBgDarkBottom) else listOf(IconBgLightTop, IconBgLightBottom),
+                brush = Brush.linearGradient(
+                    colorStops = if (dark) IconBgDarkStops else IconBgLightStops,
+                    start = pt(22f, 14f),
+                    end = pt(88f, 96f),
                 ),
             )
-            if (dark) {
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(IconGlowDark, IconGlowDark.copy(alpha = 0f)),
-                        center = Offset(this@Canvas.size.width * 0.5f, this@Canvas.size.height * 0.5f),
-                        radius = this@Canvas.size.minDimension * (34f / 72f),
-                    ),
-                )
-            }
+            val skyColor = if (dark) IconSkyDark else IconSkyLight
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(skyColor, skyColor.copy(alpha = 0f)),
+                    center = pt(34f, 24f),
+                    radius = (if (dark) 54f else 58f) * unit,
+                ),
+            )
+            val cyanColor = if (dark) IconCyanDark else IconCyanLight
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(cyanColor, cyanColor.copy(alpha = 0f)),
+                    center = pt(84f, 86f),
+                    radius = (if (dark) 40f else 42f) * unit,
+                ),
+            )
+
             drawCadenceAdaptiveViewport(dark = dark)
-            // 按图标块自身明暗绘制内缩描边，避免浅色主题预览深色图标时出现发白内环，同时双拼由 clipPath 自然分色
+
             val tileBorder = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
             drawRoundRect(
                 color = tileBorder,
                 topLeft = Offset(halfStroke, halfStroke),
-                size = androidx.compose.ui.geometry.Size(
+                size = Size(
                     (this@Canvas.size.width - strokePx).coerceAtLeast(0f),
                     (this@Canvas.size.height - strokePx).coerceAtLeast(0f),
                 ),
@@ -163,24 +191,24 @@ fun CandyAppIconBadge(
 }
 
 private fun DrawScope.drawCadenceAdaptiveViewport(dark: Boolean) {
-    // 108dp 画布居中 72dp 可视视口映射到当前 Canvas
+    // 108dp 画布居中 72dp 可视视口映射到当前 Canvas（P1 黄金比例 + S1 洁净下投影）
     val unit = size.minDimension / 72f
-    val ringRadius = 21.5f * unit
-    val strokeWidth = 5.6f * unit
-    val coreRadius = 8.6f * unit
-    val tickRadius = 3.8f * unit
+    val ringRadius = 18.2f * unit
+    val strokeWidth = 5.2f * unit
+    val coreRadius = 7.0f * unit
+    val tickRadius = 3.3f * unit
     val rad = Math.toRadians(-45.0)
     val dotCenter = Offset(
         x = center.x + (ringRadius * cos(rad)).toFloat(),
         y = center.y + (ringRadius * sin(rad)).toFloat(),
     )
 
-    // 超轻羽化微浮投影（Y +1.8dp）
-    val shadowOffsetY = 1.8f * unit
-    val shadowCenter = Offset(center.x, center.y + shadowOffsetY)
-    val shadowDotCenter = Offset(dotCenter.x, dotCenter.y + shadowOffsetY)
+    // S1 三层洁净下投影（仅向正下方偏移，顶部零脏边）
     val shadowLayers = if (dark) DarkShadowLayers else LightShadowLayers
     for (layer in shadowLayers) {
+        val dy = layer.offsetY * unit
+        val shadowCenter = Offset(center.x, center.y + dy)
+        val shadowDotCenter = Offset(dotCenter.x, dotCenter.y + dy)
         drawArc(
             color = layer.color,
             startAngle = -8f,
@@ -203,21 +231,10 @@ private fun DrawScope.drawCadenceAdaptiveViewport(dark: Boolean) {
     }
 
     val ringBrush = Brush.verticalGradient(
-        colors = if (dark) listOf(IconRingDarkTop, IconRingDarkBottom) else listOf(IconRingLightTop, IconRingLightBottom),
+        colorStops = IconRingStops,
         startY = center.y - 24f * unit,
         endY = center.y + 24f * unit,
     )
-    val coreBrush = Brush.verticalGradient(
-        colors = if (dark) listOf(IconCoreDarkTop, IconCoreDarkBottom) else listOf(IconCoreLightTop, IconCoreLightBottom),
-        startY = center.y - coreRadius,
-        endY = center.y + coreRadius,
-    )
-    val dotBrush = Brush.verticalGradient(
-        colors = if (dark) listOf(IconDotDarkTop, IconDotDarkBottom) else listOf(IconDotLightTop, IconDotLightBottom),
-        startY = dotCenter.y - tickRadius,
-        endY = dotCenter.y + tickRadius,
-    )
-
     drawArc(
         brush = ringBrush,
         startAngle = -8f,
@@ -227,15 +244,53 @@ private fun DrawScope.drawCadenceAdaptiveViewport(dark: Boolean) {
         size = Size(ringRadius * 2f, ringRadius * 2f),
         style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
     )
+
+    // 环顶缘克制瓷面高光弧
+    drawArc(
+        color = Color.White.copy(alpha = if (dark) 0.55f else 0.70f),
+        startAngle = 211f,
+        sweepAngle = 67f,
+        useCenter = false,
+        topLeft = Offset(center.x - ringRadius, center.y - ringRadius),
+        size = Size(ringRadius * 2f, ringRadius * 2f),
+        style = Stroke(width = 1.05f * unit, cap = StrokeCap.Round),
+    )
+
+    // 中心冰透琉璃核
+    val coreHighlightCenter = Offset(center.x - 2.5f * unit, center.y - 2.9f * unit)
     drawCircle(
-        brush = coreBrush,
+        brush = Brush.radialGradient(
+            colorStops = IconCoreStops,
+            center = coreHighlightCenter,
+            radius = 9.0f * unit,
+        ),
         radius = coreRadius,
         center = center,
     )
+    val specCenter = Offset(center.x - 2.3f * unit, center.y - 2.6f * unit)
+    rotate(degrees = -30f, pivot = specCenter) {
+        drawOval(
+            color = Color.White.copy(alpha = 0.76f),
+            topLeft = Offset(specCenter.x - 1.7f * unit, specCenter.y - 1.05f * unit),
+            size = Size(3.4f * unit, 2.1f * unit),
+        )
+    }
+
+    // 1:30 冰白蓝韵节拍点
+    val dotHighlightCenter = Offset(dotCenter.x - 1.07f * unit, dotCenter.y - 1.23f * unit)
     drawCircle(
-        brush = dotBrush,
+        brush = Brush.radialGradient(
+            colorStops = IconDotStops,
+            center = dotHighlightCenter,
+            radius = 4.5f * unit,
+        ),
         radius = tickRadius,
         center = dotCenter,
+    )
+    drawCircle(
+        color = Color.White.copy(alpha = 0.45f),
+        radius = 0.82f * unit,
+        center = Offset(dotCenter.x - 0.97f * unit, dotCenter.y - 1.03f * unit),
     )
 }
 

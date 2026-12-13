@@ -59,11 +59,11 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 
 | 类别 | Token 名称 | 浅色模式 (Light) | 深色模式 (Dark) | 对比度要求 / 用途 |
 | :--- | :--- | :--- | :--- | :--- |
-| **主色** | `Primary` | `#2558D4` | `#6B96FF` | 主按钮底色、关键进度条、主图标强调（浅色配白字 ≥ 6.2:1；深色配深墨字 `#0B152E` ≥ 6.8:1） |
+| **主色** | `Primary` | `#295EE0` | `#6FA0FF` | 主按钮底色、关键进度条、主图标强调（浅色配白字 `5.57:1`；深色配深墨字 `#0B152E` `7.02:1`，与 V3-B 海蓝宝石标识同源） |
 | | `OnPrimary` | `#FFFFFF` | `#0B152E` | 主色按钮/徽章上的前景文字与图标 |
-| | `PrimaryVariant` | `#1D47B0` | `#87AAFF` | 文本链接、文本按钮、选中态文字、焦点高亮（在 L0/L1 上 ≥ 4.5:1） |
-| | `PrimaryContainer` | `#E8EFFD` | `#1C2A4A` | 轻主色胶囊、当前选中的轻量标签、置顶标记底 |
-| | `OnPrimaryContainer` | `#1A3E99` | `#C7DAFF` | `PrimaryContainer` 上的文字与图标 |
+| | `PrimaryVariant` | `#1E4EC7` | `#87AAFF` | 文本链接、文本按钮、选中态文字、焦点高亮（在 L0/L1 上 ≥ 4.5:1） |
+| | `PrimaryContainer` | `#E8F0FE` | `#1C2A4A` | 轻主色胶囊、当前选中的轻量标签、置顶标记底 |
+| | `OnPrimaryContainer` | `#193E9E` | `#C7DAFF` | `PrimaryContainer` 上的文字与图标 |
 | **文字** | `TextPrimary` | `#111622` | `#EEF1F6` | 标题、正文主内容（在 L1 上 ≥ 13:1） |
 | | `TextSecondary` | `#4E586B` | `#A4AEBF` | 副标题、摘要、说明文本（在 L1 上 ≥ 6.5:1） |
 | | `TextTertiary` | `#616D82` | `#8993A6` | 时间戳、次级元数据、占位提示（全表面常规小字 ≥ 4.5:1） |
@@ -74,7 +74,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 | **语义色** | `Success` / `Container` | `#137A55` / `#E5F5EE` | `#4DD19D` / `#142F25` | 已安装最新、下载完成、签名通过、同步成功（深色活跃徽章柔和调优：底 `#172B26`、字 `#63D1A7`、圆点 `#4DD19D`） |
 | | `Warning` / `Container` | `#965405` / `#FDF3E3` | `#F0B44C` / `#332713` | 限流提醒、预发布版本（Pre-release）、缓存过期降级、移动网络确认（深色偶有徽章：底 `#2D2518`、字 `#E8B55B`） |
 | | `Error` / `Container` | `#C42B37` / `#FCEBEC` | `#F57680` / `#3B1B20` | 请求失败、签名冲突、删除警示、错误反馈胶囊（深色停更徽章：底 `#331D22`、字 `#F59BA2`） |
-| | `Info` / `Container` | `#1D5FA7` / `#E7F1FC` | `#69B2FF` / `#172B42` | 有新版本/新动态提示、系统信息说明；`BranchChip` 统一为无描边等高软胶囊（非默认分支取 `primaryContainer` + `onPrimaryContainer`） |
+| | `Info` / `Container` | `#0E74A8` / `#E6F4FC` | `#58C4F6` / `#132A3C` | 有新版本/新动态提示、系统信息说明（海蓝青色相与 `Primary` 区分，呼应 V3-B 标识青碧折光）；`BranchChip` 统一为无描边等高软胶囊（非默认分支取 `primaryContainer` + `onPrimaryContainer`） |
 
 ### 2.4 多态与动态取色规则（ThemeMode & Dynamic Color）
 1. **主题模式：** 保留 `ThemeMode` 三档切换（`SYSTEM` 跟随系统、`LIGHT` 浅色、`DARK` 深色）。
@@ -123,7 +123,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 > - `LabelStrongStyle`：`13sp` / 行高 `18sp` / `FontWeight.Medium`，用于版本对比、筛选芯片与次级强调标签；多态 Tab / 芯片 / 底栏选中态保持恒定 `Medium` 字重（靠实底容器与高对比前景色区分，消除切换横向位移）。
 > - `SectionLabelStyle`：`13sp` / 行高 `18sp` / `FontWeight.SemiBold` / 字距 `+0.1sp`，用于 Release 折叠头与内联强调操作。
 > - `BadgeNumericStyle`：`12sp` / 行高 `16sp` / `FontWeight.SemiBold` / 字距 `+0.1sp` / `tnum` / 光学居中，用于底栏计数角标、Release 徽章与安装包计数。
-> - `MonoTokenStyle`：`12sp` / 行高 `16sp` / `FontFamily.Monospace` / `FontWeight.Medium` / `tnum` / 光学居中，用于 `v1.2.3`、短 SHA `a1b2c3d`、子文档路径 `docs/README.md`、错误码 `HTTP 403`。
+> - `MonoTokenStyle`：`12sp` / 行高 `16sp` / `FontFamily.Monospace` / `FontWeight.Medium` / `tnum` / 光学居中，用于 `v1.2.3`、短 SHA `a1b2c3d`、子文档路径、错误码 `HTTP 403`。
 > - `MonoCodeBlockStyle`：`13sp` / 行高 `20sp` / `FontFamily.Monospace`，用于 Release Notes 代码块与英文提交原文（Commit 中文译文自动切换至无衬线 `body2`）。
 
 ### 3.2 数字防跳动规范（Tabular Numerals）
@@ -207,13 +207,13 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 - **Android Adaptive Icon 规格：**
   - 画布固定 `108×108dp`（`viewportWidth="108"`, `viewportHeight="108"`）。
   - 系统裁剪视口 `72×72dp`；**核心图形严格控制在居中 `66dp` 直径安全圆内**（半径 `≤ 33dp`，距画布边 `≥ 21dp`），确保在圆形、方圆（Squircle）、圆角矩形、水滴等所有 OEM 桌面遮罩下均无裁切。
-  - **三层完整配置：** `<background>`（浅色瓷白轻羽 `#FFFFFF → #F6F8FB` 去灰雾；深色炭墨 `#1A2130 → #0E131D` + 局部 6% `r=34` 钴蓝微托光）、`<foreground>`（亮钴清芯微渐变前景 + `Y +1.8dp` 超轻羽化微浮投影：浅色 5 层同色系峰值 ~8.3%、深色 4 层深墨接触影峰值 ~16.5%）、`<monochrome>`（纯白剪影用于 Android 13+ 桌面主题图标），并配套 `mipmap-mdpi` 至 `mipmap-xxxhdpi` 超采样兼容位图（`mipmap-xxxhdpi` 提升至 `384×384` 并覆盖浅/深三套，减轻高分屏主题引擎兜底采样发糊）。
-- **三档可切换桌面图标兼容：** 保留 `AndroidManifest.xml` 中 `LauncherSystem`（跟随系统深浅）、`LauncherLight`（浅色瓷白底 + 亮钴清芯）、`LauncherDark`（深色炭墨底 + 冰蓝清芯）三个 `activity-alias` 入口。
+  - **三层完整配置：** `<background>`（浅色海蓝宝石釉底 `#4585FF → #295EE0 → #1C44BA` 配左上天光与右下青碧折光；深色炭墨极夜 `#222836 → #151922 → #0D1017` 配克制蓝调天光与青碧微折光，去外环避免 OEM 方圆贴边）、`<foreground>`（P1 黄金比例 `r=18.2 / sw=5.2 / core=7.0 / dot=3.3` 的深浅同源霜白浮雕刻度环 + 冰透琉璃核 + 冰白蓝韵 1:30 节拍点 + S1 三层洁净下投影）、`<monochrome>`（同比例纯白剪影用于 Android 13+ 桌面主题图标），并配套 `mipmap-mdpi` 至 `mipmap-xxxhdpi` 4× 超采样抗锯齿兼容位图（`mipmap-xxxhdpi` 为 `384×384` 并覆盖浅/深三套）。
+- **三档可切换桌面图标兼容：** 保留 `AndroidManifest.xml` 中 `LauncherLight`（默认启用，海蓝宝石浅色满底）、`LauncherDark`（炭墨极夜深色满底）、`LauncherSystem`（跟随系统深浅）三个 `activity-alias` 入口。
 
 ### 6.2 启动屏衔接（SplashScreen）
 - 依托 `androidx.core:core-splashscreen:1.2.0`（`Theme.CandyTick.Splash`）。
 - `windowSplashScreenBackground` 严格等于对应模式的 **L0 `Background`**（浅色 `#F4F6F9`、深色 `#0F1115`），与首帧 Compose 首页底色完全一致，避免冷启动闪白或底色跳变。
-- `windowSplashScreenAnimatedIcon` 使用独立静态实色矢量 `@drawable/ic_splash_logo`（浅/深色分套，与桌面图标前景同源带轻羽微浮投影，避免与系统启动缩放产生动效冲突）。
+- `windowSplashScreenAnimatedIcon` 使用独立静态纯平无影矢量 `@drawable/ic_splash_logo`（浅/深色分套，严格对齐 P1 黄金比例，在 L0 画布上锐利无脏边，避免与系统启动缩放产生动效冲突）。
 - 退场动画：真冷启动执行 `200ms` 整屏同步平滑淡出 + 图标微呼吸缩放（`1.0 → 1.04`，`DecelerateInterpolator`）；后台被杀冷重建（`savedInstanceState != null`）与低动效模式下直接 `provider.remove()` 零延迟直达，并安全判空 `iconView` 兼容 OEM 空开屏场景。
 
 ### 6.3 Edge-to-Edge 安全边距与软键盘避让（Insets）

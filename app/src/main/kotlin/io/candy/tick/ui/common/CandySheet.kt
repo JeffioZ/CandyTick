@@ -197,7 +197,7 @@ internal fun SheetDestructiveAction(
 
 /**
  * 浮层内选中行底色：
- * - 浅色 L3（`#FFFFFF`）上 `primaryContainer`（`#E8EFFD`）明度与色相区分已足够鲜明；
+ * - 浅色 L3（`#FFFFFF`）上 `primaryContainer`（`#E8F0FE`）明度与色相区分已足够鲜明；
  * - 深色 L3（`#252A34`）上 `DarkPrimaryContainer`（`#1C2A4A`）明度几乎一致会融边，改用 `primary` 22% 叠亮抬出清晰层次（兼容 Monet）。
  */
 @Composable

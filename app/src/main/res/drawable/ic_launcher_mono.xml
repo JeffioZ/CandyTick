@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 13+ 桌面主题单色层（极简节拍环，略加粗补偿单色着色观感） -->
+<!-- Android 13+ 桌面主题单色层（对齐 P1 黄金比例，略加粗补偿单色着色观感） -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -8,16 +8,16 @@
 
     <path
         android:fillColor="#00000000"
-        android:pathData="M75.29,51.01 A21.5,21.5 0 1,1 56.99,32.71"
+        android:pathData="M72.02,51.47 A18.2,18.2 0 1,1 56.53,35.98"
         android:strokeColor="#FFFFFFFF"
         android:strokeLineCap="round"
-        android:strokeWidth="6.0" />
+        android:strokeWidth="5.6" />
 
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M54,54 m-8.8,0 a8.8,8.8 0 1,1 17.6,0 a8.8,8.8 0 1,1 -17.6,0" />
+        android:pathData="M54,54 m-7.2,0 a7.2,7.2 0 1,1 14.4,0 a7.2,7.2 0 1,1 -14.4,0" />
 
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M69.20,38.80 m-4.0,0 a4.0,4.0 0 1,1 8.0,0 a4.0,4.0 0 1,1 -8.0,0" />
+        android:pathData="M66.87,41.13 m-3.4,0 a3.4,3.4 0 1,1 6.8,0 a3.4,3.4 0 1,1 -6.8,0" />
 </vector>

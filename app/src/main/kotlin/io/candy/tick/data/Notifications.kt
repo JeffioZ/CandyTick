@@ -43,7 +43,7 @@ object Notifications {
     private const val EXTRA_SUMMARY_COUNT = "repo_summary_count"
     private const val EXTRA_SUMMARY_LINES = "repo_summary_lines"
     private const val SELF_UPDATE_ID = 4242 // 自更新就绪通知固定 id
-    private const val NOTIFICATION_ACCENT_COLOR = 0xFF2558D4.toInt() // Mineral Cobalt 品牌主色
+    private const val NOTIFICATION_ACCENT_COLOR = 0xFF295EE0.toInt() // Mineral Cobalt 品牌主色（与 V3-B 标识同源）
     private const val MAX_INBOX_LINES = 5
     private const val PREFS_NAME = "candytick_notifications"
     private const val KEY_PERM_PROMPTED = "perm_prompted"

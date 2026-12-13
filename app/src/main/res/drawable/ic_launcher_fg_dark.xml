@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 固定深色前景（亮钴清芯）：不受系统浅色覆盖 -->
+<!-- 固定深色前景（P1 黄金比例 + S1 洁净下投影 + 同源 V3-B 霜白琉璃主体） -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -7,66 +7,56 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 4层深墨轻羽接触影（Y +1.8dp，叠加峰值 ~16.5%） -->
-    <group android:translateY="1.8">
+    <!-- S1 三层洁净下投影（仅向正下方柔和偏移，顶部零脏边） -->
+    <group android:translateY="2.8">
         <path
             android:fillColor="#00000000"
-            android:pathData="M75.29,51.01 A21.5,21.5 0 1,1 56.99,32.71"
-            android:strokeColor="#08050811"
+            android:pathData="M72.02,51.47 A18.2,18.2 0 1,1 56.53,35.98"
+            android:strokeColor="#2402050D"
             android:strokeLineCap="round"
-            android:strokeWidth="11.2" />
+            android:strokeWidth="6.6" />
         <path
-            android:fillColor="#08050811"
-            android:pathData="M54,54 m-11.6,0 a11.6,11.6 0 1,1 23.2,0 a11.6,11.6 0 1,1 -23.2,0" />
+            android:fillColor="#2402050D"
+            android:pathData="M54,54 m-7.7,0 a7.7,7.7 0 1,1 15.4,0 a7.7,7.7 0 1,1 -15.4,0" />
         <path
-            android:fillColor="#08050811"
-            android:pathData="M69.20,38.80 m-6.0,0 a6.0,6.0 0 1,1 12.0,0 a6.0,6.0 0 1,1 -12.0,0" />
-
+            android:fillColor="#2402050D"
+            android:pathData="M66.87,41.13 m-3.8,0 a3.8,3.8 0 1,1 7.6,0 a3.8,3.8 0 1,1 -7.6,0" />
+    </group>
+    <group android:translateY="1.9">
         <path
             android:fillColor="#00000000"
-            android:pathData="M75.29,51.01 A21.5,21.5 0 1,1 56.99,32.71"
-            android:strokeColor="#0A050811"
+            android:pathData="M72.02,51.47 A18.2,18.2 0 1,1 56.53,35.98"
+            android:strokeColor="#2E02050D"
             android:strokeLineCap="round"
-            android:strokeWidth="9.4" />
+            android:strokeWidth="5.8" />
         <path
-            android:fillColor="#0A050811"
-            android:pathData="M54,54 m-10.6,0 a10.6,10.6 0 1,1 21.2,0 a10.6,10.6 0 1,1 -21.2,0" />
+            android:fillColor="#2E02050D"
+            android:pathData="M54,54 m-7.3,0 a7.3,7.3 0 1,1 14.6,0 a7.3,7.3 0 1,1 -14.6,0" />
         <path
-            android:fillColor="#0A050811"
-            android:pathData="M69.20,38.80 m-5.3,0 a5.3,5.3 0 1,1 10.6,0 a5.3,5.3 0 1,1 -10.6,0" />
-
+            android:fillColor="#2E02050D"
+            android:pathData="M66.87,41.13 m-3.5,0 a3.5,3.5 0 1,1 7.0,0 a3.5,3.5 0 1,1 -7.0,0" />
+    </group>
+    <group android:translateY="1.2">
         <path
             android:fillColor="#00000000"
-            android:pathData="M75.29,51.01 A21.5,21.5 0 1,1 56.99,32.71"
-            android:strokeColor="#0D04070F"
+            android:pathData="M72.02,51.47 A18.2,18.2 0 1,1 56.53,35.98"
+            android:strokeColor="#1F02050D"
             android:strokeLineCap="round"
-            android:strokeWidth="7.8" />
+            android:strokeWidth="5.2" />
         <path
-            android:fillColor="#0D04070F"
-            android:pathData="M54,54 m-9.8,0 a9.8,9.8 0 1,1 19.6,0 a9.8,9.8 0 1,1 -19.6,0" />
+            android:fillColor="#1F02050D"
+            android:pathData="M54,54 m-7.0,0 a7.0,7.0 0 1,1 14.0,0 a7.0,7.0 0 1,1 -14.0,0" />
         <path
-            android:fillColor="#0D04070F"
-            android:pathData="M69.20,38.80 m-4.7,0 a4.7,4.7 0 1,1 9.4,0 a4.7,4.7 0 1,1 -9.4,0" />
-
-        <path
-            android:fillColor="#00000000"
-            android:pathData="M75.29,51.01 A21.5,21.5 0 1,1 56.99,32.71"
-            android:strokeColor="#0E03050C"
-            android:strokeLineCap="round"
-            android:strokeWidth="6.4" />
-        <path
-            android:fillColor="#0E03050C"
-            android:pathData="M54,54 m-9.1,0 a9.1,9.1 0 1,1 18.2,0 a9.1,9.1 0 1,1 -18.2,0" />
-        <path
-            android:fillColor="#0E03050C"
-            android:pathData="M69.20,38.80 m-4.2,0 a4.2,4.2 0 1,1 8.4,0 a4.2,4.2 0 1,1 -8.4,0" />
+            android:fillColor="#1F02050D"
+            android:pathData="M66.87,41.13 m-3.3,0 a3.3,3.3 0 1,1 6.6,0 a3.3,3.3 0 1,1 -6.6,0" />
     </group>
 
+    <!-- 286° 霜白浮雕刻度环（与浅色同源） -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M75.29,51.01 A21.5,21.5 0 1,1 56.99,32.71"
+        android:pathData="M72.02,51.47 A18.2,18.2 0 1,1 56.53,35.98"
         android:strokeLineCap="round"
-        android:strokeWidth="5.6">
+        android:strokeWidth="5.2">
         <aapt:attr name="android:strokeColor">
             <gradient
                 android:endX="54"
@@ -74,37 +64,63 @@
                 android:startX="54"
                 android:startY="30"
                 android:type="linear">
-                <item android:color="#FF709BFF" android:offset="0" />
-                <item android:color="#FF5B88F6" android:offset="1" />
+                <item android:color="#FFFFFFFF" android:offset="0" />
+                <item android:color="#FFF2F7FF" android:offset="0.68" />
+                <item android:color="#FFDCEBFF" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <path android:pathData="M54,54 m-8.6,0 a8.6,8.6 0 1,1 17.2,0 a8.6,8.6 0 1,1 -17.2,0">
+    <!-- 环顶缘克制高光弧 -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M38.40,44.63 A18.2,18.2 0 0,1 56.53,35.98"
+        android:strokeColor="#8CFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.05" />
+
+    <!-- 中心冰透琉璃核（与浅色同源） -->
+    <path android:pathData="M54,54 m-7.0,0 a7.0,7.0 0 1,1 14.0,0 a7.0,7.0 0 1,1 -14.0,0">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:endX="54"
-                android:endY="62.6"
-                android:startX="54"
-                android:startY="45.4"
-                android:type="linear">
-                <item android:color="#FFC4DAFF" android:offset="0" />
-                <item android:color="#FF98BCFF" android:offset="1" />
+                android:centerX="51.5"
+                android:centerY="51.1"
+                android:gradientRadius="9.0"
+                android:type="radial">
+                <item android:color="#FFFFFFFF" android:offset="0" />
+                <item android:color="#FFE4F3FF" android:offset="0.52" />
+                <item android:color="#FF9BC9FF" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <path android:pathData="M69.20,38.80 m-3.8,0 a3.8,3.8 0 1,1 7.6,0 a3.8,3.8 0 1,1 -7.6,0">
+    <!-- 中心核左上柔和受光高光 -->
+    <group
+        android:pivotX="51.7"
+        android:pivotY="51.4"
+        android:rotation="-30">
+        <path
+            android:fillColor="#C2FFFFFF"
+            android:pathData="M50.0,51.4 a1.7,1.05 0 1,1 3.4,0 a1.7,1.05 0 1,1 -3.4,0" />
+    </group>
+
+    <!-- 1:30 冰白蓝韵节拍点（与浅色同源） -->
+    <path android:pathData="M66.87,41.13 m-3.3,0 a3.3,3.3 0 1,1 6.6,0 a3.3,3.3 0 1,1 -6.6,0">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:endX="69.2"
-                android:endY="42.6"
-                android:startX="69.2"
-                android:startY="35.0"
-                android:type="linear">
-                <item android:color="#FF80A8FF" android:offset="0" />
-                <item android:color="#FF6591FC" android:offset="1" />
+                android:centerX="65.8"
+                android:centerY="39.9"
+                android:gradientRadius="4.5"
+                android:type="radial">
+                <item android:color="#FFF7FCFF" android:offset="0" />
+                <item android:color="#FFC9E9FF" android:offset="0.48" />
+                <item android:color="#FF85C5FA" android:offset="1" />
             </gradient>
         </aapt:attr>
     </path>
+
+    <!-- 节拍点极克制微高光 -->
+    <path
+        android:fillColor="#73FFFFFF"
+        android:pathData="M65.90,40.10 m-0.82,0 a0.82,0.82 0 1,1 1.64,0 a0.82,0.82 0 1,1 -1.64,0" />
 </vector>
