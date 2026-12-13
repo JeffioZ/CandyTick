@@ -118,12 +118,26 @@ data class StorePreferences(
     val trackedPackages: Set<String> get() = excludedPackages + skippedVersions.keys + pinnedSources.keys
 }
 
-/** 按当前设备品牌生成默认的商店监控偏好（六大 OEM 启本机商店，其他品牌默认关闭）。 */
+/**
+ * 按系统语言选择默认 F-Droid 镜像（中文环境默认清华镜像，非中文默认官方源）。
+ * 优先读取系统级 Configuration 语系，避免应用内手动切语言后「恢复默认设置」误按临时应用语系落盘。
+ */
+fun defaultFdroidMirror(locale: java.util.Locale = systemDefaultLocale()): FdroidMirror =
+    if (locale.language.equals("zh", ignoreCase = true)) FdroidMirror.TUNA else FdroidMirror.OFFICIAL
+
+private fun systemDefaultLocale(): java.util.Locale =
+    runCatching { android.content.res.Resources.getSystem().configuration.locales.get(0) }
+        .getOrNull()
+        ?: java.util.Locale.getDefault()
+
+/** 按当前设备品牌与系统语言生成默认的商店监控偏好（六大 OEM 启本机商店，其他品牌默认关闭）。 */
 fun defaultStorePreferences(
     deviceOemStoreId: String? = io.candy.tick.data.store.StoreSystemAppPolicy.deviceOemStoreId(),
+    locale: java.util.Locale = systemDefaultLocale(),
 ): StorePreferences = StorePreferences(
     enabled = deviceOemStoreId != null,
     enabledStores = listOfNotNull(deviceOemStoreId),
+    fdroidMirror = defaultFdroidMirror(locale),
 )
 
 internal fun AppState.withStorePreferenceFor(
