@@ -148,7 +148,13 @@ class AppContainer(
     }
 
     init {
-        Notifications.ensureChannels(context.forAppLanguage(appStateStore.state.value.settings.language))
+        // 异步预建通知通道：避免在 Application.onCreate 主线程同步触发 NotificationManager Binder IPC，
+        // 且各发通知入口均会幂等调用 ensureChannels，后台任务场景亦无竞态。
+        appScope.launch(Dispatchers.IO) {
+            io.candy.tick.util.runQuietly {
+                Notifications.ensureChannels(context.forAppLanguage(appStateStore.state.value.settings.language))
+            }
+        }
     }
 
     val repoRepository: RepoRepository by lazy {

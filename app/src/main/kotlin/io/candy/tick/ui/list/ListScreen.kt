@@ -889,7 +889,7 @@ fun ListScreen(
                                 }
                             }
                         }
-                        items(displayItems, key = { it.repo.id }) { item ->
+                        items(displayItems, key = { it.repo.id }, contentType = { "repo" }) { item ->
                             key(listEpoch) {
                             SwipeToDelete(
                                 onDelete = { vm.remove(item) },
@@ -930,7 +930,7 @@ fun ListScreen(
                         }
                         // 列表末尾标记：始终渲染、紧跟最后一张卡（颜色在 FooterText 内整体弱化以降噪）。
                         // CardGap(10) + FooterText.top(14) = 24，与底部 contentPadding(24) 上下严格对称
-                        item(key = HOME_LIST_FOOTER_KEY) {
+                        item(key = HOME_LIST_FOOTER_KEY, contentType = "footer") {
                             io.candy.tick.ui.common.FooterText(
                                 countLabel = R.plurals.footer_repositories,
                                 count = displayItems.size,

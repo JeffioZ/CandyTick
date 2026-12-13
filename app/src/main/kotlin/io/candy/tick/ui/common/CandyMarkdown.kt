@@ -128,6 +128,7 @@ private val embeddedSvgImageTagRegex = Regex(
 )
 private val svgOpenTagRegex = Regex("""<svg\b([^>]*)>""", RegexOption.IGNORE_CASE)
 private val svgGeomAttrRegex = Regex("""\b(x|y|width|height)\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
+private val xmlDeclRegex = Regex("""<\?xml[^>]*\?>""", RegexOption.IGNORE_CASE)
 
 /**
  * AndroidSVG 不支持 `<image href="data:image/svg+xml;base64,..."/>`（Shields.io 的 `?logo=` 图标写法），
@@ -155,7 +156,7 @@ internal fun inlineEmbeddedSvgImages(svgText: String): String {
             append('>')
         }
         decoded.replaceRange(innerMatch.range, mergedOpen)
-            .replace(Regex("""<\?xml[^>]*\?>""", RegexOption.IGNORE_CASE), "")
+            .replace(xmlDeclRegex, "")
             .trim()
     }
 }
@@ -200,6 +201,11 @@ private fun getMarkdownImageLoader(context: android.content.Context): ImageLoade
                 add(InlineSvgLogoDecoderFactory)
                 // minSdk = 29，Android 原生 ImageDecoder 同时支持 GIF 与动态 WebP 播放
                 add(AnimatedImageDecoder.Factory())
+            }
+            .memoryCache {
+                coil3.memory.MemoryCache.Builder()
+                    .maxSizePercent(appContext, 0.15)
+                    .build()
             }
             .diskCache {
                 // 显式对齐 CacheManager 管理的 cache/image_cache 目录

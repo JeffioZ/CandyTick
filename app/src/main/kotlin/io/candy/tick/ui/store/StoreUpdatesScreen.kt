@@ -308,13 +308,27 @@ fun StoreUpdatesScreen(
         }
     }
     val activeLocale = androidx.compose.ui.platform.LocalLocale.current.platformLocale
+    val nameCollator = remember(activeLocale) {
+        java.text.Collator.getInstance(
+            if (activeLocale.language == "zh") java.util.Locale.CHINA else activeLocale,
+        ).apply { strength = java.text.Collator.PRIMARY }
+    }
+    // 预计算 CollationKey：将排序时的 O(N log N) 次中文拼音 Collator 计算降为 O(N)，
+    // 且在筛选、搜索输入、切换排序模式/方向时零重算。
+    val nameCollationKeys = remember(state.allInstalled, nameCollator) {
+        HashMap<String, java.text.CollationKey>(state.allInstalled.size).apply {
+            for (row in state.allInstalled) {
+                put(row.local.packageName, nameCollator.getCollationKey(row.local.displayName))
+            }
+        }
+    }
     val filteredAllInstalled = remember(
         state.allInstalled,
         installedFilter,
         query,
         state.installedSortMode,
         state.installedSortAscending,
-        activeLocale,
+        nameCollationKeys,
     ) {
         val scoped = when (installedFilter) {
             AllInstalledFilter.ALL -> state.allInstalled
@@ -326,11 +340,10 @@ fun StoreUpdatesScreen(
         val matched = if (term.isEmpty()) scoped
         else scoped.filter { it.local.displayName.contains(term, true) || it.local.packageName.contains(term, true) }
         val asc = state.installedSortAscending
-        val collator = java.text.Collator.getInstance(
-            if (activeLocale.language == "zh") java.util.Locale.CHINA else activeLocale,
-        ).apply { strength = java.text.Collator.PRIMARY }
         fun compareNames(a: StoreUpdateRowItem, b: StoreUpdateRowItem): Int {
-            val c = collator.compare(a.local.displayName, b.local.displayName)
+            val ka = nameCollationKeys[a.local.packageName]
+            val kb = nameCollationKeys[b.local.packageName]
+            val c = if (ka != null && kb != null) ka.compareTo(kb) else nameCollator.compare(a.local.displayName, b.local.displayName)
             return if (c != 0) c else a.local.packageName.compareTo(b.local.packageName)
         }
         fun comparePositiveMetric(aVal: Long, bVal: Long, a: StoreUpdateRowItem, b: StoreUpdateRowItem): Int {
@@ -715,7 +728,7 @@ fun StoreUpdatesScreen(
                                     ),
                             ) {
                                 if (pageTab == StoreFilterTab.UPDATABLE) {
-                                    item(key = "check_summary") {
+                                    item(key = "check_summary", contentType = "summary") {
                                         val semantic = LocalCandySemanticColors.current
                                         val summaryActionEntry: Pair<String, (@Composable (Boolean) -> Unit)?> = when {
                                             downloadingPackages.isNotEmpty() -> {
@@ -776,7 +789,7 @@ fun StoreUpdatesScreen(
                                 }
 
                                 if (pageTab == StoreFilterTab.SKIPPED && state.skipped.isNotEmpty()) {
-                                    item(key = "skipped_actions") {
+                                    item(key = "skipped_actions", contentType = "skipped_actions") {
                                         Row(
                                             modifier = tabJump.pageModifier(page)
                                                 .fillMaxWidth(),
@@ -811,7 +824,7 @@ fun StoreUpdatesScreen(
                                 }
 
                                 if (pageTab == StoreFilterTab.ALL_INSTALLED) {
-                                    item(key = "installed_filter") {
+                                    item(key = "installed_filter", contentType = "installed_filter") {
                                         Box(modifier = tabJump.pageModifier(page)) {
                                             val selectedFilterCount = when (installedFilter) {
                                                 AllInstalledFilter.ALL -> state.allInstalled.size
@@ -833,7 +846,7 @@ fun StoreUpdatesScreen(
 
                                 if (initialScanPending) {
                                     if (showInitialSkeleton) {
-                                        items(4, key = { "store_skeleton_${pageTab.name}_$it" }) { index ->
+                                        items(4, key = { "store_skeleton_${pageTab.name}_$it" }, contentType = { "store_skeleton" }) { index ->
                                             val skeletonMod = tabJump.pageModifier(page).then(
                                                 if (!motionEnabled) Modifier
                                                 else Modifier.animateItem(
@@ -853,7 +866,7 @@ fun StoreUpdatesScreen(
                                         }
                                     }
                                 } else if (pageItems.isEmpty() && (pageTab != StoreFilterTab.UPDATABLE || (state.lastCheckComplete == true && !appListPermissionDenied))) {
-                                    item(key = "empty_tab") {
+                                    item(key = "empty_tab", contentType = "empty") {
                                         val jumpMod = tabJump.pageModifier(page)
                                         val emptyMod = if (!motionEnabled) {
                                             jumpMod
@@ -946,6 +959,7 @@ fun StoreUpdatesScreen(
                                     items(
                                         pageItems,
                                         key = { it.local.packageName },
+                                        contentType = { "store_app" },
                                     ) { row ->
                                         val task = if (row.task is StoreTaskState.Downloading) {
                                             val taskFlow = remember(row.local.packageName, vm) {

@@ -39,12 +39,12 @@ class CandyTickApp : Application() {
     override fun onCreate() {
         super.onCreate()
         lastNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        // 全局崩溃日志：写入外部私有目录（Android/data/io.candy.tick/files/crash.log）
-        val crashDir = getExternalFilesDir(null) ?: filesDir
+        // 全局崩溃日志：惰性解析外部私有目录，避免冷启动主线程触发 getExternalFilesDir IPC/磁盘检查
+        val crashDirLazy = lazy(LazyThreadSafetyMode.PUBLICATION) { getExternalFilesDir(null) ?: filesDir }
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             runQuietly {
-                java.io.File(crashDir, "crash.log").writeText(
+                java.io.File(crashDirLazy.value, "crash.log").writeText(
                     buildString {
                         appendLine("Time: ${java.time.Instant.now()}")
                         appendLine("Thread: ${thread.name}")
@@ -61,10 +61,15 @@ class CandyTickApp : Application() {
             defaultHandler?.uncaughtException(thread, throwable)
         }
         container = AppContainer(this, isAppVisible = { visible.value }, isAppResumed = resumed)
-        // 上次进程退出原因（Android 11+）：Java 异常之外的原生崩溃 / 被系统杀掉不会进 crash.log，
-        // 这里把系统记录的退出原因落到 exit.log，便于无 adb 时排查「闪退但没有日志」
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            container.appScope.launch(Dispatchers.IO) { runQuietly { recordProcessExitReasons(crashDir) } }
+        // 后台预热崩溃日志目录（含 Android 10），避免真正崩溃/OOM 时才首次触发 getExternalFilesDir IPC；
+        // Android 11+ 同时把系统记录的最近进程退出原因落到 exit.log，便于无 adb 时排查「闪退但没有日志」
+        container.appScope.launch(Dispatchers.IO) {
+            runQuietly {
+                val crashDir = crashDirLazy.value
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                    recordProcessExitReasons(crashDir)
+                }
+            }
         }
         // 状态文件损坏重置：向用户明说，而不是表现为「订阅悄悄变空」
         container.appScope.launch {

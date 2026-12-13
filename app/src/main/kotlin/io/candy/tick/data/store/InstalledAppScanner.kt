@@ -43,6 +43,9 @@ object InstalledAppScanner {
             launcherLabels[pkg] = label
         }
 
+        val md5Digest = MessageDigest.getInstance("MD5")
+        val sha256Digest = MessageDigest.getInstance("SHA-256")
+
         if (!includeSystemApps) {
             val result = ArrayList<LocalInstalledApp>(launcherLabels.size)
             for ((pkg, activityLabel) in launcherLabels) {
@@ -64,7 +67,7 @@ object InstalledAppScanner {
                 val label = activityLabel.ifBlank {
                     appDisplayName(pkg, runCatching { appInfo?.loadLabel(pm) }.getOrNull()) ?: pkg
                 }
-                val sigs = extractPrimarySignatureHashes(pkgInfo.signingInfo)
+                val sigs = extractPrimarySignatureHashes(pkgInfo.signingInfo, md5Digest, sha256Digest)
                 result += LocalInstalledApp(
                     packageName = pkg,
                     displayName = label,
@@ -77,8 +80,8 @@ object InstalledAppScanner {
                     oppoLegacySignatureMd5 = sigs.oppoLegacyMd5,
                     splits = extractSplits(pkgInfo),
                     installedByXiaomiMarket = isInstalledByXiaomiMarket(pm, pkg),
-                    firstInstallTimeMs = pkgInfo.firstInstallTime.coerceAtLeast(0L),
-                    lastUpdateTimeMs = pkgInfo.lastUpdateTime.coerceAtLeast(0L),
+                    firstInstallTimeMs = sanitizePackageTimeMs(pkgInfo.firstInstallTime),
+                    lastUpdateTimeMs = sanitizePackageTimeMs(pkgInfo.lastUpdateTime),
                     apkSizeBytes = computeApkSizeBytes(appInfo),
                 )
             }
@@ -146,7 +149,7 @@ object InstalledAppScanner {
             val label = activityLabel?.takeIf { it.isNotBlank() }
                 ?: appDisplayName(pkg, runCatching { appInfo.loadLabel(pm) }.getOrNull())
                 ?: pkg
-            val sigs = extractPrimarySignatureHashes(pkgInfo.signingInfo)
+            val sigs = extractPrimarySignatureHashes(pkgInfo.signingInfo, md5Digest, sha256Digest)
             val item = LocalInstalledApp(
                 packageName = pkg,
                 displayName = label,
@@ -160,8 +163,8 @@ object InstalledAppScanner {
                 splits = extractSplits(pkgInfo),
                 installedByXiaomiMarket = isInstalledByXiaomiMarket(pm, pkg),
                 hasLauncher = hasLauncher,
-                firstInstallTimeMs = pkgInfo.firstInstallTime.coerceAtLeast(0L),
-                lastUpdateTimeMs = pkgInfo.lastUpdateTime.coerceAtLeast(0L),
+                firstInstallTimeMs = sanitizePackageTimeMs(pkgInfo.firstInstallTime),
+                lastUpdateTimeMs = sanitizePackageTimeMs(pkgInfo.lastUpdateTime),
                 apkSizeBytes = computeApkSizeBytes(appInfo),
             )
             if (hasLauncher) launcherList += item else headlessList += item
@@ -177,7 +180,11 @@ object InstalledAppScanner {
         val oppoLegacyMd5: String = "",
     )
 
-    private fun extractPrimarySignatureHashes(signingInfo: SigningInfo?): SignatureHashes {
+    private fun extractPrimarySignatureHashes(
+        signingInfo: SigningInfo?,
+        md5Digest: MessageDigest,
+        sha256Digest: MessageDigest,
+    ): SignatureHashes {
         if (signingInfo == null) return SignatureHashes()
         val bytes = if (signingInfo.hasMultipleSigners()) {
             signingInfo.apkContentsSigners?.firstOrNull()?.toByteArray()
@@ -185,19 +192,27 @@ object InstalledAppScanner {
             // signingCertificateHistory 按旧→新排列，取末项为当前生效签名证书
             signingInfo.signingCertificateHistory?.lastOrNull()?.toByteArray()
         } ?: return SignatureHashes()
-        val md5 = MessageDigest.getInstance("MD5").digest(bytes).toHexString()
-        val digest = MessageDigest.getInstance("SHA-256")
+        val md5 = md5Digest.digest(bytes).toHexString()
         val sha256 = if (signingInfo.hasMultipleSigners()) {
             signingInfo.apkContentsSigners.orEmpty()
-                .map { digest.digest(it.toByteArray()).toHexString() }
+                .map { sha256Digest.digest(it.toByteArray()).toHexString() }
                 .sorted().joinToString("+")
-        } else digest.digest(bytes).toHexString()
-        // OPPO UpgradeReqV2 field 7：先把证书 DER 字节转为大写十六进制串，再对字符串做 MD5 并输出大写 HEX
-        val derUpperHex = bytes.toHexString().uppercase()
-        val oppoLegacyMd5 = MessageDigest.getInstance("MD5")
-            .digest(derUpperHex.toByteArray(Charsets.UTF_8))
-            .toHexString().uppercase()
+        } else sha256Digest.digest(bytes).toHexString()
+        // OPPO UpgradeReqV2 field 7：先把证书 DER 字节转为大写十六进制 ASCII 字节，再做 MD5 并输出大写 HEX
+        val derUpperHexBytes = toUpperHexAsciiBytes(bytes)
+        val oppoLegacyMd5 = md5Digest.digest(derUpperHexBytes).toHexString(HexFormat.UpperCase)
         return SignatureHashes(md5 = md5, sha256 = sha256, oppoLegacyMd5 = oppoLegacyMd5)
+    }
+
+    private fun toUpperHexAsciiBytes(bytes: ByteArray): ByteArray {
+        val out = ByteArray(bytes.size * 2)
+        var j = 0
+        for (b in bytes) {
+            val v = b.toInt() and 0xFF
+            out[j++] = UPPER_HEX_ASCII[v ushr 4]
+            out[j++] = UPPER_HEX_ASCII[v and 0x0F]
+        }
+        return out
     }
 
     private fun extractSplits(pkgInfo: PackageInfo): String {
@@ -245,7 +260,13 @@ object InstalledAppScanner {
         return dir.contains("/overlay/") || dir.contains("/product/overlay")
     }
 
+    private fun sanitizePackageTimeMs(rawMs: Long): Long =
+        if (rawMs >= MIN_VALID_PACKAGE_TIME_MS) rawMs else 0L
+
+    // Android 预装/系统包常返回 Unix Epoch（1970 附近）或 AOSP 编译占位时间（2009-01-01），非真实安装/更新时间
+    private const val MIN_VALID_PACKAGE_TIME_MS = 1_262_304_000_000L // 2010-01-01T00:00:00Z
     // ApplicationInfo.FLAG_INSTALLED（@hide）：配合 MATCH_UNINSTALLED_PACKAGES 过滤已卸载残留，保留当前用户已装（含停用待用）组件
     private const val FLAG_INSTALLED_FOR_USER = 1 shl 23
     private val SYSTEM_PATH_PREFIXES = listOf("/system/", "/system_ext/", "/product/", "/vendor/", "/odm/", "/oem/")
+    private val UPPER_HEX_ASCII = "0123456789ABCDEF".toByteArray(Charsets.US_ASCII)
 }

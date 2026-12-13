@@ -47,6 +47,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 
+private val WHITESPACE_REGEX = Regex("\\s+")
+
 /** 同一轮同步可以跨页面继续工作，标题只在首次看到它的那次停留中播放。 */
 internal class HomeTitleSync {
     var interruptedRun by mutableStateOf<SyncStatus.Running?>(null)
@@ -237,7 +239,7 @@ class ListViewModel(
     }
 
     init {
-        viewModelScope.launch(Dispatchers.Default) {
+        viewModelScope.launch(Dispatchers.IO) {
             // 自动备注刷新：应用改名后标题跟随（自定义备注 autoNote=false 永不动）；
             // 旧数据无标记时，值恰等于当前应用名的收编为自动值
             repository.state.value.repos.forEach { tracked ->
@@ -329,7 +331,7 @@ class ListViewModel(
     private fun sortedItems(
         rows: OrderRows, query: String, errors: Map<Long, SourceError>,
     ): List<RepoListItem> {
-        val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val tokens = query.trim().split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
         fun RepoListItem.matchesPrimary(token: String): Boolean =
             "${repo.owner}/${repo.repo}".contains(token, ignoreCase = true) ||
                 repo.noteName?.contains(token, ignoreCase = true) == true ||
