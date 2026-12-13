@@ -22,7 +22,7 @@ CandyTick 是一款专注 Android 原生体验的**仓库版本追踪与多应�
 
 - **轻量本地优先：** 无需注册账号，订阅列表与状态存于本机，支持 JSON 备份导出/导入；敏感凭证（GitHub Token、自有翻译 API 密钥）仅通过本机加密存储且不参与导出。
 - **双轨更新能力：** 同时支持 GitHub 仓库（预留多托管源 `SourceProvider` 扩展）与 13 家 Android 应用商店的更新检查协议，自动比对版本与校验签名。
-- **专注阅读与效率：** 详情页保留硬件加速 WebView 以完整渲染复杂 README 文档，同时通过原生 Compose 列表提供高效的提交记录、发布说明与商店更新操作流。
+- **专注阅读与效率：** 详情页使用原生 Compose Markdown 渲染器呈现 README 与发布说明，同时通过原生 Compose 列表提供高效的提交记录与商店更新操作流。
 
 ## Operating Context
 
@@ -49,9 +49,9 @@ CandyTick 是一款专注 Android 原生体验的**仓库版本追踪与多应�
   - `StoreCatalog` 与 `StoreSource` 协议层（当前接入 13 家商店，支持持续增减商店源与优先级编排）。
   - 应用内中英文热切换（不 `recreate` Activity）、三档可切换桌面图标（跟随系统 `LauncherSystem` / 浅色 `LauncherLight` / 深色 `LauncherDark`）、自更新链路（`SelfUpdater` + `UpdateSheet`）。
 - **硬性技术约束：**
-  - 详情页 README Tab **必须保留硬件加速 `WebView`**（严禁切换软件渲染以防 OOM/白屏，也不替换为原生 Markdown 渲染库）。
-  - 统一停用实时渐进模糊与液态玻璃采样（`miuix-glass` / `miuix-blur` 的 `LayerBackdrop` 与 Chromium WebView 硬件合成层冲突会引发闪烁掉帧），全应用收敛至统一的实底表面体系。
-  - 技术栈：Kotlin + Jetpack Compose + Navigation 3 + `miuix-ui 0.9.5-rc05`（已移除 `miuix-glass`）+ `androidx.core:core-splashscreen`。
+  - 详情页 README 与更新日志采用原生 Compose Markdown 渲染器（`multiplatform-markdown-renderer` + Coil 3 图片/SVG/动图解码），不再依赖 `WebView`。
+  - 液态玻璃（`miuix-glass` / `miuix-blur`）为 API 33+ 可选视觉增强（设置 → 外观，默认开启），由 `isRuntimeShaderSupported()` 判定；关闭或 API 29–32 一律回退统一的实底表面体系。
+  - 技术栈：Kotlin + Jetpack Compose + `miuix-nav` + `miuix 0.9.5-rc06`（`miuix-ui` / `miuix-preference` / `miuix-nav` / `miuix-material` / `miuix-blur` / `miuix-glass`）+ `androidx.core:core-splashscreen`。
 - **核心工程约束（不可退化）：**
   - **保守版本比较原则：** 双方都能解析出数字基线才比较，否则返回「不可比」，绝不退化为字符串不等即报更新。
   - **多 APK 自动选择：** 仅识别 `.apk` / `.apks` / `.xapk` / `.apkm`，按文件名 ABI 别名表（`arm64-v8a`/`aarch64`、`armeabi-v7a`、`x86_64`、`universal`/`all`）自动预选并保留完整列表手选，不引入正则配置复杂度。
@@ -63,7 +63,7 @@ CandyTick 是一款专注 Android 原生体验的**仓库版本追踪与多应�
 
 - **应用名称：** CandyTick（支持中英文双语界面）。
 - **设计模式：** 主界面为 `Operate`（操作与信息扫描效率优先），详情文档/发布说明区为 `Read`（长文可读性与版式节奏优先）。
-- **视觉体系基线：** 已完成 Mineral Cobalt 实底视觉系统重构（配色、排版、实底层级、动效与品牌标识），具体规范以根目录 `DESIGN.md` 为唯一权威。
+- **视觉体系基线：** Mineral Cobalt 实底色阶体系，Android 13+ 支持可选液态玻璃增强（配色、排版、实底层级、动效与品牌标识规范以根目录 `DESIGN.md` 为唯一权威）。
 
 ## Accessibility & Inclusion
 

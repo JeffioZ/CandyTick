@@ -34,7 +34,7 @@
 
 ## 🏠 Home
 
-<p align="center"><sub>Subscribed repositories appear as cards that keep your reading position steady across refreshes, with five reversible sort modes.</sub></p>
+<p align="center"><sub>Home in light and dark modes — cards show each repository's activity status and recent updates while keeping your reading position steady across refreshes.</sub></p>
 
 <p align="center">
   <a href="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png"><img src="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Home screen in light mode showing subscribed repositories and their activity levels" width="42%"></a>
@@ -47,23 +47,23 @@
 | Capability | Details |
 | --- | --- |
 | 📬&nbsp;**Subscribe** | Paste a link, type a repository name, search by keyword, or browse trending & random picks — no GitHub account needed. |
-| 📜&nbsp;**Browse&nbsp;activity** | Read repository READMEs natively (with sub-document & anchor navigation), commits by branch, and release notes where `#123` links straight to the issue; optional AI translation using your own API key. |
-| 📲&nbsp;**Update&nbsp;apps** | Track updates via GitHub releases or multiple app stores (OEM, community, and F-Droid / IzzyOnDroid) with version comparison, signature verification, source priority, installed-app filtering and ignore lists, APK & split-bundle installs, and built-in self-updates. |
+| 📜&nbsp;**Browse&nbsp;activity** | Read repository READMEs (with sub-document & anchor navigation), commits by branch, and release notes where `#123` links straight to the issue; optional AI translation using your own API key. |
+| 📲&nbsp;**Update&nbsp;apps** | Check updates from GitHub Releases or multiple app stores (OEM, community, and F-Droid / IzzyOnDroid) with version comparison and signature checks. Supports custom source priority, app filtering and ignore lists, APK / split-bundle installs, and self-updates. |
 | 🔔&nbsp;**Notifications** | Background sync notifies you when new packages land and flags new releases or commits in-app, with an option to pause auto-sync on mobile data. |
 | 📌&nbsp;**Organize** | Pin favorites, multi-keyword search across names, notes, packages, and descriptions, sort five ways, and undo accidental deletions. |
 | 💾&nbsp;**Backup** | Save subscriptions to a local JSON file, copy to clipboard, or share; importing automatically skips duplicates. |
-| 🎨&nbsp;**Appearance** | Light, dark, or system theme, Android 12+ dynamic color, Android 13+ liquid glass effect (optional), switchable light / dark / system launcher icon, and English / Chinese UI. |
+| 🎨&nbsp;**Appearance** | Light, dark, or system theme, Android 12+ dynamic color, Android 13+ liquid glass effect (optional), switchable light / dark / system launcher icons, and English / Chinese UI. |
 
 ## 🔒 Privacy & Network
 
 - **Local storage & GitHub token:** CandyTick requires no account and stores your subscriptions locally on your phone. Anonymous GitHub API requests are limited to 60 per hour; adding a [GitHub token](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) in Settings typically raises that limit to 5,000 per hour. Tokens are encrypted locally and excluded from backups and exports.
 - **Installed app updates:** CandyTick reads your installed app list locally to match repositories and compare versions without collecting unrelated analytics. It sends the package names of checked apps to the online stores you enable, and some stores also receive details such as the installed version and phone model. For F-Droid and IzzyOnDroid, CandyTick downloads the catalog and compares versions on your phone.
-- **Page translation:** Off by default. Only after you configure your own OpenAI-compatible API key in Settings and turn translation on does CandyTick send text on the current page to your chosen endpoint. API keys are encrypted locally via AndroidKeyStore and excluded from backups and exports.
+- **Page translation:** Off by default. Only after you configure your own OpenAI-compatible API key in Settings and turn translation on does CandyTick send text on the current page to your chosen endpoint. API keys are encrypted locally and excluded from backups and exports.
 
 ## 🚀 Get Started
 
 1. Download the APK from [Releases](https://github.com/JeffioZ/CandyTick/releases/latest) and install it.
-2. Tap the **+** button in the top bar on Home (or the add button on the empty screen), then paste a GitHub repository URL (such as `JeffioZ/CandyTick`), enter a name, search by keyword, or browse Discover.
+2. Tap the **+** button in the top bar on Home (or the add button on the empty screen), then paste a GitHub repository URL, enter a name (such as `JeffioZ/CandyTick`), search by keyword, or browse Discover.
 3. Check the repository in the preview and tap **Add repository**.
 
 Want updates for a specific app? Add its GitHub repository — CandyTick links apps with matching names and lets you know when a new version lands. To check updates across all your installed apps, switch to the **Stores** tab at the bottom (or enable it under **Settings → Installed app updates** if hidden).

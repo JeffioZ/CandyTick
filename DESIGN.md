@@ -79,11 +79,11 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 ### 2.4 多态与动态取色规则（ThemeMode & Dynamic Color）
 1. **主题模式：** 保留 `ThemeMode` 三档切换（`SYSTEM` 跟随系统、`LIGHT` 浅色、`DARK` 深色）。
 2. **动态取色（Material You / Monet，Android 12+ 可选扩展）：**
-   - 直接依托 `miuix-ui 0.9.5-rc05` 原生提供的 `ThemeController` + `ColorSchemeMode`（`System` / `Light` / `Dark` / `MonetSystem` / `MonetLight` / `MonetDark`）与 `DynamicColors_androidKt` 能力，不手写脆弱的反射取色。
+   - 直接依托 `miuix-ui 0.9.5-rc06` 原生提供的 `ThemeController` + `ColorSchemeMode`（`System` / `Light` / `Dark` / `MonetSystem` / `MonetLight` / `MonetDark`）与 `DynamicColors_androidKt` 能力，不手写脆弱的反射取色。
    - **默认开启静态 Mineral Cobalt 色板**，当用户在设置中开启「动态取色（跟随壁纸）」且系统为 Android 12+ 时，切换至 `Monet*` 模式；Android 10–11 自动回退静态色板。
    - **动态取色约束：** 无论是否启用动态取色，**表面阶梯必须保持实底与低饱和度**，**四大语义色（Success / Warning / Error / Info）保持固定高辨识度不随壁纸漂移**，避免绿色壁纸下分不清成功与普通按钮、红色壁纸下分不清错误与主按钮。
 3. **53 槽全量映射：** 静态主题通过 `lightColorScheme(...)` / `darkColorScheme(...)` 全量覆盖 `miuix-ui` `Colors` 的全部 53 个槽位，严禁残留库默认蓝色。
-4. **WebView CSS 主题联动：** `ReadmeThemeColors` 直接由当前生效的 `MiuixTheme.colorScheme` 派生（正文取 `onSurface`、次字取 `onSurfaceVariantSummary`、链接取 `primaryVariant`、背景取 `surfaceContainer`、代码块底取 `surfaceContainerHigh`、边框取 `dividerLine`），确保浅/深色与动态取色切换时 README 与原生卡片无缝一致。
+4. **README 主题联动：** 原生 Compose Markdown 渲染器直接读取当前生效的 `MiuixTheme.colorScheme`（正文取 `onSurface`、次字取 `onSurfaceVariantSummary`、链接取 `primaryVariant`、背景取 `surfaceContainer`、代码块底取 `surfaceContainerHigh`、边框取 `dividerLine`），确保浅/深色与动态取色切换时 README 与原生卡片无缝一致。
 
 ### 2.5 状态栏、导航栏与窗口底色（Edge-to-Edge）
 - **窗口配置：** `enableEdgeToEdge()` + `WindowCompat.setDecorFitsSystemWindows(window, false)` + `window.isNavigationBarContrastEnforced = false`（消除三键导航栏灰色半透纱罩）。
@@ -97,10 +97,10 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 
 ## 3. 排版与字号字重（Typography）
 
-### 3.1 字体栈与 `miuix 0.9.5-rc05` `TextStyles` 映射
+### 3.1 字体栈与 `miuix 0.9.5-rc06` `TextStyles` 映射
 遵循 Android 原生阅读习惯，采用**系统无衬线字体**（英文 Roboto / 中文系统默认 Noto Sans CJK）作为界面主字体，**系统等宽字体（`FontFamily.Monospace`）**专用于技术标识符（版本号、Commit SHA、包名、文件路径、错误码）。
 
-通过 `MiuixTheme(colors = ..., textStyles = CandyTextStyles)` 统一覆写 `miuix-ui 0.9.5-rc05` 的 `TextStyles` 14 槽位，**禁止在业务页面随意硬编码零散字号**：
+通过 `MiuixTheme(colors = ..., textStyles = CandyTextStyles)` 统一覆写 `miuix-ui 0.9.5-rc06` 的 `TextStyles` 14 槽位，**禁止在业务页面随意硬编码零散字号**：
 
 | 语义角色 | `MiuixTheme.textStyles` 槽位 | 字号 (`sp`) | 行高 (`sp`) | 字重 (`FontWeight`) | 字距 (`sp`) | 使用场景 |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
@@ -158,7 +158,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 | **4. 空态 / 错误态 / 缓存降级** | 无订阅、搜索无结果、无 README、网络/API 限流错误、有缓存但后台同步失败 | **整页空/错态（`StatusPage`）：** 居中 48dp 低饱和圆底图标 + `title2` 标题 + `body2` 清晰原因（错误附带等宽短错误码）+ 1 个明确主按钮（如「添加仓库」「重试」）及可选次级文字动作（如「导入已有订阅」）。<br>**缓存降级态（`ErrorBanner`）：** 当本地已有缓存但本次刷新失败，顶部展示非阻塞 L2/Warning 实底提示条（含原因 + 重试），不覆盖下方可读内容 | 严禁出现无文案的纯空白页；错误提示必须给出可执行下一步（重试 / 配置 Token / 检查网络） |
 
 ### 4.3 瞬时反馈胶囊（`FeedbackHost`）
-- 位于根 `Scaffold` 之上，底部居中，统一最小高度 `48dp`（`heightIn(min = 48.dp)` 弹性适配大字体）、`14sp (body2)` 文案、`20dp` 状态图标、**纯实底 L3 表面 + `0.5dp` 极细描边 + 轻阴影**（浅色 `Black 6%` 阴影 + `outline`，深色 `Black 24%` 阴影 + `White 9%` 微亮边），彻底移除旧版 `drawBackdrop` 模糊。
+- 位于根 `Scaffold` 之上，底部居中，统一最小高度 `48dp`（`heightIn(min = 48.dp)` 弹性适配大字体）、`14sp (body2)` 文案、`20dp` 状态图标；API 33+ 开启液态玻璃时采样 `LocalRootBackdrop` 并叠半透明 tonal 底保障文字对比度，关闭玻璃或 API < 33 回退**实底 L3 表面 + `0.5dp` 极细描边 + 轻阴影**（浅色 `Black 11%` 阴影 + `outline`，深色 `Black 36%` 阴影 + `White 9%` 微亮边）。
 - 多行折行启用 `LineBreak.Heading` 并首帧收缩至实际最长行宽，消除右侧空白；错误码采用 `6dp` 圆角等宽紧凑技术标签，操作按钮（`6dp` 同心内边距、`48×48dp` 热区）与错误码标签均遵循 L3 浮层深浅呼应法则（深色以主色/错误色 20%–22% 叠亮预合成实底 + 轻细边，浅色走 `*Container` + 轻细边）。
 - 位置通过 `WindowInsets.navigationBars.add(64.dp).union(WindowInsets.ime)` 避让导航栏与软键盘（含 `24dp` 下缘柔影缓冲），首页底栏叠加 `32dp`、常规底部弹层叠加 `56dp`（主按钮下方含次级链接栏的 `UpdateSheet` 叠加 `84dp`、`StoreUpdateSheet` 叠加 `108dp`）。
 - 停留时长分档：普通短提示 `2.0s`、错误提示 `3.5s`、带操作按钮默认 `4.5s`（列表删除「撤销」`5.0s`），统一接入 `AccessibilityManager.calculateRecommendedTimeoutMillis`；进出场**只做原位淡入淡出（150ms 快显）+ 0.96→1.0 微缩放（220ms 落位），不做位移**，且在 `AnimatedVisibility` 内侧预留阴影外扩缓冲（左右/上 `16dp`、下 `24dp` 完整覆盖 `12dp` 模糊 + `4dp` 偏移尾羽）避免进出场直边裁切。
@@ -246,7 +246,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 | **浮层与弹窗** | `GlassBottomSheet`、`GlassDialog`（回退 `OverlayBottomSheet`）、`OverlayListPopup` | 业务浮层统一走 `CandyDialog`、短确认框统一走 `CandyConfirmDialog`，**禁止业务代码直接调用 `GlassBottomSheet` / `OverlayBottomSheet` / `OverlayDialog`**；全应用所有浮层（确认、提醒、排序/筛选、快捷操作、选择器、表单、更新详情与协议正文）统一收口到基于原生 `OverlayBottomSheet` 的 `CandyDialog`（贴底贴边、20dp 顶圆角；开玻璃时为玻璃面 + 半透明无描边 `SheetCard`，关玻璃时为 L3 实底 + 冷墨遮罩 + 原生无描边 `SheetCard`/`Card`；内容用 `BasicComponent`/`TextButton`，危险次级操作用 `SheetDestructiveAction`） |
 | **输入与设置生态** | 状态式 `TextField`（L2 `surfaceContainerHigh` 实底无描边）、`SwitchPreference`、`ArrowPreference`、`OverlayDropdownPreference`、`OverlaySpinnerPreference`、`RadioButtonPreference`、`CheckboxPreference` | 输入框统一走 `CandyTextField`：开玻璃时，页面浮动搜索框用 `GlassTextField` + `Modifier.glass`，浮层内输入框用仅带半透明填充的 `GlassTextField`。保留 `CandyTextField` 层的本地回声队列（防快打/拼音吞字）与最大长度/密码遮罩；设置项前置图标采用原生 `startAction`（20dp 线框图标 + 12dp 图文距），去掉自绘方形 `IconChip`；全应用设置单选（语言、深浅模式、桌面图标、同步频率、流量下载策略、F-Droid 镜像源）统一经 `CandyDropdownRow`：开玻璃时为 `GlassDropdownPreference`，否则为无图标 `OverlaySpinnerPreference` 原生下拉菜单 |
 | **导航与页签** | `NavigationBar` / `NavigationRail` + `Badge`、`TabRowWithContour` | 开玻璃时用 `GlassNavigationBar` / `GlassNavigationRail` 与 `GlassSegmentedTabRow`；以下为关玻璃的回退形态：`HomeShellScreen` 在 `<600dp` 用原生 `NavigationBar`、`≥600dp` 自动切换原生 `NavigationRail`（统一无底块、主色高亮、钴蓝 `Badge`、无矩形按压色块）；详情/商店/发现三处分段页签统一使用原生 `TabRowWithContour`（48dp 高 + L2/L1-L3 色阶），详情未读采用贴字右上肩原生 6dp `Badge()` |
-| **列表物理与反馈** | `overScrollVertical`、`scrollEndHaptic`、`Button`、`TextButton`、`IconButton(48dp)`、`PullToRefresh`、`LinearProgressIndicator`、`verticalScrollBar` | 长列表统一挂 `.overScrollVertical(isEnabled = { motionEnabled })` + `.scrollEndHaptic()`（详情页 README WebView 页签自动跳过过滚）；轻量加载保留自有 2×2 四点 `LoadingDots`；`FeedbackHost` 保留现有独立实现 |
+| **列表物理与反馈** | `overScrollVertical`、`scrollEndHaptic`、`Button`、`TextButton`、`IconButton(48dp)`、`PullToRefresh`、`LinearProgressIndicator`、`verticalScrollBar` | 长列表统一挂 `.overScrollVertical(isEnabled = { motionEnabled })` + `.scrollEndHaptic()`；轻量加载保留自有 2×2 四点 `LoadingDots`；`FeedbackHost` 保留现有独立实现 |
 | **依赖状态** | `miuix-ui`、`miuix-preference`、`miuix-nav`、`miuix-material`、`miuix-blur`、`miuix-glass` | `miuix-blur` 声明 minSdk 33，通过 `tools:overrideLibrary` 兼容应用 minSdk 29，运行时以 `isRuntimeShaderSupported()` 保护；已移除 `androidx.navigation3` |
 
 ---
@@ -255,6 +255,6 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 
 1. **主壳层与首页（`HomeShellScreen` / `ListScreen`）：** 底部导航栏（订阅 / 商店 / 设置；当商店总开关关闭时自动隐藏商店 Tab 收敛为两栏，重复点击当前 Tab 平滑滚回顶部）+ L0 顶栏（配 20dp 羽化，订阅页顶栏保留内容操作与右上角 `+` 添加/发现入口）+ 顶部紧凑商店更新聚合卡 + 订阅仓库卡片列表（L1 实底 + `0.5dp` 描边，支持多关键词 AND 搜索）。
 2. **添加与发现（`AddScreen`）：** 顶部高对比实底搜索输入条（含图标样式粘贴按钮）+ 清晰分隔的直达预览与热门发现卡片。
-3. **仓库详情与预览（`DetailScreen`）：** 顶栏 + 仓库信息头（48dp 头像与首页零跳动、`AppLinkRow` L2 轻胶囊）+ 实底分段 Tab（README / Releases / Commits）；README 卡与 `ReadmeWebView` 严格共享 L1 底色零接缝。
+3. **仓库详情与预览（`DetailScreen`）：** 顶栏 + 仓库信息头（48dp 头像与首页零跳动、`AppLinkRow` L2 轻胶囊）+ 分段 Tab（README / Releases / Commits）；原生 Markdown 渲染的 README 内容与 L1 卡片底色无缝一致。
 4. **多商店更新与设置（`StoreUpdatesScreen` / `StoreSettingsScreen`）：** 顶部总开关（六大 OEM 新装默认开启并启用本机厂商商店，其他品牌默认关闭）+ 扫描进度条/筛选 Tab + 应用更新卡（48dp 汇总行动胶囊热区与深色压暗反馈）。
 5. **应用设置（`SettingsScreen`）：** 标准 `SmallTitle` 分组 + L1 实底分组卡片 + `0.5dp` 内部分割线，外观分组含主题模式、语言、桌面图标与动态取色（Android 12+，置于组尾）；同步频率默认 `EVERY_12_HOURS`。
