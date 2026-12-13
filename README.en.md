@@ -23,7 +23,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/JeffioZ/CandyTick/releases/latest"><img alt="Download the latest APK" src="https://img.shields.io/badge/Download-Latest%20APK-2658D6?style=for-the-badge&amp;logo=github&amp;logoColor=white"></a>
+  <a href="https://github.com/JeffioZ/CandyTick/releases/latest"><img alt="Download the latest APK" src="https://img.shields.io/badge/Download-Latest%20APK-2658D6?style=flat&amp;logo=github&amp;logoColor=white"></a>
 </p>
 
 <p><a href="README.md">简体中文</a></p>
