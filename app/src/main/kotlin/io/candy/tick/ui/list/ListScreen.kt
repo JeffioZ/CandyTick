@@ -196,6 +196,7 @@ fun ListScreen(
     var sortSheet by remember(vm) { mutableStateOf<SortSheetSession?>(null) }
     var cardActionItem by remember(vm) { mutableStateOf<ListViewModel.RepoListItem?>(null) }
     var cardActionOpen by remember(vm) { mutableStateOf(false) }
+    var pendingCardAction by remember(vm) { mutableStateOf<(() -> Unit)?>(null) }
     var keepReadingOrder by remember(vm) { mutableStateOf(false) }
     androidx.compose.runtime.DisposableEffect(lifecycleOwner, vm) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -898,6 +899,7 @@ fun ListScreen(
                                     onToggle = { vm.toggleExpand(item.repo.id) },
                                     onClick = { leaveHome { onOpenDetail(item.repo.id) } },
                                     onLongClick = {
+                                        pendingCardAction = null
                                         cardActionItem = item
                                         cardActionOpen = true
                                     },
@@ -1045,7 +1047,14 @@ fun ListScreen(
         io.candy.tick.ui.common.CandyDialog(
             show = cardActionOpen,
             onDismissRequest = { cardActionOpen = false },
-            onDismissFinished = { if (!cardActionOpen) cardActionItem = null },
+            onDismissFinished = {
+                if (!cardActionOpen) {
+                    val action = pendingCardAction
+                    pendingCardAction = null
+                    cardActionItem = null
+                    action?.invoke()
+                }
+            },
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 // 紧凑仓库身份头（与首页卡片同源 48dp 图标 + 名称 + owner/repo + 状态徽章）
@@ -1116,8 +1125,8 @@ fun ListScreen(
                                 role = androidx.compose.ui.semantics.Role.Button,
                             ) {
                                 if (cardActionOpen) {
+                                    pendingCardAction = { vm.togglePin(target) }
                                     cardActionOpen = false
-                                    vm.togglePin(target)
                                 }
                             }
                             .padding(horizontal = 12.dp, vertical = 12.dp),
@@ -1150,8 +1159,8 @@ fun ListScreen(
                         modifier = Modifier.weight(1f),
                         onClick = {
                             if (cardActionOpen) {
+                                pendingCardAction = { vm.remove(target) }
                                 cardActionOpen = false
-                                vm.remove(target)
                             }
                         },
                     )

@@ -1194,6 +1194,10 @@ fun StoreUpdatesScreen(
         }
     }
 
+    var pendingExcludePkg by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(sheetPackage) {
+        if (sheetPackage != null) pendingExcludePkg = null
+    }
     // 弹层始终保持在组合树中（show 直通 CandySheet），确保关闭时播放完整退场动画
     StoreUpdateSheet(
         show = sheetItem != null,
@@ -1203,6 +1207,18 @@ fun StoreUpdatesScreen(
         signatures = state.signatures,
         shouldPromptMetered = vm::shouldPromptMetered,
         onDismiss = { sheetPackage = null },
+        onDismissFinished = {
+            val pkg = pendingExcludePkg
+            if (sheetPackage == null && pkg != null) {
+                pendingExcludePkg = null
+                vm.excludePackage(pkg)
+                Feedback.show(
+                    text = resources.getString(R.string.store_excluded_toast),
+                    actionLabel = resources.getString(R.string.undo),
+                    onAction = { vm.unexcludePackage(pkg) },
+                )
+            }
+        },
         onDownload = vm::startUpdate,
         onCancelDownload = { sheetItem?.let { vm.cancelDownload(it.local.packageName) } },
         onInstallReady = vm::installReady,
@@ -1265,13 +1281,8 @@ fun StoreUpdatesScreen(
         },
         onExcludeApp = {
             val pkg = sheetItem?.local?.packageName ?: return@StoreUpdateSheet
+            pendingExcludePkg = pkg
             sheetPackage = null
-            vm.excludePackage(pkg)
-            Feedback.show(
-                text = resources.getString(R.string.store_excluded_toast),
-                actionLabel = resources.getString(R.string.undo),
-                onAction = { vm.unexcludePackage(pkg) },
-            )
         },
     )
 
