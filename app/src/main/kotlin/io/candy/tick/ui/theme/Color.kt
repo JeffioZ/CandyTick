@@ -14,7 +14,7 @@ val LightSurfaceHigh = Color(0xFFEAEFF5)      // L2 Elevated / Tonal Surface
 val LightSurfaceOverlay = Color(0xFFFFFFFF)   // L3 Floating Overlay（配 0.5dp 描边 + 轻阴影）
 
 // ── 浅色主题 · 品牌主色（Mineral Cobalt · 与 V3-B 海蓝宝石标识同源）──
-val LightPrimary = Color(0xFF295EE0)
+val LightPrimary = Color(0xFF2658D6)
 val LightOnPrimary = Color(0xFFFFFFFF)
 val LightPrimaryVariant = Color(0xFF1E4EC7)
 val LightOnPrimaryVariant = LightOnPrimary
@@ -41,7 +41,7 @@ val LightError = Color(0xFFC42B37)
 val LightOnError = Color(0xFFFFFFFF)
 val LightErrorContainer = Color(0xFFFCEBEC)
 val LightOnErrorContainer = Color(0xFFA61F2B)
-val LightInfo = Color(0xFF0E74A8)
+val LightInfo = Color(0xFF0D70A3)
 val LightInfoContainer = Color(0xFFE6F4FC)
 
 // ── 浅色主题 · 控件扩展槽位 ──
@@ -58,7 +58,7 @@ val LightDisabledOnPrimary = Color(0xFFFFFFFF)
 val LightDisabledButton = Color(0xFFE9EDF4)
 val LightDisabledOnButton = LightTextDisabled
 val LightDisabledSecondary = LightDisabledButton
-val LightSliderKeyPoint = Color(0x4D295EE0)
+val LightSliderKeyPoint = Color(0x4D2658D6)
 val LightSliderKeyPointForeground = LightPrimary
 val LightSliderBackground = Color(0x12111622)
 
@@ -145,7 +145,7 @@ val RankThirdDark = RankBadgeColors(Color(0xFF402A1B), Color(0xFF2E1E13), Color(
 
 // ── 仓库字母头像（低眩光矿物色调，渐变两端对白字均 ≥ 4.5:1 WCAG AA）──
 val AvatarPalette = listOf(
-    Color(0xFF295EE0) to Color(0xFF1C44BA), // 矿物钴蓝（与 V3-B 标识同源）
+    Color(0xFF2658D6) to Color(0xFF1C44BA), // 矿物钴蓝（与 V3-B 标识同源）
     Color(0xFF156D68) to Color(0xFF0E524E), // 深青瓷
     Color(0xFF4752C4) to Color(0xFF333C9C), // 靛蓝
     Color(0xFF6B48C7) to Color(0xFF5133A1), // 柔紫

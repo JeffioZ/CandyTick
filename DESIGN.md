@@ -59,7 +59,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 
 | 类别 | Token 名称 | 浅色模式 (Light) | 深色模式 (Dark) | 对比度要求 / 用途 |
 | :--- | :--- | :--- | :--- | :--- |
-| **主色** | `Primary` | `#295EE0` | `#6FA0FF` | 主按钮底色、关键进度条、主图标强调（浅色配白字 `5.57:1`；深色配深墨字 `#0B152E` `7.02:1`，与 V3-B 海蓝宝石标识同源） |
+| **主色** | `Primary` | `#2658D6` | `#6FA0FF` | 主按钮底色、关键进度条、主图标强调（浅色配白字 `6.09:1`；深色配深墨字 `#0B152E` `7.02:1`，与 V3-B 海蓝宝石标识同源） |
 | | `OnPrimary` | `#FFFFFF` | `#0B152E` | 主色按钮/徽章上的前景文字与图标 |
 | | `PrimaryVariant` | `#1E4EC7` | `#87AAFF` | 文本链接、文本按钮、选中态文字、焦点高亮（在 L0/L1 上 ≥ 4.5:1） |
 | | `PrimaryContainer` | `#E8F0FE` | `#1C2A4A` | 轻主色胶囊、当前选中的轻量标签、置顶标记底 |
@@ -74,7 +74,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 | **语义色** | `Success` / `Container` | `#137A55` / `#E5F5EE` | `#4DD19D` / `#142F25` | 已安装最新、下载完成、签名通过、同步成功（深色活跃徽章柔和调优：底 `#172B26`、字 `#63D1A7`、圆点 `#4DD19D`） |
 | | `Warning` / `Container` | `#965405` / `#FDF3E3` | `#F0B44C` / `#332713` | 限流提醒、预发布版本（Pre-release）、缓存过期降级、移动网络确认（深色偶有徽章：底 `#2D2518`、字 `#E8B55B`） |
 | | `Error` / `Container` | `#C42B37` / `#FCEBEC` | `#F57680` / `#3B1B20` | 请求失败、签名冲突、删除警示、错误反馈胶囊（深色停更徽章：底 `#331D22`、字 `#F59BA2`） |
-| | `Info` / `Container` | `#0E74A8` / `#E6F4FC` | `#58C4F6` / `#132A3C` | 有新版本/新动态提示、系统信息说明（海蓝青色相与 `Primary` 区分，呼应 V3-B 标识青碧折光）；`BranchChip` 统一为无描边等高软胶囊（非默认分支取 `primaryContainer` + `onPrimaryContainer`） |
+| | `Info` / `Container` | `#0D70A3` / `#E6F4FC` | `#58C4F6` / `#132A3C` | 有新版本/新动态提示、系统信息说明（海蓝青色相与 `Primary` 区分，呼应 V3-B 标识青碧折光，L2 底面对比度 `4.70:1`）；`BranchChip` 统一为无描边等高软胶囊（非默认分支取 `primaryContainer` + `onPrimaryContainer`） |
 
 ### 2.4 多态与动态取色规则（ThemeMode & Dynamic Color）
 1. **主题模式：** 保留 `ThemeMode` 三档切换（`SYSTEM` 跟随系统、`LIGHT` 浅色、`DARK` 深色）。
