@@ -91,6 +91,7 @@ internal fun RepoCard(
     isChanged: Boolean = false,
     updatable: Boolean = false,
     onRetryExtras: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     interactionModifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -111,6 +112,8 @@ internal fun RepoCard(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
         onClickLabel = stringResource(R.string.card_open_repo_a11y),
+        onLongClick = onLongClick,
+        onLongClickLabel = if (onLongClick != null) stringResource(R.string.store_more_actions) else null,
         interactionModifier = interactionModifier.semantics {
             if (pinnedDescription != null) stateDescription = pinnedDescription
         },

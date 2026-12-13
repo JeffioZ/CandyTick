@@ -161,7 +161,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 - 位于根 `Scaffold` 之上，底部居中，统一最小高度 `48dp`（`heightIn(min = 48.dp)` 弹性适配大字体）、`14sp (body2)` 文案、`20dp` 状态图标、**纯实底 L3 表面 + `0.5dp` 极细描边 + 轻阴影**（浅色 `Black 6%` 阴影 + `outline`，深色 `Black 24%` 阴影 + `White 9%` 微亮边），彻底移除旧版 `drawBackdrop` 模糊。
 - 多行折行启用 `LineBreak.Heading` 并首帧收缩至实际最长行宽，消除右侧空白；错误码采用 `6dp` 圆角等宽紧凑技术标签，操作按钮（`6dp` 同心内边距、`48×48dp` 热区）与错误码标签均遵循 L3 浮层深浅呼应法则（深色以主色/错误色 20%–22% 叠亮预合成实底 + 轻细边，浅色走 `*Container` + 轻细边）。
 - 位置通过 `WindowInsets.navigationBars.add(64.dp).union(WindowInsets.ime.add(16.dp))` 避让导航栏与软键盘，首页底栏叠加 `20dp`、底部弹层独立叠加 `56dp`（主按钮下方含次级链接栏的 `StoreUpdateSheet` 叠加 `108dp`）。
-- 含操作按钮（如滑删「撤销」）时自动延长停留时间（4.5s）并接入 `AccessibilityManager.calculateRecommendedTimeoutMillis`，且进出场**只做原位淡入淡出（150ms 快显）+ 0.96→1.0 微缩放（220ms 落位），不做位移**，避免用户点击「撤销」落空。
+- 停留时长分档：普通短提示 `2.0s`、错误提示 `3.5s`、带操作按钮默认 `4.5s`（列表删除「撤销」`5.0s`），统一接入 `AccessibilityManager.calculateRecommendedTimeoutMillis`；进出场**只做原位淡入淡出（150ms 快显）+ 0.96→1.0 微缩放（220ms 落位），不做位移**，且在 `AnimatedVisibility` 内侧预留阴影外扩缓冲（左右/上 `16dp`、下 `24dp` 完整覆盖 `12dp` 模糊 + `4dp` 偏移尾羽）避免进出场直边裁切。
 
 ---
 
@@ -193,7 +193,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
    - 详情页与商店更新页的 `HorizontalPager` 与分段 Tab 双向联动；点击 Tab 跨多页跳转时走平滑短距切换，切换瞬间不销毁已加载的 README 内容。
 4. **列表交互：**
    - 列表排序/同步重排采用无回弹弹簧（`dampingRatio = 1f`, `stiffness = 260f`）。
-   - 右滑删除（36% 阈值或明确快甩，配 7s 可撤销提示胶囊）、左滑置顶/取消置顶（28% 阈值 + 橡皮筋阻尼限幅）：前置方向锁不吞纵向滚动，支持反悔急拉取消，带明确阈值触觉反馈与图标旁短文字标签渐显。
+   - 右滑删除（36% 阈值或明确快甩，配 `5s` 可撤销提示胶囊）、左滑置顶/取消置顶（28% 阈值 + 橡皮筋阻尼限幅），并支持**长按卡片弹出快捷操作浮层**（仓库身份头 + 置顶/删除等宽双按钮）：前置方向锁不吞纵向滚动，支持反悔急拉取消，带明确阈值触觉反馈与图标旁短文字标签渐显。
 5. **低动效偏好（Reduce Motion）：**
    - 统一通过 `rememberMotionEnabled()` 监听 `Settings.Global.ANIMATOR_DURATION_SCALE != 0f`。
    - 关闭动画时：所有 `AnimatedVisibility` / `AnimatedContent` 退化为 `EnterTransition.None` / `ExitTransition.None` + `snap()`，骨架屏停止呼吸动画，开屏退场直接 `provider.remove()`。

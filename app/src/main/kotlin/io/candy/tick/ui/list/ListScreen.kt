@@ -1,6 +1,11 @@
 package io.candy.tick.ui.list
 
+import io.candy.tick.data.isInaccessible
 import io.candy.tick.ui.common.FeatherBrushCache
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import androidx.compose.ui.text.style.TextOverflow
 import io.candy.tick.ui.common.drawSearchHeaderVeil
 import io.candy.tick.ui.common.topFeatherProgress
 import io.candy.tick.ui.theme.CandySpacing
@@ -189,6 +194,8 @@ fun ListScreen(
         }
     }
     var sortSheet by remember(vm) { mutableStateOf<SortSheetSession?>(null) }
+    var cardActionItem by remember(vm) { mutableStateOf<ListViewModel.RepoListItem?>(null) }
+    var cardActionOpen by remember(vm) { mutableStateOf(false) }
     var keepReadingOrder by remember(vm) { mutableStateOf(false) }
     androidx.compose.runtime.DisposableEffect(lifecycleOwner, vm) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -322,7 +329,7 @@ fun ListScreen(
                     onAction = { vm.restore(event.repo, event.snapshot) },
                     retainOnConfigurationChange = true,
                     // 滑删撤销是唯一救回手段：默认 4.5s 偏短，破坏性撤销放宽到 7s
-                    durationMs = 7_000,
+                    durationMs = 5_000,
                 )
             }
         }
@@ -890,7 +897,11 @@ fun ListScreen(
                                     updatable = item.repo.id in state.updatableIds,
                                     onToggle = { vm.toggleExpand(item.repo.id) },
                                     onClick = { leaveHome { onOpenDetail(item.repo.id) } },
-                                    readViewport = readViewport.takeIf { sortSheet == null && !holdOrder },
+                                    onLongClick = {
+                                        cardActionItem = item
+                                        cardActionOpen = true
+                                    },
+                                    readViewport = readViewport.takeIf { sortSheet == null && !cardActionOpen && !holdOrder },
                                     onReleaseSeen = { tag, unread -> vm.markReleaseSeen(item.repo, tag, unread) },
                                     onCommitSeen = { sha, unread -> vm.markCommitSeen(item, sha, unread) },
                                     onRetryExtras = { vm.retryCard(item.repo.id) },
@@ -1025,6 +1036,117 @@ fun ListScreen(
                 },
                 onDismissFinished = { if (!sheet.open && sortSheet === sheet) sortSheet = null },
             )
+        }
+    }
+
+    cardActionItem?.let { target ->
+        val pinned = target.repo.pinnedAt != null
+        val scheme = MiuixTheme.colorScheme
+        io.candy.tick.ui.common.CandyDialog(
+            show = cardActionOpen,
+            onDismissRequest = { cardActionOpen = false },
+            onDismissFinished = { if (!cardActionOpen) cardActionItem = null },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                // 紧凑仓库身份头（与首页卡片同源 40dp 图标 + 名称 + owner/repo + 状态徽章）
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    io.candy.tick.ui.common.RepoIconBlock(
+                        repo = target.repo,
+                        installedVersion = target.installedVersion,
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = target.repo.noteName ?: target.repo.repo,
+                            style = MiuixTheme.textStyles.title4,
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "${target.repo.owner}/${target.repo.repo}",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = scheme.onBackgroundVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (target.error?.isInaccessible == true) {
+                        io.candy.tick.ui.common.InaccessibleBadge()
+                    } else {
+                        io.candy.tick.ui.common.StatusBadge(target.status)
+                    }
+                }
+
+                // 等宽双操作按钮组（符合 DESIGN.md §1.2.4 / §6.4：10dp 按钮间距、48dp 热区、统一 0.5dp 细边）
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    val pinBg = if (pinned) scheme.primaryContainer else io.candy.tick.ui.common.sheetCardColor()
+                    val pinContent = if (pinned) scheme.onPrimaryContainer else scheme.onSurface
+                    val pinBorder = if (pinned) scheme.primary.copy(alpha = 0.24f) else io.candy.tick.ui.common.sheetCardBorderColor()
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .squircleSurface(color = pinBg, cornerRadius = io.candy.tick.ui.theme.CandyRadius.Control)
+                            .squircleBorder(
+                                width = io.candy.tick.ui.theme.CandyStroke.Hairline,
+                                color = pinBorder,
+                                cornerRadius = io.candy.tick.ui.theme.CandyRadius.Control,
+                            )
+                            .clickable(
+                                interactionSource = null,
+                                indication = androidx.compose.foundation.LocalIndication.current,
+                                role = androidx.compose.ui.semantics.Role.Button,
+                            ) {
+                                if (cardActionOpen) {
+                                    cardActionOpen = false
+                                    vm.togglePin(target)
+                                }
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        top.yukonga.miuix.kmp.basic.Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_pin),
+                            contentDescription = null,
+                            tint = pinContent,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .graphicsLayer { rotationZ = if (pinned) 45f else 0f },
+                        )
+                        Text(
+                            text = stringResource(if (pinned) R.string.action_unpin else R.string.action_pin),
+                            style = MiuixTheme.textStyles.body2.copy(
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            ),
+                            color = pinContent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    io.candy.tick.ui.common.SheetDestructiveAction(
+                        text = stringResource(R.string.swipe_delete),
+                        iconRes = R.drawable.ic_delete,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            if (cardActionOpen) {
+                                cardActionOpen = false
+                                vm.remove(target)
+                            }
+                        },
+                    )
+                }
+            }
         }
     }
 }

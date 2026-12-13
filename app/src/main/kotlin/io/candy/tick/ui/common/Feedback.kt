@@ -156,8 +156,8 @@ object Feedback {
             retainOnConfigurationChange = retainOnConfigurationChange,
             durationMs = durationMs ?: when {
                 actionLabel != null -> 4_500L
-                isError -> 3_200L
-                else -> 2_400L
+                isError -> 3_500L
+                else -> 2_000L
             },
         )
         // 被逐出的可操作消息（目前仅滑删撤销）若仍在有效期内，暂存待槽空出后重新上屏：
@@ -266,18 +266,20 @@ fun FeedbackHost() {
         label = "feedbackExtraBottom",
     )
 
-    // 底部居中（对齐系统原生 Toast 高度）：无键盘时落在导航栏上方 64dp（底部三栏在场时叠加底栏避让），
-    // 软键盘弹出时通过 union 平滑跟手停在键盘上方 16dp（不重复叠加导航栏高度）。
-    // 动效为原位淡入淡出——可交互目标（「撤销」）不移动（见 AnimatedVisibility 注释）
+    // 底部居中（对齐系统原生 Toast 高度）：外层预留阴影外扩缓冲（落在 AnimatedVisibility 内部），
+    // dropShadow(radius=12dp, offsetY=4dp) 下缘尾羽延伸约 22–24dp，因此底部单独给足 24dp 缓冲，
+    // 外层底距等额扣减 24dp（64-24=40dp），使胶囊视觉落点与原先像素一致且四边柔影全程零裁切。
+    val shadowBleedH = 16.dp
+    val shadowBleedTop = 16.dp
+    val shadowBleedBottom = 24.dp
     Box(
         modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(
                 WindowInsets.navigationBars
-                    .add(WindowInsets(bottom = 64.dp + animatedExtraBottom))
-                    .union(WindowInsets.ime.add(WindowInsets(bottom = 16.dp))),
-            )
-            .padding(horizontal = 16.dp),
+                    .add(WindowInsets(bottom = (64.dp - shadowBleedBottom) + animatedExtraBottom))
+                    .union(WindowInsets.ime),
+            ),
         contentAlignment = Alignment.BottomCenter,
     ) {
         AnimatedVisibility(
@@ -323,6 +325,15 @@ fun FeedbackHost() {
                         color = borderColor,
                         shape = feedbackShape,
                     )
+                // 内层四周留白（底部 24dp 覆盖 12dp 模糊 + 4dp 偏移尾羽）：让 AnimatedVisibility 离屏层完整包住柔影
+                Box(
+                    modifier = Modifier.padding(
+                        start = shadowBleedH,
+                        end = shadowBleedH,
+                        top = shadowBleedTop,
+                        bottom = shadowBleedBottom,
+                    ),
+                ) {
                 Box(
                     modifier = Modifier
                         // 仅限平板/横屏最大宽度，竖屏手机保留自然左右 16dp 留白避免人为折行
@@ -488,6 +499,7 @@ fun FeedbackHost() {
                             }
                         }
                     }
+                }
                 }
             }
         }
