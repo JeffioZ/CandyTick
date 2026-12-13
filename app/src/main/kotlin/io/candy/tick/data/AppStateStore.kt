@@ -630,13 +630,20 @@ class StateBackupAgent : android.app.backup.BackupAgentHelper() {
             staged.delete()
             throw e
         }
-        val marker = android.util.AtomicFile(File(noBackupFilesDir, AppStateStore.RESTORE_MARKER))
-        val stream = marker.startWrite()
+        val markerTarget = File(noBackupFilesDir, AppStateStore.RESTORE_MARKER)
+        val markerTmp = File(noBackupFilesDir, "${AppStateStore.RESTORE_MARKER}.${System.nanoTime()}.tmp")
         try {
-            stream.write(id.toByteArray(Charsets.UTF_8))
-            marker.finishWrite(stream)
+            markerTmp.outputStream().use { out ->
+                out.write(id.toByteArray(Charsets.UTF_8))
+                out.fd.sync()
+            }
+            try {
+                Files.move(markerTmp.toPath(), markerTarget.toPath(), REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(markerTmp.toPath(), markerTarget.toPath(), REPLACE_EXISTING)
+            }
         } catch (e: IOException) {
-            marker.failWrite(stream)
+            markerTmp.delete()
             throw e
         }
     }

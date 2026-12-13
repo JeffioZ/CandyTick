@@ -62,6 +62,9 @@ class ApkDownloader(
                 }
                 val body = response.body
                 val total = body.contentLength().takeIf { it > 0 } ?: expectedSize
+                if (total > MAX_DOWNLOAD_BYTES) {
+                    throw SourceException(SourceError.StorageFull, IOException("Download exceeds size limit"))
+                }
                 if (total > expectedSize) checkDiskSpace(dest, total)
                 body.byteStream().use { input ->
                     streamToFile(input, dest, total, ctx, onProgress)
@@ -103,9 +106,11 @@ class ApkDownloader(
         /** 确保目标父目录存在，并在已知包体大小时预留 64 MiB 安全余量。 */
         fun checkDiskSpace(dest: File, expectedSize: Long) {
             dest.parentFile?.mkdirs()
-            if (expectedSize > 0 &&
-                (dest.parentFile?.usableSpace ?: Long.MAX_VALUE) < expectedSize + DISK_HEADROOM_BYTES
-            ) {
+            if (expectedSize > MAX_DOWNLOAD_BYTES) {
+                throw SourceException(SourceError.StorageFull, IOException("Download exceeds size limit"))
+            }
+            val usable = dest.parentFile?.usableSpace ?: Long.MAX_VALUE
+            if (expectedSize > 0 && usable - DISK_HEADROOM_BYTES < expectedSize) {
                 throw SourceException(SourceError.StorageFull)
             }
         }
@@ -157,7 +162,8 @@ class ApkDownloader(
             is InterruptedIOException -> throw SourceException(SourceError.Timeout, e)
             is IOException -> if (
                 e.message?.contains("ENOSPC", ignoreCase = true) == true ||
-                e.message?.contains("No space left", ignoreCase = true) == true
+                e.message?.contains("No space left", ignoreCase = true) == true ||
+                e.message?.contains("exceeds size limit", ignoreCase = true) == true
             ) {
                 throw SourceException(SourceError.StorageFull, e)
             } else {

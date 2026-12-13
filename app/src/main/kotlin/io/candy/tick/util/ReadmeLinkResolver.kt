@@ -132,6 +132,8 @@ object ReadmeLinkResolver {
         return builder.build().toString()
     }
 
+    private val EXPLICIT_SCHEME_REGEX = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*:""")
+
     /**
      * 将 README 中出现的相对图片路径或 GitHub `blob` 图片链接解析为可直接拉取的绝对 URL。
      */
@@ -143,7 +145,10 @@ object ReadmeLinkResolver {
         currentPath: String,
     ): String {
         val trimmed = rawUrl.trim()
-        if (trimmed.isEmpty() || trimmed.startsWith("data:", ignoreCase = true)) return rawUrl
+        if (trimmed.isEmpty()) return rawUrl
+        if (trimmed.startsWith("data:", ignoreCase = true)) {
+            return if (trimmed.startsWith("data:image/", ignoreCase = true)) rawUrl else ""
+        }
         val parsed = trimmed.toHttpUrlOrNull()
         if (parsed != null) {
             val host = parsed.host.lowercase()
@@ -162,13 +167,14 @@ object ReadmeLinkResolver {
             return trimmed
         }
         if (trimmed.startsWith("//")) return "https:$trimmed"
+        if (EXPLICIT_SCHEME_REGEX.containsMatchIn(trimmed)) return ""
         val resolved = if (trimmed.startsWith("/")) {
             val repoRoot = baseUrlFor(owner, repo, branch, "README.md").toHttpUrl()
             repoRoot.resolve(trimmed.removePrefix("/"))
         } else {
             baseUrlFor(owner, repo, branch, currentPath).toHttpUrl().resolve(trimmed)
         }
-        return resolved?.toString() ?: rawUrl
+        return resolved?.toString().orEmpty()
     }
 
     /**

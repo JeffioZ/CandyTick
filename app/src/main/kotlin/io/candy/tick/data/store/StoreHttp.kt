@@ -82,6 +82,7 @@ internal object StoreHttp {
 
     val client: OkHttpClient by lazy {
         (baseClient?.newBuilder() ?: OkHttpClient.Builder())
+            .followSslRedirects(false)
             .connectTimeout(CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
             .readTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)
             .writeTimeout(WRITE_TIMEOUT_S, TimeUnit.SECONDS)

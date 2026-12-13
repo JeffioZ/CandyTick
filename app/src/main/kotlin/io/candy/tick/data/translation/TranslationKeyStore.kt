@@ -90,14 +90,16 @@ class TranslationKeyStore(private val noBackupDir: File) {
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, iv))
             ReadOutcome.Loaded(String(cipher.doFinal(cipherText), Charsets.UTF_8).trim().takeIf { it.isNotEmpty() })
         } catch (e: Exception) {
-            // 仅在明确的密文/密钥永久损坏异常时删文件，避免锁屏/KeyStore 瞬断误删有效 API Key
+            // 仅在明确的密文/密钥永久损坏异常时删文件并清理失效 Alias，避免锁屏/KeyStore 瞬断误删有效 API Key
             val permanentCorruption = e is javax.crypto.AEADBadTagException ||
                 e is android.security.keystore.KeyPermanentlyInvalidatedException ||
+                e is java.security.UnrecoverableKeyException ||
                 e is java.security.InvalidKeyException ||
                 e is javax.crypto.BadPaddingException ||
                 e is javax.crypto.IllegalBlockSizeException
             if (permanentCorruption) {
                 runQuietly { file.delete() }
+                deleteKeyAlias()
                 ReadOutcome.Loaded(null)
             } else {
                 ReadOutcome.TransientFailure
@@ -110,19 +112,31 @@ class TranslationKeyStore(private val noBackupDir: File) {
     private fun writeEncryptedToDisk(plain: String): WriteOutcome {
         var tmp: File? = null
         return try {
-            val payload = try {
-                val key = getOrCreateKey() ?: return WriteOutcome.CryptoFailure
+            fun encryptOnce(): ByteArray? {
+                val key = getOrCreateKey() ?: return null
                 val cipher = Cipher.getInstance(TRANSFORMATION)
                 cipher.init(Cipher.ENCRYPT_MODE, key)
                 val iv = cipher.iv
-                if (iv == null || iv.size != IV_LENGTH) return WriteOutcome.CryptoFailure
+                if (iv == null || iv.size != IV_LENGTH) return null
                 val cipherText = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
-                ByteArray(iv.size + cipherText.size).also { out ->
+                return ByteArray(iv.size + cipherText.size).also { out ->
                     System.arraycopy(iv, 0, out, 0, iv.size)
                     System.arraycopy(cipherText, 0, out, iv.size, cipherText.size)
                 }
-            } catch (_: Exception) {
-                return WriteOutcome.CryptoFailure
+            }
+            val payload = try {
+                encryptOnce() ?: return WriteOutcome.CryptoFailure
+            } catch (e: Exception) {
+                val corruptedAlias = e is java.security.UnrecoverableKeyException ||
+                    e is android.security.keystore.KeyPermanentlyInvalidatedException ||
+                    e is java.security.InvalidKeyException
+                if (!corruptedAlias) return WriteOutcome.CryptoFailure
+                deleteKeyAlias()
+                try {
+                    encryptOnce() ?: return WriteOutcome.CryptoFailure
+                } catch (_: Exception) {
+                    return WriteOutcome.CryptoFailure
+                }
             }
             file.parentFile?.mkdirs()
             tmp = File(file.parentFile, "$FILE_NAME.${System.nanoTime()}.tmp")
@@ -145,9 +159,25 @@ class TranslationKeyStore(private val noBackupDir: File) {
         }
     }
 
-    private fun getOrCreateKey(): SecretKey? = runCatching {
-        val ks = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
-        (ks.getKey(KEY_ALIAS, null) as? SecretKey) ?: run {
+    private fun getOrCreateKey(): SecretKey? {
+        val ks = try {
+            KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+        } catch (_: Exception) {
+            return null
+        }
+        val existing = try {
+            ks.getKey(KEY_ALIAS, null) as? SecretKey
+        } catch (e: java.security.UnrecoverableKeyException) {
+            throw e
+        } catch (e: android.security.keystore.KeyPermanentlyInvalidatedException) {
+            throw e
+        } catch (e: java.security.InvalidKeyException) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        }
+        if (existing != null) return existing
+        return runCatching {
             val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
             val spec = KeyGenParameterSpec.Builder(
                 KEY_ALIAS,
@@ -159,8 +189,8 @@ class TranslationKeyStore(private val noBackupDir: File) {
                 .build()
             gen.init(spec)
             gen.generateKey()
-        }
-    }.getOrNull()
+        }.getOrNull()
+    }
 
     private companion object {
         const val KEYSTORE_PROVIDER = "AndroidKeyStore"

@@ -145,6 +145,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 fun StoreUpdatesScreen(
     onBack: (() -> Unit)? = null,
     onOpenStoreSettings: () -> Unit,
+    isTopRoute: Boolean = true,
     reselectSignal: Int = 0,
     extraBottomPadding: Dp = 0.dp,
 ) {
@@ -297,7 +298,7 @@ fun StoreUpdatesScreen(
             closeSearch()
         }
     }
-    BackHandler(enabled = searchActive, onBack = ::closeSearch)
+    BackHandler(enabled = isTopRoute && searchActive, onBack = ::closeSearch)
 
     val userAppCount = remember(state.allInstalled) { state.allInstalled.count { !it.local.isSystemApp } }
     val systemAppCount = remember(state.allInstalled) { state.allInstalled.count { it.local.isSystemApp } }
@@ -313,22 +314,16 @@ fun StoreUpdatesScreen(
             if (activeLocale.language == "zh") java.util.Locale.CHINA else activeLocale,
         ).apply { strength = java.text.Collator.PRIMARY }
     }
-    // 预计算 CollationKey：将排序时的 O(N log N) 次中文拼音 Collator 计算降为 O(N)，
-    // 且在筛选、搜索输入、切换排序模式/方向时零重算。
-    val nameCollationKeys = remember(state.allInstalled, nameCollator) {
-        HashMap<String, java.text.CollationKey>(state.allInstalled.size).apply {
-            for (row in state.allInstalled) {
-                put(row.local.packageName, nameCollator.getCollationKey(row.local.displayName))
-            }
-        }
-    }
+    // 按 displayName 增量缓存 CollationKey：单应用下载/跳过/检查导致 allInstalled 列表引用变更时，
+    // 已缓存的应用名直接 O(1) 复用，不再在主线程全量重算 200+ 应用的 ICU 拼音键。
+    val nameCollationCache = remember(nameCollator) { HashMap<String, java.text.CollationKey>() }
     val filteredAllInstalled = remember(
         state.allInstalled,
         installedFilter,
         query,
         state.installedSortMode,
         state.installedSortAscending,
-        nameCollationKeys,
+        nameCollationCache,
     ) {
         val scoped = when (installedFilter) {
             AllInstalledFilter.ALL -> state.allInstalled
@@ -340,10 +335,10 @@ fun StoreUpdatesScreen(
         val matched = if (term.isEmpty()) scoped
         else scoped.filter { it.local.displayName.contains(term, true) || it.local.packageName.contains(term, true) }
         val asc = state.installedSortAscending
+        fun collationKeyFor(name: String): java.text.CollationKey =
+            nameCollationCache.getOrPut(name) { nameCollator.getCollationKey(name) }
         fun compareNames(a: StoreUpdateRowItem, b: StoreUpdateRowItem): Int {
-            val ka = nameCollationKeys[a.local.packageName]
-            val kb = nameCollationKeys[b.local.packageName]
-            val c = if (ka != null && kb != null) ka.compareTo(kb) else nameCollator.compare(a.local.displayName, b.local.displayName)
+            val c = collationKeyFor(a.local.displayName).compareTo(collationKeyFor(b.local.displayName))
             return if (c != 0) c else a.local.packageName.compareTo(b.local.packageName)
         }
         fun comparePositiveMetric(aVal: Long, bVal: Long, a: StoreUpdateRowItem, b: StoreUpdateRowItem): Int {
@@ -395,7 +390,14 @@ fun StoreUpdatesScreen(
     }
     val tabJump = rememberPagerTabJumpController(pagerState, StoreFilterTab.entries.size)
 
-    val sheetItem = sheetPackage?.let { pkg -> state.allInstalled.firstOrNull { it.local.packageName == pkg } }
+    val baseSheetItem = sheetPackage?.let { pkg -> state.allInstalled.firstOrNull { it.local.packageName == pkg } }
+    val liveSheetTask by remember(vm, sheetPackage) {
+        if (sheetPackage == null) kotlinx.coroutines.flow.flowOf(null)
+        else vm.tasks.map { it[sheetPackage] }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = baseSheetItem?.task)
+    val sheetItem = baseSheetItem?.let { item ->
+        if (liveSheetTask == item.task) item else item.copy(task = liveSheetTask)
+    }
     val singleCheckPackage by vm.singleCheckPackage.collectAsStateWithLifecycle()
 
     val hasSecondaryMoreActions = state.enabledStores.isNotEmpty() &&

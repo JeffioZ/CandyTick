@@ -100,21 +100,19 @@ class CandyTickApp : Application() {
                         .onFailure { android.util.Log.w("CandyTickApp", "reconcileRepoDownloads failed", it) }
                 }
         }
-        // 孤儿 APK 回收与启动期延后的迁移落盘（后台线程：避免构造期主线程 fsync）
-        container.appScope.launch(start = CoroutineStart.UNDISPATCHED) {
+        // 孤儿 APK 回收与启动期延后的迁移落盘（后台线程：避免构造期主线程 fsync 与 KeyStore IPC）
+        container.appScope.launch(Dispatchers.IO) {
             container.appStateStore.awaitLoaded()
             container.appStateStore.flushStartupPersist()
             val restored = container.appStateStore.state.value
-            withContext(Dispatchers.IO) {
-                runQuietly {
-                    container.cacheManager.cleanStaleFiles(restored, container.appStateStore.corruptReset)
-                    // Android restores the subscription file without the device's downloaded APKs.
-                    container.repoRepository.clearMissingDownloads()
-                }
+            runQuietly {
+                container.cacheManager.cleanStaleFiles(restored, container.appStateStore.corruptReset)
+                // Android restores the subscription file without the device's downloaded APKs.
+                container.repoRepository.clearMissingDownloads()
             }
         }
         // Scheduling must finish even if the user immediately leaves the settings screen.
-        container.appScope.launch(start = CoroutineStart.UNDISPATCHED) {
+        container.appScope.launch(Dispatchers.IO) {
             container.appStateStore.awaitLoaded()
             container.appStateStore.state.map { it.settings }
                 .distinctUntilChanged { old, new ->

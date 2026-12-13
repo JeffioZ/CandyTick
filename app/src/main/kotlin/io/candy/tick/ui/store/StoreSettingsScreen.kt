@@ -721,9 +721,12 @@ fun StoreSettingsScreen(
                     onClick = {
                         val previous = prefs.excludedPackages
                         dismissExcludedAll {
-                            // 锁住退场快照后再清数据，避免确认拍期间列表突变或闪空态
+                            // 锁住退场快照后再清数据，避免确认拍期间列表突变或闪空态；
+                            // 挂在 appScope 上，避免退场窗口内或撤销前返回上一页导致协程取消
                             cachedExcluded = previous
-                            scope.launch {
+                            val toastText = resources.getQuantityString(R.plurals.store_settings_restored_all_toast, previous.size, previous.size)
+                            val undoLabel = resources.getString(R.string.undo)
+                            appContainer.appScope.launch {
                                 if (motionEnabled) kotlinx.coroutines.delay(180L)
                                 stateStore.update { st ->
                                     previous.fold(st) { acc, pkg ->
@@ -731,10 +734,10 @@ fun StoreSettingsScreen(
                                     }
                                 }
                                 Feedback.show(
-                                    text = resources.getQuantityString(R.plurals.store_settings_restored_all_toast, previous.size, previous.size),
-                                    actionLabel = resources.getString(R.string.undo),
+                                    text = toastText,
+                                    actionLabel = undoLabel,
                                     onAction = {
-                                        scope.launch {
+                                        appContainer.appScope.launch {
                                             stateStore.update { st ->
                                                 previous.fold(st) { acc, pkg ->
                                                     acc.withStorePreferenceFor(pkg) { p -> p.copy(excludedPackages = p.excludedPackages + pkg) }
@@ -742,6 +745,7 @@ fun StoreSettingsScreen(
                                             }
                                         }
                                     },
+                                    retainOnConfigurationChange = true,
                                 )
                             }
                         }

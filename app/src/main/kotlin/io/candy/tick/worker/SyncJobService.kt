@@ -33,10 +33,15 @@ class SyncJobService : JobService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    private class RunningEntry(
+        val job: Job,
+        val stoppedBySystem: AtomicBoolean = AtomicBoolean(false),
+        val completed: AtomicBoolean = AtomicBoolean(false),
+    )
+
     override fun onStartJob(params: JobParameters): Boolean {
         val jobId = params.jobId
-        val stoppedBySystem = AtomicBoolean(false)
-        lateinit var entry: Pair<Job, AtomicBoolean>
+        lateinit var entry: RunningEntry
         val job = serviceScope.launch(start = CoroutineStart.LAZY) {
             var shouldRetry = false
             try {
@@ -46,9 +51,10 @@ class SyncJobService : JobService() {
             } catch (e: Exception) {
                 android.util.Log.w("SyncJobService", "sync job $jobId failed", e)
             } finally {
+                val claimFinish = entry.completed.compareAndSet(false, true)
                 runningJobs.remove(jobId, entry)
-                // 仅当系统经 onStopJob 主动停止时才跳过 jobFinished；内部取消也必须释放 WakeLock
-                if (!stoppedBySystem.get()) {
+                // 仅当系统经 onStopJob/onDestroy 主动停止时才跳过 jobFinished；内部取消也必须释放 WakeLock
+                if (claimFinish && !entry.stoppedBySystem.get()) {
                     if (shouldRetry) {
                         SyncScheduler.incrementAttempts(applicationContext, jobId)
                     } else {
@@ -58,17 +64,17 @@ class SyncJobService : JobService() {
                 }
             }
         }
-        entry = job to stoppedBySystem
+        entry = RunningEntry(job)
         runningJobs[jobId] = entry
         job.start()
         return true
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
-        runningJobs.remove(params.jobId)?.let { (job, stopped) ->
-            stopped.set(true)
-            job.cancel()
-        }
+        val entry = runningJobs.remove(params.jobId) ?: return false
+        entry.stoppedBySystem.set(true)
+        entry.job.cancel()
+        if (entry.completed.get()) return false
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
             val reason = params.stopReason
             if (reason == JobParameters.STOP_REASON_USER || reason == JobParameters.STOP_REASON_CANCELLED_BY_APP) {
@@ -79,6 +85,8 @@ class SyncJobService : JobService() {
     }
 
     override fun onDestroy() {
+        runningJobs.values.forEach { it.stoppedBySystem.set(true) }
+        runningJobs.clear()
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -272,8 +280,8 @@ class SyncJobService : JobService() {
     companion object {
         private const val MAX_RETRIES = 2
 
-        private val runningJobs = ConcurrentHashMap<Int, Pair<Job, AtomicBoolean>>()
+        private val runningJobs = ConcurrentHashMap<Int, RunningEntry>()
 
-        internal fun isRunning(jobId: Int): Boolean = runningJobs[jobId]?.first?.isActive == true
+        internal fun isRunning(jobId: Int): Boolean = runningJobs[jobId]?.job?.isActive == true
     }
 }

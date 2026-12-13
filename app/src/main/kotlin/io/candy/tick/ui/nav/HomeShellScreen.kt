@@ -22,9 +22,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -100,7 +102,7 @@ internal fun HomeShellScreen(
     var settingsReselect by rememberSaveable { mutableIntStateOf(0) }
     val stateHolder = rememberSaveableStateHolder()
 
-    BackHandler(enabled = selectedTab != HomeNavTab.REPOS) {
+    BackHandler(enabled = isTopRoute && selectedTab != HomeNavTab.REPOS) {
         selectedTab = HomeNavTab.REPOS
     }
 
@@ -167,40 +169,50 @@ internal fun HomeShellScreen(
         }
 
         val effectiveBottomPadding: Dp = if (useRail) 0.dp else measuredBarHeight
+        val currentOnOpenAdd by rememberUpdatedState(onOpenAdd)
+        val currentOnOpenDetail by rememberUpdatedState(onOpenDetail)
+        val currentOnOpenStoreSettings by rememberUpdatedState(onOpenStoreSettings)
+        val currentOnOpenLicenses by rememberUpdatedState(onOpenLicenses)
+        val currentOnOpenTokenSettings by rememberUpdatedState(onOpenTokenSettings)
+        val currentOnOpenImport by rememberUpdatedState(onOpenImport)
 
-        @Composable
-        fun TabContent(modifier: Modifier = Modifier) {
-            // 直接按当前页签挂载（保留 rememberSaveableStateHolder 滚动与状态恢复）：
-            // 避免 AnimatedContent 交叉淡入期间两整页同时录制到 captureGlassBackdrop 离屏玻璃层，
-            // 消除底栏胶囊滑移首帧掉帧；底栏自身指示胶囊已提供流畅切换反馈。
-            Box(modifier = modifier) {
-                stateHolder.SaveableStateProvider(key = selectedTab) {
-                    when (selectedTab) {
-                        HomeNavTab.REPOS -> ListScreen(
-                            onAdd = onOpenAdd,
-                            onOpenDetail = onOpenDetail,
-                            onOpenSettings = { selectedTab = HomeNavTab.SETTINGS },
-                            onOpenImport = onOpenImport,
-                            onOpenTokenSettings = onOpenTokenSettings,
-                            onOpenStoreUpdates = { selectedTab = HomeNavTab.STORE },
-                            onOpenStoreSettings = onOpenStoreSettings,
-                            embeddedInBottomNav = true,
-                            reselectSignal = reposReselect,
-                            extraBottomPadding = effectiveBottomPadding,
-                        )
-                        HomeNavTab.STORE -> StoreUpdatesScreen(
-                            onBack = null,
-                            onOpenStoreSettings = onOpenStoreSettings,
-                            reselectSignal = storeReselect,
-                            extraBottomPadding = effectiveBottomPadding,
-                        )
-                        HomeNavTab.SETTINGS -> SettingsScreen(
-                            onBack = null,
-                            reselectSignal = settingsReselect,
-                            onOpenStoreSettings = onOpenStoreSettings,
-                            onOpenLicenses = onOpenLicenses,
-                            extraBottomPadding = effectiveBottomPadding,
-                        )
+        // 使用 movableContentOf 跨越 600dp 断点与宽屏玻璃切换分支，保持当前 Tab 组合树与内部状态不被销毁重建
+        val movableTabContent = remember {
+            movableContentOf<Modifier, Dp, Boolean> { mod, bottomPadding, topRoute ->
+                // 直接按当前页签挂载（保留 rememberSaveableStateHolder 滚动与状态恢复）：
+                // 避免 AnimatedContent 交叉淡入期间两整页同时录制到 captureGlassBackdrop 离屏玻璃层，
+                // 消除底栏胶囊滑移首帧掉帧；底栏自身指示胶囊已提供流畅切换反馈。
+                Box(modifier = mod) {
+                    stateHolder.SaveableStateProvider(key = selectedTab) {
+                        when (selectedTab) {
+                            HomeNavTab.REPOS -> ListScreen(
+                                onAdd = currentOnOpenAdd,
+                                onOpenDetail = currentOnOpenDetail,
+                                onOpenSettings = { selectedTab = HomeNavTab.SETTINGS },
+                                onOpenImport = currentOnOpenImport,
+                                onOpenTokenSettings = currentOnOpenTokenSettings,
+                                onOpenStoreUpdates = { selectedTab = HomeNavTab.STORE },
+                                onOpenStoreSettings = currentOnOpenStoreSettings,
+                                embeddedInBottomNav = true,
+                                isTopRoute = topRoute,
+                                reselectSignal = reposReselect,
+                                extraBottomPadding = bottomPadding,
+                            )
+                            HomeNavTab.STORE -> StoreUpdatesScreen(
+                                onBack = null,
+                                onOpenStoreSettings = currentOnOpenStoreSettings,
+                                isTopRoute = topRoute,
+                                reselectSignal = storeReselect,
+                                extraBottomPadding = bottomPadding,
+                            )
+                            HomeNavTab.SETTINGS -> SettingsScreen(
+                                onBack = null,
+                                reselectSignal = settingsReselect,
+                                onOpenStoreSettings = currentOnOpenStoreSettings,
+                                onOpenLicenses = currentOnOpenLicenses,
+                                extraBottomPadding = bottomPadding,
+                            )
+                        }
                     }
                 }
             }
@@ -234,10 +246,12 @@ internal fun HomeShellScreen(
                             .padding(start = measuredRailWidth),
                         contentAlignment = Alignment.Center,
                     ) {
-                        TabContent(
-                            modifier = Modifier
+                        movableTabContent(
+                            Modifier
                                 .widthIn(max = MaxContentWidth)
                                 .fillMaxSize(),
+                            effectiveBottomPadding,
+                            isTopRoute,
                         )
                     }
                     GlassNavigationRail(
@@ -269,10 +283,12 @@ internal fun HomeShellScreen(
                         modifier = Modifier.weight(1f).fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        TabContent(
-                            modifier = Modifier
+                        movableTabContent(
+                            Modifier
                                 .widthIn(max = MaxContentWidth)
                                 .fillMaxSize(),
+                            effectiveBottomPadding,
+                            isTopRoute,
                         )
                     }
                 }
@@ -281,10 +297,12 @@ internal fun HomeShellScreen(
             val glassEnabled = LocalGlassEffectEnabled.current
             val navBackdrop = rememberOptionalGlassBackdrop(enabled = glassEnabled)
             Box(modifier = Modifier.fillMaxSize()) {
-                TabContent(
-                    modifier = Modifier
+                movableTabContent(
+                    Modifier
                         .fillMaxSize()
                         .captureGlassBackdrop(navBackdrop),
+                    effectiveBottomPadding,
+                    isTopRoute,
                 )
                 if (glassEnabled && navBackdrop != null) {
                     GlassBottomNavigationBar(

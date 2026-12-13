@@ -807,6 +807,7 @@ object GitHubMarkdownNormalizer {
                 continue
             }
             if (activeDetailsTitle != null) {
+                if (trimmed == CENTER_START || trimmed == CENTER_END) continue
                 if (detailsBuf.isNotEmpty()) detailsBuf.append('\n')
                 detailsBuf.append(line)
                 continue

@@ -126,7 +126,8 @@ class StoreUpdateChecker(
         if (ids.isEmpty()) return summary(start, checked = 0, complete = false)
 
         val lastAttempt = start.storeState.lastAttemptAt ?: start.storeState.lastCheckedAt
-        if (!force && lastAttempt != null && Duration.between(lastAttempt, Instant.now()) < AUTO_CHECK_THROTTLE) {
+        val elapsed = lastAttempt?.let { Duration.between(it, Instant.now()) }
+        if (!force && elapsed != null && !elapsed.isNegative && elapsed < AUTO_CHECK_THROTTLE) {
             return summary(start, checked = 0, complete = start.storeState.lastCheckComplete == true)
                 .copy(skippedByThrottle = true)
         }
@@ -362,10 +363,11 @@ class StoreUpdateChecker(
     suspend fun reconcilePackage(packageName: String) = withContext(Dispatchers.IO) {
         checkMutex.withLock {
             val pkgInfo = runCatching {
-                context.packageManager.getPackageInfo(packageName, 0)
+                context.packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
             }.getOrNull() ?: return@withLock
             val installedCode = pkgInfo.longVersionCode
             val installedName = pkgInfo.versionName?.takeIf { it.isNotBlank() } ?: installedCode.toString()
+            val installedCert = InstalledAppScanner.extractSignatureSha256(pkgInfo.signingInfo)
             stateStore.update { st ->
                 val current = st.storeState.updates[packageName]
                 val nextUpdates = if (current == null) {
@@ -378,6 +380,7 @@ class StoreUpdateChecker(
                         st.storeState.updates + (packageName to current.copy(
                             installedVersionCode = installedCode,
                             installedVersionName = installedName,
+                            installedCertSha256 = installedCert.ifEmpty { current.installedCertSha256 },
                             candidates = remaining,
                         ))
                     }

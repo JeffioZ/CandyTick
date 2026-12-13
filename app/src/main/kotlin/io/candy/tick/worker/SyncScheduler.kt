@@ -33,8 +33,8 @@ class SyncScheduler(private val context: Context) {
         if (settings.wifiOnly) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY
 
     suspend fun apply(settings: Settings) {
-        // 设置已写入磁盘，离开设置页时也要完成相应的任务切换。
-        withContext(NonCancellable) {
+        // 设置已写入磁盘，离开设置页时也要完成相应的任务切换；固定在 IO 线程执行磁盘清理与 JobScheduler Binder IPC。
+        withContext(NonCancellable + kotlinx.coroutines.Dispatchers.IO) {
             if (legacyCleaned.compareAndSet(false, true)) {
                 cleanLegacyWorkDb(context)
             }

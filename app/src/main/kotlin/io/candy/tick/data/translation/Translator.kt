@@ -211,7 +211,7 @@ class Translator(
                 .post(body)
                 .build()
             executeAsync(request, quickClient) { response ->
-                val rawBody = runCatching { response.body.string() }.getOrDefault("")
+                val rawBody = runCatching { readBoundedBody(response, MAX_AUX_BODY_BYTES) }.getOrDefault("")
                 when (response.code) {
                     in 200..299 -> {
                         val ok = runCatching {
@@ -266,7 +266,7 @@ class Translator(
                     .build()
                 executeAsync(request, quickClient) { response ->
                     if (response.code !in 200..299) return@executeAsync null
-                    parseDeepSeekBalance(response.body.string())
+                    parseDeepSeekBalance(readBoundedBody(response, MAX_AUX_BODY_BYTES))
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -326,7 +326,7 @@ class Translator(
                 lastErr = "E-PARSE"
             }
         }
-        return BatchResult(result, errorCode = if (result.isEmpty()) lastErr else null)
+        return BatchResult(result, errorCode = if (result.size < unique.size) lastErr else null)
     }
 
     /** Markdown 保结构翻译（用于 Release Notes 与 README；超长文本按安全段落边界分块，支持逐块回调流式上屏） */
@@ -356,6 +356,7 @@ class Translator(
             }
         }
         val currentParts = chunks.toMutableList()
+        val translated = BooleanArray(chunks.size)
         var done = 0
         var lastErr: String? = null
         var anyTranslated = false
@@ -364,18 +365,29 @@ class Translator(
             val cached = cache.get(targetLang, cfg.model, part)
             if (cached != null) {
                 currentParts[i] = cached
+                translated[i] = true
                 done++
                 anyTranslated = true
             }
         }
         onChunkProgress?.invoke(done, total, currentParts.joinToString("\n\n"))
         for (i in chunks.indices) {
+            if (translated[i]) continue
             val part = chunks[i]
-            if (cache.get(targetLang, cfg.model, part) != null) continue
+            val cached = cache.get(targetLang, cfg.model, part)
+            if (cached != null) {
+                currentParts[i] = cached
+                translated[i] = true
+                done++
+                anyTranslated = true
+                onChunkProgress?.invoke(done, total, currentParts.joinToString("\n\n"))
+                continue
+            }
             when (val outcome = callChatCompletion(cfg, systemPrompt, part)) {
                 is CallOutcome.Success -> {
                     cache.put(targetLang, cfg.model, part, outcome.text)
                     currentParts[i] = outcome.text
+                    translated[i] = true
                     done++
                     anyTranslated = true
                     onChunkProgress?.invoke(done, total, currentParts.joinToString("\n\n"))
@@ -394,7 +406,7 @@ class Translator(
         if (done == total) {
             cache.put(targetLang, cfg.model, markdown, joined)
         }
-        return MarkdownResult(joined)
+        return MarkdownResult(joined, errorCode = if (done < total) lastErr else null)
     }
 
     private data class ActiveCreds(val baseUrl: String, val model: String, val apiKey: String)
@@ -469,7 +481,7 @@ class Translator(
                 .build()
             executeAsync(request, client) { response ->
                 if (response.code == 400 && !omitTemperature) {
-                    val rawBody = runCatching { response.body.string() }.getOrDefault("")
+                    val rawBody = runCatching { readBoundedBody(response, MAX_AUX_BODY_BYTES) }.getOrDefault("")
                     if (isUnsupportedParamError(extractErrorHint(rawBody))) {
                         return@executeAsync ChatCompletionAttempt.RetryWithoutTemperature
                     }
@@ -478,7 +490,7 @@ class Translator(
                 if (response.code !in 200..299) {
                     return@executeAsync ChatCompletionAttempt.Done(CallOutcome.Failure("HTTP ${response.code}"))
                 }
-                val text = response.body.string()
+                val text = readBoundedBody(response, MAX_CHAT_BODY_BYTES)
                 val root = json.parseToJsonElement(text).jsonObject
                 val tokens = root["usage"]?.jsonObject?.get("total_tokens")?.jsonPrimitive?.longOrNull
                 if (tokens != null && tokens > 0L) {
@@ -577,14 +589,17 @@ class Translator(
             val currentBlock = StringBuilder()
             var inFence = false
             var fenceChar = '`'
+            var fenceLen = 0
             for (line in lines) {
                 val t = line.trimStart()
                 if (t.startsWith("```") || t.startsWith("~~~")) {
                     val ch = t[0]
+                    val runLen = t.takeWhile { it == ch }.length
                     if (!inFence) {
                         inFence = true
                         fenceChar = ch
-                    } else if (ch == fenceChar) {
+                        fenceLen = runLen
+                    } else if (ch == fenceChar && runLen >= fenceLen && t.drop(runLen).isBlank()) {
                         inFence = false
                     }
                 }
@@ -613,9 +628,22 @@ class Translator(
             return chunks
         }
 
+        private const val MAX_AUX_BODY_BYTES = 64L * 1024L
+        private const val MAX_CHAT_BODY_BYTES = 4L * 1024L * 1024L
+
+        private fun readBoundedBody(response: Response, maxBytes: Long): String {
+            val contentLength = response.body.contentLength()
+            if (contentLength > maxBytes) throw IOException("Response exceeds size limit")
+            val source = response.body.source()
+            if (source.request(maxBytes + 1L)) {
+                throw IOException("Response exceeds size limit")
+            }
+            return source.readUtf8()
+        }
+
         internal fun chatCompletionsUrl(baseUrl: String): String? {
             val parsedBase = baseUrl.trim().toHttpUrlOrNull() ?: return null
-            if (parsedBase.scheme != "http" && parsedBase.scheme != "https") return null
+            if (parsedBase.scheme != "https") return null
             val trimmedPath = parsedBase.encodedPath.trimEnd('/')
             if (trimmedPath.endsWith("/chat/completions", ignoreCase = true)) {
                 return parsedBase.newBuilder().encodedPath(trimmedPath).build().toString()

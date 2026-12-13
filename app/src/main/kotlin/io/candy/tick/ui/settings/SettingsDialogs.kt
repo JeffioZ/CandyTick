@@ -508,7 +508,7 @@ fun GlobalTokenSheet(
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
-    val links = androidx.compose.ui.platform.LocalUriHandler.current
+    val links = io.candy.tick.ui.common.rememberExternalUriHandler()
     var tokenVisible by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     // 仅在 false -> true 上升沿重置草稿，避免旋转屏幕/切换语言重建时清空用户正在输入的 Token
     var wasShown by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }

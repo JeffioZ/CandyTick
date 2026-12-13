@@ -72,6 +72,10 @@ object VersionCompare {
         .replace('_', '-')
         .substringBefore('+')
 
+    /** 判断版本号是否包含预发布后缀（如 `-alpha.1` / `-beta.2` / `-rc.5`）。 */
+    fun isPrerelease(version: String): Boolean =
+        parse(normalize(version), dropPackaging = false)?.second?.isNotEmpty() == true
+
     /**
      * 比较 remote（release tag）与 local（OS 报告的 versionName）。
      * @return 正数 = remote 更新；0 = 一致；null = 无法比较

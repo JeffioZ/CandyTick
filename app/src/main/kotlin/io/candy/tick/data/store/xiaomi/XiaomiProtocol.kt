@@ -367,7 +367,10 @@ internal object XiaomiProtocol {
             ?: root.str("host").ifBlank { DEFAULT_DOWNLOAD_HOST }
 
         fun resolveUrl(apkPath: String): String {
-            val full = if (apkPath.startsWith("http", ignoreCase = true)) apkPath else host.trimEnd('/') + "/" + apkPath.trimStart('/')
+            val isAbsolute = apkPath.startsWith("http://", ignoreCase = true) ||
+                apkPath.startsWith("https://", ignoreCase = true) ||
+                apkPath.startsWith("//")
+            val full = if (isAbsolute) apkPath else host.trimEnd('/') + "/" + apkPath.trimStart('/')
             return StoreHttp.upgradeToHttps(full)
         }
 

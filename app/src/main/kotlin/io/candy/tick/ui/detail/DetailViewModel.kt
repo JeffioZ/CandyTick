@@ -159,12 +159,12 @@ class DetailViewModel(
             else copy(manualRefresh = active, bannerRetrying = bannerActive)
         }
 
-        internal fun forNewBranch(): UiState = copy(
+        internal fun forNewBranch(reloadCommits: Boolean = true): UiState = copy(
             readme = null, readmeLoading = false, readmeReloading = false,
             readmeNotFound = false, readmeError = null, readmeStale = false,
             readmeStack = emptyList(), readmeTargetPath = null, readmeTargetRef = null,
             commits = emptyList(), commitsEnd = false, commitsFailed = false, commitsError = null, commitsPagingPaused = false,
-            commitsLoading = false, commitsReloading = syncing,
+            commitsLoading = false, commitsReloading = syncing && reloadCommits,
             banner = banner?.takeUnless { it == SourceError.BranchUnavailable },
         )
     }
@@ -877,14 +877,15 @@ class DetailViewModel(
             commitsGen++
             readmeGen++
             detachReadmeFromPull()
-            pendingPull = pendingPull?.forNewBranch()?.let {
+            val reloadCommits = trackedId != null || _state.value.tab == DetailTab.COMMITS
+            pendingPull = pendingPull?.forNewBranch(reloadCommits)?.let {
                 if (trackedId == null) it.copy(previewBranch = branch) else it
-            }
+            }?.withManualRefresh()
             _state.update {
-                val reset = it.forNewBranch()
-                if (trackedId == null) reset.copy(previewBranch = branch) else reset
+                val reset = it.forNewBranch(reloadCommits)
+                (if (trackedId == null) reset.copy(previewBranch = branch) else reset).withManualRefresh()
             }
-            if (trackedId != null || _state.value.tab == DetailTab.COMMITS) {
+            if (reloadCommits) {
                 loadCommits()
             }
             if (_state.value.tab == DetailTab.README) {
@@ -1311,8 +1312,11 @@ private class HistoryCursor<T>(private val pageSize: Int, private val key: (T) -
         previous: List<T>, previousEnd: Boolean, page: Int, received: List<T>?, silentReload: Boolean,
     ): HistoryPage<T> {
         if (received == null) {
-            nextPage = page
-            return HistoryPage(previous, false)
+            if (page > 1 || previous.isEmpty()) {
+                nextPage = page
+                return HistoryPage(previous, false)
+            }
+            return HistoryPage(previous, previousEnd)
         }
         if (needsTailAnchor && page > 1) {
             // Page numbers can shift under a reader. Only append after the actual last row.

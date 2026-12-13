@@ -101,8 +101,8 @@ internal fun TranslationSettingsSheet(
     var model by rememberSaveable { mutableStateOf(config.model) }
     var customUrlDraft by rememberSaveable { mutableStateOf("") }
     var customModelDraft by rememberSaveable { mutableStateOf("") }
-    var apiKey by rememberSaveable { mutableStateOf("") }
-    var keyEdited by rememberSaveable { mutableStateOf(false) }
+    var apiKey by remember { mutableStateOf("") }
+    var keyEdited by remember { mutableStateOf(false) }
     var loadedForOpen by rememberSaveable { mutableStateOf(false) }
     var loadingKey by remember { mutableStateOf(false) }
     var keyVisible by remember { mutableStateOf(false) }
@@ -138,7 +138,13 @@ internal fun TranslationSettingsSheet(
             return@LaunchedEffect
         }
         if (loadedForOpen) {
-            // 配置变更（如旋转/折叠屏展开）后保留用户未保存草稿，不覆盖输入
+            // 配置变更（如旋转/折叠屏展开）后保留非敏感草稿；明文 API Key 不进 savedInstanceState，需按需从 KeyStore 回填
+            if (hasKey && apiKey.isEmpty() && !keyEdited) {
+                loadingKey = true
+                val storedKey = onReadApiKey()
+                loadingKey = false
+                if (!keyEdited) apiKey = storedKey
+            }
             return@LaunchedEffect
         }
         loadedForOpen = true

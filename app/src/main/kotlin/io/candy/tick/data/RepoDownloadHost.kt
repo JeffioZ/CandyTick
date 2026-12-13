@@ -199,9 +199,17 @@ class RepoDownloadHost(
                     if (asset.size > 0 && part.length() != asset.size) throw IncompleteDownload()
                     if (!part.renameTo(dest)) throw SaveFailed()
                     val pkg = if (extension == "apk") {
-                        appContext.packageManager.getPackageArchiveInfo(dest.absolutePath, 0)
-                            ?.packageName
-                            ?.takeIf { it.isNotBlank() }
+                        val info = appContext.packageManager.getPackageArchiveInfo(
+                            dest.absolutePath,
+                            android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES,
+                        )
+                        val hasSigners = info?.signingInfo?.let { si ->
+                            if (si.hasMultipleSigners()) si.apkContentsSigners?.isNotEmpty() == true
+                            else si.signingCertificateHistory?.isNotEmpty() == true || si.apkContentsSigners?.isNotEmpty() == true
+                        } == true
+                        if (!hasSigners) throw IncompleteDownload()
+                        info.packageName
+                            .takeIf { it.isNotBlank() }
                             ?: throw IncompleteDownload()
                     } else {
                         if (io.candy.tick.data.download.ApkVerifier.verifyPackageBundle(dest, expectedSize = asset.size) != null) {
@@ -278,7 +286,9 @@ class RepoDownloadHost(
     }
 
     fun cancel(repoId: Long) {
-        if (_states.value[repoId] is RepoDownloadState.Active) clear(repoId)
+        synchronized(jobs) {
+            if (_states.value[repoId] is RepoDownloadState.Active) clearLocked(repoId)
+        }
     }
 
     suspend fun installRetained(repoId: Long, record: DownloadedApk, fromHeader: Boolean): Boolean {
@@ -300,6 +310,10 @@ class RepoDownloadHost(
 
     /** 退订 / 删除已下载 / 会话态清理：cancel 在跑的任务 + 摘表 + 清状态（DSH review：退订原路径漏接） */
     fun clear(repoId: Long) {
+        synchronized(jobs) { clearLocked(repoId) }
+    }
+
+    private fun clearLocked(repoId: Long) {
         jobGens.remove(repoId)
         jobs.remove(repoId)?.cancel()
         _states.update { it - repoId }

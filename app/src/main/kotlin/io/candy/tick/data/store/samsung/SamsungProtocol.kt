@@ -372,6 +372,8 @@ internal object SamsungProtocol {
         )
     }
 
+    private const val MAX_XML_DEPTH = 64
+
     private fun parseTolerantXml(raw: String): XmlNode {
         val document = MutableXmlNode("#document", emptyMap())
         val stack = mutableListOf(document)
@@ -429,7 +431,7 @@ internal object SamsungProtocol {
                         val rawName = body.substring(0, nameEnd)
                         val node = MutableXmlNode(rawName.substringAfter(':'), parseXmlAttributes(body.substring(nameEnd)))
                         stack.last().children += node
-                        if (!selfClosing) stack += node
+                        if (!selfClosing && stack.size < MAX_XML_DEPTH) stack += node
                         index = end + 1
                     }
                 }

@@ -153,6 +153,9 @@ class InstallManager(
         if (key is DownloadKey.Store && sessionId >= 0 && result != InstallResult.PendingUserAction) {
             pendingConfirmations.remove(sessionId)
             storeSessions.computeIfAbsent(sessionId) { CompletableDeferred() }.complete(result)
+            if (storeSessions.size > 16) {
+                storeSessions.entries.removeIf { it.key != sessionId && it.value.isCompleted }
+            }
         } else results.tryEmit(Event(key, result))
     }
 

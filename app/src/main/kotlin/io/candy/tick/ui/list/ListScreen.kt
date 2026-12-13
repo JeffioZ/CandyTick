@@ -154,6 +154,7 @@ fun ListScreen(
     onOpenStoreSettings: (() -> Unit)? = null,
     onOpenTokenSettings: () -> Unit = onOpenSettings,
     embeddedInBottomNav: Boolean = false,
+    isTopRoute: Boolean = true,
     reselectSignal: Int = 0,
     extraBottomPadding: Dp = 0.dp,
 ) {
@@ -322,19 +323,20 @@ fun ListScreen(
         pendingSearchFocus = false
         showSearch = false
     }
-    androidx.activity.compose.BackHandler(enabled = showSearch, onBack = ::closeSearch)
-    LaunchedEffect(Unit) {
+    androidx.activity.compose.BackHandler(enabled = isTopRoute && showSearch, onBack = ::closeSearch)
+    val currentResources by androidx.compose.runtime.rememberUpdatedState(resources)
+    LaunchedEffect(vm) {
         vm.events.collect { event ->
             when (event) {
                 is ListViewModel.Event.Removed -> io.candy.tick.ui.common.Feedback.show(
                     // 带仓库名：连续删除时每次替换肉眼可见——通用文案在连删场景
                     // 看起来像同一条胶囊卡住没走（真机反馈）
-                    // 动态读 resources，避免应用内热切换语言后沿用旧语言捕获值
-                    text = resources.getString(R.string.removed_named, event.repo.noteName ?: event.repo.repo),
-                    actionLabel = resources.getString(R.string.undo),
+                    // 动态读 currentResources，避免应用内热切换语言后沿用旧语言捕获值
+                    text = currentResources.getString(R.string.removed_named, event.repo.noteName ?: event.repo.repo),
+                    actionLabel = currentResources.getString(R.string.undo),
                     onAction = { vm.restore(event.repo, event.snapshot) },
                     retainOnConfigurationChange = true,
-                    // 滑删撤销是唯一救回手段：默认 4.5s 偏短，破坏性撤销放宽到 7s
+                    // 滑删撤销是唯一救回手段：默认 4.5s 偏短，破坏性撤销放宽到 5s
                     durationMs = 5_000,
                 )
             }

@@ -163,6 +163,13 @@ class StoreDownloadHost(
                     showFailure(item.pkg, details.sourceId, details.versionCode, StoreDownloadFailure.INSTALL_FAILED)
                 } finally {
                     queuedInstalls.remove(item.pkg)
+                    // 兜底：若 processInstall 因并发卸载/记录变更提前退出且状态仍滞留 Installing，同步收敛避免界面卡死
+                    _states.update { cur ->
+                        if (cur[item.pkg] is StoreTaskState.Installing) {
+                            val live = stateStore.state.value.storeState.downloaded[item.pkg]
+                            if (live?.store != null) cur + (item.pkg to ready(live)) else cur - item.pkg
+                        } else cur
+                    }
                 }
             }
         }
@@ -567,6 +574,36 @@ class StoreDownloadHost(
 
     private fun isCurrentGen(pkg: String, gen: Long): Boolean = jobGens[pkg] == gen
 
+    private fun setStateIfCurrent(pkg: String, gen: Long, state: StoreTaskState): Boolean = synchronized(this) {
+        if (!isCurrentGen(pkg, gen)) return false
+        _states.update { it + (pkg to state) }
+        true
+    }
+
+    private fun updateDownloadingIfCurrent(pkg: String, gen: Long, next: StoreTaskState.Downloading) {
+        synchronized(this) {
+            if (!isCurrentGen(pkg, gen)) return
+            _states.update { cur ->
+                if (cur[pkg] is StoreTaskState.Downloading) cur + (pkg to next) else cur
+            }
+        }
+    }
+
+    private fun showFailureIfCurrent(
+        pkg: String,
+        gen: Long,
+        sourceId: String,
+        versionCode: Long,
+        reason: StoreDownloadFailure,
+        error: SourceError? = null,
+        errorCode: String? = null,
+    ) {
+        synchronized(this) {
+            if (!isCurrentGen(pkg, gen)) return
+            showFailure(pkg, sourceId, versionCode, reason, error, errorCode)
+        }
+    }
+
     private suspend fun runSingle(
         app: LocalInstalledApp,
         release: StoreReleaseInfo,
@@ -581,8 +618,8 @@ class StoreDownloadHost(
         val createdFiles = mutableListOf<File>()
         var dest = File(dir, "$fileId.apk")
         val startedNs = System.nanoTime()
-        _states.update {
-            it + (pkg to StoreTaskState.Downloading(release.storeId, release.versionName, 0L, release.sizeBytes, null, resolving = true))
+        if (!setStateIfCurrent(pkg, gen, StoreTaskState.Downloading(release.storeId, release.versionName, 0L, release.sizeBytes, null, resolving = true))) {
+            return
         }
         var stage = "RESOLVE"
         try {
@@ -600,7 +637,7 @@ class StoreDownloadHost(
             val network = appContext.getSystemService(ConnectivityManager::class.java)
             val metered = runCatching { network?.isActiveNetworkMetered ?: true }.getOrDefault(true)
             if (!meteredConfirmed && metered && policy.requiresConfirmation(exactTotal)) {
-                showFailure(pkg, release.storeId, release.versionCode, StoreDownloadFailure.METERED_CONFIRMATION)
+                showFailureIfCurrent(pkg, gen, release.storeId, release.versionCode, StoreDownloadFailure.METERED_CONFIRMATION)
                 return
             }
             var completedBytes = 0L
@@ -615,15 +652,14 @@ class StoreDownloadHost(
                     expectedSize = expectedSize,
                     headers = spec.headers,
                     onProgress = { p ->
-                        if (!isCurrentGen(pkg, gen)) return@download
                         val read = completedBytes + p.bytesRead
                         val total = if (allTotalBytes > 0L) allTotalBytes else if (spec.extraParts.isEmpty()) p.totalBytes else 0L
                         val frac = if (total > 0L) (read.toFloat() / total).coerceIn(0f, 1f) else null
-                        _states.update { cur ->
-                            if (cur[pkg] is StoreTaskState.Downloading) {
-                                cur + (pkg to StoreTaskState.Downloading(release.storeId, release.versionName, read, total, frac))
-                            } else cur
-                        }
+                        updateDownloadingIfCurrent(
+                            pkg,
+                            gen,
+                            StoreTaskState.Downloading(release.storeId, release.versionName, read, total, frac),
+                        )
                     },
                 )
                 if (!part.renameTo(target)) {
@@ -634,20 +670,18 @@ class StoreDownloadHost(
             }
 
             stage = "DL"
-            if (isCurrentGen(pkg, gen)) {
-                _states.update { cur ->
-                    if (cur[pkg] is StoreTaskState.Downloading) {
-                        cur + (pkg to StoreTaskState.Downloading(
-                            release.storeId,
-                            release.versionName,
-                            0L,
-                            allTotalBytes,
-                            if (allTotalBytes > 0L) 0f else null,
-                            resolving = false,
-                        ))
-                    } else cur
-                }
-            }
+            updateDownloadingIfCurrent(
+                pkg,
+                gen,
+                StoreTaskState.Downloading(
+                    release.storeId,
+                    release.versionName,
+                    0L,
+                    allTotalBytes,
+                    if (allTotalBytes > 0L) 0f else null,
+                    resolving = false,
+                ),
+            )
             downloadOne(spec.url, dest, spec.exactSizeBytes ?: 0L)
             val extraFiles = mutableListOf<File>()
             stage = "SPLIT"
@@ -658,11 +692,10 @@ class StoreDownloadHost(
             }
 
             kotlin.coroutines.coroutineContext.ensureActive()
-            if (!isCurrentGen(pkg, gen)) {
+            if (!setStateIfCurrent(pkg, gen, StoreTaskState.Verifying(release.storeId, release.versionName))) {
                 createdFiles.forEach { it.delete() }
                 return
             }
-            _states.update { it + (pkg to StoreTaskState.Verifying(release.storeId, release.versionName)) }
             val record = if (isBundleArchive) {
                 val bundleFailure = ApkVerifier.verifyPackageBundle(
                     file = dest,
@@ -681,7 +714,7 @@ class StoreDownloadHost(
                         VerificationFailure.HASH_MISMATCH -> StoreDownloadFailure.VERIFY_HASH
                         else -> StoreDownloadFailure.VERIFY_ARCHIVE
                     }
-                    showFailure(pkg, release.storeId, release.versionCode, reason)
+                    showFailureIfCurrent(pkg, gen, release.storeId, release.versionCode, reason)
                     return
                 }
                 DownloadedApk(
@@ -727,7 +760,7 @@ class StoreDownloadHost(
                         VerificationFailure.HASH_MISMATCH -> StoreDownloadFailure.VERIFY_HASH
                         else -> StoreDownloadFailure.VERIFY_ARCHIVE
                     }
-                    showFailure(pkg, release.storeId, release.versionCode, reason)
+                    showFailureIfCurrent(pkg, gen, release.storeId, release.versionCode, reason)
                     return
                 }
                 val passed = verify as VerificationResult.Passed
@@ -740,7 +773,7 @@ class StoreDownloadHost(
                     )
                     if (splitFailure != null) {
                         createdFiles.forEach { it.delete() }
-                        showFailure(pkg, release.storeId, release.versionCode, StoreDownloadFailure.VERIFY_HASH)
+                        showFailureIfCurrent(pkg, gen, release.storeId, release.versionCode, StoreDownloadFailure.VERIFY_HASH)
                         return
                     }
                 }
@@ -772,7 +805,10 @@ class StoreDownloadHost(
                 if (!outcome.applied) createdFiles.forEach { it.delete() }
                 return
             }
-            _states.update { it + (pkg to ready(record)) }
+            if (!setStateIfCurrent(pkg, gen, ready(record))) {
+                if (outcome.applied) discard(pkg, record)
+                return
+            }
             if (outcome.saved && canAutoInstall(requireNotNull(record.store))) {
                 enqueue(pkg, record, target)
             }
@@ -795,9 +831,7 @@ class StoreDownloadHost(
                 android.util.Log.w("StoreDownloadHost", "Download failed [$pkg/${release.storeId}@${release.versionCode}] $code", e)
                 val remainMs = 260L - (System.nanoTime() - startedNs) / 1_000_000L
                 if (remainMs > 0L) delay(remainMs)
-                if (isCurrentGen(pkg, gen)) {
-                    showFailure(pkg, release.storeId, release.versionCode, failure, err, code)
-                }
+                showFailureIfCurrent(pkg, gen, release.storeId, release.versionCode, failure, err, code)
             }
         }
     }

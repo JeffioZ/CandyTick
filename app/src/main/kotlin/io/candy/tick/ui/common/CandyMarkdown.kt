@@ -251,6 +251,11 @@ private fun parseHeightHintDp(url: String): Float? =
 private fun parseWidthPctHint(url: String): Float? =
     widthPctHintRegex.find(url)?.groupValues?.getOrNull(1)?.toFloatOrNull()?.takeIf { it in 10f..94f }
 
+private fun isAllowedImageUrl(url: String): Boolean =
+    url.startsWith("https://", ignoreCase = true) ||
+        url.startsWith("http://", ignoreCase = true) ||
+        url.startsWith("data:image/", ignoreCase = true)
+
 private object CandyImageTransformer : ImageTransformer {
     @Composable
     override fun transform(link: String): ImageData {
@@ -265,7 +270,8 @@ private object CandyImageTransformer : ImageTransformer {
         val request = remember(context, link, widthHintDp, heightHintDp, isBadgeSvg, isChartSvg, isSvg) {
             val dm = context.resources.displayMetrics
             val maxWidthPx = dm.widthPixels.coerceIn(720, 1440)
-            val builder = ImageRequest.Builder(context).data(link)
+            val safeLink = link.trim().takeIf(::isAllowedImageUrl)
+            val builder = ImageRequest.Builder(context).data(safeLink)
             when {
                 widthHintDp != null -> {
                     // 显式 <img width="96">：按 96dp * density 精确解码（3x 屏 288px），避免 1x 96px 缩成 32dp
@@ -899,9 +905,9 @@ private fun CandyTableRow(
                             )
                         }
                         '\u0002' in rawText -> {
-                            // 原 HTML 单元格含 <h1>..<h3> / <sub> / <small> / <br>：严格按原始数据语义还原字号与换行
-                            val annotated = remember(rawText, textColor, subTextColor) {
-                                buildRichTableCellText(rawText, textColor, subTextColor)
+                            // 原 HTML 单元格含 <h1>..<h3> / <sub> / <small> / <br>：严格按原始数据语义还原字号、换行与行内链接/加粗
+                            val annotated = remember(rawText, textColor, subTextColor, linkStyles) {
+                                buildRichTableCellText(rawText, textColor, subTextColor, linkStyles)
                             }
                             BasicText(
                                 text = annotated,
@@ -924,10 +930,36 @@ private fun CandyTableRow(
     }
 }
 
+private fun androidx.compose.ui.text.AnnotatedString.Builder.appendCellInlineTokens(
+    segment: String,
+    textColor: Color,
+    linkStyles: TextLinkStyles,
+) {
+    var cursor = 0
+    for (m in cellInlineTokenRegex.findAll(segment)) {
+        if (m.range.first > cursor) append(segment.substring(cursor, m.range.first))
+        val boldText = m.groupValues[1]
+        if (boldText.isNotEmpty()) {
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = textColor)) {
+                append(boldText)
+            }
+        } else {
+            val label = m.groupValues[2]
+            val url = m.groupValues[3]
+            withLink(LinkAnnotation.Url(url = url, styles = linkStyles)) {
+                append(label)
+            }
+        }
+        cursor = m.range.last + 1
+    }
+    if (cursor < segment.length) append(segment.substring(cursor))
+}
+
 private fun buildRichTableCellText(
     raw: String,
     textColor: Color,
     subTextColor: Color,
+    linkStyles: TextLinkStyles,
 ) = buildAnnotatedString {
     val headingStyle = SpanStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold, color = textColor)
     val subStyle = SpanStyle(fontSize = 11.5.sp, color = subTextColor)
@@ -939,7 +971,7 @@ private fun buildRichTableCellText(
                 val start = idx + GitHubMarkdownNormalizer.CELL_HEADING_START.length
                 val end = text.indexOf(GitHubMarkdownNormalizer.CELL_HEADING_END, start)
                 if (end >= 0) {
-                    withStyle(headingStyle) { append(text.substring(start, end)) }
+                    withStyle(headingStyle) { appendCellInlineTokens(text.substring(start, end), textColor, linkStyles) }
                     idx = end + GitHubMarkdownNormalizer.CELL_HEADING_END.length
                 } else {
                     idx = start
@@ -949,7 +981,7 @@ private fun buildRichTableCellText(
                 val start = idx + GitHubMarkdownNormalizer.CELL_SUB_START.length
                 val end = text.indexOf(GitHubMarkdownNormalizer.CELL_SUB_END, start)
                 if (end >= 0) {
-                    withStyle(subStyle) { append(text.substring(start, end)) }
+                    withStyle(subStyle) { appendCellInlineTokens(text.substring(start, end), subTextColor, linkStyles) }
                     idx = end + GitHubMarkdownNormalizer.CELL_SUB_END.length
                 } else {
                     idx = start
@@ -959,7 +991,7 @@ private fun buildRichTableCellText(
                 val nextH = text.indexOf(GitHubMarkdownNormalizer.CELL_HEADING_START, idx).let { if (it < 0) text.length else it }
                 val nextS = text.indexOf(GitHubMarkdownNormalizer.CELL_SUB_START, idx).let { if (it < 0) text.length else it }
                 val next = minOf(nextH, nextS)
-                append(text.substring(idx, next))
+                appendCellInlineTokens(text.substring(idx, next), textColor, linkStyles)
                 idx = next
             }
         }
@@ -1007,27 +1039,7 @@ private fun CandyImageTableCell(
         }
         if (captionRaw.isNotEmpty()) {
             val annotated = remember(captionRaw, textColor, subTextColor, linkStyles) {
-                buildAnnotatedString {
-                    val rich = buildRichTableCellText(captionRaw, textColor, subTextColor).text
-                    var cursor = 0
-                    for (m in cellInlineTokenRegex.findAll(rich)) {
-                        if (m.range.first > cursor) append(rich.substring(cursor, m.range.first))
-                        val boldText = m.groupValues[1]
-                        if (boldText.isNotEmpty()) {
-                            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = textColor)) {
-                                append(boldText)
-                            }
-                        } else {
-                            val label = m.groupValues[2]
-                            val url = m.groupValues[3]
-                            withLink(LinkAnnotation.Url(url = url, styles = linkStyles)) {
-                                append(label)
-                            }
-                        }
-                        cursor = m.range.last + 1
-                    }
-                    if (cursor < rich.length) append(rich.substring(cursor))
-                }
+                buildRichTableCellText(captionRaw, textColor, subTextColor, linkStyles)
             }
             BasicText(
                 text = annotated,

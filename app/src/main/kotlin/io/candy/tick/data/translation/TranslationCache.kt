@@ -84,6 +84,9 @@ internal class TranslationCache(private val cacheDir: File?) {
 
     private fun pruneDiskIfNeeded(dir: File?) {
         if (dir == null || !dir.isDirectory) return
+        val staleBefore = System.currentTimeMillis() - STALE_TMP_MS
+        dir.listFiles { f -> f.isFile && f.name.endsWith(".tmp") && f.lastModified() < staleBefore }
+            ?.forEach { runQuietly { it.delete() } }
         val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".txt") } ?: return
         var totalBytes = files.sumOf { it.length() }
         if (files.size <= MAX_DISK_ENTRIES && totalBytes <= MAX_DISK_BYTES) return
@@ -109,6 +112,7 @@ internal class TranslationCache(private val cacheDir: File?) {
         internal const val MAX_DISK_ENTRIES = 500
         internal const val MAX_DISK_BYTES = 4L * 1024L * 1024L
         private const val PRUNE_EVERY_WRITES = 20
+        private const val STALE_TMP_MS = 5L * 60_000L
         private const val TOUCH_INTERVAL_MS = 10L * 60L * 1000L
         private val HEX = "0123456789abcdef".toCharArray()
     }

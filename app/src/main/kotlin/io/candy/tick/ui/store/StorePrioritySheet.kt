@@ -334,7 +334,7 @@ internal fun StorePrioritySheet(
                             Box(
                                 modifier = Modifier
                                     .size(48.dp)
-                                    .pointerInput(Unit) {
+                                    .pointerInput(rowHeightPx, edgeSlackPx) {
                                         fun finishDrag() {
                                             val releaseOffset = dragOffsetY
                                             val nextOrder = items.toList()

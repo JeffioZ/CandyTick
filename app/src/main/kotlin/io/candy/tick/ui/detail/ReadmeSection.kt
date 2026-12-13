@@ -145,7 +145,12 @@ internal fun rememberReadmeRenderState(
     }
 
     var translatedMarkdown by remember(docKey, targetLang, translationConfigKey) { mutableStateOf<String?>(null) }
+    var translationComplete by remember(docKey, targetLang, translationConfigKey) { mutableStateOf(false) }
     var translateProgress by remember(docKey, targetLang, translationConfigKey) { mutableStateOf<Pair<Int, Int>?>(null) }
+
+    LaunchedEffect(docKey, targetLang, translationConfigKey) {
+        onHasTranslationChange(false)
+    }
 
     LaunchedEffect(docKey, activeTabIsReadme, translateEnabled, targetLang, translationConfigKey) {
         val activeDoc = document
@@ -153,12 +158,13 @@ internal fun rememberReadmeRenderState(
             translateProgress = null
             if (!translateEnabled) {
                 translatedMarkdown = null
+                translationComplete = false
                 onHasTranslationChange(false)
             }
             onTranslatingChange(false)
             return@LaunchedEffect
         }
-        if (translatedMarkdown != null) {
+        if (translationComplete && translatedMarkdown != null) {
             onHasTranslationChange(true)
             onTranslatingChange(false)
             return@LaunchedEffect
@@ -172,6 +178,7 @@ internal fun rememberReadmeRenderState(
                     onHasTranslationChange(true)
                 }
             }
+            translationComplete = ok
             if (!ok && translatedMarkdown == null) {
                 onHasTranslationChange(false)
             }
@@ -483,6 +490,13 @@ internal fun LazyListScope.readmeSection(
                         }
                     }
                 }
+            }
+        }
+
+        // 100ms 宽限期内保留等高空白占位，防止切到未加载 README 时吸顶页签跳回顶部
+        preserveStickyViewport -> {
+            item(key = README_CONTENT_KEY, contentType = DetailViewModel.DetailTab.README) {
+                Spacer(modifier = Modifier.fillMaxWidth().fillParentMaxHeight())
             }
         }
     }

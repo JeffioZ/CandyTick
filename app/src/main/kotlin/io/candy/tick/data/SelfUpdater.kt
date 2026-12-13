@@ -465,14 +465,20 @@ class SelfUpdater(
                 val available = lastNewVersion ?: return@launch
                 downloadLocked(available) ?: return@launch
             }
-            withContext(Dispatchers.Main.immediate) {
-                if (_state.value != downloaded) return@withContext
+            val notifySettings = withContext(Dispatchers.Main.immediate) {
+                if (_state.value != downloaded) return@withContext null
                 val settings = store.state.value.settings
                 if (isAppVisible()) {
                     if (settings.autoInstallDownload) installManager.installApk(downloaded.file)
+                    null
                 } else if (settings.notificationsEnabled) {
-                    Notifications.notifySelfUpdateReady(context.forAppLanguage(settings.language), downloaded.tag)
+                    settings
+                } else {
+                    null
                 }
+            }
+            if (notifySettings != null) {
+                Notifications.notifySelfUpdateReady(context.forAppLanguage(notifySettings.language), downloaded.tag)
             }
         }
     }
@@ -554,7 +560,8 @@ class SelfUpdater(
     fun canAutoInstall(downloaded: State.Downloaded): Boolean {
         val settings = store.state.value.settings
         if (!settings.canAutoDownloadUpdate || !settings.autoInstallDownload || _state.value != downloaded ||
-            installFailedTag == downloaded.tag || !downloaded.file.isFile
+            installFailedTag == downloaded.tag || !downloaded.file.isFile ||
+            VersionCompare.isPrerelease(downloaded.tag)
         ) return false
         val installed = localVersionName() ?: return false
         val comparison = VersionCompare.compare(downloaded.tag, installed) ?: return false

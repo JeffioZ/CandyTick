@@ -180,6 +180,19 @@ object InstalledAppScanner {
         val oppoLegacyMd5: String = "",
     )
 
+    internal fun extractSignatureSha256(signingInfo: SigningInfo?): String {
+        if (signingInfo == null) return ""
+        val sha256Digest = MessageDigest.getInstance("SHA-256")
+        return if (signingInfo.hasMultipleSigners()) {
+            signingInfo.apkContentsSigners.orEmpty()
+                .map { sha256Digest.digest(it.toByteArray()).toHexString() }
+                .sorted().joinToString("+")
+        } else {
+            val bytes = signingInfo.signingCertificateHistory?.lastOrNull()?.toByteArray() ?: return ""
+            sha256Digest.digest(bytes).toHexString()
+        }
+    }
+
     private fun extractPrimarySignatureHashes(
         signingInfo: SigningInfo?,
         md5Digest: MessageDigest,

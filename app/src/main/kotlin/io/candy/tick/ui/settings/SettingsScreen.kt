@@ -491,8 +491,9 @@ fun SettingsScreen(
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                     RowDivider()
                     val dynamicMotion = io.candy.tick.ui.common.rememberMotionEnabled()
-                    var visualDynamic by remember(state.settings.dynamicColor) {
-                        mutableStateOf(state.settings.dynamicColor)
+                    var visualDynamic by remember { mutableStateOf(state.settings.dynamicColor) }
+                    LaunchedEffect(state.settings.dynamicColor) {
+                        visualDynamic = state.settings.dynamicColor
                     }
                     var dynamicJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                     val latestDynamic by androidx.compose.runtime.rememberUpdatedState(state.settings.dynamicColor)
@@ -520,8 +521,9 @@ fun SettingsScreen(
                 if (io.candy.tick.ui.theme.isGlassEffectSupported()) {
                     RowDivider()
                     val glassMotion = io.candy.tick.ui.common.rememberMotionEnabled()
-                    var visualGlass by remember(state.settings.glassEffect) {
-                        mutableStateOf(state.settings.glassEffect)
+                    var visualGlass by remember { mutableStateOf(state.settings.glassEffect) }
+                    LaunchedEffect(state.settings.glassEffect) {
+                        visualGlass = state.settings.glassEffect
                     }
                     var glassJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                     val latestGlass by androidx.compose.runtime.rememberUpdatedState(state.settings.glassEffect)
@@ -1091,6 +1093,7 @@ fun SettingsScreen(
                         app.container.repoRepository.undoRestoreDefaultSettings(snapshot)
                     }
                 },
+                retainOnConfigurationChange = true,
             )
         }
     }

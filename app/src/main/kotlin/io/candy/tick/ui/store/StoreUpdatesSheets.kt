@@ -353,8 +353,8 @@ internal fun StoreCheckDetailsSheet(
     val motion = rememberMotionEnabled()
     val cardBg = sheetCardColor()
     val dividerColor = sheetDividerColor()
-    val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-    val maxScrollHeight = (screenHeightDp.dp * 0.54f).coerceIn(160.dp, 460.dp)
+    val containerHeight = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height
+    val maxScrollHeight = (containerHeight * 0.54f).coerceIn(160.dp, 460.dp)
 
     val liveProgress by progressFlow.collectAsStateWithLifecycle()
 

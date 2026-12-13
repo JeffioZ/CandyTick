@@ -118,7 +118,7 @@ internal fun AddDiscoverSection(
 ) {
     val motion = rememberMotionEnabled()
     val categories = DiscoverCategory.entries
-    val listStates = remember { List(categories.size) { LazyListState() } }
+    val listStates = List(categories.size) { androidx.compose.foundation.lazy.rememberLazyListState() }
 
     // 停稳在某页时才按需加载，不偷跑未访问分类的网络配额
     LaunchedEffect(pagerState.settledPage) {

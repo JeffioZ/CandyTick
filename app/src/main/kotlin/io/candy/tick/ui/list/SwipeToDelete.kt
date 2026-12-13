@@ -271,6 +271,16 @@ fun SwipeToDelete(
             offsetX = 0f
         }
     }
+    // 快速撤销兜底：若条目在 fadeOut 期间被撤销恢复而复用同一组合节点，超时后自动复原可见与可滑状态
+    androidx.compose.runtime.LaunchedEffect(committing) {
+        if (!committing) return@LaunchedEffect
+        kotlinx.coroutines.delay(Motion.PHASE.toLong() + 120L)
+        if (committing && dissolve.value < 0.99f) {
+            offsetX = 0f
+            dissolve.snapTo(1f)
+            committing = false
+        }
+    }
     Box(modifier = modifier.then(swipe)) {
         // 单层方向驱动背景：右滑露出删除（图标在左侧露出区），左滑露出置顶（右侧）
         val revealedSide by remember { derivedStateOf { offsetX.roundToInt().compareTo(0) } }
