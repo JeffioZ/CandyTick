@@ -272,6 +272,7 @@ fun UpdateSheet(
     } else null
 
     // show 直通（勿用 if 包裹）：退场动画依赖组件持续组合（与全 App 弹层同一约定）
+    val extraFontScale = (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)
     CandyDialog(
         show = show,
         title = sheetTitle,
@@ -285,7 +286,7 @@ fun UpdateSheet(
             }
         },
         onDismissFinished = { scope.launch { scroll.scrollTo(0) } },
-        toastClearance = 56.dp,
+        toastClearance = 84.dp + (40.dp * extraFontScale),
         trackOccupancy = false,
     ) {
         BoxWithConstraints(

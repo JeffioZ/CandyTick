@@ -404,12 +404,13 @@ internal fun StoreUpdateSheet(
     val current = if (show && item != null) item else cachedItem
     val displayIcon = io.candy.tick.ui.common.rememberAppIcon(current?.local?.packageName)
 
+    val extraFontScale = (androidx.compose.ui.platform.LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)
     CandyDialog(
         show = show && current != null,
         onDismissRequest = onDismiss,
         onDismissFinished = onDismissFinished,
-        // 主按钮下方还有 48dp StoreSheetLinkRow + 12dp 间距，需抬高至 108dp 才与 UpdateSheet 避让观感一致
-        toastClearance = 108.dp,
+        // 主按钮下方还有 48dp StoreSheetLinkRow + 12dp 间距，并随系统字号放大按比例抬升
+        toastClearance = 108.dp + (44.dp * extraFontScale),
     ) {
         if (current == null) return@CandyDialog
         val candidates = remember(current.local.packageName, current.update?.candidates) {

@@ -160,7 +160,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 ### 4.3 瞬时反馈胶囊（`FeedbackHost`）
 - 位于根 `Scaffold` 之上，底部居中，统一最小高度 `48dp`（`heightIn(min = 48.dp)` 弹性适配大字体）、`14sp (body2)` 文案、`20dp` 状态图标、**纯实底 L3 表面 + `0.5dp` 极细描边 + 轻阴影**（浅色 `Black 6%` 阴影 + `outline`，深色 `Black 24%` 阴影 + `White 9%` 微亮边），彻底移除旧版 `drawBackdrop` 模糊。
 - 多行折行启用 `LineBreak.Heading` 并首帧收缩至实际最长行宽，消除右侧空白；错误码采用 `6dp` 圆角等宽紧凑技术标签，操作按钮（`6dp` 同心内边距、`48×48dp` 热区）与错误码标签均遵循 L3 浮层深浅呼应法则（深色以主色/错误色 20%–22% 叠亮预合成实底 + 轻细边，浅色走 `*Container` + 轻细边）。
-- 位置通过 `WindowInsets.navigationBars.add(64.dp).union(WindowInsets.ime.add(16.dp))` 避让导航栏与软键盘，首页底栏叠加 `20dp`、底部弹层独立叠加 `56dp`（主按钮下方含次级链接栏的 `StoreUpdateSheet` 叠加 `108dp`）。
+- 位置通过 `WindowInsets.navigationBars.add(64.dp).union(WindowInsets.ime)` 避让导航栏与软键盘（含 `24dp` 下缘柔影缓冲），首页底栏叠加 `32dp`、常规底部弹层叠加 `56dp`（主按钮下方含次级链接栏的 `UpdateSheet` 叠加 `84dp`、`StoreUpdateSheet` 叠加 `108dp`）。
 - 停留时长分档：普通短提示 `2.0s`、错误提示 `3.5s`、带操作按钮默认 `4.5s`（列表删除「撤销」`5.0s`），统一接入 `AccessibilityManager.calculateRecommendedTimeoutMillis`；进出场**只做原位淡入淡出（150ms 快显）+ 0.96→1.0 微缩放（220ms 落位），不做位移**，且在 `AnimatedVisibility` 内侧预留阴影外扩缓冲（左右/上 `16dp`、下 `24dp` 完整覆盖 `12dp` 模糊 + `4dp` 偏移尾羽）避免进出场直边裁切。
 
 ---

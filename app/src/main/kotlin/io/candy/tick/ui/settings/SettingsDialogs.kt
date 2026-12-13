@@ -564,12 +564,13 @@ internal fun TokenDialog(
             }
         }
     }
+    val extraFontScale = (androidx.compose.ui.platform.LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)
     // show 直通（勿用 if 包裹）：退场动画依赖组件持续组合；全应用弹窗动效统一
     io.candy.tick.ui.common.CandyDialog(
         show = show,
         title = stringResource(R.string.settings_token_row),
         onDismissRequest = { onDismiss() },
-        toastClearance = 56.dp,
+        toastClearance = 56.dp + (20.dp * extraFontScale),
     ) {
         Column(
             modifier = Modifier

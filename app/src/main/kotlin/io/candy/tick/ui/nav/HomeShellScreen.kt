@@ -170,7 +170,7 @@ internal fun HomeShellScreen(
         val useRail = maxWidth >= RailBreakpoint
 
         DisposableEffect(isTopRoute, useRail) {
-            Feedback.setExtraBottomClearance(if (isTopRoute && !useRail) 20.dp else 0.dp)
+            Feedback.setExtraBottomClearance(if (isTopRoute && !useRail) 32.dp else 0.dp)
             onDispose {
                 Feedback.setExtraBottomClearance(0.dp)
             }
