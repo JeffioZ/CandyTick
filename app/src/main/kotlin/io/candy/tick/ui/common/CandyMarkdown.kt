@@ -202,11 +202,6 @@ private fun getMarkdownImageLoader(context: android.content.Context): ImageLoade
                 // minSdk = 29，Android 原生 ImageDecoder 同时支持 GIF 与动态 WebP 播放
                 add(AnimatedImageDecoder.Factory())
             }
-            .memoryCache {
-                coil3.memory.MemoryCache.Builder()
-                    .maxSizePercent(appContext, 0.15)
-                    .build()
-            }
             .diskCache {
                 // 显式对齐 CacheManager 管理的 cache/image_cache 目录
                 DiskCache.Builder()

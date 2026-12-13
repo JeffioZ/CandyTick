@@ -198,21 +198,10 @@ object InstalledAppScanner {
                 .map { sha256Digest.digest(it.toByteArray()).toHexString() }
                 .sorted().joinToString("+")
         } else sha256Digest.digest(bytes).toHexString()
-        // OPPO UpgradeReqV2 field 7：先把证书 DER 字节转为大写十六进制 ASCII 字节，再做 MD5 并输出大写 HEX
-        val derUpperHexBytes = toUpperHexAsciiBytes(bytes)
+        // OPPO UpgradeReqV2 field 7：先把证书 DER 字节转为大写十六进制串，再做 MD5 并输出大写 HEX
+        val derUpperHexBytes = bytes.toHexString(HexFormat.UpperCase).toByteArray(Charsets.US_ASCII)
         val oppoLegacyMd5 = md5Digest.digest(derUpperHexBytes).toHexString(HexFormat.UpperCase)
         return SignatureHashes(md5 = md5, sha256 = sha256, oppoLegacyMd5 = oppoLegacyMd5)
-    }
-
-    private fun toUpperHexAsciiBytes(bytes: ByteArray): ByteArray {
-        val out = ByteArray(bytes.size * 2)
-        var j = 0
-        for (b in bytes) {
-            val v = b.toInt() and 0xFF
-            out[j++] = UPPER_HEX_ASCII[v ushr 4]
-            out[j++] = UPPER_HEX_ASCII[v and 0x0F]
-        }
-        return out
     }
 
     private fun extractSplits(pkgInfo: PackageInfo): String {
@@ -268,5 +257,4 @@ object InstalledAppScanner {
     // ApplicationInfo.FLAG_INSTALLED（@hide）：配合 MATCH_UNINSTALLED_PACKAGES 过滤已卸载残留，保留当前用户已装（含停用待用）组件
     private const val FLAG_INSTALLED_FOR_USER = 1 shl 23
     private val SYSTEM_PATH_PREFIXES = listOf("/system/", "/system_ext/", "/product/", "/vendor/", "/odm/", "/oem/")
-    private val UPPER_HEX_ASCII = "0123456789ABCDEF".toByteArray(Charsets.US_ASCII)
 }

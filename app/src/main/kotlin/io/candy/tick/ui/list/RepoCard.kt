@@ -284,8 +284,7 @@ internal fun RepoCard(
                                         else -> null
                                     }
                                 } else null
-                                val footnote2 = MiuixTheme.textStyles.footnote2
-                                val statusTextStyle = remember(footnote2) { footnote2.copy(fontFeatureSettings = "tnum") }
+                                val statusTextStyle = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum")
                                 val firstLineHeightDp = with(LocalDensity.current) { statusTextStyle.lineHeight.toDp() }
                                 val leadingTopPad = ((firstLineHeightDp - 12.dp) / 2f).coerceAtLeast(0.dp)
                                 val showSlot = leadingGlyph != CardLeadingGlyph.NONE
