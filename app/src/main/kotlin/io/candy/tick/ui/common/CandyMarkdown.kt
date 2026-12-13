@@ -500,9 +500,9 @@ internal fun CandyMarkdown(
         return
     }
 
-    val colors = remember(scheme, isDark) {
+    val colors = remember(scheme, isDark, compact) {
         DefaultMarkdownColors(
-            text = scheme.onSurface,
+            text = if (compact) scheme.onSurface.copy(alpha = if (isDark) 0.84f else 0.82f) else scheme.onSurface,
             codeBackground = scheme.surfaceContainerHigh,
             inlineCodeBackground = scheme.onSurface.copy(alpha = if (isDark) 0.12f else 0.07f),
             dividerColor = scheme.dividerLine,
@@ -516,14 +516,24 @@ internal fun CandyMarkdown(
     val typography = remember(paragraphStyle, scheme, compact, centered) {
         val align = if (centered) TextAlign.Center else TextAlign.Unspecified
         // 留空 color 与 fontWeight：让 LocalContentColor 透传给 GitHub Alert 标题色，且不干扰 **加粗** SpanStyle
-        val body = paragraphStyle.copy(
-            color = Color.Unspecified,
-            fontWeight = null,
-            textAlign = align,
-        )
+        val body = if (compact) {
+            paragraphStyle.copy(
+                fontSize = 14.5.sp,
+                lineHeight = 23.sp,
+                color = Color.Unspecified,
+                fontWeight = null,
+                textAlign = align,
+            )
+        } else {
+            paragraphStyle.copy(
+                color = Color.Unspecified,
+                fontWeight = null,
+                textAlign = align,
+            )
+        }
         val inlineCode = body.copy(
             fontFamily = FontFamily.Monospace,
-            fontSize = 13.5.sp,
+            fontSize = if (compact) 13.sp else 13.5.sp,
             fontFeatureSettings = "tnum",
         )
         val codeBlock = MonoCodeBlockStyle.copy(color = scheme.onSurface)
@@ -539,13 +549,14 @@ internal fun CandyMarkdown(
             ),
         )
         DefaultMarkdownTypography(
-            h1 = if (compact) body.copy(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
+            h1 = if (compact) body.copy(fontSize = 19.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = scheme.onSurface)
             else body.copy(fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
-            h2 = if (compact) body.copy(fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold)
+            h2 = if (compact) body.copy(fontSize = 17.5.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, color = scheme.onSurface)
             else body.copy(fontSize = 19.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold),
-            h3 = if (compact) body.copy(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+            h3 = if (compact) body.copy(fontSize = 16.5.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold, color = scheme.onSurface)
             else body.copy(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
-            h4 = body.copy(fontSize = 15.5.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+            h4 = if (compact) body.copy(fontSize = 15.5.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = scheme.onSurface)
+            else body.copy(fontSize = 15.5.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
             h5 = body.copy(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
             h6 = body.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, color = scheme.onSurfaceVariantSummary),
             text = body,
@@ -597,19 +608,40 @@ internal fun CandyMarkdown(
     val inlineCodeSpanStyle = remember(typography, colors) {
         typography.inlineCode.toSpanStyle().copy(background = colors.inlineCodeBackground)
     }
-    val annotator = remember(inlineCodeSpanStyle) {
+    val strongSpanStyle = remember(scheme, compact) {
+        if (compact) SpanStyle(fontWeight = FontWeight.Bold, color = scheme.onSurface) else null
+    }
+    val annotator = remember(inlineCodeSpanStyle, strongSpanStyle) {
         markdownAnnotator { content, child ->
-            if (child.type == MarkdownElementTypes.CODE_SPAN) {
-                val raw = child.getTextInNode(content).toString()
-                val trimmed = raw.trim('`').trim()
-                if (trimmed.isNotEmpty()) {
-                    withStyle(inlineCodeSpanStyle) {
-                        append(trimmed)
+            when {
+                child.type == MarkdownElementTypes.CODE_SPAN -> {
+                    val raw = child.getTextInNode(content).toString()
+                    val trimmed = raw.trim('`').trim()
+                    if (trimmed.isNotEmpty()) {
+                        withStyle(inlineCodeSpanStyle) {
+                            append(trimmed)
+                        }
                     }
+                    true
                 }
-                true
-            } else {
-                false
+                strongSpanStyle != null &&
+                    child.type == MarkdownElementTypes.STRONG &&
+                    child.children.none { it.children.isNotEmpty() } -> {
+                    val raw = child.getTextInNode(content).toString()
+                    if ('\\' in raw || '&' in raw) return@markdownAnnotator false
+                    val inner = when {
+                        raw.startsWith("**") && raw.endsWith("**") && raw.length >= 4 -> raw.substring(2, raw.length - 2)
+                        raw.startsWith("__") && raw.endsWith("__") && raw.length >= 4 -> raw.substring(2, raw.length - 2)
+                        else -> raw
+                    }
+                    if (inner.isNotEmpty()) {
+                        withStyle(strongSpanStyle) {
+                            append(inner)
+                        }
+                    }
+                    true
+                }
+                else -> false
             }
         }
     }
@@ -641,7 +673,9 @@ internal fun CandyMarkdown(
             },
             heading2 = { model ->
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (compact) Modifier.padding(top = 4.dp) else Modifier),
                     horizontalAlignment = headerAlign,
                 ) {
                     MarkdownHeader(model.content, model.node, model.typography.h2)
@@ -654,6 +688,16 @@ internal fun CandyMarkdown(
                                 .background(tableBorderColor),
                         )
                     }
+                }
+            },
+            heading3 = { model ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (compact) Modifier.padding(top = 4.dp) else Modifier),
+                    horizontalAlignment = headerAlign,
+                ) {
+                    MarkdownHeader(model.content, model.node, model.typography.h3)
                 }
             },
             table = { model ->
