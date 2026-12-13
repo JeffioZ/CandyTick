@@ -10,23 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
-[0.9.0-rc.5]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-rc.5
-[0.9.0-rc.4]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-rc.4
-[0.9.0-rc.3]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-rc.3
-[0.9.0-rc.2]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-rc.2
-[0.9.0-rc.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-rc.1
-[0.9.0-beta.12]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.12
-[0.9.0-beta.11]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.11
-[0.9.0-beta.10]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.10
-[0.9.0-beta.9]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.9
-[0.9.0-beta.8]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.8
-[0.9.0-beta.7]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.7
-[0.9.0-beta.6]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.6
-[0.9.0-beta.5]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.5
-[0.9.0-beta.4]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.4
-[0.9.0-beta.3]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.3
-[0.9.0-beta.2]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.2
-[0.9.0-beta.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0-beta.1
+[0.9.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0
 [0.8.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.8.0
 [0.7.2]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.7.2
 [0.7.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.7.1
@@ -44,400 +28,42 @@
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
 
-## [0.9.0-rc.5] - 2026-12-12
+## [0.9.0] - 2026-12-13
 
 ### 新增
 
-- 液态玻璃效果（Android 13 及以上）：底栏、侧栏、顶栏、页签、浮层、确认框、下拉菜单和搜索框改用实时模糊的玻璃质感，可在「设置 → 外观」关闭；Android 12 及以下自动使用实底。
-- 设置新增「恢复默认设置」：还原偏好，保留订阅与密钥，恢复后可撤销。
+- **本机应用更新监控**：接入 13 家主流应用商店（小米、华为、荣耀、OPPO、vivo、三星、酷安、应用宝、豌豆荚、TapTap、应用汇、F-Droid、IzzyOnDroid），支持签名兼容性校验、Split APK 与 `.apks` / `.xapk` / `.apkm` 安装、更新源优先级排序（可恢复默认顺序）、固定来源、跳过版本、排除应用，以及按页签上下文提供的批量更新、取消与忽略（均支持撤销）。已安装列表支持「用户应用 / 系统应用 / 后台组件」筛选与多种排序，应用详情浮层支持一键跳转本机系统商店；新装在六大主流国产机型默认开启并启用本机商店，其他品牌默认关闭总开关；F-Droid 在中文环境默认使用清华镜像，非中文环境默认使用官方源。
+- **仓库 README 原生阅读**：仓库详情页新增「README」页签，原生渲染图片、表格、代码块、折叠块并跟随深浅色与动态取色，支持页内多语言/子文档切换、文档内 Release 与安装包链接直接走应用内下载，以及本地缓存和离线兜底。
+- **自定义 AI 翻译（自带密钥）**：设置中可配置 OpenAI 兼容接口（内置 DeepSeek、通义千问、智谱 GLM 及自定义 HTTPS 地址），密钥经系统 KeyStore 端侧加密保存且不随备份导出；支持一键翻译仓库简介、更新日志、提交记录与长篇 README（支持分段流式显示、随时停止与译文缓存）。
+- **发现榜单与随机推荐**：在首页顶栏添加入口内提供「Android / 飙升 / 新秀」三类 GitHub 热门榜单（前 20 项）与分类内「换一批」随机推荐，自动过滤已订阅仓库并内置本地缓存。
+- **视觉体系与可选液态玻璃**：换用「矿物钴蓝」色板与新版自适应桌面图标（默认浅色，可切换深色或跟随系统），主界面采用底部导航栏 / 宽屏侧边栏（订阅 / 商店 / 设置，关闭商店总开关时自动收起商店栏）；Android 13 及以上支持可选「液态玻璃」效果（覆盖导航栏、顶栏、页签、浮层、确认框、下拉菜单、搜索框与提示条，可在「设置 → 外观」关闭；Android 12 及以下自动使用实底）。
+- **版本、快捷操作与设置能力**：
+  - 首页支持多关键词空格分词搜索，长按仓库卡片可唤起快捷操作浮层（置顶 / 删除）；未关联本机应用的仓库支持追踪不含 APK 的普通 Release 更新，首页与详情页展示当前分支信息。
+  - 包名、应用名、版本号、更新日志、仓库名与 Commit SHA 等高频信息支持长按复制。
+  - 设置页新增「恢复默认设置」（保留订阅与密钥，支持撤销）、「开源许可」（含第三方开源库版本与致谢）、「常见问题」，以及合并后的「版本与更新」入口（支持在线查看当前版本更新日志与手动检测测试版；后台自动检查与自动下载保持仅限正式版），并展示构建号便于区分测试构建。
 
 ### 优化
 
-- 「发现」入口从底栏移到首页顶栏的添加按钮里。
-- README 与更新日志改用原生 Markdown 渲染，不再依赖 WebView。
-- 重做「已安装」页的筛选浮层，空状态居中显示。
-- 弹层、列表拖动、切换页签和页面时会自动收起键盘并清除输入焦点。
-- 界面组件和弹层统一改用 Miuix 原生实现，并缩短多处设置项的副标题，让它们尽量单行显示。
+- **界面组件与交互细节**：统一全应用卡片、弹层、输入框、下拉菜单、分段页签与 2×2 点阵加载指示；弹层打开、拖动列表、切换页签和页面时自动收起键盘并清除输入焦点；统一首页与详情页未读标识（新版本为钴蓝实心圆点、新提交为空心描边环）、两行对齐版本对比与状态胶囊；改进长列表回顶曲线、首次使用空态引导、缺权限直达设置、错误横幅原地重试与令牌/导入全局浮层。
+- **后台调度与性能**：后台同步与自更新下载改用系统原生调度（默认同步频率调整为每 12 小时），将冷启动磁盘读写与调度操作移出主线程；优化已安装应用排序缓存与安装包体积。
+- **更新与缓存管理**：自身更新在未配置令牌且触发 GitHub 限流时，自动回退公开 `releases.atom` 源继续检查更新；「流量下载提醒」合并至主设置，统一覆盖商店与 GitHub 下载；「清理缓存」拆分为已下载安装包与其他缓存（榜单、README、译文、商店索引与临时文件）。
+- **多语言、宽屏与无障碍**：全面润色中英文界面文案与单复数表达，完善大字体缩放、RTL 布局、折叠屏/平板宽屏侧栏适配及 TalkBack 朗读标签。
 
 ### 修复
 
-- 修复在后台切换系统深浅色后回到应用，会被部分系统直接杀掉并回到首页的问题：「跟随系统」桌面图标改为在应用退到后台时再同步。
-- 修复翻译设置浮层里主按钮与上方内容间距过大的问题，并缩小令牌页刷新按钮的按压反馈。
+- **安装、下载与后台稳定性**：修复第三方安装器装完直接打开或回桌面时安装包未自动清理的问题（含 `.apks` / `.xapk` / `.apkm`）；修复「跟随系统」桌面图标在后台切深浅色后部分系统直接杀进程回首页的问题；修复磁盘写满（`ENOSPC`）被误报为网络错误、下载/取消/安装状态竞态卡死，以及手动下载测试版后可能被后台自动安装的问题。
+- **应用商店兼容与校验**：修复小米、三星、OPPO、应用汇（含网关跳转升级 HTTPS）等商店协议与解析边界问题，改进 F-Droid / IzzyOnDroid 同版本多 ABI 优选（64 位优先），补齐安装包签名校验与装包后签名指纹即时同步。
+- **详情、翻译与界面问题**：修复动态取色/液态玻璃开关切换后静默回退、商店更新浮层内下载进度冻结、预览模式刷新期间切分支卡死、README 切换吸顶跳回顶部与翻译中途切页签无法继续、翻译重复分块漏译与部分失败无错误提示、Markdown 图片未限制非 HTTP(S) 协议、返回手势跨页串扰，以及划删后快速撤销偶发卡片隐形的问题。
 
 ### English summary
 
-- Added a liquid glass effect (Android 13+) to the navigation bar and rail, top bars, tabs, sheets, dialogs, dropdown menus and search fields. It can be turned off in Settings → Appearance, and older Android versions keep solid surfaces.
-- Added "Restore default settings", which resets preferences while keeping subscriptions and keys, with undo.
-- Moved the Discover entry from the bottom bar to the add button in the home top bar, switched README and changelog rendering to a native Markdown renderer, redesigned the installed-apps filter sheet, and dismissed the keyboard and input focus when sheets open, lists are dragged, or tabs and pages change.
-- Fixed the app being killed after the system theme changed in the background, which brought users back to the home page: the follow-system launcher icon now syncs when the app moves to the background. Also fixed an oversized gap above the translation sheet's main button and reduced the token refresh button's press feedback.
-
-## [0.9.0-rc.4] - 2026-12-10
-
-### 新增
-
-- 开源许可详情浮层展示第三方开源库版本（构建期自动解析，涵盖传递依赖）：单版本库显示在协议标签旁，多模块组合库在正文滚动区顶部按模块列出，均支持长按复制；同时将 Trove 致谢条目的仓库标识从协议胶囊样式中独立出来。
-
-### 优化
-
-- 统一页面加载指示为 2×2 点阵动效，错误与限流提示横幅支持原地重试并调整限流提示分行文案；GitHub 令牌配置与订阅导入浮层收口为全局弹层，可在触发位置直接打开。
-- 升级界面组件库 Miuix 至 `0.9.5-rc06`。
-
-### English summary
-
-- Added automatically resolved dependency versions to open-source license detail sheets (including transitive libraries): single-version entries appear beside the license pill and multi-module entries list sub-modules above the license text, with text selection enabled; separated Trove's repository slug from the license pill style.
-- Adopted a unified 2×2 loading-dot indicator, added in-place retry to error banners with clearer two-line rate-limit copy, and promoted GitHub token and subscription import dialogs to global sheets accessible directly from prompts.
-- Updated Miuix to `0.9.5-rc06`.
-
-## [0.9.0-rc.3] - 2026-12-10
-
-### 新增
-
-- 版本信息新增基于提交记录的构建号（Build Number）并在界面展示，方便区分不同测试构建。
-
-### 优化
-
-- 统一详情页页签与首页卡片的未读标识：新版本用 `6dp` 钴蓝实心圆点，新提交用 `6dp` 空心描边环；详情页未读点改为锚定在文字右上肩位并加边界钳制，兼顾宽屏归属感与大字体防溢出，同时补充非对称进退场、新版本到达单次微光环、吸顶动效连续性、按压同步微缩与 TalkBack 去重。
-- 调整首页仓库卡片状态行与柔和状态胶囊，统一详情页与商店更新页的下载进度布局及操作状态过渡。
-- 收敛刷新状态的单一视觉焦点并禁用空态下的无效下拉，平顺化商店更新页的权限提示、骨架屏切换与空错态重试过渡。
-- 调整开源许可页与详情浮层布局，润色应用内中英文界面文案与文档表述。
-
-### English summary
-
-- Added a commit-based build number (with local sequence support) and displayed it in the app UI to distinguish test builds.
-- Unified unread indicators across Home repo cards and Detail tabs (`6dp` solid cobalt dot for releases, `6dp` hollow ring for commits); anchored detail tab pips to a clamped upper-right text shoulder with asymmetric enter/exit motion, one-shot arrival halo, sticky-tab animation continuity, press-scale sync, and deduplicated TalkBack labels.
-- Refined repo card status rows, soft status pills, download progress layouts, and store action transitions.
-- Unified single-focus refresh indicators, disabled no-op pulls on empty states, and smoothed store permission, skeleton, and retry transitions.
-- Polished the open-source licenses screen, detail sheet layout, and Chinese/English UI and documentation copy.
-
-## [0.9.0-rc.2] - 2026-12-10
-
-### 优化
-
-- 统一底部浮层的磁贴样式与按压反馈：导出订阅、导入订阅与崩溃日志改为和「应用语言」一致的 56dp 无外框独立磁贴；7 个磁贴浮层统一根据磁贴明暗切换按压遮罩（浅色用黑纱、深色用白纱、双拼左右分纱）并配合微缩放回弹，消除外层灰块闪烁。
-- 优化「已排除的应用」浮层：空态放入与「数据与隐私说明」相同的内嵌卡片，精简中英文副标题使其与单行列表等高；列表行增高至 62dp，「恢复」按钮改为中性轻胶囊，逐个恢复时先淡出再合拢（无裁切、离屏原子淡出）并采用 `1 → 0` 原地 Fade-Through 过渡；本机应用更新设置行存在排除项时，左侧图标保持中性色。
-- 状态选择浮层（应用语言、深浅模式、桌面图标、同步频率、F-Droid 镜像源、流量下载提醒）与「全部恢复」统一增加 `110ms` 关闭延迟，避免选中态还没显示就收起；同时调整确认弹窗按钮组为 `8dp` 间距，为 README 附件下载文件名加上内嵌卡片，并弱化清理缓存中 0 字节项的显示、改用柔和的「无」状态标签。
-- 发现页热门排行榜 `#1 / #2 / #3` 改用金 / 银 / 铜金属质感徽章（带轻微顶光渐变与 `0.5dp` 细边），与 `#4+` 扁平冷灰和「已订阅」钴蓝徽章区分更清晰。
-- 统一全应用 Phosphor 线框图标风格、排序箭头翻转动画与 RTL 镜像适配。
-
-### 修复
-
-- 修复已有其他底部浮层打开时，全局自动更新浮层（`UpdateSheet`）同时弹出导致双重遮罩的问题。
-
-### English summary
-
-- Unified bottom-sheet visual language and interaction rhythm: refactored Export, Import, and Crash Log sheets to match App Language's borderless 56dp independent tiles, and unified all 7 tile sheets with luminance-aware press scrims (dark scrim on light tiles, light scrim on dark tiles, split scrim on system-follow tiles) plus smooth micro-scale rebound with zero outer-box flicker.
-- Polished the Excluded Apps sheet: wrapped the empty state in the same inset card as Data Note with concise single-line copy matching a single row's height, switched row restore actions to restrained neutral pills, added offscreen atomic fade-then-collapse row removal and equal-height `1 → 0` Fade-Through transitions, and kept the settings row icon neutral when apps are excluded.
-- Added a `110ms` confirmation beat before passive dismissal on state-picker sheets (Language, Theme Mode, App Icon, Sync Frequency, F-Droid Mirror, Metered Download) and Restore All, tightened confirmation sheet button-group spacing (`8dp`), wrapped README download filenames in a neutral file card, and dimmed zero-byte rows with a quiet status pill in Cache Cleanup.
-- Upgraded Discover leaderboard `#1 / #2 / #3` badges to metallic Gold / Silver / Bronze (subtle top-light sheen + `0.5dp` hairline border) for clear hierarchy against `#4+` flat neutral chips and cobalt "Subscribed" badges.
-- Unified Phosphor icon styling, sort-direction flip animation, and RTL mirroring across the app, and deferred auto `UpdateSheet` presentation while another `CandySheet` is active.
-
-## [0.9.0-rc.1] - 2026-12-09
-
-### 优化
-
-- 发现页新增 4 小时 SWR 缓存与后台刷新列表项平滑动效，提升磁盘与图标缓存的稳定性；收紧发现页随机推荐区、商店设置页、筛选栏与限流横幅的间距并对齐边缘。
-- 重做本机应用更新「检查未完成」与缺少应用列表权限的空态页面：隐藏重复的顶部汇总卡，按实际原因分别提示（单来源点名、多来源计数、缺权限时直达系统设置并在返回后自动刷新），支持按钮原地加载态与直达「查看检查详情」。
-- 调整本机应用更新页的加载状态与三页签独立手动下拉刷新：可更新、已安装、已忽略各自只刷新本页数据（避免外部刷新带出多余下拉圈）；打开检查详情浮层时背景保持静默；顶栏刷新与搜索按钮合并到固定单槽位并原地平滑切换。
-- 关闭应用商店更新默认 HTTP 自动重试（单次 30 秒超时即返回），避免代理或节点异常时长时间卡顿等待。
-- 优化首页空态、滑删手感、末条删除过渡，以及全应用描边、阴影、顶缘羽化与滚动条覆盖细节。
-
-### 修复
-
-- 修复冷启动立即进入商店页时首帧闪现「正在检查更新…」的问题；修复点击「重试」后副文案行数变化导致居中内容上下跳动、切回页签时按钮先闪 300ms「重试」，以及商店页与详情页下拉刷新时头卡和空态位移不同步的问题。
-- 修复夜间模式自适应图标、分组列表按压与卡片展开按压淡出细节。
-
-### English summary
-
-- Added 4-hour SWR caching and smooth background list-update animations on Discover, hardened disk and icon caches, and tightened spacing rhythm and optical edge alignment across Discover, Store Settings, Installed filters, and rate-limit banners.
-- Redesigned Store Updates' incomplete-check and missing app-list permission empty states: hides the duplicate summary card, shows exact failure causes (single store name, multi-store count, or direct system-settings action with automatic refresh on resume), and adds in-place busy button feedback with a direct "View check summary" link.
-- Unified loading focus and independent pull-to-refresh across all three Store tabs (Updatable, Installed, Ignored) with manual-only pull triggers, silenced background spinners while Check Summary is open, and merged the mutually exclusive Refresh/Search top-bar icons into a single in-place animated slot.
-- Disabled automatic HTTP retries for store update checks (single 30s timeout) to prevent long stalls on unreachable endpoints or proxy routes.
-- Refined Home empty state, swipe-to-delete physics, last-item delete transition, app-wide borders/shadows/edge feathers/scrollbars, night adaptive icon, and fixed cold-start loading flicker, retry subtitle vertical jump, tab-revisit 300ms busy button flicker, and pull-to-refresh parallax drift on Store and Detail empty states.
-
-## [0.9.0-beta.12] - 2026-12-09
-
-### 新增
-
-- 「设置」正式并入底部导航栏，与「首页 / 商店 / 发现」同级直达，并优化底栏标签交互与重选回顶体验。
-- 本机应用更新「已安装」页签新增排序与筛选底部浮层，并统一全应用弹层选中行的底色、描边与动效样式。
-
-### 优化
-
-- 调整全应用多行分组列表的按压反馈（覆盖设置页、本机应用更新设置页、商店检查详情「管理更新源」、多渠道单选卡、开源许可、详情更多浮层及提交历史日期分组）：改为绘制层内缩同心圆角（`4dp×3dp` 呼吸缝），消除全宽按压与内缩细分割线的边缘割裂，同时保持 48dp 触控热区不变，以及单行独立卡片的满幅按压效果。
-- 统一全应用圆角阶梯与描边曲率：`CandyCard` 与 `CandySheet` 描边对齐 Miuix 超椭圆（Squircle），全宽按钮与输入框统一为 `12dp`，新增 `Compact (8dp)` 规格，并修复主题/图标可视化选择器按压外框反同心、渠道优先级拖拽行同心偏移及浮层内卡片圆角不一致的问题。
-- 统一全应用动效时长、缓动曲线与系统「移除动画」下的直切（snap）行为，优化各页面空态、错误态、加载态与微交互过渡；触觉反馈仅保留给物理手势与校验结果。
-- 统一全应用排版字阶、徽章尺寸、分段页签字重、README WebView 缩放及浮层内 Toast 避让高度，调整 Toast 尺寸、多行适配、错误码标签与深色 L3 对比度。
-
-### 修复
-
-- 修复发现页搜索结果首卡上边缘、横向滑卡与 `HorizontalPager` 左右描边以及 3 处浮层内层滚动容器边缘紧贴 `0px` 裁切边的问题。
-- 修复发现页搜索结果点击进入详情页后退返回时，列表区域重复播放多余 `8dp` 垂直上移动画的问题。
-- 修复通知渠道、角标、摘要与权限引导细节，以及 Monet 动态取色下弹层遮罩色不一致、详情移除弹层并发竞争、切页签未清旧未读标与首页删除卡片页脚跳变的问题。
-
-### English summary
-
-- Moved Settings into the bottom navigation bar alongside Home, Store, and Discover with polished tab interactions, and added dedicated Sort & Filter bottom sheets for Store's Installed tab with unified sheet selection styling.
-- Upgraded all multi-row grouped lists (Settings, Store Settings, Check Summary "Manage sources", multi-source picker, Open-Source Licenses, Detail More Actions, and Commit date groups) to draw-phase inset concentric press highlights (`4dp×3dp` breathing gap), eliminating hairline divider clashes while keeping full 48dp touch targets and full-bleed press on single-row cards.
-- Unified app-wide corner radii and Squircle stroke alignment (`CandyCard` and `CandySheet`), standardized full-width buttons and text fields to `12dp`, added the `Compact (8dp)` token, and fixed anti-concentric/drifted radii across visual pickers, priority drag rows, and sheet cards.
-- Unified motion timings, reduce-motion snap specs, empty/error/loading states, restrained haptics, typography/badge tokens, Toast multiline layout & dark L3 contrast, and notification channel/permission UX.
-- Fixed `0px` clip-edge hairline shaving on Discover search results, horizontal carousels, and nested sheet scroll containers; fixed spurious vertical slide-in replay when returning from Detail to search results; and fixed Monet sheet scrim drift, unread clearing, and home footer delete animation.
-
-## [0.9.0-beta.11] - 2026-12-08
-
-### 优化
-
-- 自身更新检查在未配置令牌且触发 GitHub API 限流（403/429）时，自动匿名回退至公开 `releases.atom`（及正式版 `/releases/latest`）获取最新版本与更新说明，无需配置令牌即可继续检查与安装更新。
-- 校准浅色、深色与动态取色（Monet）下的次级文字、页脚、未选单选环、底部导航及徽章对比度，并为 README 内联 Mermaid 饼图补充深浅双套色板与标准 WCAG 文字对比度计算。
-- 重构本机应用更新「检查详情」浮层：已启用更新源改为无框响应式双列状态清单（大字体自动单列）并补齐 TalkBack 状态朗读，卡片底行新增「管理更新源」直达入口，概览卡统一成功绿语义色、补齐已扫描应用数摘要与检查中实时进度条，失败或未检查时提供吸底「重新检查 / 立即检查」操作及平滑动效。
-- 优化仓库详情「版本历史」卡片头部：主标题独占首行并统一使用系统无衬线字体，状态胶囊与发布时间排在次行，消除长标题导致的孤立胶囊行、折行缩进与右侧外链图标错位。
-- 全应用版本号（详情页版本对比、首页展开态、商店卡片与更新弹层、自更新横幅、设置页更新徽标）统一改为系统无衬线字体加等宽数字（`tnum`）并垂直居中，等宽字体仅保留给短 SHA、文件名与仓库路径。同时统一全应用下拉刷新顶部间距，修正提交页 `[···]` / `[📋 SHA]` 的按压裁切，并为首页卡片置顶图钉图标加入淡入缩放动效。
-- 详情页「版本 / 提交」分段页签新增与首页同源的未读圆点提示（主色新版本 / 中性新提交），标已读后原地平滑缩放淡出且不引起文字位移；同步优化跨页签跳转为错峰淡出淡入（Fade-through）过渡。
-- 升级全应用 5 档语义触觉反馈（分段页签/筛选胶囊 `SegmentTick`、拖拽换位 `SegmentFrequentTick` 与落位 `GestureEnd`、横滑越阈 `GestureThresholdActivate`、二态开关 `ToggleOn/Off`、复制/轻操作 `Confirm` 与表单校验失败 `Reject`），并补齐剪贴板复制与删除下载包等缺失触觉。
-- 优化设置页语言、深浅模式与动态取色的切换过渡：选择浮层收起后再应用更改，动态取色在开关滑块落位后再切色板，并仅在视觉状态实际变化时以绘制期纯色轻纱过渡（不触发重组）；冷启动时状态栏与窗口底色提前对齐已选深浅模式；README 切换主题改为 0ms 原地 CSS 变量换肤（含 GitHub `#gh-dark/light-mode-only` 双版图片切换），保留已翻译 DOM 且不失效高度缓存。
-- 优化多处触控、布局与适配细节：扩展首页卡片展开区、提交列表「展开 / 复制 SHA」与分支胶囊的触控热区；底栏高度随系统字体缩放适配并在软键盘弹出时自动收起；商店优先级弹窗支持拖拽到视口边缘自动滚动；横屏与大字体下各选择浮层保持可滚动，不裁切底部按钮。同时统一独立路由页底部导航栏的 Edge-to-Edge 滚动、弹层 4dp 网格底部留白与注脚色阶，并改进 F-Droid / IzzyOnDroid 同版本号多 ABI 优选（64 位优先于 32 位）及低动效一致性。
-- 润色英文界面文案（调整 36 处表达、弯撇号缩写、标点与术语一致性）。
-
-### 修复
-
-- 修复深色模式下详情页与本机应用更新页分段 Tab 滑块层级倒置的问题。
-- 修复本机应用更新卡片行动按钮在禁用态下缺少视觉区分的问题。
-- 修复发现页骨架卡片高度与真实内容偏差导致的加载跳动，以及随机推荐区骨架切真实卡片时的露空闪烁。
-- 修复首页标题栏同步状态指示在并发商店检查时可能闪断、吞掉完成符或卡在加载态的问题，并优化三点与 ✓/✕ 切换的错峰过渡。
-- 修复详情页 README / 版本 / 提交滑到底部继续上拉触发弹性拉伸时，吸顶页签栏上移并与固定顶缘羽化遮罩错位穿模的问题，以及越过吸顶边界时的 10dp 微跳。
-- 修复商店页下拉刷新跨页签残留、异步合流导致的「先消失又重弹」与「刷新完成 / 正在检查」状态打架问题；下拉刷新仅保留在「可更新」与非搜索态「已安装」页签（移除「已忽略」下拉），并在开关搜索时保持列表与筛选条滚位不重置。
-- 修复商店「已安装」页签筛选条横滑被外层 `HorizontalPager` 抢占切页、右侧边缘硬裁切的问题：阻断横向手势冒泡、补齐左右动态渐隐羽化与边缘胶囊按需滚入视口。
-- 修复长按提交卡片与商店卡片复制时的双重震动、`InstallManager` 在应用内独立语言下报错串用系统语言、首页空态与搜索无结果态遗漏底部导航栏避让，以及 README 首屏未加载完时切主题被静默吞掉的问题。
-- 修复磁盘写满（`ENOSPC`）下载失败被误报为网络错误、翻译服务商切换保存非原子性及密钥写入失败误删旧密钥、应用内热切语言后滑删撤销文案残留旧语言的问题。
-- 修复详情页翻译并发自动关闭竞态、切换翻译模型/服务商后 README 不重译、提交标题带前后空白时译文命中失败、翻译 GitHub Alert 吞掉 `<svg>` 图标，以及翻译设置草稿和设置页选择浮层在旋转屏幕后丢失的问题。
-- 修复本机应用更新「可更新」页签离线检查失败后下方空白无重试入口、状态切换卡片高度下沉、更新弹窗退场闪回默认源、打开商店总开关未主动请求应用列表权限，以及 OPPO/小米异常哈希校验与三星 Emoji 更新日志实体解码问题。
-
-### English summary
-
-- Added an anonymous `releases.atom` (and `/releases/latest` for stable) fallback for self-update checks when GitHub API rate limits (403/429) are hit without a token.
-- Calibrated light, dark, and Monet dynamic color contrast across supporting text, footers, unselected radios, bottom navigation, and badges, and added light/dark Mermaid pie palettes with WCAG sRGB text contrast.
-- Redesigned the Store Updates "Check summary" sheet with a borderless responsive 2-column source list (auto single-column at large font sizes, with TalkBack state labels), an in-card "Manage sources" row, scanned-app summary, live check progress, success-green completion state, and pinned recheck actions.
-- Unified Release card titles and all version strings across Detail, Home, Store cards/sheets, self-update banner, and Settings to system sans-serif + `tnum` (reserving monospace for SHAs, filenames, and repo paths), aligned pull-to-refresh top spacing, clipped commit `[···]`/`[SHA]` press ripples, and added smooth fade/scale animation for home pin icons.
-- Added home-aligned unread indicator dots to Detail Releases/Commits tabs with zero-shift scale/fade clearing, and refined non-adjacent pager tab jumps to a smooth fade-through transition.
-- Upgraded app-wide haptics to 5 semantic tiers (`SegmentTick`, `SegmentFrequentTick`/`GestureEnd`, `GestureThresholdActivate`, `ToggleOn`/`ToggleOff`, `Confirm`/`Reject`), eliminated long-press copy double-vibrations, and filled missing copy/delete feedback.
-- Refined language, theme, and dynamic color switching (deferred to sheet exit / switch glide with a zero-recomposition draw-phase veil and cold-start bar sync), and upgraded README WebView to 0ms in-place CSS variable re-theming (including `#gh-dark/light-mode-only` image switching) that preserves DOM translations.
-- Fixed Detail screen sticky tabs shifting/clipping against the top edge feather during bottom overscroll (and the 10dp sticky boundary jump), fixed Store pull-to-refresh cross-tab bleed and async bounce race (scoped to Updates & non-search Installed with state preserved on search toggle), and isolated `InstalledFilterBar` horizontal scroll from `HorizontalPager` with dynamic edge fades and on-demand chip reveal.
-- Unified Edge-to-Edge bottom insets across standalone screens, aligned sheet bottom padding to the 4dp grid and footnote hierarchy, polished 36 English UI strings, and fixed `InstallManager` locale leakage, home empty-state bottom insets, `ENOSPC` misclassification, atomic translation saving, Detail translation edge cases, and OPPO/Xiaomi/Samsung protocol issues.
-
-## [0.9.0-beta.10] - 2026-12-07
-
-### 新增
-
-- 「商店设置 → 调整更新源优先级」新增「恢复默认顺序」按钮，手动拖回默认顺序时也会自动复位默认标记。
-
-### 优化
-
-- 优化浅色 / 深色 / 跟随系统三套自适应桌面图标、品牌标识与应用冷启动退场过渡动画。
-- 统一本机应用更新卡片的紧凑操作按钮规格，并锁定汇总卡、浮层下载源行与详情页关联应用行的高度，消除切页签、点击安装与切换下载源时的跳动。
-- 统一全应用状态文案错峰淡入淡出过渡（消除「上次检查 ↔ 正在检查」叠字重影与进度条硬切），并为商店下载解析补齐单一高度页脚与 350ms 宽限期防闪现。
-- 优化跨页签跳转、刷新图标惯性停转、深浅色骨架屏呼吸亮度、浮层底部提示避让，以及发现页随机推荐卡片等高与防闪烁表现。
-
-### 修复
-
-- 修复 README 相对/根路径链接解析、内联 Mermaid 饼图 SVG 渲染、WebView 复挂遮罩与 JS 桥 URL 协议校验问题。
-- 修复清理缓存时 WebView 与可重建缓存文件未能一次清净的问题，以及冷启动自更新浮层重复检查的问题。
-- 修复点击安装时顶栏「更多 / 设置」图标提前跳变与预览页顶栏添加按钮硬切的问题。
-
-### English summary
-
-- Added a "Reset to default order" action in store priority settings (with automatic reset when dragged back to default).
-- Refined adaptive launcher icons, brand marks, and splash exit transitions, plus README link/Mermaid rendering and single-pass cache cleanup.
-- Stabilized heights and unified compact action buttons, staggered status text transitions, and download-resolving grace periods across Store Updates, Home, Detail, and Settings.
-
-## [0.9.0-beta.9] - 2026-12-07
-
-### 新增
-
-- 引入「矿物钴蓝（Mineral Cobalt）」视觉系统、L0–L3 统一实底色阶层级与新版自适应桌面图标，并新增底部三标签导航栏（订阅 / 商店 / 发现，设置入口保留在顶栏右上角）。
-- 本机应用更新新增总开关：六大主流 OEM 机型新装默认开启并启用本机厂商商店，其他品牌默认关闭并自动隐藏对应底部标签。
-- 首页搜索支持多关键词空格分词 AND 匹配，便于快速筛选订阅仓库。
-
-### 优化
-
-- 全应用顶栏统一为实底 + 20dp 渐隐羽化，统一卡片与头部间距、底部浮层及可视化选择器样式，优化深色模式状态徽章与分支标签配色，并校准多态按压反馈。
-- 优化下载/取消按钮的淡入淡出过渡、首页展开卡刷新状态的垂直滚动切换，以及商店优先级拖拽排序弹窗的边界、对比度与分隔线表现。
-- 默认后台同步频率调整为每 12 小时。
-
-### 修复
-
-- 修复下拉刷新切换底部标签后异常重播、多提交日期分组圆角边框错位的问题。
-- 完善 GitHub 令牌额度刷新逻辑，并移除小米商店硬编码的 `oaId` 灰度桶参数以避免漏报新版。
-
-### English summary
-
-- Introduced the new Mineral Cobalt visual system with solid L0–L3 surface hierarchy, updated adaptive launcher icons, and a 3-tab bottom navigation bar (Repos / Stores / Discover, with Settings in the top-right app bar).
-- Added a master toggle for Store Updates (enabled by default with the native OEM store on major OEM devices, disabled with the tab hidden on other devices) and multi-keyword AND search on the home screen.
-- Unified top bar feathering, card/header spacing, bottom sheets, visual pickers, dark-mode badge/branch pairing, press feedback, download/cancel transitions, expanded card refresh ticker, and store priority drag-to-reorder sheet; changed the default background sync interval to every 12 hours.
-- Fixed pull-to-refresh re-triggering across tab switches, multi-commit date group rounded borders, GitHub token rate-limit refresh edge cases, and removed the hardcoded Xiaomi `oaId` bucket pin.
-
-## [0.9.0-beta.8] - 2026-12-06
-
-### 新增
-
-- 设置页「关于」新增「开源许可」独立页面，集中展示依赖的开源项目与致谢说明。
-
-### 优化
-
-- 将设置页「检查更新」与「更新日志」合并为统一的「版本与更新」入口及单浮层：本机版本号改为页底静态落款，支持单次请求（含 ETag 条件缓存）同时核对更新与加载本机日志，优化双测试版长版本号排版、冷启动单焦点加载、操作按钮图标及液态玻璃次要按钮样式。
-- 后台同步与自动下载迁移至系统原生 JobScheduler，精简依赖并降低后台调度开销。
-
-### 修复
-
-- 修复顶栏渐进模糊在页面切换时的闪烁问题，并提升网络请求、并发状态与界面重组的稳定性。
-
-### English summary
-
-- Added a dedicated "Licenses" screen under Settings -> About listing open-source dependencies and credits.
-- Merged "Check for updates" and "Changelog" into a unified "Version & updates" entry and bottom sheet: moved the installed version to a static Settings footer, combined update checks and local release notes into a single ETag-cached request, improved long dual-prerelease layouts, unified cold-start loading focus, added leading icons to sheet action buttons, and adapted secondary buttons for liquid glass.
-- Migrated background sync and update downloads to native Android `JobScheduler` for a lighter footprint.
-- Fixed top bar progressive blur flicker across navigation transitions and hardened networking, concurrency, and Compose stability.
-
-## [0.9.0-beta.7] - 2026-12-06
-
-### 优化
-
-- 首页展开卡与详情页头部统一采用两行对齐版本对比与四字状态轻胶囊（「有新版本」「已是最新」「版本较新」「无法比较」），超长版本号展示更规整；详情页版本区支持整体长按一次复制两行版本信息。
-- 重写长列表点击标题返回顶部动效，改为单段连续阻尼曲线，消除首页掉帧、详情页一闪而过与设置页两段顿挫。
-- 添加页发现区复用统一的跨页签切换逻辑，并统一详情页跨页微移幅度，让全应用多页签切换体验一致。
-
-### English summary
-
-- Unified two-line aligned version comparisons and compact status pills across the Home expanded card and Detail header, improving readability for long version strings; added whole-block long-press copy for the Detail version summary.
-- Replaced `LazyListState` scroll-to-top with a single continuous damped curve to eliminate frame drops on Home, overly abrupt jumps on Detail, and two-stage pauses on Settings.
-- Shared the cross-tab pager jump controller with the Add screen's Discover section and aligned Detail tab shift distance for consistent multi-tab transitions across the app.
-
-## [0.9.0-beta.6] - 2026-12-06
-
-### 优化
-
-- 详情页「发布」卡片更新说明折叠栏改为固定标题，移除标题区重复展开触发并修正标题与发布时间间距，同时统一全应用外链与访问 GitHub 图标。
-- 优化本机应用更新页的交互与文案，为主要操作按钮补充图标并改善文字截断，同时将发现页榜单推荐扩充至前 20 项。
-- 完善「清理缓存」范围：补充 WebView 网页图片、README、译文与 F-Droid 内存索引缓存的统计与清理。
-
-### English summary
-
-- Kept the Release notes accordion header fixed on expand, removed duplicate expand triggers from the release title row, tightened title-to-timestamp spacing, and unified external link / open-on-GitHub icons across the app.
-- Polished Store Updates UI & copy, added leading icons with improved truncation to primary action buttons, and expanded Discover rankings to top 20.
-- Expanded "Clear cache" to also cover WebView image caches, README & translation caches, and F-Droid in-memory index state.
-
-## [0.9.0-beta.5] - 2026-12-06
-
-### 优化
-
-- 详情页「发布」与「提交」列表对齐 GitHub 原生布局风格，优化提交标题预览、版本信息层次与外部链接视觉提示。
-- 添加页仓库预览复用详情页样式并统一骨架屏体验；「随机推荐」优先筛选近一年仍有维护的活跃仓库。
-- 优化首页卡片状态指示器、关于页「更新日志」浮层状态显示、顶栏边缘羽化、顶部反馈胶囊与自身更新流程。
-- 润色全应用中英文文案、英文单复数与翻译表述；升级构建工具链至 Gradle 9.9.3 与 Kotlin 2.5.0。
-
-### 修复
-
-- 优化自定义 AI 翻译引擎、译文缓存与翻译设置浮层交互，修复边界错误与密钥存储异常。
-- 修复 README WebView 垂直滚动冲突、图片加载闪烁及渲染叠加层问题。
-- 改进三星应用商店 XML 解析逻辑并同步多家本机应用商店的上游协议变化，提升检查与下载稳定性。
-
-### English summary
-
-- Aligned the Detail screen's Releases and Commits lists with GitHub's native layout, improving commit title previews, version hierarchy, and external link cues.
-- Unified Add screen repository previews with DetailScreen and skeleton loading states, and refined random discovery picks to favor repos maintained within the past year.
-- Polished home card status indicators, the Settings changelog sheet, top-edge feathering, feedback toasts, self-updater UX, and English/Chinese copy & plurals; upgraded toolchain to Gradle 9.9.3 and Kotlin 2.5.0.
-- Hardened the BYOK AI translation engine, cache, key storage, and settings sheet UX.
-- Fixed README WebView vertical scroll conflicts, image flashing, and overlay rendering issues.
-- Hardened Samsung App Store XML parsing and aligned local app store adapters with upstream protocol updates for more reliable checks and downloads.
-
-## [0.9.0-beta.4] - 2026-12-03
-
-### 新增
-
-- 仓库详情页新增「README」页签：支持原生渲染 GitHub README（含图片、表格、代码块与深浅色适配）、页内多语言 README 切换、文档内 Release/下载链接直达应用内下载，以及本地缓存与弱网兜底。
-- 新增自定义 AI 翻译服务（BYOK）：支持在设置页配置 OpenAI 兼容接口（内置 DeepSeek、通义千问、智谱 GLM 及自定义端点），API Key 端侧加密存储且不随备份导出；支持仓库简介、更新日志与 README 一键翻译（含进度显示、随时中止与译文缓存）。
-- 自身更新支持手动检测测试版（后台自动检查与自动下载保持仅检测正式版）：手动命中测试版时浮层标题标示「发现测试版」并附温和提示。
-- 设置页「关于」新增「更新日志」入口，在线拉取并展示当前安装版本的 GitHub Release 说明（含进程内缓存、空态与失败重试）。
-
-### 优化
-
-- 优化详情页与本机应用更新页签样式，以及添加页热门榜单交互细节。
-
-### English summary
-
-- Added a README tab on the repository detail screen with styled GitHub README rendering, in-page multi-language README switching, in-app handling for release/download links, and local caching with stale fallback.
-- Added BYOK AI translation in Settings (OpenAI-compatible providers including DeepSeek, Qwen, Zhipu GLM, and custom endpoints) with on-device encrypted key storage and one-tap translation for repo descriptions, release notes, and READMEs.
-- Manual self-update checks now include GitHub pre-releases with a clear "Pre-release available" title and gentle notice, while background auto-check and auto-download remain stable-only.
-- Added a "Changelog" entry under Settings → About to view the current version's GitHub Release notes online with in-memory caching, empty/error states, and retry support.
-
-## [0.9.0-beta.3] - 2026-12-03
-
-### 新增
-
-- 添加页空态新增 GitHub 热门榜单与随机推荐：支持「Android / 飙升 / 新秀」三个带图标页签及左右跟手滑动切换，支持分类内「换一批」随机抽样（自动过滤已订阅项目并优先避开榜单前 3 名），点击卡片复用原有预览与本机应用匹配流程；内置 30 分钟内存与磁盘缓存，支持弱网/限流降级兜底。
-- 设置页「清理缓存」拆分为「已下载的安装包」与「其他缓存（榜单推荐、商店索引与临时文件）」，清理时同步清空进程内榜单内存缓存。
-
-### 优化
-
-- 统一详情页与添加页骨架屏呼吸动效与首屏铺满布局，复用真实标题行消除加载前后的位置跳跃与空白闪烁。
-- 优化榜单排名徽章样式与左对齐排布，并为软件更新页签补充统一风格图标。
-- 平滑本机应用更新卡片按钮与下载进度状态过渡，优化商店浮层文案并清理废弃字符串资源。
-- 升级 UI 库 `miuix` 至 `0.9.5-rc04`。
-
-### English summary
-
-- Added GitHub trending lists and random picks to the Add Repository empty state with an icon-equipped 3-tab swipeable pager (`Android / Rising / New`), local-pool shuffle (excluding subscribed repos and top-3 duplicates), 30-minute memory/disk caching with stale-cache fallback, and shared preview/app-matching flow.
-- Split Settings cache cleanup into "Downloaded packages" and "Other cache" (discover recommendations, store index, and temp files), also clearing in-memory discover cache on cleanup.
-- Unified skeleton loading pulse and full-viewport layout across Detail and Add screens with zero-shift section headers and smoother transitions.
-- Polished ranking badges with consistent left alignment, added matching icons to Store Update tabs, smoothed store update card button/progress transitions, and upgraded `miuix` to `0.9.5-rc04`.
-
-## [0.9.0-beta.2] - 2026-12-02
-
-### 优化
-
-- 重构本机应用更新设置页：统一设置行与语义图标徽章，区分设备品牌与第三方/开源应用商店分组，精简来源优先级文案，优化数据说明与已排除应用浮层。
-- 精简本机应用更新 App 浮层：移除冗余调试卡片与重复入口，多来源切换支持行内图钉快捷固定来源，底部次级操作整合为自动折行链接栏，删除安装包按钮改为平滑收起过渡。
-- 优化已安装页签筛选胶囊的状态色与触感反馈，修复结果未变化时切换引起的列表闪烁，并简化批量筛选的切换动效。
-- 详情页恢复简洁的「提交 / 发布」页签切换过渡，移除易误触的自定义横滑手势。
-
-### 修复
-
-- 对齐小米应用商店协议参数、请求头与完整签名白名单，提升下载元数据获取兼容性。
-- 修复使用第三方安装器装完应用后直接打开或返回桌面时安装包未自动清理的问题，同步支持仓库 `.apks` / `.xapk` / `.apkm` 安装后清理。
-
-### English summary
-
-- Redesigned the Store Update Settings screen with semantic icon chips, grouped OEM vs. third-party/open-source stores, concise source-priority copy, and refined info/exclusions sheets.
-- Streamlined the app update bottom sheet with inline source pinning, a wrapping secondary link row, and smooth collapse animation when deleting downloaded APKs.
-- Polished installed-app filter chips and list transitions to eliminate flicker when results are unchanged and remove overlapping ghost frames on bulk filter switches; restored clean tab transitions on the Detail screen.
-- Aligned Xiaomi App Store protocol parameters, headers, and full signing key whitelist for better download compatibility.
-- Fixed automatic post-install APK cleanup when using third-party installers (including `.apks`/`.xapk`/`.apkm` bundles in repository downloads).
-
-## [0.9.0-beta.1] - 2026-12-02
-
-### 新增
-
-- 新增「本机应用更新」监控：支持 13 家主流应用商店（小米、华为、荣耀、OPPO、vivo、三星、酷安、应用宝、豌豆荚、TapTap、应用汇、F-Droid、IzzyOnDroid），支持签名兼容性校验、Split APK / `.apks` / `.xapk` / `.apkm` 安装、渠道优先级排序、跳过版本与排除应用。
-- 本机应用更新页签支持整体左右滑动切换（与页签滑块 1:1 跟手并独立记忆滚动位置）；右上角 `...` 菜单按当前页签上下文收纳批量操作（全部更新、取消全部下载、全部忽略、全部取消忽略，均支持撤销）与本机应用更新设置。
-- 已安装页签新增「全部 / 用户应用 / 系统应用 / 后台组件」筛选胶囊，应用详情浮层支持按设备品牌一键跳转本机系统应用商店对应页面（小米/华为/荣耀/OPPO/vivo/三星及通用 `market://` 回退）。
-- 新增全局长按复制与触觉 + 顶栏胶囊反馈，覆盖包名、应用名、版本号、更新日志、仓库名与 Commit SHA 等高频信息。
-- 未关联本机应用的仓库支持追踪不含 APK 资产的普通 Release 更新；详情页支持左右滑动切换「提交 / 发布」，并在首页与详情页展示当前分支信息。
-
-### 优化
-
-- 升级 Miuix 至 `0.9.5-rc03` 并接入长列表滚动指示条，统一顶栏标题与滚动渐显体验。
-- 将「流量下载提醒」合并至主设置「更新与安装」组，同步覆盖本机应用更新与 GitHub Release 下载确认；本机应用更新设置页顶部直接复用实时状态入口卡片。
-- 统一更新浮层日志软底卡片、优化详情骨架呼吸动效与分支浮层排序。
-
-### 修复
-
-- 修复商店网络瞬断重试、三星应用商店协议适配、批量安装队列与仓库装后自动关联过渡等边界问题。
-
-### English summary
-
-- Added installed app update tracking across 13 major app stores with signature verification, Split APK / bundle installation, custom source priority, version skipping, and per-app exclusions.
-- Added horizontal swipe paging (`HorizontalPager`) for store update tabs, tab-aware overflow batch actions (update all, cancel downloads, ignore/unignore all with Undo), installed app type filters (All / User / System / Background), and direct jump to the device's OEM app store page.
-- Added unified long-press copy with haptic and top-capsule feedback across package names, app names, versions, changelogs, repository names, and commit SHAs.
-- Added Release tracking for repositories without APK assets, current branch display on Home and Detail screens, horizontal swipe tab switching on Detail screens, and promoted "Mobile data prompt" into main Settings for both store and GitHub downloads.
-- Upgraded to Miuix `0.9.5-rc03` with scrollbar indicators, refined top-bar scroll reveal, and improved store retry/install queue reliability.
+- **Installed App Updates (13 Stores)**: Added local app update tracking across 13 app stores (Xiaomi, Huawei, Honor, OPPO, vivo, Samsung, CoolApk, Tencent, Wandoujia, TapTap, Appchina, F-Droid, and IzzyOnDroid) with signature compatibility checks, Split APK / `.apks` / `.xapk` / `.apkm` installs, source priority ordering (with reset to default), source pinning, version skipping, per-app exclusions, batch actions with undo, Installed tab filters/sorting, and one-tap jump to the device's OEM store. Enabled by default with the native OEM store on major Chinese OEM devices (off on other brands); F-Droid defaults to TUNA on Chinese locales and Official otherwise.
+- **Native README Reader**: Added a README tab on repository detail pages with native Markdown rendering (images, tables, code blocks, collapsible details, and light/dark/dynamic theme sync), in-app multi-language/sub-document switching, in-app handling for release and package links, and local caching with offline fallback.
+- **BYOK AI Translation**: Added Settings support for OpenAI-compatible endpoints (built-in DeepSeek, Qwen, Zhipu GLM, and custom HTTPS URLs) with Android KeyStore encryption excluded from backups, plus one-tap streaming translation and caching for repo descriptions, release notes, commits, and READMEs.
+- **Discover Rankings & Random Picks**: Added Android, Rising, and New GitHub top-20 rankings with local-pool shuffle inside the Home top-bar Add entry, filtering out subscribed repos with cached offline fallback.
+- **Mineral Cobalt Design & Optional Liquid Glass**: Introduced the Mineral Cobalt palette, updated adaptive launcher icons (defaulting to light, with dark and follow-system options), and a 3-tab bottom bar / wide-screen navigation rail (Repos / Stores / Settings). Android 13+ adds an optional Liquid Glass effect across bars, tabs, sheets, dialogs, dropdowns, search fields, and toasts (toggleable under Settings → Appearance; solid fallback on Android 12 and below).
+- **Navigation, Shortcuts & Settings**: Added multi-keyword home search, card long-press action sheets (pin/delete), Release tracking for repos without APK assets, current branch indicators, global long-press copy, Restore Default Settings (with undo), Open-Source Licenses with resolved versions, FAQ, a unified Version & Updates sheet (online changelog and manual pre-release checks, while background auto-updates stay stable-only), and commit-based build numbers.
+- **Performance, Polish & Fixes**: Migrated background sync and update downloads to native system scheduling (defaulting to every 12 hours), moved startup I/O off the main thread, added anonymous `releases.atom` fallback on GitHub rate limits, unified metered-download prompts and split cache cleanup, and fixed third-party installer APK cleanup, background theme-change kills, download/install state races, store protocol & HTTPS redirect edge cases, toggle revert on dispose, frozen sheet download progress, sticky scroll jumps, partial translation resumption, Markdown image scheme filtering, and back-gesture handling.
 
 ## [0.8.0] - 2026-11-28
 
