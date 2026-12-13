@@ -245,7 +245,7 @@ data class Settings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
     val glassEffect: Boolean = true,
-    val appIconMode: AppIconMode = AppIconMode.SYSTEM,
+    val appIconMode: AppIconMode = AppIconMode.LIGHT,
     val syncFrequency: SyncFrequency = SyncFrequency.EVERY_12_HOURS,
     val wifiOnly: Boolean = false,
     val githubToken: String? = null,

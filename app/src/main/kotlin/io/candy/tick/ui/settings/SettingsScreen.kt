@@ -447,9 +447,9 @@ fun SettingsScreen(
                 )
                 RowDivider()
                 val iconEntries = listOf(
-                    io.candy.tick.data.model.AppIconMode.SYSTEM,
                     io.candy.tick.data.model.AppIconMode.LIGHT,
                     io.candy.tick.data.model.AppIconMode.DARK,
+                    io.candy.tick.data.model.AppIconMode.SYSTEM,
                 )
                 val iconSpinnerItems = iconEntries.map { mode ->
                     DropdownItem(text = appIconModeLabel(mode))
