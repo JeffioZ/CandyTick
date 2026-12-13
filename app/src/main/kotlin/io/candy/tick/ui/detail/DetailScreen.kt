@@ -315,12 +315,29 @@ fun DetailScreen(
     val placeholderCount = if (showPlaceholders) {
         historyPlaceholderCount(detailListState, tab, if (lookupTag != null) RELEASE_LOOKUP_KEY else HISTORY_TABS_KEY)
     } else 0
+    var hasSwitchedTab by remember(stateKey) { mutableStateOf(false) }
     val historyOpacity = key(stateKey, tab) {
         rememberHistoryContentOpacity(detailListState, tab, showPlaceholders, motion)
     }
-    val historyFading by remember(historyOpacity) { derivedStateOf { historyOpacity.value < 1f } }
+    val tabSwitchAlpha = key(stateKey, tab) {
+        val anim = remember {
+            androidx.compose.animation.core.Animatable(if (hasSwitchedTab && motion) 0.15f else 1f)
+        }
+        LaunchedEffect(anim) {
+            if (anim.value < 1f) {
+                anim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
+                )
+            }
+        }
+        anim
+    }
+    val historyFading by remember(historyOpacity, tabSwitchAlpha) {
+        derivedStateOf { historyOpacity.value < 1f || tabSwitchAlpha.value < 1f }
+    }
     val historyRowModifier = if (motion && !firstPagePending && historyFading) {
-        Modifier.graphicsLayer { alpha = historyOpacity.value }
+        Modifier.graphicsLayer { alpha = minOf(historyOpacity.value, tabSwitchAlpha.value) }
     } else Modifier
     val titleHeight = with(LocalDensity.current) { 32.dp.roundToPx() }
     var stickyTabsHeightPx by remember { mutableIntStateOf(0) }
@@ -671,7 +688,7 @@ fun DetailScreen(
         owner = displayOwner.orEmpty(),
         repo = displayRepo.orEmpty(),
         activeTabIsReadme = readmeTab,
-        allowRender = readmeRenderAllowed && !tabMoving,
+        allowRender = readmeRenderAllowed && (state.readme != null || !tabMoving),
         translateEnabled = translateEnabled && hasTranslationKey,
         targetLang = targetLang,
         translationConfigKey = translationConfigKey,
@@ -705,17 +722,18 @@ fun DetailScreen(
         }
     }
     val onSelectTab: (DetailViewModel.DetailTab) -> Unit = { selected ->
+        hasSwitchedTab = true
         interacted = true
         savedTab = selected
         vm.setTab(selected)
         browsing = true
         packageTag = null
-        // 若页签已吸顶，切页时复位到吸顶栏起始位置，避免带着旧页深处索引越界跳闪
+        // 若页签已吸顶，切页时同帧同步复位到吸顶栏起始位置，避免晚 1 帧撞上新页 item 数减少导致越界跳顶
         if (detailListState.firstVisibleItemIndex > HISTORY_TABS_INDEX ||
             (detailListState.firstVisibleItemIndex == HISTORY_TABS_INDEX &&
                 detailListState.firstVisibleItemScrollOffset > 0)
         ) {
-            scope.launch { detailListState.scrollToItem(HISTORY_TABS_INDEX) }
+            detailListState.requestScrollToItem(HISTORY_TABS_INDEX)
         }
     }
     Box(modifier = Modifier.fillMaxSize()) {
@@ -1158,6 +1176,7 @@ fun DetailScreen(
                             renderState = readmeRenderState,
                             contentModifier = historyRowModifier,
                             showLoadingPlaceholder = readmePlaceholderReady,
+                            preserveStickyViewport = tabsStuck,
                             onStopTranslate = { translateEnabled = false },
                             onLinkClick = { action ->
                                 fun scrollToList(index: Int, scrollOffset: Int = 0) {

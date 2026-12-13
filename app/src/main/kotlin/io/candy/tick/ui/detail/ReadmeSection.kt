@@ -229,8 +229,9 @@ internal fun rememberReadmeRenderState(
     }
 
     val visibleChunks = if (allowRender) chunks else null
-    // 两帧分批挂载：第 1 帧只组合首块（Hero），下一帧再放行后续可见块，削平 Arke/Argus 进页单帧峰值耗时
-    var tailReady by remember(docScope, allowRender) { mutableStateOf(false) }
+    // 两帧分批挂载：仅首次进入该文档时第 1 帧先挂 Hero 块、下一帧放行后续块；
+    // 不以 allowRender 为 key，避免切页再切回已加载 README 时 tailReady 归零导致单帧高度骤缩跳顶
+    var tailReady by remember(docScope) { mutableStateOf(false) }
     LaunchedEffect(docScope, allowRender, visibleChunks != null) {
         if (allowRender && visibleChunks != null && !tailReady) {
             androidx.compose.runtime.withFrameNanos { }
@@ -259,6 +260,7 @@ internal fun LazyListScope.readmeSection(
     renderState: ReadmeRenderState,
     contentModifier: Modifier,
     showLoadingPlaceholder: Boolean,
+    preserveStickyViewport: Boolean = false,
     onStopTranslate: () -> Unit,
     onLinkClick: (ReadmeLinkAction) -> Unit,
     onNavigateBack: () -> Unit,
@@ -327,7 +329,9 @@ internal fun LazyListScope.readmeSection(
             if (doc == null || chunks.isNullOrEmpty() || showLoadingPlaceholder) {
                 item(key = README_CONTENT_KEY, contentType = DetailViewModel.DetailTab.README) {
                     CandyCard(
-                        modifier = contentModifier.fillMaxWidth(),
+                        modifier = contentModifier
+                            .fillMaxWidth()
+                            .then(if (preserveStickyViewport) Modifier.fillParentMaxHeight() else Modifier),
                         containerColor = MiuixTheme.colorScheme.surfaceContainer,
                         contentColor = MiuixTheme.colorScheme.onSurfaceContainer,
                     ) {
@@ -374,7 +378,7 @@ internal fun LazyListScope.readmeSection(
                     }
                     val currentLinkClick by rememberUpdatedState(onLinkClick)
                     val motion = rememberMotionEnabled()
-                    var contentRevealed by remember(renderState.docScope) { mutableStateOf(!motion) }
+                    var contentRevealed by remember(renderState.docScope) { mutableStateOf(!motion || renderState.tailReady) }
                     LaunchedEffect(renderState.docScope, motion) {
                         contentRevealed = true
                     }
@@ -383,9 +387,11 @@ internal fun LazyListScope.readmeSection(
                         animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else snap(),
                         label = "readmeContentReveal",
                     )
+                    val holdViewportUntilTail = preserveStickyViewport && chunks.size > 1 && !renderState.tailReady
                     Column(
                         modifier = contentModifier
                             .fillMaxWidth()
+                            .then(if (holdViewportUntilTail) Modifier.fillParentMaxHeight() else Modifier)
                             .clip(shape)
                             .background(scheme.surfaceContainer),
                     ) {
