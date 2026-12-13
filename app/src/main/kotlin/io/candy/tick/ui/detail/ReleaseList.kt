@@ -122,7 +122,7 @@ fun LazyListScope.releaseList(
 ) {
     if (localTarget != null) {
         item(key = "releases:${localTarget.version}", contentType = "release") {
-            CandyCard(modifier = contentModifier.fillMaxWidth()) {
+            CandyCard(modifier = contentModifier.padding(bottom = HistoryItemSpacing).fillMaxWidth()) {
                 SavedPackageAction(localTarget) {
                     onRead(it.version)
                     onInstallDownloaded(it)
@@ -142,7 +142,7 @@ fun LazyListScope.releaseList(
             release = release,
             isLatest = isLatest,
             defaultExpandAssets = index == 0 || isLatest || fromNotification,
-            modifier = refreshItemMotion(animateRefreshChanges).then(contentModifier),
+            modifier = refreshItemMotion(animateRefreshChanges).then(contentModifier).padding(bottom = HistoryItemSpacing),
             saved = state.repo?.downloadedApk?.takeIf { it.version == release.tagName },
             releaseTransfer = state.download?.takeIf { it.releaseKey == release.tagName },
             selectedAssetName = state.selectedAssets[release.tagName]?.name,

@@ -439,11 +439,7 @@ fun StoreUpdatesScreen(
                                 .padding(horizontal = 16.dp)
                                 .padding(
                                     top = 0.dp,
-                                    bottom = when {
-                                        searchVisibility.currentState || searchVisibility.targetState -> 6.dp
-                                        topBackdrop != null -> 10.dp
-                                        else -> 6.dp
-                                    },
+                                    bottom = if (topBackdrop != null) 10.dp else 6.dp,
                                 ),
                         )
                         AnimatedVisibility(
@@ -477,7 +473,7 @@ fun StoreUpdatesScreen(
                                     .fillMaxWidth()
                                     .focusRequester(searchFocus)
                                     .padding(horizontal = 16.dp)
-                                    .padding(top = 2.dp, bottom = 10.dp),
+                                    .padding(top = if (topBackdrop != null) 0.dp else 2.dp, bottom = 6.dp),
                             )
                             FocusOnOpen(
                                 active = searchActive,
@@ -855,9 +851,9 @@ fun StoreUpdatesScreen(
                                                 )
                                             }
                                             StoreFilterTab.ALL_INSTALLED -> {
-                                                // 视觉居中：InstalledFilterBar 视觉底边在 43dp、item 槽位 48dp + spacedBy 10dp = 58dp，
-                                                // 上方已有 15dp 留白，扣除 43 + 15 + 15 = 73dp 使空态内容到筛选栏底边与键盘/底栏顶边严格等距。
-                                                val installedEmptyMinHeight = (pagerViewportHeight - bottomPad - extraBottomPadding - 73.dp)
+                                                // 视觉居中：InstalledFilterBar 胶囊在 48dp 热区内居中，视觉底边约 40.5dp、
+                                                // 下方留白 7.5 + spacedBy(10) = 17.5dp，扣除 40.5 + 17.5 + 17.5 ≈ 76dp 使空态严格等距居中。
+                                                val installedEmptyMinHeight = (pagerViewportHeight - bottomPad - extraBottomPadding - 76.dp)
                                                     .coerceAtLeast(0.dp)
                                                 if (appListPermissionDenied && query.isBlank()) {
                                                     StatusPage(

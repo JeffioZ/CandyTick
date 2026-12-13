@@ -45,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -507,23 +508,29 @@ private fun RandomHeaderRow(
         animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),
         label = "discoverShuffleColor",
     )
-    // 在 48dp 触控热区内让可视文字略偏下（下净距 12dp、上净距 18dp），保证标题紧贴下方推荐卡且大字号不碰撞
+    // 布局高度由标题 + 上下 10dp 决定（与页签 4dp 合计 14dp 顶隙、下方 10dp 对齐「热门榜单」）；
+    // 右侧「换一批」通过自定义 layout 保留 48dp 触控/无障碍尺寸且视觉严格居中，不把多余透明热区撑进标题行
     Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Bottom,
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             text = stringResource(R.string.add_discover_random_title),
             style = MiuixTheme.textStyles.subtitle,
             color = scheme.onBackground,
-            modifier = Modifier.padding(bottom = 12.dp),
+            modifier = Modifier.padding(top = 10.dp, bottom = 10.dp),
         )
         CompactTextAction(
             enabled = shuffleEnabled,
-            hitAreaPadding = PaddingValues(bottom = 7.dp),
-            alignment = Alignment.BottomEnd,
+            alignment = Alignment.CenterEnd,
             onClick = onShuffle,
+            modifier = Modifier.layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                layout(placeable.width, 0) {
+                    placeable.placeRelative(0, -placeable.height / 2)
+                }
+            },
         ) {
             Icon(
                 imageVector = ImageVector.vectorResource(R.drawable.ic_refresh),

@@ -301,9 +301,9 @@ private fun DrawScope.drawCadenceGlyph(
 ) {
     val unit = size.minDimension / 24f
     val ringRadius = (if (compactOptical) 8.0f else 8.4f) * unit
-    val strokeWidth = (if (compactOptical) 2.7f else 2.2f) * unit
-    val coreRadius = (if (compactOptical) 3.2f else 3.3f) * unit
-    val tickRadius = (if (compactOptical) 1.85f else 1.5f) * unit
+    val strokeWidth = (if (compactOptical) 2.6f else 2.25f) * unit
+    val coreRadius = (if (compactOptical) 3.2f else 3.25f) * unit
+    val tickRadius = (if (compactOptical) 1.5f else 1.4f) * unit
     val startAngle = if (compactOptical) 0f else -8f
     val sweepAngle = if (compactOptical) 270f else 286f
 

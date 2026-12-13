@@ -954,7 +954,15 @@ fun DetailScreen(
         ) {
             // 在 CandyPullToRefresh 外层锁定稳定视口高度，下拉时头卡/Tab 与下方空态 1:1 刚体同步位移
             val detailEmptyMinHeight = (maxHeight - topPad - bottomPad).coerceAtLeast(0.dp) * 0.45f
-            val tabsTopPadding = if (state.banner != null) 4.dp else 8.dp
+            val tabsTopPadding by androidx.compose.animation.core.animateDpAsState(
+                targetValue = if (state.banner != null) 12.dp else 16.dp,
+                animationSpec = if (motion) {
+                    androidx.compose.animation.core.tween(Motion.PHASE, easing = Motion.Decelerate)
+                } else {
+                    androidx.compose.animation.core.snap()
+                },
+                label = "detailTabsTopPadding",
+            )
             val stickyFeatherOffset = if (tabsStuck) with(density) { stickyTabsHeightPx.toDp() } else 0.dp
             Box(
                 modifier = Modifier
@@ -996,7 +1004,7 @@ fun DetailScreen(
                                 ),
                             // 列表延伸至屏顶（y=0），通过 topPad 让位给 GlassTopAppBar，滚动时头卡与内容自然穿过顶栏渐进模糊带
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPad, bottom = 32.dp + bottomPad),
-                            verticalArrangement = Arrangement.spacedBy(if (commitsTab || readmeTab) 0.dp else HistoryItemSpacing),
+                            verticalArrangement = Arrangement.spacedBy(0.dp),
                         ) {
                 item {
                     // 头卡组（头卡 + 错误横幅）：banner 隐藏时 0 高度收在组内
@@ -1005,7 +1013,7 @@ fun DetailScreen(
                         // 将页签上方间距（tabsTopPadding）吸收在头卡底部，使吸顶页签紧贴顶栏下沿零缝隙
                         modifier = Modifier.padding(
                             top = 6.dp,
-                            bottom = tabsTopPadding + (if (commitsTab || readmeTab) HistoryItemSpacing else 0.dp),
+                            bottom = tabsTopPadding,
                         ),
                     ) {
                         HeaderCard(

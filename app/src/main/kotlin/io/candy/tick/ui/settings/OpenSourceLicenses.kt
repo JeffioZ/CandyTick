@@ -58,7 +58,7 @@ internal object OpenSourceCatalog {
         ),
         OpenSourceEntry(
             id = "androidx",
-            name = "AndroidX & Jetpack Compose",
+            name = "AndroidX & Compose",
             summaryRes = R.string.license_desc_androidx,
             license = LicenseType.APACHE_2_0,
             moduleVersions = listOfNotNull(
@@ -105,7 +105,7 @@ internal object OpenSourceCatalog {
         ),
         OpenSourceEntry(
             id = "markdown",
-            name = "Multiplatform Markdown Renderer",
+            name = "Markdown Renderer",
             summaryRes = R.string.license_desc_markdown,
             license = LicenseType.APACHE_2_0,
             version = GeneratedDependencyVersions.MARKDOWN,

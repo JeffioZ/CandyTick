@@ -32,13 +32,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.candy.tick.CandyTickApp
 import io.candy.tick.R
-import io.candy.tick.ui.common.CandyBrandMark
+import io.candy.tick.data.model.AppIconMode
+import io.candy.tick.ui.common.CandyAppIconBadge
 import io.candy.tick.ui.common.CandyDialog
 import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.SecondaryScrollToTopBar
@@ -52,10 +56,13 @@ import io.candy.tick.ui.common.topFeatherProgress
 import io.candy.tick.ui.theme.CandyCard
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandySpacing
+import io.candy.tick.ui.theme.LocalDarkTheme
 import io.candy.tick.ui.theme.captureGlassBackdrop
 import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.MonoTokenStyle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -182,6 +189,20 @@ private fun SelfLicenseHeaderCard(
 ) {
     val scheme = MiuixTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
+    val app = LocalContext.current.applicationContext as CandyTickApp
+    val appIconMode by remember(app) {
+        app.container.appStateStore.state
+            .map { it.settings.appIconMode }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(
+        initialValue = remember(app) { app.container.appStateStore.state.value.settings.appIconMode },
+    )
+    val darkTheme = LocalDarkTheme.current
+    val resolvedIconMode = when (appIconMode) {
+        AppIconMode.LIGHT -> AppIconMode.LIGHT
+        AppIconMode.DARK -> AppIconMode.DARK
+        AppIconMode.SYSTEM -> if (darkTheme) AppIconMode.DARK else AppIconMode.LIGHT
+    }
 
     CandyCard(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -198,15 +219,11 @@ private fun SelfLicenseHeaderCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .squircleSurface(color = scheme.surfaceContainerHigh, cornerRadius = CandyRadius.Inner)
-                    .squircleBorder(width = CandyStroke.Hairline, color = scheme.outline, cornerRadius = CandyRadius.Inner),
-                contentAlignment = Alignment.Center,
-            ) {
-                CandyBrandMark(size = 24.dp)
-            }
+            CandyAppIconBadge(
+                mode = resolvedIconMode,
+                size = 40.dp,
+                cornerRadius = CandyRadius.Inner,
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),

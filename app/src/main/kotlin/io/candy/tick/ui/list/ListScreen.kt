@@ -499,7 +499,7 @@ fun ListScreen(
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_add),
                             contentDescription = null,
-                            tint = scheme.primaryVariant,
+                            tint = scheme.onBackground,
                             modifier = Modifier.size(24.dp),
                         )
                     }
@@ -614,7 +614,7 @@ fun ListScreen(
                                     .fillMaxWidth()
                                     .focusRequester(searchFocus)
                                     .padding(horizontal = 16.dp)
-                                    .padding(top = 0.dp, bottom = 10.dp),
+                                    .padding(top = 0.dp, bottom = 4.dp),
                             )
                             FocusOnOpen(
                                 active = showSearch,
@@ -1001,7 +1001,8 @@ fun ListScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .focusRequester(searchFocus)
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                    .padding(horizontal = 16.dp)
+                                    .padding(top = 6.dp, bottom = 4.dp),
                             )
                             FocusOnOpen(
                                 active = showSearch,

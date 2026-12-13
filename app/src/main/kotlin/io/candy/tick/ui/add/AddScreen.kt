@@ -270,7 +270,7 @@ fun AddScreen(
                                 val idx = discoverCategories.indexOf(cat)
                                 if (idx >= 0) discoverTabJump.selectPage(idx, animateScroll)
                             },
-                            modifier = Modifier.padding(bottom = 10.dp),
+                            modifier = Modifier.padding(bottom = 4.dp),
                         )
                     }
                 }

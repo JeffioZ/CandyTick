@@ -150,9 +150,8 @@ internal fun InstalledFilterBar(
                     indication = null,
                     role = androidx.compose.ui.semantics.Role.Button,
                     onClick = onOpenFilter,
-                )
-                .padding(bottom = 5.dp),
-            contentAlignment = Alignment.BottomStart,
+                ),
+            contentAlignment = Alignment.CenterStart,
         ) {
             Row(
                 modifier = Modifier
@@ -197,9 +196,8 @@ internal fun InstalledFilterBar(
                     indication = null,
                     role = androidx.compose.ui.semantics.Role.Button,
                     onClick = onOpenSort,
-                )
-                .padding(bottom = 5.dp),
-            contentAlignment = Alignment.BottomCenter,
+                ),
+            contentAlignment = Alignment.Center,
         ) {
             Row(
                 modifier = Modifier

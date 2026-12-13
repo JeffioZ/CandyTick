@@ -208,7 +208,7 @@ internal fun LazyListScope.historyPlaceholders(tab: DetailTab, count: Int, motio
             placementSpec = null,
             fadeOutSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
         ) else Modifier
-        val gapModifier = if (tab == DetailTab.COMMITS) Modifier.padding(bottom = HistoryItemSpacing) else Modifier
+        val gapModifier = if (tab != DetailTab.README) Modifier.padding(bottom = HistoryItemSpacing) else Modifier
         CandyCard(reveal.then(gapModifier).fillMaxWidth().historyLoadingSemantics(index)) {
             HistorySkeletonLines(tab, index, Modifier.fillMaxWidth().height(tab.placeholderHeight))
         }

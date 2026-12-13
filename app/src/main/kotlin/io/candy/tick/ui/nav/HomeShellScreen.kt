@@ -1,14 +1,6 @@
 package io.candy.tick.ui.nav
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -20,7 +12,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -56,8 +47,6 @@ import io.candy.tick.CandyTickApp
 import io.candy.tick.R
 import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.ui.common.Feedback
-import io.candy.tick.ui.common.Motion
-import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.list.ListScreen
 import io.candy.tick.ui.settings.SettingsScreen
 import io.candy.tick.ui.store.StoreUpdatesScreen
@@ -145,12 +134,10 @@ internal fun HomeShellScreen(
         confirmed
     }
 
-    val motion = rememberMotionEnabled()
     val density = LocalDensity.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     var measuredBarHeight by remember { mutableStateOf(BottomNavHeight) }
-    val imeVisible = WindowInsets.ime.getBottom(density) > 0
 
     fun onTabSelected(tab: HomeNavTab) {
         if (tab == selectedTab) {
@@ -176,20 +163,7 @@ internal fun HomeShellScreen(
             }
         }
 
-        val overlayActive = io.candy.tick.ui.common.CandySheetTracker.activeCount > 0
-        var showBottomBar by remember { mutableStateOf(!imeVisible) }
-        var wasTopRoute by remember { mutableStateOf(isTopRoute) }
-        LaunchedEffect(isTopRoute, imeVisible, overlayActive) {
-            val justReturned = isTopRoute && !wasTopRoute
-            wasTopRoute = isTopRoute
-            if (!isTopRoute || overlayActive) return@LaunchedEffect
-            if (justReturned && imeVisible && showBottomBar) {
-                // 从二级页带键盘返回时，AppNavHost 已触发收起键盘，跳过残余收起帧避免底栏闪隐
-                kotlinx.coroutines.delay(250)
-            }
-            showBottomBar = !imeVisible
-        }
-        val effectiveBottomPadding: Dp = if (useRail || !showBottomBar) 0.dp else measuredBarHeight
+        val effectiveBottomPadding: Dp = if (useRail) 0.dp else measuredBarHeight
 
         @Composable
         fun TabContent(modifier: Modifier = Modifier) {
@@ -288,7 +262,6 @@ internal fun HomeShellScreen(
                         selected = selectedTab,
                         showStoreTab = storeEnabled,
                         storeBadgeCount = storeBadgeCount,
-                        visible = showBottomBar,
                         backdrop = navBackdrop,
                         onSelect = ::onTabSelected,
                         onContentHeightChanged = { px ->
@@ -298,33 +271,17 @@ internal fun HomeShellScreen(
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 } else {
-                    AnimatedVisibility(
-                        visible = showBottomBar,
-                        enter = if (motion) {
-                            slideInVertically(tween(Motion.PANEL, easing = Motion.Decelerate)) { it } +
-                                fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate))
-                        } else {
-                            EnterTransition.None
-                        },
-                        exit = if (motion) {
-                            slideOutVertically(tween(Motion.MICRO)) { it } +
-                                fadeOut(tween(Motion.PRESS))
-                        } else {
-                            ExitTransition.None
+                    NativeBottomNavigationBar(
+                        selected = selectedTab,
+                        showStoreTab = storeEnabled,
+                        storeBadgeCount = storeBadgeCount,
+                        onSelect = ::onTabSelected,
+                        onContentHeightChanged = { px ->
+                            val dp = with(density) { px.toDp() }
+                            if (dp > 0.dp) measuredBarHeight = dp
                         },
                         modifier = Modifier.align(Alignment.BottomCenter),
-                    ) {
-                        NativeBottomNavigationBar(
-                            selected = selectedTab,
-                            showStoreTab = storeEnabled,
-                            storeBadgeCount = storeBadgeCount,
-                            onSelect = ::onTabSelected,
-                            onContentHeightChanged = { px ->
-                                val dp = with(density) { px.toDp() }
-                                if (dp > 0.dp) measuredBarHeight = dp
-                            },
-                        )
-                    }
+                    )
                 }
             }
         }
@@ -380,7 +337,6 @@ private fun GlassBottomNavigationBar(
     selected: HomeNavTab,
     showStoreTab: Boolean,
     storeBadgeCount: Int,
-    visible: Boolean,
     backdrop: Backdrop,
     onSelect: (HomeNavTab) -> Unit,
     onContentHeightChanged: (Int) -> Unit,
@@ -418,7 +374,7 @@ private fun GlassBottomNavigationBar(
             },
             backdrop = backdrop,
             defaultWindowInsetsPadding = false,
-            visible = visible,
+            visible = true,
             selectedColor = scheme.primaryVariant,
             unselectedColor = scheme.onSurfaceContainer,
         )
