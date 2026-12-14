@@ -861,10 +861,9 @@ fun DetailScreen(
                 }
             }
             if (glassEnabled && topBackdrop != null) {
-                val clickLabel = stringResource(titleActionLabelRes)
                 val unifiedStickyBlur = hasRepoIdentity && tabsStuck
                 GlassTopAppBar(
-                    title = titleText,
+                    title = "",
                     isContentScrolled = isDetailScrolled,
                     expandable = false,
                     progressiveBlur = !unifiedStickyBlur,
@@ -875,26 +874,26 @@ fun DetailScreen(
                     } else {
                         GlassTopAppBarDefaults.bandBrush(scheme.background)
                     },
-                    titleAlpha = { topTitleProgress },
-                    contentModifier = if (showTopTitle) {
-                        Modifier.clickable(
-                            interactionSource = null,
-                            indication = null,
-                            onClickLabel = clickLabel,
-                            onClick = titleClickAction,
-                        )
-                    } else {
-                        Modifier
-                    },
                     navigationIcon = {
-                        TopBarIconButton(
-                            onClick = { if (showAppPicker) showAppPicker = false else onBack() },
-                            contentDescription = stringResource(R.string.back),
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_back),
-                                contentDescription = null,
-                                tint = scheme.onBackground,
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TopBarIconButton(
+                                onClick = { if (showAppPicker) showAppPicker = false else onBack() },
+                                contentDescription = stringResource(R.string.back),
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_back),
+                                    contentDescription = null,
+                                    tint = scheme.onBackground,
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            ScrollToTopTitle(
+                                text = titleText,
+                                actionLabel = titleActionLabelRes,
+                                onClick = { if (showTopTitle) titleClickAction() },
+                                modifier = Modifier
+                                    .graphicsLayer { alpha = topTitleProgress }
+                                    .then(if (!showTopTitle) Modifier.clearAndSetSemantics { } else Modifier),
                             )
                         }
                     },
@@ -966,11 +965,13 @@ fun DetailScreen(
                     .padding(top = topPad, bottom = padding.calculateBottomPadding(), start = 16.dp, end = 16.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                if (state.previewFailed != null) {
+                val previewLoadingDwell = io.candy.tick.ui.common.rememberMinDwellBusy(state.previewFailed == null)
+                val failedErr = state.previewFailed
+                if (failedErr != null && !previewLoadingDwell) {
                     io.candy.tick.ui.common.StatusPage(
                         isError = true,
                         title = stringResource(R.string.add_preview_failed),
-                        subtitle = io.candy.tick.ui.common.sourceErrorText(state.previewFailed),
+                        subtitle = io.candy.tick.ui.common.sourceErrorText(failedErr),
                         actionLabel = stringResource(R.string.retry),
                         onAction = vm::retryInitialPreview,
                         modifier = Modifier.fillMaxWidth(),

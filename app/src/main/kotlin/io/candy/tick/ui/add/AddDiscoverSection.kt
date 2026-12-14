@@ -382,7 +382,7 @@ private fun DiscoverCategoryPage(
                                                 fadeOut(tween(fadeOutDuration))
                                         }
                                         else -> {
-                                            fadeIn(tween(phaseDuration, delayMillis = fadeOutDuration, easing = Motion.Decelerate)) togetherWith
+                                            fadeIn(tween(phaseDuration, easing = Motion.Decelerate)) togetherWith
                                                 fadeOut(tween(fadeOutDuration))
                                         }
                                     }
@@ -559,6 +559,7 @@ private fun RandomHeaderRow(
 @Composable
 private fun TrendingHeaderRow(loading: Boolean = false) {
     val motion = rememberMotionEnabled()
+    val showLoading = io.candy.tick.ui.common.rememberMinDwellBusy(loading)
     Row(
         // 与 LazyColumn CardGap(10dp) 合计 20dp，对齐 CandySpacing.SectionGap
         modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
@@ -571,7 +572,7 @@ private fun TrendingHeaderRow(loading: Boolean = false) {
             color = MiuixTheme.colorScheme.onBackground,
         )
         androidx.compose.animation.AnimatedVisibility(
-            visible = loading,
+            visible = showLoading,
             enter = if (motion) fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) else EnterTransition.None,
             exit = if (motion) fadeOut(tween(Motion.PRESS)) else ExitTransition.None,
         ) {

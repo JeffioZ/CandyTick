@@ -3,6 +3,7 @@ package io.candy.tick.ui.common
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +37,7 @@ internal fun SheetChoiceRow(
     modifier: Modifier = Modifier,
     titleColor: Color = MiuixTheme.colorScheme.onSurface,
     summary: String? = null,
+    inCard: Boolean = false,
     startAction: @Composable (() -> Unit)? = null,
     endActions: @Composable (RowScope.() -> Unit)? = null,
 ) {
@@ -44,8 +46,12 @@ internal fun SheetChoiceRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .padding(vertical = 2.dp)
-            .squircleClip(CandyRadius.Inner)
+            .then(
+                if (inCard) Modifier
+                else Modifier
+                    .padding(vertical = 2.dp)
+                    .squircleClip(CandyRadius.Inner),
+            )
             // 副标题到达时行高变化走 150 微档动画：标题位移从瞬跳变为平滑过渡
             // （分支选择器逐条到达的日期副标题曾「主标题跳一下」，真机反馈）
             .then(
@@ -67,12 +73,21 @@ internal fun SheetChoiceRow(
         },
         endActions = endActions,
         onClick = onClick,
-        insideMargin = PaddingValues(horizontal = 12.dp, vertical = if (summary == null) 12.dp else 8.dp),
+        insideMargin = PaddingValues(
+            horizontal = if (inCard) 16.dp else 12.dp,
+            vertical = if (summary == null) 12.dp else 8.dp,
+        ),
     )
 }
 
 @Composable
-internal fun OptionRow(label: String, selected: Boolean, summary: String? = null, onClick: () -> Unit) {
+internal fun OptionRow(
+    label: String,
+    selected: Boolean,
+    summary: String? = null,
+    inCard: Boolean = false,
+    onClick: () -> Unit,
+) {
     val scheme = MiuixTheme.colorScheme
     val selectedFill = sheetSelectedRowColor()
     val selectedAccent = sheetSelectedAccentColor()
@@ -91,9 +106,9 @@ internal fun OptionRow(label: String, selected: Boolean, summary: String? = null
         title = label,
         titleColor = titleColor,
         summary = summary,
+        inCard = inCard,
         onClick = onClick,
-        modifier = Modifier
-            .squircleBackground(color = rowBg, cornerRadius = CandyRadius.Inner)
+        modifier = (if (inCard) Modifier.background(rowBg) else Modifier.squircleBackground(color = rowBg, cornerRadius = CandyRadius.Inner))
             .semantics { this.selected = selected },
         endActions = {
             androidx.compose.foundation.layout.Box(

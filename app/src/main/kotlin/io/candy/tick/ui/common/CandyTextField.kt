@@ -147,11 +147,12 @@ fun CandyTextField(
             trailingIcon = trailingIcon,
         )
     } else {
+        val solidBg = if (LocalInSheetSurface.current) sheetCardColor() else scheme.surfaceContainerHigh
         TextField(
             state = state,
             modifier = modifier.fillMaxWidth(),
             colors = TextFieldDefaults.textFieldColors(
-                backgroundColor = scheme.surfaceContainerHigh,
+                backgroundColor = solidBg,
                 borderColor = scheme.primary,
             ),
             cornerRadius = CandyRadius.Control,

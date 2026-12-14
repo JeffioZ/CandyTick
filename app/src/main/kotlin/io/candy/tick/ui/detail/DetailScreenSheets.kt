@@ -95,14 +95,13 @@ internal fun ReadmeDownloadSheet(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        top.yukonga.miuix.kmp.basic.TextButton(
+                        io.candy.tick.ui.common.PrimaryButton(
                             text = stringResource(R.string.readme_download_via_app),
                             onClick = { onDownloadInApp(active) },
                             enabled = actionsEnabled,
                             modifier = Modifier.fillMaxWidth(),
-                            colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary(),
                         )
-                        top.yukonga.miuix.kmp.basic.TextButton(
+                        io.candy.tick.ui.common.SecondaryButton(
                             text = stringResource(R.string.readme_download_via_browser),
                             onClick = { onOpenInBrowser(active) },
                             enabled = actionsEnabled,
@@ -110,12 +109,11 @@ internal fun ReadmeDownloadSheet(
                         )
                     }
                 } else {
-                    top.yukonga.miuix.kmp.basic.TextButton(
+                    io.candy.tick.ui.common.PrimaryButton(
                         text = stringResource(R.string.readme_download_via_browser),
                         onClick = { onOpenInBrowser(active) },
                         enabled = actionsEnabled,
                         modifier = Modifier.fillMaxWidth(),
-                        colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary(),
                     )
                 }
             }

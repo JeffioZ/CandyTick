@@ -1,6 +1,7 @@
 package io.candy.tick.ui.settings
 
 import io.candy.tick.ui.common.statusTextTransition
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 
 import io.candy.tick.util.runQuietly
 import androidx.compose.runtime.setValue
@@ -213,6 +214,8 @@ private fun CacheCategoryRow(
         bytes == 0L -> stringResource(R.string.settings_cache_none)
         else -> formatBytes(bytes)
     }
+    val isGlassSheet = io.candy.tick.ui.common.isGlassSheetSurface()
+    val glassBorderColor = io.candy.tick.ui.common.sheetCardBorderColor()
     top.yukonga.miuix.kmp.basic.BasicComponent(
         modifier = Modifier
             .fillMaxWidth()
@@ -225,7 +228,16 @@ private fun CacheCategoryRow(
                 modifier = Modifier
                     .padding(end = 4.dp)
                     .size(40.dp)
-                    .squircleBackground(color = badgeBg, cornerRadius = CandyRadius.Inner),
+                    .squircleBackground(color = badgeBg, cornerRadius = CandyRadius.Inner)
+                    .then(
+                        if (!hasItems && isGlassSheet) {
+                            Modifier.squircleBorder(
+                                width = CandyStroke.Hairline,
+                                color = glassBorderColor,
+                                cornerRadius = CandyRadius.Inner,
+                            )
+                        } else Modifier,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -247,6 +259,15 @@ private fun CacheCategoryRow(
                     maxLines = 1,
                     modifier = Modifier
                         .squircleBackground(color = scheme.surfaceContainerHigh, cornerRadius = CandyRadius.Badge)
+                        .then(
+                            if (isGlassSheet) {
+                                Modifier.squircleBorder(
+                                    width = CandyStroke.Hairline,
+                                    color = glassBorderColor,
+                                    cornerRadius = CandyRadius.Badge,
+                                )
+                            } else Modifier,
+                        )
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 )
             } else {

@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -53,6 +54,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.MiuixIndication
@@ -124,18 +126,47 @@ fun SecondaryButton(
 ) {
     val shownBusyText = rememberBusyValue(busyText)
     val scheme = MiuixTheme.colorScheme
+    val isDark = io.candy.tick.ui.theme.LocalDarkTheme.current
+    val inSheet = LocalInSheetSurface.current
+    val isGlassSheet = inSheet && isGlassSheetSurface()
     val motion = rememberMotionEnabled()
     val interactive = enabled && busyText == null && shownBusyText == null
     val busy = busyText != null || shownBusyText != null
-    val bg = if (interactive || busy) scheme.secondary else scheme.disabledSecondary
-    val contentColor = if (interactive || busy) scheme.onSecondary else scheme.disabledOnSecondary
+    val bg = when {
+        interactive || busy -> when {
+            isGlassSheet -> sheetCardColor()
+            isDark && inSheet -> scheme.onSurface.copy(alpha = 0.08f).compositeOver(scheme.surfaceContainerHighest)
+            isDark -> scheme.surfaceContainerHigh
+            else -> scheme.secondary
+        }
+        else -> when {
+            isGlassSheet -> sheetCardColor().copy(alpha = 0.55f)
+            isDark -> scheme.disabledSecondary
+            else -> scheme.disabledSecondary
+        }
+    }
+    val contentColor = when {
+        interactive || busy -> scheme.onSecondary
+        else -> if (isDark) scheme.onSurfaceContainerVariant.copy(alpha = 0.68f) else scheme.disabledOnSecondary
+    }
+    val borderColor = when {
+        isGlassSheet -> sheetCardBorderColor()
+        isDark -> scheme.onSurface.copy(alpha = 0.14f)
+        else -> scheme.outline
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val sinkModifier = if (motion && interactive) {
         Modifier.pressable(interactionSource = interactionSource, indication = SinkFeedback())
     } else Modifier
     Button(
         onClick = onClick,
-        modifier = modifier.then(sinkModifier),
+        modifier = modifier
+            .then(sinkModifier)
+            .squircleBorder(
+                width = io.candy.tick.ui.theme.CandyStroke.Hairline,
+                color = borderColor,
+                cornerRadius = CandyRadius.Control,
+            ),
         enabled = interactive,
         cornerRadius = CandyRadius.Control,
         interactionSource = interactionSource,

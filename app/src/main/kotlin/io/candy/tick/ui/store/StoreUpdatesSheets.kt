@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -447,10 +448,21 @@ internal fun StoreCheckDetailsSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
+                            val isGlassSheet = io.candy.tick.ui.common.isGlassSheetSurface()
+                            val glassBorderColor = io.candy.tick.ui.common.sheetCardBorderColor()
                             Box(
                                 modifier = Modifier
                                     .size(38.dp)
-                                    .squircleBackground(color = statusBadgeBg, cornerRadius = CandyRadius.Inner),
+                                    .squircleBackground(color = statusBadgeBg, cornerRadius = CandyRadius.Inner)
+                                    .then(
+                                        if (statusPhase == 3 && isGlassSheet) {
+                                            Modifier.squircleBorder(
+                                                width = CandyStroke.Hairline,
+                                                color = glassBorderColor,
+                                                cornerRadius = CandyRadius.Inner,
+                                            )
+                                        } else Modifier,
+                                    ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 AnimatedContent(
@@ -884,10 +896,17 @@ internal fun StoreInstalledFilterSheet(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 if (count > 0) {
+                                    val isGlassSheet = io.candy.tick.ui.common.isGlassSheetSurface()
+                                    val glassBorderColor = io.candy.tick.ui.common.sheetCardBorderColor()
                                     Box(
                                         modifier = Modifier
                                             .clip(CircleShape)
                                             .background(badgeBg)
+                                            .then(
+                                                if (!isCurrent && isGlassSheet) {
+                                                    Modifier.border(CandyStroke.Hairline, glassBorderColor, CircleShape)
+                                                } else Modifier,
+                                            )
                                             .padding(horizontal = 8.dp, vertical = 2.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {

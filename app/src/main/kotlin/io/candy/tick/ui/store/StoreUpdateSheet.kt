@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -504,7 +506,16 @@ internal fun StoreUpdateSheet(
                 StoreCatalog.descriptorOf(selected.storeId)?.let { stringResource(it.nameRes) } ?: selected.storeId
             } else ""
             val singlePinned = candidates.size == 1 && pinnedStoreId == selected.storeId
-            io.candy.tick.ui.common.SheetCard {
+            val sheetMotion = io.candy.tick.ui.common.rememberMotionEnabled()
+            io.candy.tick.ui.common.SheetCard(
+                modifier = Modifier.animateContentSize(
+                    animationSpec = if (sheetMotion) {
+                        tween(Motion.PHASE, easing = Motion.Decelerate)
+                    } else {
+                        snap()
+                    },
+                ),
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

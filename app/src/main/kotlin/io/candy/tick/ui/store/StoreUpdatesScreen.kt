@@ -597,9 +597,8 @@ fun StoreUpdatesScreen(
                         enableBarProgressiveBlur = !useUnifiedHeaderBlur,
                     )
                 } else if (glassEnabled && topBackdrop != null) {
-                    val scrollLabel = stringResource(R.string.scroll_to_top)
                     GlassTopAppBar(
-                        title = stringResource(R.string.store_updates_title),
+                        title = "",
                         isContentScrolled = currentListScrolled,
                         expandable = false,
                         progressiveBlur = !useUnifiedHeaderBlur,
@@ -609,12 +608,17 @@ fun StoreUpdatesScreen(
                         } else {
                             GlassTopAppBarDefaults.bandBrush(scheme.background)
                         },
-                        contentModifier = Modifier.clickable(
-                            interactionSource = null,
-                            indication = null,
-                            onClickLabel = scrollLabel,
-                            onClick = scrollToTopAction,
-                        ),
+                        navigationIcon = {
+                            Row(
+                                modifier = Modifier.padding(start = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ScrollToTopTitle(
+                                    text = stringResource(R.string.store_updates_title),
+                                    onClick = scrollToTopAction,
+                                )
+                            }
+                        },
                         actions = endActionsContent,
                     )
                 } else {

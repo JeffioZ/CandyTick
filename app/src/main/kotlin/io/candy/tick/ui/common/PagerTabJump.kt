@@ -84,6 +84,7 @@ internal class PagerTabJumpController(
         } else if (distance > 1 || wasJumping) {
             val dir = if (targetIndex >= startPos) 1f else -1f
             jumpTargetPage = targetIndex
+            animatedPage = startPage
             jumpJob = scope.launch {
                 jumping = true
                 try {
@@ -94,7 +95,6 @@ internal class PagerTabJumpController(
                     // 阶段 1：旧页快速淡出（70ms），避免硬切消失
                     val exitMs = 70
                     val enterMs = Motion.PANEL - exitMs
-                    animatedPage = startPage
                     if (pageAlpha.value > 0.01f) {
                         pageAlpha.animateTo(0f, tween(exitMs))
                     } else {

@@ -358,15 +358,21 @@ private fun SearchContent(
     val motion = rememberMotionEnabled()
     val directLoadingReady = firstPagePlaceholderReady(state.directMatch is AddViewModel.DirectMatchState.Loading)
     val searchLoadingReady = firstPagePlaceholderReady(state.searching)
+    val showDirectLoading = io.candy.tick.ui.common.rememberMinDwellBusy(
+        state.directMatch is AddViewModel.DirectMatchState.Loading && directLoadingReady,
+    )
+    val showSearchLoading = io.candy.tick.ui.common.rememberMinDwellBusy(
+        state.searching && searchLoadingReady,
+    )
     val currentPhase: AddContentPhase = when {
-        state.directMatch is AddViewModel.DirectMatchState.Loading ->
-            if (directLoadingReady) AddContentPhase.DirectLoading else AddContentPhase.DirectGrace
+        showDirectLoading -> AddContentPhase.DirectLoading
+        state.directMatch is AddViewModel.DirectMatchState.Loading -> AddContentPhase.DirectGrace
         state.directMatch is AddViewModel.DirectMatchState.Failed ->
             AddContentPhase.DirectFailed(state.directMatch.error)
         state.directMatch is AddViewModel.DirectMatchState.Loaded ->
             AddContentPhase.DirectLoaded(state.directMatch.info)
-        state.searching ->
-            if (searchLoadingReady) AddContentPhase.Searching else AddContentPhase.SearchGrace
+        showSearchLoading -> AddContentPhase.Searching
+        state.searching -> AddContentPhase.SearchGrace
         state.searchError != null ->
             AddContentPhase.SearchError(state.searchError)
         resultsScroll != null ->

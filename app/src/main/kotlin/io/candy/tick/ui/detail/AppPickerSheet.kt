@@ -155,8 +155,9 @@ fun AppPickerSheet(
                 .fillMaxWidth()
                 .then(if (page.fullHeight) Modifier.height(maxSheetHeight) else Modifier.heightIn(max = maxSheetHeight)),
         ) {
+        val loadingDwell = io.candy.tick.ui.common.rememberMinDwellBusy(result == null)
         val phase = when {
-            result == null -> "loading"
+            result == null || loadingDwell -> "loading"
             appListPermissionDenied && (result.isFailure || apps.isEmpty()) -> "permission"
             result.isFailure -> "error"
             apps.isEmpty() -> "empty"

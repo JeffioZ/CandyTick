@@ -95,6 +95,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /** 浮层内容当前是否渲染在玻璃面上（由 [CandyDialog] 的玻璃分支提供），供浮层内输入框切换为 GlassTextField */
 internal val LocalGlassSheetSurface = androidx.compose.runtime.staticCompositionLocalOf { false }
 
+/** 当前内容是否位于 [CandyDialog] 浮层内（含实底与玻璃两种模式），供实底输入框与控件自动适配浮层色阶 */
+internal val LocalInSheetSurface = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /**
  * 浮层内部卡片统一底色（DESIGN.md §2.2 & §6.5；开启液态玻璃时改用 [GlassCardDefaults.color] 半透明填充）：
  * - 浅色模式 L3 浮层为纯白 `#FFFFFF`，内部卡片使用 L0 `#F4F6F9` 形成清晰明度差；
@@ -198,12 +201,15 @@ internal fun SheetDestructiveAction(
 /**
  * 浮层内选中行底色：
  * - 浅色 L3（`#FFFFFF`）上 `primaryContainer`（`#E8F0FE`）明度与色相区分已足够鲜明；
- * - 深色 L3（`#252A34`）上 `DarkPrimaryContainer`（`#1C2A4A`）明度几乎一致会融边，改用 `primary` 22% 叠亮抬出清晰层次（兼容 Monet）。
+ * - 深色 L3 上 `DarkPrimaryContainer` 明度偏暗，改用克制的 `primary` 叠色（液态玻璃 14%、实底 16%），
+ *   既与深色卡片拉开清晰钴蓝层次，又避免过高 alpha 在深色玻璃上泛白发灰（兼容 Monet）。
  */
 @Composable
 internal fun sheetSelectedRowColor(): Color {
     val scheme = MiuixTheme.colorScheme
-    return if (LocalDarkTheme.current) scheme.primary.copy(alpha = 0.22f) else scheme.primaryContainer
+    if (!LocalDarkTheme.current) return scheme.primaryContainer
+    val alpha = if (isGlassSheetSurface()) 0.14f else 0.16f
+    return scheme.primary.copy(alpha = alpha)
 }
 
 /** 浮层内选中行右侧强调图标色：深色走亮主色 `primaryVariant` 提升辨识度，浅色走 `onPrimaryContainer`。 */
@@ -536,7 +542,10 @@ internal fun CandyDialog(
                 onDismissFinished?.invoke()
             },
         ) {
-            androidx.compose.runtime.CompositionLocalProvider(LocalGlassSheetSurface provides true) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalGlassSheetSurface provides true,
+                LocalInSheetSurface provides true,
+            ) {
                 bodyContent()
             }
         }
@@ -559,7 +568,9 @@ internal fun CandyDialog(
                 onDismissFinished?.invoke()
             },
         ) {
-            bodyContent()
+            androidx.compose.runtime.CompositionLocalProvider(LocalInSheetSurface provides true) {
+                bodyContent()
+            }
         }
     }
 }
@@ -604,7 +615,13 @@ internal fun CandyConfirmDialog(
             releaseOccupancy?.invoke()
             onDismissFinished?.invoke()
         },
-        content = content,
+        content = {
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalInSheetSurface provides true,
+                LocalGlassSheetSurface provides (backdrop != null),
+                content = content,
+            )
+        },
     )
 }
 

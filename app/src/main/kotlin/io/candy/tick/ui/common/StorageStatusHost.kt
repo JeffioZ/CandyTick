@@ -46,9 +46,9 @@ internal fun StorageStatusHost(store: AppStateStore, content: @Composable () -> 
         StatusPage(
             title = stringResource(R.string.state_load_failed),
             subtitle = stringResource(R.string.state_load_hint),
-            actionLabel = stringResource(if (retrying) R.string.loading else R.string.retry),
+            actionLabel = stringResource(R.string.retry),
+            actionBusyText = if (retrying) stringResource(R.string.loading) else null,
             onAction = { scope.launch { store.ensureLoaded() } },
-            actionEnabled = !retrying,
             isError = true,
             modifier = Modifier.fillMaxSize().background(MiuixTheme.colorScheme.background)
                 .windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).wrapContentHeight()

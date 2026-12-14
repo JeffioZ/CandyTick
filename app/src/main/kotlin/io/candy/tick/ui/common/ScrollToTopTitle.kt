@@ -73,6 +73,7 @@ internal fun ScrollToTopTitle(
     style: TextStyle = MiuixTheme.textStyles.title3,
     alignment: Alignment = Alignment.CenterStart,
     animateText: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val motion = rememberMotionEnabled()
     @Composable
@@ -92,22 +93,28 @@ internal fun ScrollToTopTitle(
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp),
         contentAlignment = alignment,
     ) {
-        if (animateText) {
-            AnimatedContent(
-                targetState = text,
-                contentAlignment = alignment,
-                transitionSpec = {
-                    statusTextTransition(
-                        motion = motion,
-                        sizeTransform = SizeTransform(clip = false) { _, _ ->
-                            if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
-                        },
-                    )
-                },
-                label = "scrollToTopTitle",
-            ) { titleText(it) }
-        } else {
-            titleText(text)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (animateText) {
+                AnimatedContent(
+                    targetState = text,
+                    contentAlignment = alignment,
+                    transitionSpec = {
+                        statusTextTransition(
+                            motion = motion,
+                            sizeTransform = SizeTransform(clip = false) { _, _ ->
+                                if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
+                            },
+                        )
+                    },
+                    label = "scrollToTopTitle",
+                ) { titleText(it) }
+            } else {
+                titleText(text)
+            }
+            if (trailing != null) {
+                Spacer(Modifier.width(6.dp))
+                trailing()
+            }
         }
     }
 }
@@ -160,7 +167,6 @@ internal fun SecondaryScrollToTopBar(
     enableBarProgressiveBlur: Boolean = true,
 ) {
     if (LocalGlassEffectEnabled.current && backdrop != null) {
-        val scrollLabel = stringResource(R.string.scroll_to_top)
         val bg = MiuixTheme.colorScheme.background
         val topBandBrush = when {
             !enableBarProgressiveBlur -> SolidColor(Color.Transparent)
@@ -172,33 +178,39 @@ internal fun SecondaryScrollToTopBar(
             else -> GlassTopAppBarDefaults.bandBrush(bg)
         }
         GlassTopAppBar(
-            title = title,
+            title = "",
             isContentScrolled = isContentScrolled,
             expandable = false,
             progressiveBlur = enableBarProgressiveBlur,
             backdrop = backdrop,
             bandBrush = topBandBrush,
-            contentModifier = Modifier.clickable(
-                interactionSource = null,
-                indication = null,
-                onClickLabel = scrollLabel,
-                onClick = onTitleClick,
-            ),
             navigationIcon = {
-                TopBarIconButton(
-                    onClick = onBack,
-                    contentDescription = stringResource(R.string.back),
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_back),
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onBackground,
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TopBarIconButton(
+                        onClick = onBack,
+                        contentDescription = stringResource(R.string.back),
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_back),
+                            contentDescription = null,
+                            tint = MiuixTheme.colorScheme.onBackground,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    ScrollToTopTitle(
+                        text = title,
+                        onClick = onTitleClick,
                     )
                 }
             },
             actions = {
                 if (endActions != null) {
-                    endActions()
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    ) {
+                        endActions()
+                    }
                 }
             },
             bottomContent = {
