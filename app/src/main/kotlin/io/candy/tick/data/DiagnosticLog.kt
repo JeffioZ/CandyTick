@@ -1,0 +1,101 @@
+package io.candy.tick.data
+
+import android.os.Build
+import io.candy.tick.util.runQuietly
+import java.io.File
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+
+/**
+ * 轻量本地脱敏诊断日志：环形保留近期同步、商店与安装异常摘要，用于排查接口或安装问题。
+ * 严格脱敏，绝不写入 GitHub Token、翻译 API Key 或 Bearer 凭据。
+ */
+object DiagnosticLog {
+    private const val MAX_ENTRIES = 120
+    private val lock = Any()
+    private val entries = ArrayDeque<String>(MAX_ENTRIES)
+    private val timeFmt = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss").withZone(ZoneOffset.UTC)
+
+    private val bearerRegex = Regex("""(?i)\b(bearer|token)\s+[A-Za-z0-9._\-+=/]{8,}""")
+    private val secretTokenRegex = Regex("""\b(?:ghp|gho|ghu|ghs|ghr|github_pat|sk)_[A-Za-z0-9_\-]{8,}""")
+
+    @Volatile
+    private var logFile: File? = null
+
+    fun init(cacheDir: File) {
+        val file = File(cacheDir, "diagnostic.log")
+        logFile = file
+        synchronized(lock) {
+            if (entries.isEmpty() && file.isFile) {
+                runQuietly {
+                    file.readLines().takeLast(MAX_ENTRIES).forEach { line ->
+                        if (line.isNotBlank()) entries.addLast(line)
+                    }
+                }
+            }
+        }
+    }
+
+    fun record(category: String, message: String, code: String? = null) {
+        val ts = timeFmt.format(Instant.now())
+        val safeMsg = redact(message).replace('\n', ' ').replace('\r', ' ').take(220)
+        val suffix = code?.takeIf { it.isNotBlank() }?.let { " [$it]" }.orEmpty()
+        val line = "$ts [$category]$suffix $safeMsg"
+        synchronized(lock) {
+            if (entries.size >= MAX_ENTRIES) entries.removeFirst()
+            entries.addLast(line)
+            logFile?.let { file ->
+                runQuietly {
+                    file.parentFile?.mkdirs()
+                    file.writeText(entries.joinToString("\n"))
+                }
+            }
+        }
+    }
+
+    fun redact(raw: String): String = raw
+        .replace(bearerRegex, "$1 [REDACTED]")
+        .replace(secretTokenRegex, "[REDACTED]")
+
+    fun exportReport(
+        appVersion: String?,
+        repoCount: Int,
+        storeEnabled: Boolean,
+        enabledStores: List<String>,
+    ): String {
+        val snapshot = synchronized(lock) { entries.toList() }
+        val abis = runCatching { Build.SUPPORTED_ABIS?.joinToString(",") }.getOrNull().orEmpty()
+        val sdk = runCatching { Build.VERSION.SDK_INT }.getOrDefault(0)
+        return buildString {
+            appendLine("# CandyTick Diagnostic Report")
+            appendLine("Generated (UTC): ${Instant.now()}")
+            appendLine("App Version: ${appVersion ?: "unknown"}")
+            appendLine("Android SDK: $sdk | ABIs: ${abis.ifBlank { "unknown" }}")
+            appendLine("Tracked Repos: $repoCount")
+            appendLine("Store Updates: ${if (storeEnabled) "enabled (${enabledStores.joinToString(",")})" else "disabled"}")
+            appendLine()
+            appendLine("## Recent Events (${snapshot.size})")
+            if (snapshot.isEmpty()) {
+                appendLine("(No recent errors recorded)")
+            } else {
+                snapshot.forEach { appendLine(it) }
+            }
+        }
+    }
+
+    fun eventCount(): Int = synchronized(lock) { entries.size }
+
+    fun clear(): Boolean = synchronized(lock) {
+        entries.clear()
+        val file = logFile
+        if (file != null && file.exists()) file.delete() else true
+    }
+
+    internal fun clearForTest() {
+        synchronized(lock) {
+            entries.clear()
+            logFile = null
+        }
+    }
+}

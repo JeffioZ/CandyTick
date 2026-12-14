@@ -5,6 +5,7 @@ import io.candy.tick.data.SourceException
 import io.candy.tick.data.model.StoreAppUpdate
 import io.candy.tick.data.model.StoreReleaseInfo
 import io.candy.tick.data.store.appchina.AppchinaStore
+import io.candy.tick.data.store.fdroid.FdroidStore
 import io.candy.tick.data.store.samsung.SamsungProtocol
 import io.candy.tick.data.store.samsung.SamsungStore
 import io.candy.tick.data.store.xiaomi.XiaomiStore
@@ -14,6 +15,7 @@ import java.net.SocketException
 import java.net.UnknownHostException
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -362,6 +364,168 @@ class StoreResilienceTest {
         assertEquals(gateway, rejected.url)
         assertEquals(listOf("GET"), methods)
         assertTrue("Referer" in rejected.headers)
+    }
+
+    @Test
+    fun `SamsungStore resolveDownload falls back to 2316 downloadForRestore when 2311 is rejected`() = runBlocking {
+        val seenReqIds = mutableListOf<String?>()
+        val client = mockClient { req ->
+            val reqId = req.url.queryParameter("reqId")
+            seenReqIds += reqId
+            when (reqId) {
+                SamsungProtocol.REQ_COUNTRY_SEARCH -> textResponse(
+                    req,
+                    200,
+                    """<SamsungProtocol><response returnCode="0"><list><value name="countryURL">https://cn-ms.galaxyappstore.com/ods.as</value></list></response></SamsungProtocol>""",
+                )
+                SamsungProtocol.REQ_DOWNLOAD -> textResponse(
+                    req,
+                    200,
+                    """<SamsungProtocol><response returnCode="1002"><errorInfo><errorString errorCode="1002">rejected</errorString></errorInfo></response></SamsungProtocol>""",
+                )
+                SamsungProtocol.REQ_DOWNLOAD_RESTORE -> textResponse(
+                    req,
+                    200,
+                    """<SamsungProtocol><response returnCode="0"><list><value name="downLoadURI">https://cdn.samsung.com/restore.apk</value><value name="fileSize">4096</value><value name="versionCode">20</value></list></response></SamsungProtocol>""",
+                )
+                else -> error("Unexpected reqId: $reqId")
+            }
+        }
+        val store = SamsungStore(httpClient = client, retryDelaysMs = longArrayOf(1L))
+        val app = LocalInstalledApp("com.demo.app", "Demo", 10L, "1.0", false)
+        val release = StoreReleaseInfo(StoreCatalog.ID_SAMSUNG, 20L, "2.0", appId = 123456L)
+        val spec = store.resolveDownload(app, release)
+        assertEquals("https://cdn.samsung.com/restore.apk", spec.url)
+        assertEquals(4096L, spec.sizeBytes)
+        assertEquals(listOf("2300", "2311", "2311", "2316"), seenReqIds)
+    }
+
+    @Test
+    fun `FdroidStore caches Last-Modified and hits 304 via If-Modified-Since without ETag`() = runBlocking {
+        val tempDir = Files.createTempDirectory("fdroid-store-test").toFile()
+        try {
+            val calls = AtomicInteger()
+            val seenIfModifiedSince = mutableListOf<String?>()
+            val sha = "b".repeat(64)
+            val indexBody = """
+                {
+                  "packages": {
+                    "org.demo.app": {
+                      "versions": {
+                        "v2": {
+                          "file": { "name": "/demo_2.apk", "sha256": "$sha", "size": 512 },
+                          "manifest": { "versionCode": 2, "versionName": "2.0" }
+                        }
+                      }
+                    }
+                  }
+                }
+            """.trimIndent()
+            val lastMod = "Mon, 14 Dec 2026 12:00:00 GMT"
+            val client = mockClient { req ->
+                seenIfModifiedSince += req.header("If-Modified-Since")
+                if (calls.incrementAndGet() == 1) {
+                    Response.Builder()
+                        .request(req)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .header("Last-Modified", lastMod)
+                        .body(indexBody.toResponseBody("application/json".toMediaType()))
+                        .build()
+                } else {
+                    Response.Builder()
+                        .request(req)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(304)
+                        .message("Not Modified")
+                        .body("".toResponseBody("text/plain".toMediaType()))
+                        .build()
+                }
+            }
+            val store = FdroidStore(StoreCatalog.ID_FDROID, tempDir, httpClient = client)
+            val apps = listOf(LocalInstalledApp("org.demo.app", "Demo", 1L, "1.0", false))
+            val first = store.checkBatch(apps)
+            assertEquals(2L, first.updates["org.demo.app"]?.versionCode)
+            val second = store.checkBatch(apps)
+            assertEquals(2L, second.updates["org.demo.app"]?.versionCode)
+            assertEquals(listOf(null, lastMod), seenIfModifiedSince)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `StoreHttp scan cooldown aborts queryWithCoverage with resume point without blocking manual downloads`() = runBlocking {
+        val now = AtomicLong(1_000_000L)
+        StoreHttp.clockMillis = { now.get() }
+        StoreHttp.clearCooldowns()
+        try {
+            val scanCalls = AtomicInteger()
+            val client = mockClient { req ->
+                val pkg = req.url.queryParameter("pkg")
+                if (req.url.encodedPath == "/download") {
+                    return@mockClient textResponse(req, 200, "dl-ok")
+                }
+                scanCalls.incrementAndGet()
+                when (pkg) {
+                    "pkg.err" -> textResponse(req, 500, "boom")
+                    "pkg.a" -> textResponse(req, 200, "ok")
+                    "pkg.b" -> Response.Builder()
+                        .request(req)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(429)
+                        .message("Too Many Requests")
+                        .header("Retry-After", "45")
+                        .body("slow down".toResponseBody("text/plain".toMediaType()))
+                        .build()
+                    else -> textResponse(req, 200, "should-not-hit")
+                }
+            }
+            val fakeStore = object : StoreSource {
+                override val id = "fake"
+                override val speed = StoreQuerySpeed.FAST_BATCH
+                override val batchSize = 1
+                override suspend fun checkUpdates(apps: List<LocalInstalledApp>): Map<String, StoreReleaseInfo> {
+                    val pkg = apps.single().packageName
+                    val req = Request.Builder().url("https://cooldown.test/check?pkg=$pkg").get().build()
+                    StoreHttp.execute(req, client) { resp ->
+                        if (!resp.isSuccessful) throw SourceException(SourceError.Http(resp.code))
+                        resp.body.string()
+                    }
+                    return mapOf(pkg to StoreReleaseInfo("fake", 20L, "2.0"))
+                }
+                override suspend fun resolveDownload(app: LocalInstalledApp, release: StoreReleaseInfo): StoreDownloadSpec =
+                    error("unused")
+            }
+
+            val apps = listOf(
+                LocalInstalledApp("pkg.err", "Err", 10L, "1.0", false),
+                LocalInstalledApp("pkg.a", "A", 10L, "1.0", false),
+                LocalInstalledApp("pkg.b", "B", 10L, "1.0", false),
+                LocalInstalledApp("pkg.c", "C", 10L, "1.0", false),
+            )
+            val result = fakeStore.queryWithCoverage(apps, timeoutMs = 10_000L)
+            assertEquals(setOf("pkg.a"), result.updates.keys)
+            assertEquals(setOf("pkg.err", "pkg.b", "pkg.c"), result.unconfirmed)
+            // 跳过更早的普通失败 pkg.err，续扫断点指向触发限流的 pkg.b，避免坏包饿死后段队列
+            assertEquals("pkg.b", result.nextPackage)
+            assertEquals(3, scanCalls.get())
+
+            // Cooldown does NOT block manual download bucket on the same host.
+            val dlReq = Request.Builder().url("https://cooldown.test/download").get().build()
+            val dlBody = StoreHttp.execute(dlReq, client) { it.body.string() }
+            assertEquals("dl-ok", dlBody)
+
+            // Advancing clock past 45s clears cooldown so SCAN works again.
+            now.addAndGet(46_000L)
+            val checkReq = Request.Builder().url("https://cooldown.test/check?pkg=pkg.a").get().build()
+            val bodyAfter = StoreHttp.execute(checkReq, client, cooldownBucket = StoreHttp.CooldownBucket.SCAN) { it.body.string() }
+            assertEquals("ok", bodyAfter)
+        } finally {
+            StoreHttp.clearCooldowns()
+            StoreHttp.clockMillis = System::currentTimeMillis
+        }
     }
 
     private fun mockClient(handler: (Request) -> Response): OkHttpClient =

@@ -47,10 +47,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
+import io.candy.tick.ui.common.CandyConfirmDialog
+import io.candy.tick.ui.common.CandyDialog
 import io.candy.tick.ui.common.CandyTextField
 import io.candy.tick.ui.common.InlineErrorRow
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PrimaryButton
+import io.candy.tick.ui.common.SecondaryButton
 import io.candy.tick.ui.common.TextFieldActionButton
 import io.candy.tick.ui.common.refreshRotation
 import io.candy.tick.ui.common.relTimeUntilString
@@ -380,12 +383,13 @@ internal fun ExportDestinationDialog(
     )
 }
 
-/** 导入来源选择浮层（本地文件 / 剪贴板）：两列独立磁贴 + 底部格式说明，与导出浮层同源 */
+/** 导入来源选择浮层（本地文件 / 剪贴板 / 粘贴链接）：三列独立磁贴 + 底部格式说明，与导出浮层同源 */
 @Composable
 internal fun ImportSourceDialog(
     show: Boolean,
     onFromFile: () -> Unit,
     onFromClipboard: () -> Unit,
+    onFromLinks: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     ActionGridSheet(
@@ -394,13 +398,14 @@ internal fun ImportSourceDialog(
         actions = listOf(
             SheetActionItem(R.drawable.ic_file, stringResource(R.string.import_from_file), onFromFile),
             SheetActionItem(R.drawable.ic_clipboard, stringResource(R.string.import_from_clipboard), onFromClipboard),
+            SheetActionItem(R.drawable.ic_link, stringResource(R.string.import_from_links), onFromLinks),
         ),
         footnote = stringResource(R.string.import_sheet_hint),
         onDismiss = onDismiss,
     )
 }
 
-/** 崩溃日志浮层（本地文件 / 剪贴板 / 分享 + 底部体积与清空入口）：与导出浮层同源复用 ActionGridSheet */
+/** 崩溃日志浮层（本地文件 / 剪贴板 / 分享 + 底部体积与清空入口）：与诊断日志共用 [LogActionDialog] */
 @Composable
 internal fun CrashLogActionDialog(
     show: Boolean,
@@ -411,28 +416,51 @@ internal fun CrashLogActionDialog(
     onClear: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ActionGridSheet(
+    LogActionDialog(
         show = show,
         title = stringResource(R.string.settings_crash_log),
+        footnote = if (sizeBytes > 0L) "crash.log · ${formatBytes(sizeBytes)}" else null,
+        clearText = stringResource(R.string.crash_log_clear),
+        onToFile = onToFile,
+        onToClipboard = onToClipboard,
+        onShare = onShare,
+        onClear = onClear,
+        onDismiss = onDismiss,
+    )
+}
+
+/** 通用日志操作浮层（本地文件 / 剪贴板 / 分享 + 底部说明与清空入口）：崩溃日志与诊断日志复用同一套 UI/UX */
+@Composable
+internal fun LogActionDialog(
+    show: Boolean,
+    title: String,
+    footnote: String?,
+    clearText: String,
+    showClear: Boolean = true,
+    onToFile: () -> Unit,
+    onToClipboard: () -> Unit,
+    onShare: () -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ActionGridSheet(
+        show = show,
+        title = title,
         actions = listOf(
             SheetActionItem(R.drawable.ic_file, stringResource(R.string.export_to_file), onToFile),
             SheetActionItem(R.drawable.ic_clipboard, stringResource(R.string.export_to_clipboard), onToClipboard),
             SheetActionItem(R.drawable.ic_share, stringResource(R.string.export_to_share), onShare),
         ),
-        footnote = if (sizeBytes > 0L) "crash.log · ${formatBytes(sizeBytes)}" else null,
-        footerContent = {
-            CrashLogClearButton(onClick = onClear)
-        },
+        footnote = footnote,
+        footerContent = if (showClear) {
+            {
+                io.candy.tick.ui.common.SheetDestructiveAction(
+                    text = clearText,
+                    onClick = onClear,
+                )
+            }
+        } else null,
         onDismiss = onDismiss,
-    )
-}
-
-/** 崩溃日志底部次级清空按钮：中性底 + 低调警示色，不抢三列主操作风头 */
-@Composable
-private fun CrashLogClearButton(onClick: () -> Unit) {
-    io.candy.tick.ui.common.SheetDestructiveAction(
-        text = stringResource(R.string.crash_log_clear),
-        onClick = onClick,
     )
 }
 
@@ -452,7 +480,23 @@ fun GlobalImportSheet(
     val clipboard = remember(context) {
         context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
     }
-    fun showImportResult(added: Int) {
+
+    data class PendingQuotaConfirm(
+        val parsed: io.candy.tick.data.SubscriptionImportParser.ParsedImport.ExternalGitHub,
+        val toFetchCount: Int,
+        val remainingQuota: Int?, // null = 无 Token 匿名模式；非空 = 已知剩余配额不足
+    )
+    var showPasteLinks by remember { mutableStateOf(false) }
+    var linksDraft by remember { mutableStateOf("") }
+    var pendingQuotaConfirm by remember { mutableStateOf<PendingQuotaConfirm?>(null) }
+    var lastQuotaConfirm by remember { mutableStateOf<PendingQuotaConfirm?>(null) }
+    if (pendingQuotaConfirm != null) lastQuotaConfirm = pendingQuotaConfirm
+    var importProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var lastProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    if (importProgress != null) lastProgress = importProgress
+    var importJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+    fun showNativeImportResult(added: Int) {
         val msg = when {
             added < 0 -> resources.getString(R.string.import_failed)
             added == 0 -> resources.getString(R.string.import_no_new)
@@ -465,19 +509,126 @@ fun GlobalImportSheet(
             }
         }
     }
+
+    fun showExternalImportResult(summary: io.candy.tick.data.RepoRepository.ExternalImportSummary) {
+        val parts = buildList {
+            if (summary.added > 0) add(resources.getString(R.string.import_external_added, summary.added))
+            if (summary.skippedExisting > 0) add(resources.getString(R.string.import_external_skipped_existing, summary.skippedExisting))
+            if (summary.skippedNonGitHub > 0) add(resources.getString(R.string.import_external_skipped_other, summary.skippedNonGitHub))
+            if (summary.failed > 0) add(resources.getString(R.string.import_external_failed, summary.failed))
+            if (summary.rateLimitedRemaining > 0) add(resources.getString(R.string.import_external_rate_limited, summary.rateLimitedRemaining))
+        }
+        val sep = resources.getString(R.string.import_result_separator)
+        val msg = parts.joinToString(sep).ifBlank { resources.getString(R.string.import_no_new) }
+        val isError = summary.added == 0 && (summary.failed > 0 || summary.rateLimitedRemaining > 0)
+        io.candy.tick.ui.common.Feedback.show(
+            msg,
+            isError = isError,
+            durationMs = if (summary.rateLimitedRemaining > 0 || parts.size >= 2) 4_500L else 2_500L,
+        )
+        if (summary.added > 0) {
+            app.container.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                runQuietly { app.container.repoRepository.warmupUnsyncedAfterImport() }
+            }
+        }
+    }
+
+    fun runExternalImport(
+        parsed: io.candy.tick.data.SubscriptionImportParser.ParsedImport.ExternalGitHub,
+        initialTotal: Int,
+    ) {
+        importJob?.cancel()
+        importProgress = 0 to initialTotal
+        importJob = scope.launch {
+            try {
+                val summary = app.container.repoRepository.importExternalGitHubRepos(
+                    candidates = parsed.repos,
+                    skippedNonGitHub = parsed.skippedNonGitHub,
+                    onProgress = { done, total -> importProgress = done to total },
+                )
+                showExternalImportResult(summary)
+            } finally {
+                importProgress = null
+                importJob = null
+            }
+        }
+    }
+
+    fun handleRawImportText(rawText: String?) {
+        if (rawText.isNullOrBlank()) {
+            showNativeImportResult(-1)
+            return
+        }
+        scope.launch {
+            when (val parsed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                io.candy.tick.data.SubscriptionImportParser.parse(rawText)
+            }) {
+                io.candy.tick.data.SubscriptionImportParser.ParsedImport.CandyTickBackup -> {
+                    val added = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        app.container.repoRepository.importState(rawText)
+                    }
+                    showNativeImportResult(added)
+                }
+                is io.candy.tick.data.SubscriptionImportParser.ParsedImport.ExternalGitHub -> {
+                    val (toFetch, _) = app.container.repoRepository.filterNewExternalRepos(parsed.repos)
+                    if (toFetch.isEmpty()) {
+                        showExternalImportResult(
+                            io.candy.tick.data.RepoRepository.ExternalImportSummary(
+                                added = 0,
+                                skippedExisting = parsed.repos.size,
+                                skippedNonGitHub = parsed.skippedNonGitHub,
+                                failed = 0,
+                                rateLimitedRemaining = 0,
+                            ),
+                        )
+                        return@launch
+                    }
+                    val hasToken = app.container.githubApi.hasToken
+                    val remaining = app.container.githubApi.rateLimit.value?.remaining
+                    val lowRemaining = remaining != null && toFetch.size > remaining
+                    val anonBulk = !hasToken && toFetch.size > 30
+                    if (anonBulk || lowRemaining) {
+                        pendingQuotaConfirm = PendingQuotaConfirm(
+                            parsed = parsed,
+                            toFetchCount = toFetch.size,
+                            remainingQuota = if (hasToken) remaining else null,
+                        )
+                    } else {
+                        runExternalImport(parsed, toFetch.size)
+                    }
+                }
+                io.candy.tick.data.SubscriptionImportParser.ParsedImport.Invalid -> showNativeImportResult(-1)
+            }
+        }
+    }
+
     val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) scope.launch {
-            val added = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val raw = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 try {
-                    context.contentResolver.openInputStream(uri)?.use { app.container.repoRepository.importState(it) } ?: -1
-                } catch (_: java.io.IOException) { -1 }
-                catch (_: SecurityException) { -1 }
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        val maxBytes = 4 * 1024 * 1024
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(16 * 1024)
+                        var total = 0
+                        while (true) {
+                            val n = stream.read(buf)
+                            if (n < 0) break
+                            total += n
+                            if (total > maxBytes) return@use null
+                            out.write(buf, 0, n)
+                        }
+                        out.toString(Charsets.UTF_8.name())
+                    }
+                } catch (_: java.io.IOException) { null }
+                catch (_: SecurityException) { null }
             }
-            showImportResult(added)
+            handleRawImportText(raw)
         }
     }
+
     ImportSourceDialog(
         show = show,
         onFromFile = {
@@ -490,16 +641,128 @@ fun GlobalImportSheet(
         },
         onFromClipboard = {
             onDismiss()
-            scope.launch {
-                val text = runCatching { clipboard.primaryClip?.getItemAt(0)?.text?.toString() }.getOrNull()
-                val added = if (text.isNullOrBlank()) -1 else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    app.container.repoRepository.importState(text)
-                }
-                showImportResult(added)
-            }
+            val text = runCatching { clipboard.primaryClip?.getItemAt(0)?.text?.toString() }.getOrNull()
+            handleRawImportText(text)
+        },
+        onFromLinks = {
+            onDismiss()
+            linksDraft = ""
+            showPasteLinks = true
         },
         onDismiss = onDismiss,
     )
+
+    CandyDialog(
+        show = showPasteLinks,
+        title = stringResource(R.string.import_links_title),
+        onDismissRequest = { showPasteLinks = false },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CandyTextField(
+                value = linksDraft,
+                onValueChange = { linksDraft = it },
+                label = stringResource(R.string.import_links_placeholder),
+                singleLine = false,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 112.dp, max = 220.dp),
+            )
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PrimaryButton(
+                    text = stringResource(R.string.import_links_confirm),
+                    enabled = linksDraft.isNotBlank(),
+                    onClick = {
+                        val text = linksDraft
+                        showPasteLinks = false
+                        handleRawImportText(text)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                SecondaryButton(
+                    text = stringResource(R.string.cancel),
+                    onClick = { showPasteLinks = false },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    val shownQuota = lastQuotaConfirm
+    CandyConfirmDialog(
+        show = pendingQuotaConfirm != null,
+        title = stringResource(R.string.import_quota_warn_title),
+        summary = shownQuota?.let { q ->
+            if (q.remainingQuota != null) {
+                stringResource(R.string.import_quota_warn_body_low_remaining, q.toFetchCount, q.remainingQuota)
+            } else {
+                stringResource(R.string.import_quota_warn_body, q.toFetchCount)
+            }
+        },
+        onDismissRequest = { pendingQuotaConfirm = null },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            PrimaryButton(
+                text = stringResource(R.string.import_quota_warn_continue),
+                onClick = {
+                    val target = pendingQuotaConfirm
+                    pendingQuotaConfirm = null
+                    if (target != null) runExternalImport(target.parsed, target.toFetchCount)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            SecondaryButton(
+                text = stringResource(R.string.cancel),
+                onClick = { pendingQuotaConfirm = null },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+
+    val shownProgress = lastProgress
+    CandyDialog(
+        show = importProgress != null,
+        title = stringResource(R.string.import_progress_title),
+        onDismissRequest = {
+            importJob?.cancel()
+            importProgress = null
+        },
+    ) {
+        if (shownProgress != null) {
+            val (done, total) = shownProgress
+            val fraction = if (total > 0) (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.import_progress_count, done, total),
+                    style = MiuixTheme.textStyles.body2.copy(fontFeatureSettings = "tnum"),
+                    color = MiuixTheme.colorScheme.onSurfaceContainerVariant,
+                )
+                top.yukonga.miuix.kmp.basic.LinearProgressIndicator(
+                    progress = fraction,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                SecondaryButton(
+                    text = stringResource(R.string.cancel),
+                    onClick = {
+                        importJob?.cancel()
+                        importProgress = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
 }
 
 /**

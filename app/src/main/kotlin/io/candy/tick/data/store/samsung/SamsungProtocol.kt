@@ -23,14 +23,17 @@ internal object SamsungProtocol {
     const val REQ_COUNTRY_SEARCH = "2300"
     const val REQ_UPDATE_LIST = "2389"
     const val REQ_DOWNLOAD = "2311"
+    const val REQ_DOWNLOAD_RESTORE = "2316"
     const val REQ_TENCENT_DOWNLOAD_INFO = "2801"
     const val REQ_TENCENT_CREATE_ORDER = "3013"
     const val BATCH_SIZE = 120
 
     private const val STDUK_SALT = "kjk3syk6wkj5"
     private const val TX_SALT = "GalaxyApps"
-    private val dayFmt = DateTimeFormatter.ofPattern("d").withZone(ZoneOffset.UTC)
-    private val hourFmt = DateTimeFormatter.ofPattern("yyyyMMddHH").withZone(ZoneOffset.UTC)
+    // 三星国区 ODC 的 transactionId 使用东八区（UTC+8）日期与小时窗口。
+    private val cstOffset: ZoneOffset = ZoneOffset.ofHours(8)
+    private val dayFmt = DateTimeFormatter.ofPattern("d").withZone(cstOffset)
+    private val hourFmt = DateTimeFormatter.ofPattern("yyyyMMddHH").withZone(cstOffset)
 
     fun endpointUrl(reqId: String, baseUrl: String = ENDPOINT_BASE): String =
         baseUrl.toHttpUrlOrNull()?.newBuilder()
@@ -144,6 +147,36 @@ internal object SamsungProtocol {
                 "resumeYN" to "N",
                 if (includeInstalledVersion) "loadType" to (if (app.isSystemApp) "0" else "1") else null,
                 "productID" to productId,
+            ),
+        )
+    }
+
+    /** downloadEx2 (2311) 被拒时的恢复下载兜底（downloadForRestore / 2316，注意参数名为 downloadType） */
+    fun buildRestoreDownloadXml(
+        app: LocalInstalledApp,
+        productId: String,
+        installId: String,
+        epochMillis: Long = System.currentTimeMillis(),
+    ): String {
+        val stduk = computeStduk(installId)
+        return buildEnvelope(
+            reqId = REQ_DOWNLOAD_RESTORE,
+            name = "downloadForRestore",
+            installId = installId,
+            stduk = stduk,
+            epochMillis = epochMillis,
+            params = listOf(
+                "GUID" to app.packageName,
+                "productID" to productId,
+                "imei" to installId,
+                "stduk" to stduk,
+                "extuk" to installId,
+                "autoUpdateYN" to "N",
+                "predeployed" to "0",
+                "resumeYN" to "N",
+                "downloadType" to "new",
+                "triggeredFrom" to "DETAIL_PAGE",
+                "deepLinkSource" to "",
             ),
         )
     }

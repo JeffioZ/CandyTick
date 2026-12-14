@@ -1188,10 +1188,12 @@ class DetailViewModel(
             choosePackage(tag)
             return
         }
-        val (autoPick, _) = io.candy.tick.util.ApkPicker.pick(
-            release.apkAssets, android.os.Build.SUPPORTED_ABIS.toList(),
+        val picked = io.candy.tick.util.ApkPicker.pickWithPreference(
+            release.apkAssets,
+            android.os.Build.SUPPORTED_ABIS.toList(),
+            preferredPattern = s.repo?.preferredAssetPattern,
         )
-        val asset = release.apkAssets.find { it.name == s.selectedAssets[release.tagName]?.name } ?: autoPick ?: run {
+        val asset = release.apkAssets.find { it.name == s.selectedAssets[release.tagName]?.name } ?: picked.asset ?: run {
             choosePackage(tag)
             return
         }
@@ -1210,6 +1212,14 @@ class DetailViewModel(
     private fun choosePackage(tag: String) {
         setTab(DetailTab.RELEASES)
         viewModelScope.launch { _events.send(Event.ChoosePackage(tag)) }
+    }
+
+    fun setIncludePrerelease(include: Boolean) {
+        val id = _state.value.repo?.id ?: return
+        viewModelScope.launch {
+            repository.setIncludePrerelease(id, include)
+            repository.syncLatestReleaseTag(id, forNotification = false)
+        }
     }
 
     /** 下载保留复用：已下载过的文件直接安装 */

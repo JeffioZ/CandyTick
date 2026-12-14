@@ -120,6 +120,13 @@ internal object FdroidProtocol {
         Json.parseToJsonElement(packageJson) as JsonObject, storeId, repoBase, installedVersionCode, supportedAbis, sdkInt,
     )
 
+    private fun isNonStableChannel(vObj: JsonObject): Boolean {
+        val channels = (vObj["releaseChannels"] as? JsonArray)
+            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotBlank) }
+            .orEmpty()
+        return channels.isNotEmpty() && channels.none { it.equals("stable", ignoreCase = true) }
+    }
+
     private fun bestVersion(
         pkgObj: JsonObject,
         storeId: String,
@@ -134,12 +141,26 @@ internal object FdroidProtocol {
         val localSigners = installedSigner.split('+').map { it.trim().lowercase() }.filter(String::isNotBlank).distinct().sorted()
         val abiPriority = supportedAbis.toList()
         val abiSet = abiPriority.toSet()
+        // index-v2 可通过 releaseChannels 标记测试通道（如 Beta）：
+        // 仅当包存在至少一个稳定版且本机当前未安装测试版时，跳过非稳定通道版本，避免把测试版当正式更新推送。
+        var hasAnyStable = false
+        var installedIsNonStable = false
+        for ((_, vEl) in versions) {
+            val vObj = vEl as? JsonObject ?: continue
+            val manifest = vObj["manifest"] as? JsonObject ?: continue
+            val code = (manifest["versionCode"] as? JsonPrimitive)?.longOrNull ?: continue
+            val nonStable = isNonStableChannel(vObj)
+            if (!nonStable) hasAnyStable = true
+            if (code == installedVersionCode && nonStable) installedIsNonStable = true
+        }
+        val skipNonStable = hasAnyStable && !installedIsNonStable
         var best: StoreReleaseInfo? = null
         var bestAbiRank = Int.MAX_VALUE
         for ((_, vEl) in versions) {
             val vObj = vEl as? JsonObject ?: continue
             val manifest = vObj["manifest"] as? JsonObject ?: continue
             val code = (manifest["versionCode"] as? JsonPrimitive)?.longOrNull ?: continue
+            if (skipNonStable && isNonStableChannel(vObj)) continue
             if (code <= installedVersionCode) continue
             if (best != null && best.versionCode > code) continue
             val usesSdk = manifest["usesSdk"] as? JsonObject

@@ -225,6 +225,9 @@ class RepoDownloadHost(
                     val old = repository.replaceDownloadedApk(subscription, record, requireLinkedPackage = fromHeader) { jobGens[repoId] == gen }
                     old?.let { File(dir, it.fileName).delete() }
                     if (jobGens[repoId] != gen) return@launch
+                    if (io.candy.tick.util.ApkPicker.apkCandidates(release.apkAssets).size > 1) {
+                        repository.setPreferredAssetPattern(repoId, io.candy.tick.util.ApkPicker.variantSignature(asset.name))
+                    }
                     val repo = repository.state.value.repos.find { it.id == repoId } ?: return@launch
                     if (repo.downloadedApk?.fileName != dest.name) return@launch
                     if (!pkg.isNullOrBlank() && repo.linkedPackage == null && !repo.autoLinkDismissed && isPackageInstalled(pkg)) {

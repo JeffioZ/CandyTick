@@ -747,6 +747,19 @@ class GitHubApi(
         }
 
     private class RejectedToken : Exception()
+    private class ScopedTokenRejected : Exception()
+
+    /** 细粒度 PAT 对特定仓库无权访问时 GitHub 返回非限流 403；与配额耗尽严格区分。 */
+    private fun Response.isTokenPermissionRejected(): Boolean {
+        if (code != 403) return false
+        if (header("x-ratelimit-remaining") == "0" || header("retry-after") != null) return false
+        val raw = runCatching { peekBody(4096).string() }.getOrNull().orEmpty()
+        val message = runCatching { json.decodeFromString<GhErrorMessage>(raw).message }.getOrNull().orEmpty()
+        if (message.isBlank()) return false
+        return message.contains("access token", ignoreCase = true) ||
+            message.contains("bad credentials", ignoreCase = true) ||
+            message.contains("resource not accessible", ignoreCase = true)
+    }
 
     /** 在调用方 Dispatchers.IO 线程执行同步下载，避免大文件流式读盘长期占用 OkHttp Dispatcher 线程池。 */
     private suspend fun <T> readResponseBlocking(request: Request, client: OkHttpClient, read: (Response) -> T): T {
@@ -781,21 +794,28 @@ class GitHubApi(
     ): T {
         suspend fun execute(req: Request, block: (Response) -> T): T =
             if (blocking) readResponseBlocking(req, httpClient, block) else readResponse(req, httpClient, block)
+        suspend fun retryAnonymous(): T = try {
+            execute(request.newBuilder().removeHeader("Authorization").build(), read)
+        } catch (e: SourceException) {
+            // 401/令牌拒访 403 后匿名重试仍 404：是私有仓库或 Token 已失效——归并为「Token 无效/无权」，
+            // 不再让私有仓用户看到误导性的「仓库不存在」（还多烧一次配额）
+            if (e.error is SourceError.NotFound) throw SourceException(SourceError.TokenRejected, e)
+            throw e
+        }
         return try {
             execute(request) {
                 if (it.code == 401 && request.header("Authorization") != null) throw RejectedToken()
+                if (it.code == 403 && request.header("Authorization") != null && it.isTokenPermissionRejected()) {
+                    throw ScopedTokenRejected()
+                }
                 read(it)
             }
         } catch (_: RejectedToken) {
             if (request.header("Authorization") == "Bearer ${tokenProvider()}") rejected.value = true
-            try {
-                execute(request.newBuilder().removeHeader("Authorization").build(), read)
-            } catch (e: SourceException) {
-                // 401 后匿名重试仍 404：是私有仓库或 Token 已失效——归并为「Token 无效/无权」，
-                // 不再让私有仓用户看到误导性的「仓库不存在」（还多烧一次配额）
-                if (e.error is SourceError.NotFound) throw SourceException(SourceError.TokenRejected, e)
-                throw e
-            }
+            retryAnonymous()
+        } catch (_: ScopedTokenRejected) {
+            // 细粒度 PAT 仅对该仓库无权：不把全局 Token 标为失效，仅本次匿名重试公开仓
+            retryAnonymous()
         }
     }
 
@@ -1163,3 +1183,6 @@ private data class GhRateLimitBucket(
     val used: Int? = null,
     val reset: Long? = null,
 )
+
+@Serializable
+private data class GhErrorMessage(val message: String? = null)

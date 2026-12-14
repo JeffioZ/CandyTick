@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import io.candy.tick.R
 import io.candy.tick.data.download.DownloadKey
+import io.candy.tick.data.download.PackageBundleExtractor
 import io.candy.tick.util.ApkPicker
 import io.candy.tick.util.forAppLanguage
 import io.candy.tick.util.openAppSettings
@@ -142,6 +143,7 @@ class InstallManager(
             PackageInstaller.STATUS_FAILURE_ABORTED -> InstallResult.Cancelled
             else -> {
                 val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+                DiagnosticLog.record("Install", "PackageInstaller failed (status=$status): ${message.orEmpty()}", "INST-$status")
                 // INSTALL_FAILED_UPDATE_INCOMPATIBLE（签名不匹配：常见于 F-Droid 与 GitHub 渠道混装）
                 InstallResult.Failed(
                     message = message,
@@ -203,8 +205,37 @@ class InstallManager(
                 submitFiles(listOf(file), key, false, beforeCommit = { true }) { results.tryEmit(Event(key, it)) }
             }
         } else {
-            val reason = localizedString(io.candy.tick.R.string.bundle_installer_required)
-            results.tryEmit(Event(key, InstallResult.Failed(reason, signatureMismatch = false)))
+            // 无外部安装器接管 .apks/.xapk/.apkm 时，本地安全解包并复用 PackageInstaller 多 APK 会话原生安装
+            scope.launch(Dispatchers.IO) {
+                installBundleNatively(file, key, beforeCommit = { true }) { results.tryEmit(Event(key, it)) }
+            }
+        }
+    }
+
+    private suspend fun installBundleNatively(
+        file: File,
+        key: DownloadKey,
+        beforeCommit: suspend (Int) -> Boolean,
+        onFailure: (InstallResult) -> Unit,
+    ): Int? {
+        val tempDir = File(context.cacheDir, "bundle-install-${java.util.UUID.randomUUID()}")
+        return try {
+            val extracted = PackageBundleExtractor.extract(file, tempDir, Build.SUPPORTED_ABIS.toList())
+            if (extracted.isNullOrEmpty()) {
+                DiagnosticLog.record("Install", "Bundle unpack failed for ${file.name}", "E-BUNDLE")
+                onFailure(
+                    InstallResult.Failed(
+                        message = localizedString(R.string.bundle_installer_required),
+                        signatureMismatch = false,
+                        missingBundleInstaller = true,
+                    ),
+                )
+                null
+            } else {
+                submitFiles(extracted, key, false, beforeCommit, onFailure)
+            }
+        } finally {
+            runQuietly { tempDir.deleteRecursively() }
         }
     }
 
@@ -248,11 +279,9 @@ class InstallManager(
             }
             if (singleResult != null) return singleResult
             if (!isApk) {
-                return InstallResult.Failed(
-                    message = localizedString(R.string.bundle_installer_required),
-                    signatureMismatch = false,
-                    missingBundleInstaller = true,
-                )
+                var immediate: InstallResult = InstallResult.Failed(null, false)
+                val id = installBundleNatively(file, key, beforeCommit) { immediate = it } ?: return immediate
+                return awaitStoreSession(id, recovering = false)
             }
         }
         var immediate: InstallResult = InstallResult.Failed(null, false)

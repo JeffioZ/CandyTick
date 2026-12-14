@@ -10,9 +10,17 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.UnknownHostException
+import java.time.Instant
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
@@ -21,18 +29,66 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 
+internal class StoreRequestBucket(
+    val bucket: StoreHttp.CooldownBucket,
+) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<StoreRequestBucket>
+}
+
 /**
- * 商店网络请求共享工具：统一超时、瞬断重试与协程取消语义，避免每个商店重复写 OkHttp 回调。
+ * 商店网络请求共享工具：统一超时、瞬断重试、主机级扫描冷却与协程取消语义，避免每个商店重复写 OkHttp 回调。
  */
 internal object StoreHttp {
+    enum class CooldownBucket { SCAN, DOWNLOAD }
+
     private const val CONNECT_TIMEOUT_S = 15L
     private const val READ_TIMEOUT_S = 20L
     private const val WRITE_TIMEOUT_S = 15L
     private const val CALL_TIMEOUT_S = 30L
+    private const val MIN_COOLDOWN_S = 5L
+    private const val DEFAULT_COOLDOWN_S = 60L
+    private const val DEFAULT_503_COOLDOWN_S = 30L
+    private const val MAX_COOLDOWN_S = 300L
+    private const val CF_CHALLENGE_COOLDOWN_S = 300L
     const val DEFAULT_MAX_RETRIES = 0
     val DEFAULT_RETRY_DELAYS_MS = longArrayOf(500L, 1500L)
     const val DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
     const val DEFAULT_MAX_GUNZIP_BYTES = 16 * 1024 * 1024
+
+    private val hostCooldowns = ConcurrentHashMap<Pair<String, CooldownBucket>, Long>()
+    @Volatile internal var clockMillis: () -> Long = System::currentTimeMillis
+
+    internal fun clearCooldowns() {
+        hostCooldowns.clear()
+    }
+
+    private fun activeCooldownUntil(host: String, bucket: CooldownBucket): Long? {
+        val key = host.lowercase(Locale.ROOT) to bucket
+        val until = hostCooldowns[key] ?: return null
+        val now = clockMillis()
+        if (until <= now) {
+            hostCooldowns.remove(key, until)
+            return null
+        }
+        return until
+    }
+
+    private fun recordCooldown(host: String, bucket: CooldownBucket, seconds: Long): Instant {
+        val clamped = seconds.coerceIn(MIN_COOLDOWN_S, MAX_COOLDOWN_S)
+        val until = clockMillis() + clamped * 1_000L
+        val key = host.lowercase(Locale.ROOT) to bucket
+        hostCooldowns.merge(key, until) { old, incoming -> maxOf(old, incoming) }
+        return Instant.ofEpochMilli(until)
+    }
+
+    private fun parseRetryAfterSeconds(header: String?): Long? {
+        val raw = header?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        raw.toLongOrNull()?.let { sec -> return sec.takeIf { it > 0L } }
+        return runCatching {
+            val target = ZonedDateTime.parse(raw, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
+            ((target - clockMillis()) / 1_000L).takeIf { it > 0L }
+        }.getOrNull()
+    }
 
     /** 带上限读取响应体文本，防止异常超大响应触发 OOM。 */
     fun readTextBounded(response: Response, maxBytes: Int = DEFAULT_MAX_RESPONSE_BYTES): String {
@@ -105,25 +161,66 @@ internal object StoreHttp {
         maxRetries: Int = DEFAULT_MAX_RETRIES,
         retryDns: Boolean = true,
         retryDelaysMs: LongArray = DEFAULT_RETRY_DELAYS_MS,
+        cooldownBucket: CooldownBucket? = null,
         read: (Response) -> T,
     ): T {
+        val bucket = cooldownBucket ?: currentCoroutineContext()[StoreRequestBucket]?.bucket
+        val host = request.url.host
+        if (bucket == CooldownBucket.SCAN) {
+            activeCooldownUntil(host, bucket)?.let { until ->
+                throw SourceException(SourceError.RateLimited(Instant.ofEpochMilli(until)), detailCode = "HOST_COOLDOWN")
+            }
+        }
         val retries = maxRetries.coerceAtLeast(0)
         var attempt = 0
         while (true) {
             try {
-                return executeOnce(request, httpClient, read)
+                val enforceScanCooldown = bucket == CooldownBucket.SCAN
+                val isLastAttempt = attempt >= retries
+                return executeOnce(request, httpClient) { response ->
+                    if (enforceScanCooldown) {
+                        checkScanCooldown(host, response, isLastAttempt)
+                    }
+                    read(response)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SourceException) {
                 if (attempt < retries && request.body?.isOneShot() != true && isRetryable(e, retryDns)) {
-                    logWarn("${request.url.host} attempt ${attempt + 1}/${retries + 1} failed (${e.error.errorCode}: ${describeCause(e)}); retrying")
+                    logWarn("$host attempt ${attempt + 1}/${retries + 1} failed (${e.error.errorCode}: ${describeCause(e)}); retrying")
                     val waitMs = retryDelaysMs.getOrElse(attempt) { retryDelaysMs.lastOrNull() ?: 0L }
                     if (waitMs > 0L) delay(waitMs)
                     attempt++
                     continue
                 }
-                logWarn("${request.url.host} failed after ${attempt + 1} attempt(s) (${e.error.errorCode}: ${describeCause(e)})")
+                logWarn("$host failed after ${attempt + 1} attempt(s) (${e.error.errorCode}: ${describeCause(e)})")
                 throw e
+            }
+        }
+    }
+
+    private fun checkScanCooldown(host: String, response: Response, isLastAttempt: Boolean) {
+        val cfMitigated = response.header("cf-mitigated")
+        if ((response.code == 403 || response.code == 503) && cfMitigated.equals("challenge", ignoreCase = true)) {
+            val until = recordCooldown(host, CooldownBucket.SCAN, CF_CHALLENGE_COOLDOWN_S)
+            throw SourceException(SourceError.RateLimited(until), detailCode = "CF_CHALLENGE")
+        }
+        when (response.code) {
+            429 -> {
+                val seconds = parseRetryAfterSeconds(response.header("retry-after")) ?: DEFAULT_COOLDOWN_S
+                val until = recordCooldown(host, CooldownBucket.SCAN, seconds)
+                throw SourceException(SourceError.RateLimited(until))
+            }
+            503 -> {
+                val retryAfter = parseRetryAfterSeconds(response.header("retry-after"))
+                if (retryAfter != null) {
+                    val until = recordCooldown(host, CooldownBucket.SCAN, retryAfter)
+                    throw SourceException(SourceError.RateLimited(until))
+                }
+                if (isLastAttempt) {
+                    val until = recordCooldown(host, CooldownBucket.SCAN, DEFAULT_503_COOLDOWN_S)
+                    throw SourceException(SourceError.RateLimited(until), detailCode = "HTTP_503")
+                }
             }
         }
     }
@@ -187,6 +284,7 @@ internal object StoreHttp {
 
     private fun logWarn(msg: String) {
         runQuietly { Log.w("StoreHttp", msg) }
+        io.candy.tick.data.DiagnosticLog.record("StoreHttp", msg)
     }
 
     fun upgradeToHttps(raw: String): String {

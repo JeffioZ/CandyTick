@@ -182,6 +182,8 @@ internal fun DetailMoreActionsSheet(
     repoPath: String?,
     webUrl: String?,
     showRemove: Boolean,
+    includePrerelease: Boolean = true,
+    onToggleIncludePrerelease: ((Boolean) -> Unit)? = null,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
     onDismissFinished: (() -> Unit)? = null,
@@ -245,6 +247,24 @@ internal fun DetailMoreActionsSheet(
                             iconTint = scheme.primaryVariant,
                             endValue = stringResource(R.string.token_unset),
                             onClick = onConfigureTranslation,
+                        )
+                    }
+                    if (showRemove && onToggleIncludePrerelease != null) {
+                        DetailSheetDivider(dividerColor)
+                        top.yukonga.miuix.kmp.preference.SwitchPreference(
+                            title = stringResource(R.string.detail_include_prerelease),
+                            summary = stringResource(R.string.detail_include_prerelease_summary),
+                            checked = includePrerelease,
+                            onCheckedChange = onToggleIncludePrerelease,
+                            startAction = {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_tag),
+                                    contentDescription = null,
+                                    tint = scheme.primaryVariant,
+                                    modifier = Modifier.padding(end = 4.dp).size(20.dp),
+                                )
+                            },
+                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                         )
                     }
                 }

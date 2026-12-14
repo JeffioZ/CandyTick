@@ -206,7 +206,7 @@ class AppContainer(
                 cacheDir = context.cacheDir,
             ),
             StoreCatalog.ID_OPPO to OppoStore(),
-            StoreCatalog.ID_HUAWEI to HuaweiStore(),
+            StoreCatalog.ID_HUAWEI to HuaweiStore(stateDir = File(context.noBackupFilesDir, "huawei-store")),
             StoreCatalog.ID_HONOR to HonorStore(),
             StoreCatalog.ID_SAMSUNG to SamsungStore(stateDir = File(context.noBackupFilesDir, "samsung-store")),
             StoreCatalog.ID_TAPTAP to TapTapStore(),

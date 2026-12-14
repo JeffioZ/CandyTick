@@ -170,6 +170,83 @@ class RepoRepository(
         return outcome
     }
 
+    data class ExternalImportSummary(
+        val added: Int,
+        val skippedExisting: Int,
+        val skippedNonGitHub: Int,
+        val failed: Int,
+        val rateLimitedRemaining: Int,
+    )
+
+    /** 过滤掉当前已订阅的仓库（按 owner/repo 忽略大小写），返回实际需要调 API 解析的新仓库列表。 */
+    fun filterNewExternalRepos(candidates: List<SubscriptionImportParser.RepoSlug>): Pair<List<SubscriptionImportParser.RepoSlug>, Int> {
+        val existingKeys = store.state.value.repos.mapTo(HashSet()) { "${it.owner.lowercase()}/${it.repo.lowercase()}" }
+        val toFetch = mutableListOf<SubscriptionImportParser.RepoSlug>()
+        var skippedExisting = 0
+        for (slug in candidates) {
+            if (slug.key in existingKeys) skippedExisting++ else toFetch += slug
+        }
+        return toFetch to skippedExisting
+    }
+
+    /**
+     * 批量导入外部 GitHub 仓库（Obtainium 导出 / URL 列表）：
+     * 逐条拉取仓库元数据并入库，遇 GitHub 限流立即停止并保留已成功项，重导同一文件可自动去重续传。
+     */
+    suspend fun importExternalGitHubRepos(
+        candidates: List<SubscriptionImportParser.RepoSlug>,
+        skippedNonGitHub: Int,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): ExternalImportSummary {
+        val (toFetch, initialSkippedExisting) = filterNewExternalRepos(candidates)
+        if (toFetch.isEmpty()) {
+            return ExternalImportSummary(
+                added = 0,
+                skippedExisting = initialSkippedExisting,
+                skippedNonGitHub = skippedNonGitHub,
+                failed = 0,
+                rateLimitedRemaining = 0,
+            )
+        }
+        var added = 0
+        var skippedExisting = initialSkippedExisting
+        var failed = 0
+        var rateLimitedRemaining = 0
+        val source = provider(PROVIDER_GITHUB)
+        for ((index, slug) in toFetch.withIndex()) {
+            onProgress(index, toFetch.size)
+            try {
+                when (val fetched = source.repoInfo(slug.owner, slug.repo, etag = null)) {
+                    is RepoInfoResult.Fetched -> {
+                        when (addRepo(fetched.info)) {
+                            is AddResult.Added -> added++
+                            AddResult.Duplicate -> skippedExisting++
+                        }
+                    }
+                    RepoInfoResult.NotModified -> skippedExisting++
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: SourceException) {
+                if (e.error is SourceError.RateLimited) {
+                    rateLimitedRemaining = toFetch.size - index
+                    break
+                }
+                failed++
+            } catch (_: Exception) {
+                failed++
+            }
+        }
+        onProgress(toFetch.size - rateLimitedRemaining, toFetch.size)
+        return ExternalImportSummary(
+            added = added,
+            skippedExisting = skippedExisting,
+            skippedNonGitHub = skippedNonGitHub,
+            failed = failed,
+            rateLimitedRemaining = rateLimitedRemaining,
+        )
+    }
+
     /** 乐观删除：调用方负责 Snackbar 撤销（恢复条目 + 快照） */
     suspend fun removeRepo(id: Long) = store.update { s ->
         s.copy(repos = s.repos.filterNot { it.id == id }, snapshots = s.snapshots - id)
@@ -312,10 +389,32 @@ class RepoRepository(
         data object Missing : SyncTagOutcome // 订阅已不存在
     }
 
-    /**
-     * 后台同步取最新 release tag：ETag 条件请求（304 无需响应正文）+ 失败保旧值。
-     * 此前瞬时失败会把 latestReleaseTag 写空——漏报一条新版本通知、清掉「可更新」标识。
-     */
+    /** 切换单仓库「包含预发布版」设置，并清空 releasePageEtag 以便下次同步重新评估版本基线。 */
+    suspend fun setIncludePrerelease(id: Long, include: Boolean) {
+        store.update { s ->
+            val current = s.repos.firstOrNull { it.id == id } ?: return@update s
+            if (current.includePrerelease == include) return@update s
+            val snap = s.snapshots[id]
+            s.copy(
+                repos = s.repos.map { if (it.id == id) it.copy(includePrerelease = include) else it },
+                snapshots = if (snap != null) {
+                    s.snapshots + (id to snap.copy(releasePageEtag = null, apkSearchNextPage = null))
+                } else s.snapshots,
+            )
+        }
+    }
+
+    /** 记录仓库上次下载的安装包变体特征，用于同 ABI 多变体自动预选。 */
+    suspend fun setPreferredAssetPattern(id: Long, pattern: String?) {
+        val normalized = pattern?.trim()?.takeIf { it.isNotBlank() }
+        store.update { s ->
+            val current = s.repos.firstOrNull { it.id == id } ?: return@update s
+            if (current.preferredAssetPattern == normalized) return@update s
+            s.copy(repos = s.repos.map { if (it.id == id) it.copy(preferredAssetPattern = normalized) else it })
+        }
+    }
+
+    /** 后台同步取最新 release tag：ETag 条件请求（304 无需响应正文）+ 失败保旧值。 */
     suspend fun syncLatestReleaseTag(id: Long, forNotification: Boolean = true): SyncTagOutcome {
         val tracked = trackedOrNull(id) ?: return SyncTagOutcome.Missing
         val baseline = store.state.value.snapshots[id] ?: return SyncTagOutcome.Missing
@@ -332,7 +431,9 @@ class RepoRepository(
         tracked: TrackedRepo, baseline: RepoSnapshot, result: SyncReleasesResult, forNotification: Boolean,
     ): SyncTagOutcome {
         val page = result as? SyncReleasesResult.Page
-        val rawReleases = page?.releases.orEmpty().filter { it.tagName.isNotEmpty() }
+        val rawReleases = page?.releases.orEmpty().filter {
+            it.tagName.isNotEmpty() && (tracked.includePrerelease || !it.prerelease)
+        }
         // 并行发布线（如 beta 预发布 + 稳定版热修）在 GitHub /releases 中不严格按 published_at 倒序，
         // 未关联仓库追踪「最新发布动态」必须按 publishedAt 倒序，避免后发的正式版排在 beta 后被漏判
         val allReleases = rawReleases.sortedByPublishedAtDesc()
@@ -378,16 +479,22 @@ class RepoRepository(
             val known = !old.importedReleaseBaseline && (old.releaseBaselineKnown || old.latestReleaseTag != null)
             val movedBack = SnapshotDiff.releaseMovedBack(old.latestApk, publication)
             val anyMovedBack = SnapshotDiff.releaseMovedBack(old.latestRelease, anyPublication)
+            val hiddenPrereleaseTags = if (!tracked.includePrerelease) {
+                page?.releases.orEmpty().filter { it.prerelease }.mapTo(HashSet()) { it.tagName }
+            } else emptySet()
+            val baseActivity = if (hiddenPrereleaseTags.isNotEmpty() && old.activity.unreadReleaseTags.any { it in hiddenPrereleaseTags }) {
+                old.activity.copy(unreadReleaseTags = old.activity.unreadReleaseTags - hiddenPrereleaseTags)
+            } else old.activity
             val stillPublished = if (linked) {
-                if (completePage && old.activity.unreadReleaseTags.any { it !in tags }) {
-                    old.activity.copy(unreadReleaseTags = old.activity.unreadReleaseTags.intersect(tags.toSet()))
+                if (completePage && baseActivity.unreadReleaseTags.any { it !in tags }) {
+                    baseActivity.copy(unreadReleaseTags = baseActivity.unreadReleaseTags.intersect(tags.toSet()))
                 } else if (clearWithdrawn) {
-                    old.activity.copy(unreadReleaseTags = old.activity.unreadReleaseTags - requireNotNull(knownTag))
-                } else old.activity
+                    baseActivity.copy(unreadReleaseTags = baseActivity.unreadReleaseTags - requireNotNull(knownTag))
+                } else baseActivity
             } else {
-                if (anyCompletePage && old.activity.unreadReleaseTags.any { it !in allTags }) {
-                    old.activity.copy(unreadReleaseTags = old.activity.unreadReleaseTags.intersect(allTags.toSet()))
-                } else old.activity
+                if (anyCompletePage && baseActivity.unreadReleaseTags.any { it !in allTags }) {
+                    baseActivity.copy(unreadReleaseTags = baseActivity.unreadReleaseTags.intersect(allTags.toSet()))
+                } else baseActivity
             }
             val activity = if (linked) {
                 if (acceptApkPage && !movedBack && SnapshotDiff.releaseChanged(old, tag)) {
@@ -1059,7 +1166,9 @@ class RepoRepository(
             if (page <= searchPage && baseline.releasePageEtag != null) {
                 val known = baseline.currentReleaseTag
                 val onPage = rows.any { it.tagName == known }
-                val apk = rows.firstOrNull { it.apkAssets.isNotEmpty() && it.tagName.isNotEmpty() }
+                val apk = rows.firstOrNull {
+                    it.apkAssets.isNotEmpty() && it.tagName.isNotEmpty() && (t.includePrerelease || !it.prerelease)
+                }
                 val newer = apk?.publishedAt != null && baseline.latestApk?.publishedAt != null &&
                     apk.publishedAt > baseline.latestApk.publishedAt
                 // An author may add an APK to an earlier page after it was searched.

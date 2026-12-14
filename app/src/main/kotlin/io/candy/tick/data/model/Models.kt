@@ -49,6 +49,8 @@ data class TrackedRepo(
     val branch: String? = null, // 浏览分支（可空 = 仓库默认分支；仅影响提交视图）
     val pinnedAt: Instant? = null, // 置顶时间（可空 = 未置顶；置顶组永远排最前）
     val downloadedApk: DownloadedApk? = null, // 「下载保留」重装复用
+    val includePrerelease: Boolean = true, // 是否包含预发布版（关闭后同步与更新提醒仅追踪正式版）
+    val preferredAssetPattern: String? = null, // 上次手选/下载的安装包变体特征（同 ABI 多变体自动预选）
 )
 
 @Serializable

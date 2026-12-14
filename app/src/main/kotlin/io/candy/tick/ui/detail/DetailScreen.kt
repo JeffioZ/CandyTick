@@ -1077,7 +1077,11 @@ fun DetailScreen(
                                 val targetRelease = state.releases.firstOrNull { it.tagName == targetTag }
                                 val targetSize = targetRelease?.let { rel ->
                                     val picked = state.selectedAssets[rel.tagName]
-                                        ?: io.candy.tick.util.ApkPicker.pick(rel.apkAssets, android.os.Build.SUPPORTED_ABIS.toList()).first
+                                        ?: io.candy.tick.util.ApkPicker.pickWithPreference(
+                                            rel.apkAssets,
+                                            android.os.Build.SUPPORTED_ABIS.toList(),
+                                            preferredPattern = repo?.preferredAssetPattern,
+                                        ).asset
                                     picked?.size
                                 }?.takeIf { it > 0L }
                                 guardMeteredDownload(targetSize) { vm.downloadUpdate() }
@@ -1464,6 +1468,8 @@ fun DetailScreen(
         repoPath = if (displayOwner != null && displayRepo != null) "$displayOwner/$displayRepo" else null,
         webUrl = webUrl,
         showRemove = state.isTracked,
+        includePrerelease = repo?.includePrerelease ?: true,
+        onToggleIncludePrerelease = vm::setIncludePrerelease,
         onRemove = {
             pendingRemoveConfirm = true
             showMoreSheet = false

@@ -65,6 +65,7 @@ class CandyTickApp : Application() {
         // Android 11+ 同时把系统记录的最近进程退出原因落到 exit.log，便于无 adb 时排查「闪退但没有日志」
         container.appScope.launch(Dispatchers.IO) {
             runQuietly {
+                io.candy.tick.data.DiagnosticLog.init(cacheDir)
                 val crashDir = crashDirLazy.value
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
                     recordProcessExitReasons(crashDir)

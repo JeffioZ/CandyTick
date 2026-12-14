@@ -18,20 +18,28 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
  * F-Droid / IzzyOnDroid 适配器：
- * 下载并按 ETag 缓存 index-v2.json 到私有缓存目录，流式扫描本机已装包。
+ * 下载并按 ETag / Last-Modified 缓存 index-v2.json 到私有缓存目录，流式扫描本机已装包。
  */
 class FdroidStore(
     override val id: String,
     private val cacheDir: File,
     private val mirrorProvider: () -> FdroidMirror = { FdroidMirror.TUNA },
+    httpClient: OkHttpClient? = null,
 ) : StoreSource {
     override val speed: StoreQuerySpeed = StoreQuerySpeed.LOCAL_INDEX
 
-    private data class IndexRevision(val base: String, val etag: String, val length: Long, val modified: Long)
+    private data class IndexRevision(
+        val base: String,
+        val etag: String,
+        val lastModified: String,
+        val length: Long,
+        val modified: Long,
+    )
     private data class ParsedIndex(
         val revision: IndexRevision,
         val installedBuilds: Map<String, Pair<Long, String>>,
@@ -45,7 +53,7 @@ class FdroidStore(
     override fun clearMemoryCache() {
         lastScan = null
     }
-    private val indexClient = StoreHttp.client.newBuilder()
+    private val indexClient = httpClient ?: StoreHttp.client.newBuilder()
         .readTimeout(90L, TimeUnit.SECONDS)
         .callTimeout(300L, TimeUnit.SECONDS)
         .build()
@@ -79,18 +87,27 @@ class FdroidStore(
         val dir = File(cacheDir, "store-index/$id").apply { mkdirs() }
         val indexFile = File(dir, "index-v2.json")
         val etagFile = File(dir, "index-v2.etag")
+        val lastModifiedFile = File(dir, "index-v2.last-modified")
         val urlFile = File(dir, "index-v2.url")
         val sameBase = urlFile.isFile && runCatching { urlFile.readText().trim() == repoBase }.getOrDefault(false)
         val savedEtag = if (sameBase && indexFile.isFile && etagFile.isFile) {
             runCatching { etagFile.readText().trim() }.getOrNull()?.takeIf { it.isNotBlank() }
         } else null
-        if (savedEtag == null) lastScan = null
+        val savedLastModified = if (sameBase && indexFile.isFile && lastModifiedFile.isFile) {
+            runCatching { lastModifiedFile.readText().trim() }.getOrNull()?.takeIf { it.isNotBlank() }
+        } else null
+        val hasValidator = savedEtag != null || savedLastModified != null
+        if (!hasValidator) lastScan = null
 
-        fun revision(etag: String) = IndexRevision(repoBase, etag, indexFile.length(), indexFile.lastModified())
-        fun remember(etag: String?, result: StoreQueryResult): StoreQueryResult {
-            lastScan = etag?.takeIf(String::isNotBlank)?.let { tag ->
-                ParsedIndex(revision(tag), apps.mapValues { (_, app) -> app.versionCode to app.signatureSha256 }, result)
-            }
+        fun revision(etag: String, lastModified: String) =
+            IndexRevision(repoBase, etag, lastModified, indexFile.length(), indexFile.lastModified())
+
+        fun remember(etag: String?, lastModified: String?, result: StoreQueryResult): StoreQueryResult {
+            val tag = etag?.trim().orEmpty()
+            val mod = lastModified?.trim().orEmpty()
+            lastScan = if (tag.isNotBlank() || mod.isNotBlank()) {
+                ParsedIndex(revision(tag, mod), apps.mapValues { (_, app) -> app.versionCode to app.signatureSha256 }, result)
+            } else null
             return result
         }
 
@@ -99,13 +116,16 @@ class FdroidStore(
             val updates = file.inputStream().use { FdroidProtocol.scanUpdates(it, id, repoBase, apps, unconfirmed = unconfirmed) }
             return StoreQueryResult(updates, unconfirmed, error = "InvalidIndexEntry".takeIf { unconfirmed.isNotEmpty() })
         }
-        suspend fun fetch(etag: String?): StoreQueryResult? {
+        suspend fun fetch(etag: String?, lastModified: String?): StoreQueryResult? {
             val request = Request.Builder().url(FdroidProtocol.indexUrl(repoBase)).header("User-Agent", "CandyTick")
-                .apply { if (etag != null) header("If-None-Match", etag) }.build()
+                .apply {
+                    if (etag != null) header("If-None-Match", etag)
+                    if (lastModified != null) header("If-Modified-Since", lastModified)
+                }.build()
             val part = File.createTempFile("index-v2-", ".part", dir)
             try {
-                val download = StoreHttp.execute(request, indexClient) { response ->
-                    if (response.code == 304 && etag != null) return@execute null
+                val validators = StoreHttp.execute(request, indexClient) { response ->
+                    if (response.code == 304 && (etag != null || lastModified != null)) return@execute null
                     if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
                     response.body.byteStream().use { input ->
                         part.outputStream().use { output ->
@@ -123,26 +143,29 @@ class FdroidStore(
                             }
                         }
                     }
-                    response.header("ETag").orEmpty()
+                    response.header("ETag").orEmpty() to response.header("Last-Modified").orEmpty()
                 } ?: return null
+                val (newEtag, newLastModified) = validators
                 val result = scan(part)
                 currentCoroutineContext().ensureActive()
-                // With no ETag after a crash the next request must fetch a full index.
+                // With no validators after a crash the next request must fetch a full index.
                 if (etagFile.exists()) check(etagFile.delete())
+                if (lastModifiedFile.exists()) check(lastModifiedFile.delete())
                 try {
                     Files.move(part.toPath(), indexFile.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
                 } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
                     Files.move(part.toPath(), indexFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
                 }
                 urlFile.writeText(repoBase)
-                if (download.isNotBlank()) etagFile.writeText(download)
-                return remember(download, result)
+                if (newEtag.isNotBlank()) etagFile.writeText(newEtag)
+                if (newLastModified.isNotBlank()) lastModifiedFile.writeText(newLastModified)
+                return remember(newEtag, newLastModified, result)
             } finally {
                 part.delete()
             }
         }
         val fetched = try {
-            fetch(savedEtag)
+            fetch(savedEtag, savedLastModified)
         } catch (e: SourceException) {
             // 网络超时/不可达且本地存在同源完整索引缓存时，优雅降级扫描本地缓存而非整源失败
             if (sameBase && indexFile.isFile && (e.error == SourceError.Timeout || e.error == SourceError.NetworkUnreachable)) {
@@ -153,7 +176,8 @@ class FdroidStore(
         }
         fetched?.let { return it }
         val previous = lastScan
-        if (savedEtag != null && previous != null && previous.revision == revision(savedEtag) &&
+        if (hasValidator && previous != null &&
+            previous.revision == revision(savedEtag.orEmpty(), savedLastModified.orEmpty()) &&
             apps.all { (pkg, app) -> previous.installedBuilds[pkg] == (app.versionCode to app.signatureSha256) }
         ) {
             val cached = previous.result
@@ -162,12 +186,12 @@ class FdroidStore(
                 error = cached.error.takeIf { unconfirmed.isNotEmpty() })
         }
         return try {
-            remember(savedEtag, scan(indexFile))
+            remember(savedEtag, savedLastModified, scan(indexFile))
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {
             // Old releases could cache a truncated 200 response and then keep receiving 304.
-            requireNotNull(fetch(null))
+            requireNotNull(fetch(null, null))
         }
     }
 }

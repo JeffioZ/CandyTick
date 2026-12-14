@@ -246,6 +246,9 @@ fun SettingsScreen(
     var showImportDialog by rememberSaveable { mutableStateOf(false) }
     var showCrashLogDialog by rememberSaveable { mutableStateOf(false) }
     var crashLogSizeBytes by rememberSaveable { mutableLongStateOf(0L) }
+    var showDiagnosticLogDialog by rememberSaveable { mutableStateOf(false) }
+    var diagnosticLogSizeBytes by rememberSaveable { mutableLongStateOf(0L) }
+    var diagnosticLogEventCount by rememberSaveable { mutableIntStateOf(0) }
     var showCacheCleanup by rememberSaveable { mutableStateOf(false) }
     var showResetDefaultsSheet by rememberSaveable { mutableStateOf(false) }
     var showTranslationSheet by rememberSaveable { mutableStateOf(false) }
@@ -316,31 +319,6 @@ fun SettingsScreen(
         }
     }
 
-    fun showImportResult(added: Int) {
-        val msg = when {
-            added < 0 -> resources.getString(R.string.import_failed)
-            added == 0 -> resources.getString(R.string.import_no_new)
-            else -> resources.getQuantityString(R.plurals.import_result, added, added)
-        }
-        Feedback.show(msg, isError = added < 0, errorCode = if (added < 0) "E-IMPORT" else null)
-        if (added > 0) {
-            // 挂在 appScope：用户导入完立刻返回首页也能继续按额度安全预热新导入仓库
-            app.container.appScope.launch(Dispatchers.IO) {
-                runQuietly { app.container.repoRepository.warmupUnsyncedAfterImport() }
-            }
-        }
-    }
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            val added = withContext(Dispatchers.IO) {
-                try {
-                    context.contentResolver.openInputStream(uri)?.use { vm.importSubscriptions(it) } ?: -1
-                } catch (_: java.io.IOException) { -1 }
-                catch (_: SecurityException) { -1 }
-            }
-            showImportResult(added)
-        }
-    }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
             val text = vm.exportSubscriptions()
@@ -359,6 +337,32 @@ fun SettingsScreen(
             }
             if (saved) Feedback.show(resources.getString(R.string.export_saved))
             else Feedback.show(resources.getString(R.string.export_save_failed), isError = true, errorCode = "E-EXPORT")
+        }
+    }
+
+    suspend fun buildDiagnosticReport(): String = withContext(Dispatchers.IO) {
+        val appState = app.container.appStateStore.state.value
+        io.candy.tick.data.DiagnosticLog.exportReport(
+            appVersion = state.localVersion,
+            repoCount = appState.repos.size,
+            storeEnabled = appState.settings.storePrefs.enabled,
+            enabledStores = appState.settings.storePrefs.enabledStores,
+        )
+    }
+
+    val diagnosticLogExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) scope.launch {
+            val content = buildDiagnosticReport()
+            val saved = withContext(Dispatchers.IO) {
+                try {
+                    val stream = runCatching { context.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
+                        ?: context.contentResolver.openOutputStream(uri)
+                    stream?.bufferedWriter(Charsets.UTF_8)?.use { it.write(content) } != null
+                } catch (_: java.io.IOException) { false }
+                catch (_: SecurityException) { false }
+            }
+            if (saved) Feedback.show(resources.getString(R.string.diagnostic_log_saved))
+            else Feedback.show(resources.getString(R.string.diagnostic_log_save_failed), isError = true, errorCode = "E-DIAG")
         }
     }
 
@@ -1010,6 +1014,20 @@ fun SettingsScreen(
                     } else null,
                     onClick = { openCrashLogSheet() },
                 )
+                RowDivider()
+                SettingRow(
+                    icon = ImageVector.vectorResource(R.drawable.ic_file),
+                    title = stringResource(R.string.settings_diagnostic_log),
+                    summary = stringResource(R.string.settings_diagnostic_log_summary),
+                    onClick = {
+                        scope.launch {
+                            val report = buildDiagnosticReport()
+                            diagnosticLogSizeBytes = report.toByteArray(Charsets.UTF_8).size.toLong()
+                            diagnosticLogEventCount = io.candy.tick.data.DiagnosticLog.eventCount()
+                            showDiagnosticLogDialog = true
+                        }
+                    },
+                )
             }
             }
 
@@ -1107,26 +1125,9 @@ fun SettingsScreen(
         onDismiss = { showExportDialog = false },
     )
 
-    // 导入来源选择弹窗（文件 / 剪贴板）：show 直通，退场有动效
-    ImportSourceDialog(
+    // 统一导入浮层（与首页空态同源：文件 / 剪贴板 / 粘贴链接，兼容 CandyTick、Obtainium 与 GitHub 链接列表）
+    GlobalImportSheet(
         show = showImportDialog,
-        onFromFile = {
-            showImportDialog = false
-            // mime 放宽：第三方渠道下发的 .json 常被标成 text/plain 或 octet-stream，
-            // 单 application/json 会让人在文件选择器里选不到自己的备份
-            runCatching {
-                importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
-            }.onFailure {
-                Feedback.show(resources.getString(R.string.file_picker_unavailable), isError = true, errorCode = "E-PICK")
-            }
-        },
-        onFromClipboard = {
-            showImportDialog = false
-            scope.launch {
-                val text = runCatching { clipboard.primaryClip?.getItemAt(0)?.text?.toString() }.getOrNull()
-                showImportResult(if (text.isNullOrBlank()) -1 else vm.importSubscriptions(text))
-            }
-        },
         onDismiss = { showImportDialog = false },
     )
 
@@ -1220,6 +1221,58 @@ fun SettingsScreen(
             }
         },
         onDismiss = { showCrashLogDialog = false },
+    )
+
+    // 诊断日志浮层：复用崩溃日志同套三列磁贴 + 底部说明与清空入口
+    LogActionDialog(
+        show = showDiagnosticLogDialog,
+        title = stringResource(R.string.settings_diagnostic_log),
+        footnote = stringResource(
+            R.string.diagnostic_log_footnote,
+            io.candy.tick.util.CountFormat.formatBytes(diagnosticLogSizeBytes),
+        ),
+        clearText = stringResource(R.string.diagnostic_log_clear),
+        showClear = diagnosticLogEventCount > 0,
+        onToFile = {
+            showDiagnosticLogDialog = false
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+            runCatching {
+                diagnosticLogExportLauncher.launch("candytick-diagnostic-$stamp.log")
+            }.onFailure {
+                Feedback.show(resources.getString(R.string.file_picker_unavailable), isError = true, errorCode = "E-PICK")
+            }
+        },
+        onToClipboard = {
+            showDiagnosticLogDialog = false
+            scope.launch {
+                val content = buildDiagnosticReport()
+                if (content.length > MAX_SHARED_TEXT_CHARS) {
+                    Feedback.show(resources.getString(R.string.diagnostic_log_too_large_for_clipboard), isError = true, errorCode = "E-DIAG")
+                    return@launch
+                }
+                if (runCatching { clipboard.setPrimaryClip(ClipData.newPlainText(null, content)) }.isSuccess) {
+                    Feedback.show(resources.getString(R.string.toast_copied))
+                } else {
+                    Feedback.show(resources.getString(R.string.diagnostic_log_save_failed), isError = true, errorCode = "E-DIAG")
+                }
+            }
+        },
+        onShare = {
+            showDiagnosticLogDialog = false
+            scope.launch {
+                share(buildDiagnosticReport(), backup = false)
+            }
+        },
+        onClear = {
+            showDiagnosticLogDialog = false
+            scope.launch {
+                // 不在退场动画期间改 diagnosticLogEventCount，避免底部清空按钮提前收起导致高度闪跳；下次打开浮层时会重读最新条数
+                val cleared = withContext(Dispatchers.IO) { io.candy.tick.data.DiagnosticLog.clear() }
+                if (cleared) Feedback.show(resources.getString(R.string.diagnostic_log_cleared))
+                else Feedback.show(resources.getString(R.string.diagnostic_log_clear_failed), isError = true, errorCode = "E-DIAG")
+            }
+        },
+        onDismiss = { showDiagnosticLogDialog = false },
     )
 
     // 清理缓存浮层（安装包与临时文件确认；无缓存时直接 Toast，不弹空浮层）

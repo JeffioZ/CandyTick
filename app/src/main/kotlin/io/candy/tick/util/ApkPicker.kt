@@ -31,25 +31,71 @@ object ApkPicker {
 
     private val packageExtensions = setOf("apk", "apks", "xapk", "apkm")
 
+    private val versionTokenRegex = Regex(
+        """(?<![a-z0-9])v?\d+(?:\.\d+)+(?:[-._]?(?:alpha|beta|rc|pre|preview|dev|nightly|snapshot)\d*)?(?![a-z0-9])""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val commitHashRegex = Regex("""(?<![a-z0-9])[0-9a-f]{7,40}(?![a-z0-9])""", RegexOption.IGNORE_CASE)
+    private val multiSepRegex = Regex("""[-._\s]+""")
+
+    data class PickResult(
+        val asset: ApkAsset?,
+        val isAuto: Boolean,
+        val fromMemory: Boolean = false,
+    )
+
+    /**
+     * 提取安装包的「去版本变体特征」：去掉版本号与 commit 哈希，保留应用名、渠道/变体词（如 foss/gms/play）和 ABI。
+     * 例：`app-v1.2.3-arm64-foss.apk` 与 `app-v1.3.0-arm64-foss.apk` 归一化为同一特征。
+     */
+    fun variantSignature(assetName: String): String {
+        val ext = packageExtension(assetName)
+        val stem = if (ext != null) assetName.dropLast(ext.length + 1) else assetName
+        val normalized = stem.lowercase()
+            .replace(versionTokenRegex, "-")
+            .replace(commitHashRegex) { m -> if (m.value.any { it in 'a'..'f' }) "-" else m.value }
+            .replace(multiSepRegex, "-")
+            .trim('-')
+        return if (ext != null) "$normalized.$ext" else normalized
+    }
+
     /**
      * @return selected = 推荐项（null = 无法自动区分）；auto = 是否自动选中
      */
     fun pick(assets: List<ApkAsset>, supportedAbis: List<String>): Pair<ApkAsset?, Boolean> {
+        val res = pickWithPreference(assets, supportedAbis, preferredPattern = null)
+        return res.asset to res.isAuto
+    }
+
+    fun pickWithPreference(
+        assets: List<ApkAsset>,
+        supportedAbis: List<String>,
+        preferredPattern: String? = null,
+    ): PickResult {
         val candidates = apkCandidates(assets)
-        if (candidates.isEmpty()) return null to false
-        if (candidates.size == 1) return candidates.first() to true
+        if (candidates.isEmpty()) return PickResult(null, isAuto = false)
+        if (candidates.size == 1) return PickResult(candidates.first(), isAuto = true)
+
+        // 0) 优先按上次下载的变体特征精确匹配（解决同 ABI 多渠道变体反复手选问题）
+        val pattern = preferredPattern?.takeIf { it.isNotBlank() }
+        if (pattern != null) {
+            val remembered = candidates.singleOrNull { variantSignature(it.name) == pattern }
+            if (remembered != null) {
+                return PickResult(remembered, isAuto = true, fromMemory = true)
+            }
+        }
 
         // 1) 精确匹配设备 ABI（顺序即优先级）
         for (abi in supportedAbis) {
-            val pattern = abiPatterns[abi] ?: continue
-            val matches = candidates.filter { pattern.containsMatchIn(it.name) }
+            val abiRegex = abiPatterns[abi] ?: continue
+            val matches = candidates.filter { abiRegex.containsMatchIn(it.name) }
             if (matches.isNotEmpty()) {
                 val selected = matches.singleOrNull()
-                return selected to (selected != null)
+                return PickResult(selected, isAuto = selected != null)
             }
         }
         // 2) universal 兜底
         val universal = candidates.singleOrNull { abiPatterns.getValue("universal").containsMatchIn(it.name) }
-        return universal to (universal != null)
+        return PickResult(universal, isAuto = universal != null)
     }
 }

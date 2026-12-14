@@ -102,16 +102,32 @@ class SamsungStore(
         }
         val fromOdc = if (productId.isNotBlank()) {
             val versioned = try {
-                fetchDownload(endpoint, SamsungProtocol.buildDownloadXml(app, productId, installId), release.versionCode)
+                fetchDownload(endpoint, SamsungProtocol.REQ_DOWNLOAD, SamsungProtocol.buildDownloadXml(app, productId, installId), release.versionCode)
             } catch (_: StoreResponseException) {
                 // ODC 可能因预装/授权/版本状态拒绝有状态 2311，统一尝试无状态完整包下载
                 null
             }
-            versioned ?: try {
-                fetchDownload(endpoint, SamsungProtocol.buildDownloadXml(app, productId, installId, includeInstalledVersion = false), release.versionCode)
-            } catch (_: StoreResponseException) {
-                null
-            }
+            versioned
+                ?: try {
+                    fetchDownload(
+                        endpoint,
+                        SamsungProtocol.REQ_DOWNLOAD,
+                        SamsungProtocol.buildDownloadXml(app, productId, installId, includeInstalledVersion = false),
+                        release.versionCode,
+                    )
+                } catch (_: StoreResponseException) {
+                    null
+                }
+                ?: try {
+                    fetchDownload(
+                        endpoint,
+                        SamsungProtocol.REQ_DOWNLOAD_RESTORE,
+                        SamsungProtocol.buildRestoreDownloadXml(app, productId, installId),
+                        release.versionCode,
+                    )
+                } catch (_: StoreResponseException) {
+                    null
+                }
         } else null
         val resolved = fromOdc
             ?: try {
@@ -172,11 +188,12 @@ class SamsungStore(
 
     private suspend fun fetchDownload(
         endpoint: String,
+        reqId: String,
         xml: String,
         expectedVersion: Long,
     ): SamsungProtocol.DownloadResult? {
         val request = Request.Builder()
-            .url(SamsungProtocol.endpointUrl(SamsungProtocol.REQ_DOWNLOAD, endpoint))
+            .url(SamsungProtocol.endpointUrl(reqId, endpoint))
             .header("Accept", "image/webp")
             .post(xml.toRequestBody(TEXT_MEDIA))
             .build()

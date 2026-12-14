@@ -9,11 +9,13 @@ import io.candy.tick.data.SourceException
 import io.candy.tick.data.errorCode
 import io.candy.tick.data.download.ExpectedHash
 import io.candy.tick.data.model.StoreReleaseInfo
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
 
@@ -134,32 +136,44 @@ internal suspend fun StoreSource.queryWithCoverage(
     var firstError: String? = null
     var firstErrorDetail: String? = null
     val workers = if (speed == StoreQuerySpeed.SLOW_PER_APP) minOf(4, batches.size) else 1
+    val abortedByCooldown = AtomicBoolean(false)
+    var firstRateLimitedPkg: String? = null
 
     val finished = withTimeoutOrNull(timeoutMs) {
-        coroutineScope {
-            repeat(workers) {
-                launch {
-                    while (isActive) {
-                        val batch = batches.getOrNull(next.getAndIncrement()) ?: break
-                        var detail: String? = null
-                        val result = try {
-                            checkBatch(batch)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            detail = e.cause?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" }
-                                ?: "${e.javaClass.simpleName}: ${e.message.orEmpty()}"
-                            StoreQueryResult(emptyMap(), batch.mapTo(mutableSetOf()) { it.packageName }, error = e.storeCheckErrorCode())
-                        }
-                        synchronized(updates) {
-                            updates.putAll(result.updates)
-                            batch.forEach {
-                                pending.remove(it.packageName)
-                                if (it.packageName !in result.unconfirmed) unconfirmed.remove(it.packageName)
+        withContext(StoreRequestBucket(StoreHttp.CooldownBucket.SCAN)) {
+            coroutineScope {
+                repeat(workers) {
+                    launch {
+                        while (isActive && !abortedByCooldown.get()) {
+                            val batch = batches.getOrNull(next.getAndIncrement()) ?: break
+                            var detail: String? = null
+                            var hitRateLimit = false
+                            val result = try {
+                                checkBatch(batch)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                if (e is SourceException && e.error is SourceError.RateLimited) {
+                                    hitRateLimit = true
+                                    abortedByCooldown.set(true)
+                                }
+                                detail = e.cause?.let { "${it.javaClass.simpleName}: ${it.message.orEmpty()}" }
+                                    ?: "${e.javaClass.simpleName}: ${e.message.orEmpty()}"
+                                StoreQueryResult(emptyMap(), batch.mapTo(mutableSetOf()) { it.packageName }, error = e.storeCheckErrorCode())
                             }
-                            if (firstError == null && result.error != null) {
-                                firstError = result.error
-                                firstErrorDetail = detail
+                            synchronized(updates) {
+                                updates.putAll(result.updates)
+                                batch.forEach {
+                                    pending.remove(it.packageName)
+                                    if (it.packageName !in result.unconfirmed) unconfirmed.remove(it.packageName)
+                                }
+                                if (hitRateLimit && firstRateLimitedPkg == null) {
+                                    firstRateLimitedPkg = batch.firstOrNull()?.packageName
+                                }
+                                if (firstError == null && result.error != null) {
+                                    firstError = result.error
+                                    firstErrorDetail = detail
+                                }
                             }
                         }
                     }
@@ -168,12 +182,16 @@ internal suspend fun StoreSource.queryWithCoverage(
         }
         true
     } == true
-    val resume = if (finished) null else batches.getOrNull(next.get())?.firstOrNull()?.packageName
+    val completedAll = finished && !abortedByCooldown.get()
+    val resume = if (completedAll) null else firstRateLimitedPkg
+        ?: batches.getOrNull(next.get())?.firstOrNull()?.packageName
         ?: ordered.firstOrNull { it.packageName in pending }?.packageName
     val reason = firstError ?: if (!finished && unconfirmed.isNotEmpty()) SourceError.Timeout.errorCode else null
     if (reason != null) {
         val detailSuffix = firstErrorDetail?.takeIf { it.isNotBlank() }?.let { " - $it" }.orEmpty()
-        runQuietly { Log.w("StoreUpdateChecker", "$id check incomplete: $reason (${unconfirmed.size} unconfirmed)$detailSuffix") }
+        val msg = "$id check incomplete: $reason (${unconfirmed.size} unconfirmed)$detailSuffix"
+        runQuietly { Log.w("StoreUpdateChecker", msg) }
+        io.candy.tick.data.DiagnosticLog.record("StoreCheck", msg, reason)
     }
     val confirmed = if (resume != null || checkedEarlier.isNotEmpty()) {
         apps.filterNot { it.packageName in unconfirmed }.associate { it.packageName to it.versionCode }

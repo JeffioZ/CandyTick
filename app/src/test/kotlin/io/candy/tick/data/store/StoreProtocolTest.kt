@@ -175,6 +175,68 @@ class StoreProtocolTest {
     }
 
     @Test
+    fun `FdroidProtocol prefers stable channel over Beta unless installed is Beta or package is Beta-only`() {
+        val sha = "a".repeat(64)
+        val mixedPkg = """
+            {
+              "versions": {
+                "stable10": {
+                  "file": { "name": "/s10.apk", "sha256": "$sha", "size": 100 },
+                  "manifest": { "versionCode": 10, "versionName": "1.0" },
+                  "releaseChannels": ["stable"]
+                },
+                "stable12": {
+                  "file": { "name": "/s12.apk", "sha256": "$sha", "size": 120 },
+                  "manifest": { "versionCode": 12, "versionName": "1.2" }
+                },
+                "beta15": {
+                  "file": { "name": "/b15.apk", "sha256": "$sha", "size": 150 },
+                  "manifest": { "versionCode": 15, "versionName": "1.5-beta" },
+                  "releaseChannels": ["Beta"]
+                },
+                "beta16": {
+                  "file": { "name": "/b16.apk", "sha256": "$sha", "size": 160 },
+                  "manifest": { "versionCode": 16, "versionName": "1.6-beta" },
+                  "releaseChannels": ["Beta"]
+                }
+              }
+            }
+        """.trimIndent()
+        // 已装稳定版 10 -> 选稳定版 12，不推 Beta 16
+        assertEquals(12L, FdroidProtocol.parseBestVersion(mixedPkg, StoreCatalog.ID_FDROID, "https://f-droid.org/repo", 10)?.versionCode)
+        // 已装最新稳定版 12 -> 不推 Beta 16
+        assertNull(FdroidProtocol.parseBestVersion(mixedPkg, StoreCatalog.ID_FDROID, "https://f-droid.org/repo", 12))
+        // 本机已装 Beta 15 -> 继续升级到 Beta 16
+        assertEquals(16L, FdroidProtocol.parseBestVersion(mixedPkg, StoreCatalog.ID_FDROID, "https://f-droid.org/repo", 15)?.versionCode)
+
+        val explicitStablePkg = """
+            {
+              "versions": {
+                "s11": {
+                  "file": { "name": "/s11.apk", "sha256": "$sha", "size": 110 },
+                  "manifest": { "versionCode": 11, "versionName": "1.1" },
+                  "releaseChannels": ["Stable"]
+                }
+              }
+            }
+        """.trimIndent()
+        assertEquals(11L, FdroidProtocol.parseBestVersion(explicitStablePkg, StoreCatalog.ID_FDROID, "https://f-droid.org/repo", 10)?.versionCode)
+
+        val betaOnlyPkg = """
+            {
+              "versions": {
+                "b20": {
+                  "file": { "name": "/b20.apk", "sha256": "$sha", "size": 200 },
+                  "manifest": { "versionCode": 20, "versionName": "2.0-beta" },
+                  "releaseChannels": ["Beta"]
+                }
+              }
+            }
+        """.trimIndent()
+        assertEquals(20L, FdroidProtocol.parseBestVersion(betaOnlyPkg, StoreCatalog.ID_FDROID, "https://f-droid.org/repo", 10)?.versionCode)
+    }
+
+    @Test
     fun `VivoProtocol parses batch updates`() {
         val installed = mapOf("com.demo.app" to LocalInstalledApp("com.demo.app", "Demo", 10, "1.0", false))
         val json = """
@@ -314,12 +376,23 @@ class StoreProtocolTest {
         assertTrue(laterReq.contains("""systemId="1700000001234""""))
 
         val stduk = SamsungProtocol.computeStduk("deadbeef")
+        // UTC+8 (CST): 2026-12-01T00:00:00Z -> 2026-12-01T08:00:00+08:00 (day 1)
         val day1Tx = SamsungProtocol.computeTransactionId(stduk, java.time.Instant.parse("2026-12-01T00:00:00Z").toEpochMilli())
         assertEquals(8, day1Tx.length)
         assertTrue(day1Tx.startsWith("1"))
-        val day14Tx = SamsungProtocol.computeTransactionId(stduk, java.time.Instant.parse("2023-11-14T22:13:20Z").toEpochMilli())
-        assertEquals(9, day14Tx.length)
-        assertTrue(day14Tx.startsWith("14"))
+        // UTC+8 跨日边界：15:59:59Z 仍为 14 日，16:00:00Z 进入 15 日
+        val cstDay14Tx = SamsungProtocol.computeTransactionId(stduk, java.time.Instant.parse("2023-11-14T15:59:59Z").toEpochMilli())
+        assertEquals(9, cstDay14Tx.length)
+        assertTrue(cstDay14Tx.startsWith("14"))
+        val cstDay15Tx = SamsungProtocol.computeTransactionId(stduk, java.time.Instant.parse("2023-11-14T16:00:00Z").toEpochMilli())
+        assertEquals(9, cstDay15Tx.length)
+        assertTrue(cstDay15Tx.startsWith("15"))
+
+        val restoreXml = SamsungProtocol.buildRestoreDownloadXml(installed.getValue("com.demo.app"), "000004667205", "deadbeef", epochMillis = 1700000000000L)
+        assertTrue(restoreXml.contains("""name="downloadForRestore" id="2316""""))
+        assertTrue(restoreXml.contains("""<param name="downloadType">new</param>"""))
+        assertTrue(restoreXml.contains("""<param name="triggeredFrom">DETAIL_PAGE</param>"""))
+        assertTrue(restoreXml.contains("""<param name="deepLinkSource"></param>"""))
 
         val countryXml = SamsungProtocol.buildCountrySearchXml("deadbeef", epochMillis = 1700000000000L)
         assertTrue(countryXml.contains("""name="countrySearchEx" id="2300""""))

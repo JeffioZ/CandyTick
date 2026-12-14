@@ -145,6 +145,7 @@ fun LazyListScope.releaseList(
             defaultExpandAssets = index == 0 || isLatest || fromNotification,
             modifier = refreshItemMotion(animateRefreshChanges).then(contentModifier).padding(bottom = HistoryItemSpacing),
             saved = state.repo?.downloadedApk?.takeIf { it.version == release.tagName },
+            preferredAssetPattern = state.repo?.preferredAssetPattern,
             releaseTransfer = state.download?.takeIf { it.releaseKey == release.tagName },
             selectedAssetName = state.selectedAssets[release.tagName]?.name,
             anyDownloadActive = state.download is RepoDownloadState.Active,
@@ -200,6 +201,7 @@ private fun ReleaseCard(
     defaultExpandAssets: Boolean,
     modifier: Modifier,
     saved: DownloadedApk?,
+    preferredAssetPattern: String? = null,
     releaseTransfer: RepoDownloadState?,
     selectedAssetName: String?,
     anyDownloadActive: Boolean,
@@ -227,9 +229,12 @@ private fun ReleaseCard(
     val scheme = MiuixTheme.colorScheme
     val uriHandler = rememberExternalUriHandler()
     val candidates = remember(release) { ApkPicker.apkCandidates(release.apkAssets) }
-    val (autoPick, isAuto) = remember(release) {
-        ApkPicker.pick(release.apkAssets, Build.SUPPORTED_ABIS.toList())
+    val pickResult = remember(release, preferredAssetPattern) {
+        ApkPicker.pickWithPreference(release.apkAssets, Build.SUPPORTED_ABIS.toList(), preferredAssetPattern)
     }
+    val autoPick = pickResult.asset
+    val isAuto = pickResult.isAuto
+    val fromMemory = pickResult.fromMemory
     val preferredName = selectedAssetName ?: releaseTransfer?.assetName ?: saved?.displayAssetName
     val selected = candidates.find { it.name == preferredName } ?: autoPick
     val hasNotes = release.body.isNotBlank()
@@ -386,6 +391,7 @@ private fun ReleaseCard(
                                     AssetRow(
                                         asset = asset,
                                         recommended = multiple && isAuto && autoPick?.name == asset.name,
+                                        remembered = multiple && fromMemory && autoPick?.name == asset.name,
                                         selectable = allowDownload && multiple,
                                         selected = allowDownload && selected?.name == asset.name,
                                         onSelect = {
@@ -946,6 +952,7 @@ private val TextInset = 8.dp
 private fun AssetRow(
     asset: ApkAsset,
     recommended: Boolean,
+    remembered: Boolean = false,
     selectable: Boolean,
     selected: Boolean,
     onSelect: () -> Unit,
@@ -1005,7 +1012,7 @@ private fun AssetRow(
         if (recommended) {
             Spacer(Modifier.width(8.dp))
             ReleaseBadgePill(
-                label = stringResource(R.string.asset_recommended),
+                label = stringResource(if (remembered) R.string.asset_remembered else R.string.asset_recommended),
                 kind = ReleaseBadgeKind.LATEST,
                 textStyle = MiuixTheme.textStyles.footnote2,
             )
