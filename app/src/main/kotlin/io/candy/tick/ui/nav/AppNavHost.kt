@@ -236,6 +236,7 @@ fun AppNavHost(
                     StoreUpdatesScreen(
                         onBack = { goBackFrom(k) },
                         onOpenStoreSettings = { openOrPopTo(RouteStoreSettings) },
+                        isTopRoute = backStack.lastOrNull() == k,
                     )
                 }
             }

@@ -101,31 +101,16 @@ class RepoRepository(
             )
             val before = old.settings.storePrefs
             val after = restored.storePrefs
-            val scopeChanged = before.enabledStores != after.enabledStores ||
+            val scopeChanged = before.enabledStores.toSet() != after.enabledStores.toSet() ||
                 before.fdroidMirror != after.fdroidMirror ||
                 before.includeSystemApps != after.includeSystemApps
             val nextStoreState = if (!scopeChanged) {
                 old.storeState
             } else {
-                val invalidated = (before.enabledStores.toSet() - after.enabledStores.toSet()) +
-                    if (before.fdroidMirror != after.fdroidMirror) {
-                        setOf(io.candy.tick.data.store.StoreCatalog.ID_FDROID)
-                    } else emptySet()
                 val newlyEnabled = after.enabledStores.toSet() - before.enabledStores.toSet()
-                val checks = if (invalidated.isEmpty()) old.storeState.sourceChecks else buildMap {
-                    old.storeState.sourceChecks.forEach { (pkg, app) ->
-                        val entries = app.sources - invalidated
-                        if (entries.isNotEmpty()) put(pkg, app.copy(sources = entries))
-                    }
+                old.storeState.withSeededCheckedScope(before).let { st ->
+                    if (newlyEnabled.isEmpty()) st else st.copy(health = st.health - newlyEnabled)
                 }
-                old.storeState.copy(
-                    lastAttemptAt = null,
-                    lastCheckedAt = null,
-                    lastCheckComplete = null,
-                    lastFailedStoreIds = emptyList(),
-                    sourceChecks = checks,
-                    health = if (newlyEnabled.isEmpty()) old.storeState.health else old.storeState.health - newlyEnabled,
-                )
             }
             old.copy(settings = restored, storeState = nextStoreState)
         }

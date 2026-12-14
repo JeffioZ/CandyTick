@@ -164,9 +164,6 @@ fun StoreUpdatesScreen(
     val state by vm.uiState.collectAsStateWithLifecycle()
     val checkRunning by vm.checking.collectAsStateWithLifecycle()
     val checking = state.refreshing || checkRunning
-    androidx.compose.runtime.LaunchedEffect(state.enabledStores, state.lastCheckComplete) {
-        if (state.enabledStores.isNotEmpty() && state.lastCheckComplete == null) vm.refresh()
-    }
     var activeTab by rememberSaveable { mutableStateOf(StoreFilterTab.UPDATABLE) }
     var installedFilter by rememberSaveable { mutableStateOf(AllInstalledFilter.ALL) }
     var sheetPackage by remember { mutableStateOf<String?>(null) }
@@ -268,6 +265,24 @@ fun StoreUpdatesScreen(
     )
     val scope = rememberCoroutineScope()
     val motionEnabled = rememberMotionEnabled()
+    var returningToForeground by remember { mutableStateOf(false) }
+    LaunchedEffect(isTopRoute, state.needsScopeCheck, state.enabledStores, appListPermissionDenied) {
+        if (!isTopRoute) {
+            returningToForeground = true
+            return@LaunchedEffect
+        }
+        val waitForTransition = returningToForeground && motionEnabled
+        returningToForeground = false
+        if (!state.needsScopeCheck || state.enabledStores.isEmpty() || appListPermissionDenied) {
+            return@LaunchedEffect
+        }
+        if (waitForTransition) {
+            kotlinx.coroutines.delay(280L)
+        }
+        if (!vm.checking.value && !vm.refreshing.value) {
+            vm.refresh()
+        }
+    }
     var lastHandledReselect by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(reselectSignal) }
     LaunchedEffect(reselectSignal) {
         if (reselectSignal > lastHandledReselect) {

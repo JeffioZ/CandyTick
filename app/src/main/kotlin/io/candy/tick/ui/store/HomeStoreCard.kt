@@ -83,7 +83,7 @@ internal fun HomeStoreCard(
         }
         confirmed to pending
     }
-    val incomplete = storeState.lastCheckComplete == false || scanComplete == false
+    val incomplete = storeState.effectiveLastCheckComplete(prefs, scanComplete) == false
     val failedCount = storeState.lastFailedStoreIds.count { it in prefs.enabledStores }
     val showWithResults = alwaysShowWhenEnabled || count > 0 || pendingCount > 0 || incomplete
     // Scans and remote results publish separately. Do not insert or remove the home card mid-check.

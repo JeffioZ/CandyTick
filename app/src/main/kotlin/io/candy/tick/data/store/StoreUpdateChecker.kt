@@ -127,8 +127,9 @@ class StoreUpdateChecker(
 
         val lastAttempt = start.storeState.lastAttemptAt ?: start.storeState.lastCheckedAt
         val elapsed = lastAttempt?.let { Duration.between(it, Instant.now()) }
-        if (!force && elapsed != null && !elapsed.isNegative && elapsed < AUTO_CHECK_THROTTLE) {
-            return summary(start, checked = 0, complete = start.storeState.lastCheckComplete == true)
+        val scopeNeedsCheck = start.storeState.needsScopeCheck(prefs)
+        if (!force && !scopeNeedsCheck && elapsed != null && !elapsed.isNegative && elapsed < AUTO_CHECK_THROTTLE) {
+            return summary(start, checked = 0, complete = start.storeState.effectiveLastCheckComplete(prefs) == true)
                 .copy(skippedByThrottle = true)
         }
         _checking.value = true
@@ -225,6 +226,11 @@ class StoreUpdateChecker(
                 lastCheckedAt = if (complete) now else cur.storeState.lastCheckedAt,
                 lastCheckComplete = complete, lastFailedStoreIds = failed, seenUpdateVersions = seenVersions,
                 sourceChecks = checks,
+                checkedStores = if (scan.complete) storesToQuery.toSet() else cur.storeState.checkedStores,
+                checkedIncludeSystemApps = if (scan.complete) prefs.includeSystemApps else cur.storeState.checkedIncludeSystemApps,
+                checkedFdroidMirror = if (scan.complete) {
+                    if (StoreCatalog.ID_FDROID in storesToQuery) prefs.fdroidMirror else null
+                } else cur.storeState.checkedFdroidMirror,
             ))
         }
         if (scopeChanged) return null

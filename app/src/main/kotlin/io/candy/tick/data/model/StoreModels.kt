@@ -184,8 +184,61 @@ data class StoreState(
     val seenUpdateVersions: Map<String, Long> = emptyMap(),
     val sourceChecks: Map<String, StoreAppChecks> = emptyMap(),
     val seenUpdateVersionsMigrated: Boolean = false,
+    val checkedStores: Set<String>? = null,
+    val checkedIncludeSystemApps: Boolean? = null,
+    val checkedFdroidMirror: FdroidMirror? = null,
 ) {
     fun signatureKey(packageName: String, storeId: String): String = "$packageName|$storeId"
+
+    /**
+     * 当前启用范围是否超出上次检查覆盖范围（新增源 / 扩大到系统应用 / 切换 F-Droid 镜像）。
+     * 旧版持久数据（checkedStores == null 且 lastCheckComplete != null）默认视为已覆盖，避免升级后误刷新。
+     */
+    fun needsScopeCheck(prefs: StorePreferences): Boolean {
+        if (!prefs.isActive) return false
+        if (lastCheckComplete == null) return true
+        val covered = checkedStores ?: return false
+        if (prefs.enabledStores.any { it !in covered }) return true
+        if (prefs.includeSystemApps && checkedIncludeSystemApps == false) return true
+        if (io.candy.tick.data.store.StoreCatalog.ID_FDROID in prefs.enabledStores &&
+            checkedFdroidMirror != null &&
+            checkedFdroidMirror != prefs.fdroidMirror
+        ) return true
+        return false
+    }
+
+    /**
+     * 结合当前启用源计算有效检查完成态：
+     * 若上次检查未完成仅源于部分失败源，且这些失败源现已全部关闭（本机扫描完整），则剩余范围视为已完成。
+     */
+    fun effectiveLastCheckComplete(
+        prefs: StorePreferences,
+        scanComplete: Boolean? = null,
+    ): Boolean? {
+        if (lastCheckComplete == null) return null
+        if (scanComplete == false) return false
+        if (lastCheckComplete == true) return true
+        val stillFailed = lastFailedStoreIds.any { it in prefs.enabledStores }
+        if (lastFailedStoreIds.isNotEmpty() && !stillFailed) {
+            return !needsScopeCheck(prefs)
+        }
+        return false
+    }
+
+    /**
+     * 兼容旧版持久数据：在用户首次修改商店范围前，用变更前的配置补齐基线，
+     * 保证后续能准确识别新增源或净变化，同时保留原有检查缓存。
+     */
+    internal fun withSeededCheckedScope(previousPrefs: StorePreferences): StoreState {
+        if (lastCheckComplete == null || checkedStores != null) return this
+        return copy(
+            checkedStores = previousPrefs.enabledStores.toSet(),
+            checkedIncludeSystemApps = previousPrefs.includeSystemApps,
+            checkedFdroidMirror = if (io.candy.tick.data.store.StoreCatalog.ID_FDROID in previousPrefs.enabledStores) {
+                previousPrefs.fdroidMirror
+            } else null,
+        )
+    }
 
     internal fun migrateSeenUpdateVersions(): StoreState {
         if (seenUpdateVersionsMigrated) return this

@@ -90,6 +90,7 @@ data class StoreUpdatesUiState(
     val hasCachedUpdates: Boolean = false,
     val signatures: Map<String, StoreSignatureRecord> = emptyMap(),
     val lastCheckComplete: Boolean? = null,
+    val needsScopeCheck: Boolean = false,
     val failedStores: Map<String, String?> = emptyMap(),
     val autoInstall: Boolean = true,
     val pinnedSources: Map<String, String> = emptyMap(),
@@ -314,7 +315,8 @@ class StoreUpdatesViewModel(
             installedLoaded = installed != null,
             hasCachedUpdates = updates.values.any { it.candidates.isNotEmpty() },
             signatures = sigs,
-            lastCheckComplete = if (storeState.lastCheckComplete == true && installed?.complete == false) false else storeState.lastCheckComplete,
+            lastCheckComplete = storeState.effectiveLastCheckComplete(prefs, installed?.complete),
+            needsScopeCheck = storeState.needsScopeCheck(prefs),
             failedStores = storeState.lastFailedStoreIds.filter { it in prefs.enabledStores }
                 .associateWith { storeState.health[it]?.lastError },
             autoInstall = autoInstall,
