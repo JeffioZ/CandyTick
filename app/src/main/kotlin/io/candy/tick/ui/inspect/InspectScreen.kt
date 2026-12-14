@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -1288,21 +1287,39 @@ internal fun SnapshotDiffCardBody(
     val diffEmphasisWeight = if (prefs.snapshotDiffEmphasis) FontWeight.SemiBold else FontWeight.Normal
     val mutedTextColor = scheme.onSurfaceContainerVariant.copy(alpha = 0.85f)
 
-    Row(
+    // Right 4-color indicator bar: shown only for updated apps (hidden for new/deleted, aligned with LibChecker)
+    val activeColors = if (isNewOrDeleted) {
+        emptyList()
+    } else {
+        buildList {
+            if (diff.hasAdded) add(palette.add)
+            if (diff.hasRemoved) add(palette.remove)
+            if (diff.hasChanged) add(palette.change)
+            if (diff.hasMoved) add(palette.move)
+        }
+    }
+
+    // 用外层 Box + matchParentSize 替代 Row.height(IntrinsicSize.Min)：
+    // 避免 Row 固有高度按未扣减图标/色条宽度的错误宽度估算 FlowRow 行数，导致多行版本号时底部 ABI 行被裁掉。
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
             .graphicsLayer { alpha = if (diff.isDeleted) 0.7f else 1f }
             .padding(horizontal = CandySpacing.CardPadding, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        iconContent()
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(end = if (activeColors.isNotEmpty()) 16.dp else 0.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            iconContent()
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
             val titleText = if (isLabelChanged) {
                 "${diff.oldLabel} → ${diff.newLabel}"
             } else {
@@ -1565,33 +1582,26 @@ internal fun SnapshotDiffCardBody(
                 )
             }
         }
-
-        // Right 4-color indicator bar: shown only for updated apps (hidden for new/deleted, aligned with LibChecker)
-        val activeColors = if (isNewOrDeleted) {
-            emptyList()
-        } else {
-            buildList {
-                if (diff.hasAdded) add(palette.add)
-                if (diff.hasRemoved) add(palette.remove)
-                if (diff.hasChanged) add(palette.change)
-                if (diff.hasMoved) add(palette.move)
-            }
         }
+
         if (activeColors.isNotEmpty()) {
-            Column(
-                modifier = Modifier
-                    .width(4.dp)
-                    .fillMaxHeight()
-                    .padding(vertical = 2.dp)
-                    .clip(RoundedCornerShape(2.dp)),
-            ) {
-                activeColors.forEach { c ->
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .background(c),
-                    )
+            Box(modifier = Modifier.matchParentSize()) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .width(4.dp)
+                        .fillMaxHeight()
+                        .padding(vertical = 2.dp)
+                        .clip(RoundedCornerShape(2.dp)),
+                ) {
+                    activeColors.forEach { c ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .background(c),
+                        )
+                    }
                 }
             }
         }
