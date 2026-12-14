@@ -42,12 +42,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -376,10 +379,16 @@ fun ListScreen(
     val glassEnabled = LocalGlassEffectEnabled.current
     val topBackdrop = rememberOptionalGlassBackdrop(enabled = glassEnabled)
 
+    val imeInsets = WindowInsets.ime
+    val effectiveImeInsets = remember(imeInsets, extraBottomPadding) {
+        if (extraBottomPadding > 0.dp) imeInsets.exclude(WindowInsets(bottom = extraBottomPadding))
+        else imeInsets
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
-            // 键盘弹出（搜索态）时整页收缩到 IME 上方：空态/结果在可见区居中不被遮挡
-            modifier = Modifier.imePadding(),
+            // 键盘弹出（搜索态）时整页收缩到 IME 上方，并扣除内层已预留的悬浮底栏高度，避免空态重复顶偏
+            modifier = Modifier.windowInsetsPadding(effectiveImeInsets),
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             topBar = {
                 val canCollapse = state.expanded.size >= 2 &&

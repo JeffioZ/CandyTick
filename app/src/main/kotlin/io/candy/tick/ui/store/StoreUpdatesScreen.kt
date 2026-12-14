@@ -54,11 +54,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -432,8 +435,16 @@ fun StoreUpdatesScreen(
         }
     }
 
+    // 悬浮底栏与键盘在屏幕底部重叠：扣除内层已预留的 extraBottomPadding，
+    // 使总底部避让恒等于 max(navBar + extraBottomPadding, ime)，避免键盘弹起后空态被重复顶偏。
+    val imeInsets = WindowInsets.ime
+    val effectiveImeInsets = remember(imeInsets, extraBottomPadding) {
+        if (extraBottomPadding > 0.dp) imeInsets.exclude(WindowInsets(bottom = extraBottomPadding))
+        else imeInsets
+    }
+
     Scaffold(
-        modifier = Modifier.imePadding(),
+        modifier = Modifier.windowInsetsPadding(effectiveImeInsets),
         containerColor = Color.Transparent,
         topBar = {
             val scrollToTopAction: () -> Unit = { scope.launch { listStates[pagerState.currentPage].scrollToTop(motionEnabled) } }
