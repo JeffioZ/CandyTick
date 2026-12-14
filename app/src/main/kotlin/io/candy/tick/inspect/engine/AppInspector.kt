@@ -1,0 +1,320 @@
+package io.candy.tick.inspect.engine
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import io.candy.tick.inspect.AbiCode
+import io.candy.tick.inspect.AppDetailData
+import io.candy.tick.inspect.DexLibItem
+import io.candy.tick.inspect.InspectAppItem
+import io.candy.tick.inspect.RuleType
+import io.candy.tick.inspect.rules.RulesDatabase
+import java.io.File
+import java.io.FileOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+/**
+ * Orchestrates fast installed-app indexing and full single-app / external `.apk` inspection.
+ */
+class AppInspector(
+    private val context: Context,
+    private val rulesDatabase: RulesDatabase,
+) {
+    private val pm: PackageManager = context.packageManager
+    private val componentReader = PackageComponentReader(context, rulesDatabase)
+    private val cacheFile: File = File(context.applicationContext.filesDir, "inspect_apps_cache.json")
+    private val cacheJson = Json { ignoreUnknownKeys = true }
+
+    suspend fun loadCachedApps(): List<InspectAppItem> = withContext(Dispatchers.IO) {
+        if (!cacheFile.isFile) return@withContext emptyList()
+        runCatching {
+            cacheJson.decodeFromString<List<InspectAppItem>>(cacheFile.readText())
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun saveCachedApps(items: List<InspectAppItem>) = withContext(Dispatchers.IO) {
+        var tmp: File? = null
+        runCatching {
+            val dir = cacheFile.parentFile ?: context.applicationContext.filesDir
+            val created = File.createTempFile("inspect_apps_cache_", ".tmp", dir)
+            tmp = created
+            created.writeText(cacheJson.encodeToString(items))
+            if (!created.renameTo(cacheFile)) {
+                created.copyTo(cacheFile, overwrite = true)
+                created.delete()
+            }
+        }.onFailure {
+            tmp?.delete()
+        }
+    }
+
+    suspend fun clearCachedApps() = withContext(Dispatchers.IO) {
+        runCatching { cacheFile.delete() }
+    }
+
+    suspend fun loadInstalledApps(
+        cachedByPackage: Map<String, InspectAppItem> = emptyMap(),
+    ): List<InspectAppItem> = withContext(Dispatchers.IO) {
+        val packages = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getInstalledPackages(0)
+            }
+        }.getOrDefault(emptyList())
+
+        val semaphore = Semaphore(6)
+        coroutineScope {
+            packages.map { pi ->
+                async {
+                    val cached = cachedByPackage[pi.packageName]
+                    val ai = pi.applicationInfo
+                    if (cached != null && ai != null &&
+                        cached.versionCode == pi.longVersionCode &&
+                        cached.lastUpdateTime == pi.lastUpdateTime &&
+                        cached.isEnabled == ai.enabled &&
+                        cached.sourceDir == ai.sourceDir
+                    ) {
+                        cached
+                    } else {
+                        semaphore.withPermit {
+                            toInspectAppItem(pi)
+                        }
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+    }
+
+    suspend fun inspectInstalledApp(packageName: String, useIec: Boolean = false): AppDetailData? = withContext(Dispatchers.IO) {
+        val basePi = componentReader.getPackageInfoSafe(packageName, PackageManager.GET_META_DATA)
+            ?: return@withContext null
+        buildAppDetail(basePi, archivePath = null, externalUriLabel = null, useIec = useIec)
+    }
+
+    suspend fun inspectExternalApk(apkUriString: String, useIec: Boolean = false): AppDetailData? = withContext(Dispatchers.IO) {
+        val tempFile = copyUriToTempApk(apkUriString) ?: return@withContext null
+        try {
+            val archiveFlags = PackageManager.GET_META_DATA or
+                PackageManager.GET_SERVICES or
+                PackageManager.GET_ACTIVITIES or
+                PackageManager.GET_RECEIVERS or
+                PackageManager.GET_PROVIDERS or
+                PackageManager.GET_PERMISSIONS or
+                PackageManager.GET_SHARED_LIBRARY_FILES or
+                PackageManager.GET_SIGNING_CERTIFICATES or
+                PackageManager.MATCH_DISABLED_COMPONENTS
+            val fullPi = componentReader.getArchivePackageInfo(tempFile.absolutePath, archiveFlags)
+            val basePi = fullPi
+                ?: componentReader.getArchivePackageInfo(tempFile.absolutePath, PackageManager.GET_META_DATA)
+                ?: return@withContext null
+            buildAppDetail(
+                basePi = basePi,
+                archivePath = tempFile.absolutePath,
+                externalUriLabel = apkUriString,
+                useIec = useIec,
+                hasFullArchiveInfo = fullPi != null,
+            )
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    suspend fun rematchDexRules(items: List<DexLibItem>): List<DexLibItem> = withContext(Dispatchers.IO) {
+        items.map { item -> item.copy(rule = matchDexRule(item.name)) }
+    }
+
+    suspend fun inspectDexPackages(
+        sourceDir: String?,
+        splitSourceDirs: List<String>,
+        ownPackageName: String,
+    ): List<DexLibItem> = withContext(Dispatchers.IO) {
+        val paths = buildList {
+            if (!sourceDir.isNullOrBlank()) add(sourceDir)
+            splitSourceDirs.filter { it.isNotBlank() }.forEach { add(it) }
+        }
+        if (paths.isEmpty()) return@withContext emptyList()
+        scanAndMatchDex(paths, ownPackageName)
+    }
+
+    private fun scanAndMatchDex(apkPaths: List<String>, ownPackageName: String): List<DexLibItem> {
+        val rawPackages = DexPackageScanner.scanApkPaths(apkPaths, ownPackageName)
+        return rawPackages.map { pkg ->
+            val rule = matchDexRule(pkg)
+            DexLibItem(name = pkg, rule = rule)
+        }
+    }
+
+    private fun matchDexRule(pkg: String): io.candy.tick.inspect.RuleEntity? {
+        rulesDatabase.match(pkg, RuleType.DEX)?.let { return it }
+        // Try parent package prefix (e.g. com.google.android.gms -> com.google.android)
+        var cur = pkg
+        while (true) {
+            val dot = cur.lastIndexOf('.')
+            if (dot <= 0) break
+            cur = cur.substring(0, dot)
+            if (cur.indexOf('.') <= 0 && cur.length <= 3) break
+            rulesDatabase.match(cur, RuleType.DEX)?.let { return it }
+        }
+        return null
+    }
+
+    private fun buildAppDetail(
+        basePi: PackageInfo,
+        archivePath: String?,
+        externalUriLabel: String?,
+        useIec: Boolean,
+        hasFullArchiveInfo: Boolean = false,
+    ): AppDetailData {
+        val pkgName = basePi.packageName
+        val ai = basePi.applicationInfo
+        val isExternal = archivePath != null
+        val preloadedArchivePi = if (isExternal && hasFullArchiveInfo) basePi else null
+        val label = runCatching {
+            ai?.loadLabel(pm)?.toString()
+        }.getOrNull().orEmpty().ifBlank { pkgName }
+
+        val abi = ElfAnalyzer.resolvePrimaryAbi(basePi, isExternalApk = isExternal)
+        val rawNativeByDir = ElfAnalyzer.scanNativeLibs(basePi, parseElf = true)
+        val matchedNativeByDir = rawNativeByDir.mapValues { (_, list) ->
+            list.map { item ->
+                item.copy(rule = rulesDatabase.match(item.name, RuleType.NATIVE))
+            }
+        }
+
+        val services = componentReader.readServices(pkgName, archivePath, preloadedArchivePi)
+        val activities = componentReader.readActivities(pkgName, archivePath, preloadedArchivePi)
+        val receivers = componentReader.readReceivers(pkgName, archivePath, preloadedArchivePi)
+        val providers = componentReader.readProviders(pkgName, archivePath, preloadedArchivePi)
+        val permissions = componentReader.readPermissions(pkgName, archivePath, preloadedArchivePi)
+        val metadata = componentReader.readMetadata(pkgName, archivePath, preloadedArchivePi)
+        val staticLibs = componentReader.readStaticLibs(pkgName, archivePath, preloadedArchivePi)
+        val signatures = componentReader.readSignatures(pkgName, archivePath, preloadedArchivePi)
+        val launchActivities = if (isExternal) emptyList() else componentReader.readLaunchActivities(pkgName)
+        val installSource = if (isExternal) null else componentReader.resolveInstallSource(pkgName)
+        val totalSize = componentReader.computeTotalApkSize(ai)
+        val features = FeatureDetector.detectFeatures(context, basePi, installSource, matchedNativeByDir, isExternal, pm, useIec)
+        val appProperties = FeatureDetector.buildAppProperties(context, basePi, totalSize, useIec, externalSourceLabel = externalUriLabel)
+        val localeResources = FeatureDetector.detectLocaleResources(pm, basePi, isExternal)
+
+        val compileSdk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ai?.compileSdkVersion ?: 0
+        } else {
+            0
+        }
+
+        val preloadedDex = if (archivePath != null) {
+            scanAndMatchDex(listOf(archivePath), pkgName)
+        } else {
+            null
+        }
+
+        return AppDetailData(
+            packageName = pkgName,
+            label = label,
+            versionName = basePi.versionName ?: "—",
+            versionCode = basePi.longVersionCode,
+            abi = abi,
+            targetSdk = ai?.targetSdkVersion ?: 0,
+            minSdk = ai?.minSdkVersion ?: 0,
+            compileSdk = compileSdk,
+            packageSizeBytes = totalSize,
+            firstInstallTime = basePi.firstInstallTime,
+            lastUpdateTime = basePi.lastUpdateTime,
+            isExternalApk = isExternal,
+            sourceDir = if (isExternal) null else ai?.sourceDir,
+            splitSourceDirs = if (isExternal) emptyList() else ai?.splitSourceDirs?.toList().orEmpty(),
+            installSource = installSource,
+            features = features,
+            appProperties = appProperties,
+            localeResources = localeResources,
+            nativeLibsByDir = matchedNativeByDir,
+            services = services,
+            activities = activities,
+            receivers = receivers,
+            providers = providers,
+            permissions = permissions,
+            metadata = metadata,
+            staticLibs = staticLibs,
+            signatures = signatures,
+            launchActivities = launchActivities,
+            preloadedDexLibs = preloadedDex,
+        )
+    }
+
+    private fun toInspectAppItem(pi: PackageInfo): InspectAppItem? {
+        val ai = pi.applicationInfo ?: return null
+        val label = runCatching { ai.loadLabel(pm).toString() }.getOrDefault(pi.packageName)
+        val isSystem = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+        val isSystemFramework = isSystem && (
+            ai.sourceDir?.startsWith("/system/framework/") == true ||
+                pi.packageName == "android"
+            )
+        val isOverlay = ElfAnalyzer.isOverlayPackage(pi)
+        val abi = ElfAnalyzer.resolvePrimaryAbi(pi, isExternalApk = false)
+        val sizeBytes = componentReader.computeTotalApkSize(ai)
+        val compileSdk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ai.compileSdkVersion
+        } else {
+            0
+        }
+        return InspectAppItem(
+            packageName = pi.packageName,
+            label = label.ifBlank { pi.packageName },
+            versionName = pi.versionName ?: "—",
+            versionCode = pi.longVersionCode,
+            abi = abi,
+            targetSdk = ai.targetSdkVersion,
+            minSdk = ai.minSdkVersion,
+            compileSdk = compileSdk,
+            firstInstallTime = pi.firstInstallTime,
+            lastUpdateTime = pi.lastUpdateTime,
+            packageSizeBytes = sizeBytes,
+            isSystem = isSystem,
+            isSystemFramework = isSystemFramework,
+            isOverlay = isOverlay,
+            isSplitApk = !ai.splitSourceDirs.isNullOrEmpty(),
+            isEnabled = ai.enabled,
+            sourceDir = ai.sourceDir,
+        )
+    }
+
+    private fun copyUriToTempApk(uriString: String): File? {
+        val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return null
+        if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
+            val direct = File(uri.path!!)
+            if (direct.isFile && direct.canRead()) {
+                val copy = runCatching { File.createTempFile("inspect_apk_", ".apk", context.cacheDir) }.getOrNull()
+                    ?: return null
+                return runCatching { direct.copyTo(copy, overwrite = true) }
+                    .onFailure { copy.delete() }
+                    .getOrNull()
+            }
+        }
+        val dest = runCatching { File.createTempFile("inspect_apk_", ".apk", context.cacheDir) }.getOrNull()
+            ?: return null
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(dest).use { output ->
+                    input.copyTo(output)
+                }
+            } ?: run {
+                dest.delete()
+                return null
+            }
+            dest
+        }.onFailure { dest.delete() }.getOrNull()
+    }
+}

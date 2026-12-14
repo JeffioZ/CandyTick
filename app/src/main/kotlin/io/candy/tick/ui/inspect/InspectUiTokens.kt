@@ -1,0 +1,388 @@
+package io.candy.tick.ui.inspect
+
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.candy.tick.R
+import io.candy.tick.inspect.AbiCode
+import io.candy.tick.inspect.DiffKind
+import io.candy.tick.ui.common.AppIconImage
+import io.candy.tick.ui.common.CandyTextField
+import io.candy.tick.ui.common.InputLimits
+import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.common.TextFieldActionButton
+import io.candy.tick.ui.common.TopBarIconButton
+import io.candy.tick.ui.common.clearTextFieldAction
+import io.candy.tick.ui.common.rememberAppIcon
+import io.candy.tick.ui.common.rememberMotionEnabled
+import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.LocalDarkTheme
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.Backdrop
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.SinkFeedback
+import top.yukonga.miuix.kmp.utils.pressable
+
+/**
+ * Snapshot 4-color graphic tokens tuned for >= 3:1 non-text contrast in both Light and Dark themes.
+ * Square diff badge foreground: Light `#FFFFFF` / Dark `#0B152E`.
+ */
+@Immutable
+internal data class InspectDiffPalette(
+    val add: Color,
+    val addContainer: Color,
+    val remove: Color,
+    val removeContainer: Color,
+    val change: Color,
+    val changeContainer: Color,
+    val move: Color,
+    val moveContainer: Color,
+    val onBadge: Color,
+    val abi64Bg: Color,
+    val abi64Fg: Color,
+    val abi32Bg: Color,
+    val abi32Fg: Color,
+)
+
+@Composable
+internal fun rememberInspectDiffPalette(): InspectDiffPalette {
+    val dark = LocalDarkTheme.current
+    return if (dark) {
+        InspectDiffPalette(
+            add = Color(0xFF34D399),           // Emerald (156°)
+            addContainer = Color(0xFF133227),
+            remove = Color(0xFFF87171),        // Coral Red (0°)
+            removeContainer = Color(0xFF3A1B20),
+            change = Color(0xFFF6B73C),        // Luminous Amber (38°)
+            changeContainer = Color(0xFF382710),
+            move = Color(0xFFA78BFA),          // Mineral Violet (255°, distinct from Cobalt primary)
+            moveContainer = Color(0xFF251E42),
+            onBadge = Color(0xFF0B152E),
+            abi64Bg = Color(0xFF133227),
+            abi64Fg = Color(0xFF34D399),
+            abi32Bg = Color(0xFF382710),
+            abi32Fg = Color(0xFFF6B73C),
+        )
+    } else {
+        InspectDiffPalette(
+            add = Color(0xFF137A55),           // Emerald (WCAG AA >= 4.5:1 on white)
+            addContainer = Color(0xFFE6F7F0),
+            remove = Color(0xFFC42B37),        // Coral Red (WCAG AA >= 4.5:1 on white)
+            removeContainer = Color(0xFFFDECEC),
+            change = Color(0xFFB4690E),        // Warm Amber (WCAG AA >= 4.5:1 on white)
+            changeContainer = Color(0xFFFEF3DC),
+            move = Color(0xFF6B4EE6),          // Mineral Violet (WCAG AA >= 4.5:1 on white)
+            moveContainer = Color(0xFFF0ECFE),
+            onBadge = Color(0xFFFFFFFF),
+            abi64Bg = Color(0xFFE6F7F0),
+            abi64Fg = Color(0xFF0F7A52),
+            abi32Bg = Color(0xFFFEF3DC),
+            abi32Fg = Color(0xFFB4690E),
+        )
+    }
+}
+
+internal fun InspectDiffPalette.colorFor(kind: DiffKind): Color = when (kind) {
+    DiffKind.ADDED -> add
+    DiffKind.REMOVED -> remove
+    DiffKind.CHANGED -> change
+    DiffKind.MOVED -> move
+}
+
+internal fun DiffKind.symbol(): String = when (this) {
+    DiffKind.ADDED -> "+"
+    DiffKind.REMOVED -> "−"
+    DiffKind.CHANGED -> "•"
+    DiffKind.MOVED -> "✥"
+}
+
+@Composable
+internal fun AbiBadgeChip(
+    abi: Int,
+    tinted: Boolean,
+    modifier: Modifier = Modifier,
+    muted: Boolean = false,
+) {
+    val badgeText = AbiCode.bitBadge(abi) ?: return
+    val scheme = MiuixTheme.colorScheme
+    val palette = rememberInspectDiffPalette()
+    val (bg, fg) = when {
+        muted -> scheme.surfaceContainerHigh to scheme.onSurfaceContainerVariant.copy(alpha = 0.65f)
+        tinted && AbiCode.is64Bit(abi) -> palette.abi64Bg to palette.abi64Fg
+        tinted && AbiCode.is32Bit(abi) -> palette.abi32Bg to palette.abi32Fg
+        else -> scheme.surfaceContainerHigh to scheme.onSurfaceContainerVariant
+    }
+    Box(
+        modifier = modifier
+            .squircleSurface(color = bg, cornerRadius = CandyRadius.Badge)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = badgeText,
+            style = MiuixTheme.textStyles.footnote2.copy(
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                fontFeatureSettings = "tnum",
+            ),
+            color = fg,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+internal fun SoftCapsuleChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    count: Int? = null,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val isDark = LocalDarkTheme.current
+    val inSheet = io.candy.tick.ui.common.LocalInSheetSurface.current
+    val isGlassSheet = inSheet && io.candy.tick.ui.common.isGlassSheetSurface()
+    val motion = rememberMotionEnabled()
+    val interactionSource = remember { MutableInteractionSource() }
+    val unselectedBg = when {
+        isGlassSheet -> io.candy.tick.ui.common.sheetCardColor()
+        inSheet -> io.candy.tick.ui.common.sheetCardColor()
+        else -> scheme.surfaceContainerHigh
+    }
+    val bg by animateColorAsState(
+        targetValue = if (selected) scheme.primaryContainer else unselectedBg,
+        animationSpec = if (motion) tween(Motion.MICRO) else snap(),
+        label = "softCapsuleBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
+        animationSpec = if (motion) tween(Motion.MICRO) else snap(),
+        label = "softCapsuleFg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) {
+            Color.Transparent
+        } else if (isGlassSheet || inSheet) {
+            io.candy.tick.ui.common.sheetCardBorderColor()
+        } else {
+            scheme.outline.copy(alpha = if (isDark) 0.9f else 0.55f)
+        },
+        animationSpec = if (motion) tween(Motion.MICRO) else snap(),
+        label = "softCapsuleBorder",
+    )
+    Row(
+        modifier = modifier
+            .then(if (motion) Modifier.pressable(interactionSource, SinkFeedback()) else Modifier)
+            .squircleSurface(color = bg, cornerRadius = CandyRadius.Pill)
+            .squircleBorder(
+                width = io.candy.tick.ui.theme.CandyStroke.Hairline,
+                color = borderColor,
+                cornerRadius = CandyRadius.Pill,
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 13.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.footnote1.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (count != null) {
+            Text(
+                text = count.toString(),
+                style = MiuixTheme.textStyles.footnote2.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = fg.copy(alpha = if (selected) 0.85f else 0.7f),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SemanticPillBadge(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .squircleSurface(color = containerColor, cornerRadius = CandyRadius.Badge)
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+    ) {
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.footnote2.copy(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+            ),
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * 100% aligned with ListScreen / StoreUpdatesScreen search bar:
+ * - Reuses CandyTextField + InputLimits.SEARCH + TextFieldActionButton + clearTextFieldAction
+ * - Auto-requests focus & keyboard on open; hides keyboard on IME Search
+ */
+@Composable
+internal fun InspectSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    backdrop: Backdrop?,
+    modifier: Modifier = Modifier,
+) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val searchFocus = remember { FocusRequester() }
+    val clearSearch = clearTextFieldAction(searchFocus) { onQueryChange("") }
+
+    LaunchedEffect(Unit) {
+        runCatching { searchFocus.requestFocus() }.getOrNull()
+        keyboard?.show()
+    }
+
+    CandyTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        maxLength = InputLimits.SEARCH,
+        singleLine = true,
+        label = placeholder,
+        glassBackdrop = backdrop,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+        trailingIcon = if (query.isNotEmpty()) {
+            { TextFieldActionButton(onClick = clearSearch) }
+        } else null,
+        modifier = modifier
+            .fillMaxWidth()
+            .focusRequester(searchFocus),
+    )
+}
+
+@Composable
+internal fun PackageIconView(
+    packageName: String,
+    size: Dp,
+    corner: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val bmp = rememberAppIcon(packageName)
+    if (bmp != null) {
+        AppIconImage(bitmap = bmp, size = size, corner = corner, modifier = modifier)
+    } else {
+        val scheme = MiuixTheme.colorScheme
+        Box(
+            modifier = modifier
+                .size(size)
+                .squircleSurface(color = scheme.surfaceContainerHigh, cornerRadius = corner),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.ic_package),
+                contentDescription = null,
+                tint = scheme.onSurfaceContainerVariant,
+                modifier = Modifier.size(size * 0.48f),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun InspectBarIconButton(
+    @DrawableRes iconRes: Int,
+    contentDescription: String,
+    onClick: () -> Unit,
+    highlighted: Boolean = false,
+    enabled: Boolean = true,
+) {
+    val scheme = MiuixTheme.colorScheme
+    TopBarIconButton(
+        onClick = onClick,
+        contentDescription = contentDescription,
+        enabled = enabled,
+    ) {
+        Icon(
+            imageVector = ImageVector.vectorResource(iconRes),
+            contentDescription = null,
+            tint = if (highlighted) scheme.primaryVariant else scheme.onBackground,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+internal fun groupedCardShape(index: Int, lastIndex: Int): RoundedCornerShape {
+    val r = CandyRadius.Card
+    return when {
+        lastIndex <= 0 -> RoundedCornerShape(r)
+        index == 0 -> RoundedCornerShape(topStart = r, topEnd = r)
+        index == lastIndex -> RoundedCornerShape(bottomStart = r, bottomEnd = r)
+        else -> RoundedCornerShape(0.dp)
+    }
+}
+
+internal fun copyTextWithFeedback(
+    context: android.content.Context,
+    label: String,
+    text: String,
+) {
+    if (text.isBlank()) return
+    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
+    io.candy.tick.ui.common.Feedback.show(context.getString(R.string.inspect_copied_toast))
+}

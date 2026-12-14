@@ -91,6 +91,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+
+        <!-- 外部 .apk 分析入口（可由设置页「APK 分析」开关控制启停，默认开启） -->
+        <activity-alias
+            android:name=".ApkAnalyticsAlias"
+            android:enabled="true"
+            android:exported="true"
+            android:label="@string/inspect_apk_analytics_label"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+            </intent-filter>
+        </activity-alias>
         <receiver android:name=".data.StoreInstallReceiver" android:exported="false" />
         <service
             android:name=".worker.SyncJobService"

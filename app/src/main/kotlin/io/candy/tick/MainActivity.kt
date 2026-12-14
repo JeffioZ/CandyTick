@@ -27,6 +27,7 @@ import io.candy.tick.data.Notifications
 import io.candy.tick.ui.common.StorageStatusHost
 import io.candy.tick.ui.nav.AppNavHost
 import io.candy.tick.ui.nav.AppRoute
+import io.candy.tick.ui.nav.RouteAppDetail
 import io.candy.tick.ui.nav.RouteDetail
 import io.candy.tick.ui.nav.RouteHome
 import io.candy.tick.ui.nav.RouteSettings
@@ -60,6 +61,17 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun consumeNavIntent(intent: Intent) {
+        if (intent.action == Intent.ACTION_VIEW && intent.data != null) {
+            val uri = intent.data!!
+            val mime = intent.type ?: runCatching { contentResolver.getType(uri) }.getOrNull().orEmpty()
+            val path = uri.toString()
+            if (mime == "application/vnd.android.package-archive" ||
+                path.endsWith(".apk", ignoreCase = true)
+            ) {
+                pendingNavTarget = RouteAppDetail(packageName = "", apkUri = path)
+                return
+            }
+        }
         val repoId = intent.getLongExtra(Notifications.EXTRA_NAV_REPO, -1L)
         pendingNavTarget = when {
             repoId != -1L -> RouteDetail(

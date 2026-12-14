@@ -20,6 +20,8 @@ import io.candy.tick.ui.add.AddScreen
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.detail.DetailScreen
 import io.candy.tick.ui.detail.DetailTarget
+import io.candy.tick.ui.inspect.AppDetailScreen
+import io.candy.tick.ui.inspect.SnapshotDiffScreen
 import io.candy.tick.ui.settings.OpenSourceLicensesScreen
 import io.candy.tick.ui.settings.SettingsScreen
 import io.candy.tick.ui.store.StoreSettingsScreen
@@ -68,6 +70,18 @@ data object RouteStoreSettings : AppRoute
 
 @Serializable
 data object RouteOpenSourceLicenses : AppRoute
+
+@Serializable
+data class RouteAppDetail(
+    val packageName: String,
+    val apkUri: String? = null,
+) : AppRoute
+
+@Serializable
+data class RouteSnapshotDiff(
+    val snapshotTimestamp: Long,
+    val packageName: String,
+) : AppRoute
 
 @Composable
 fun AppNavHost(
@@ -187,6 +201,8 @@ fun AppNavHost(
                         onOpenDetail = { openFromHome(RouteDetail(it)) },
                         onOpenStoreSettings = { openFromHome(RouteStoreSettings) },
                         onOpenLicenses = { openFromHome(RouteOpenSourceLicenses) },
+                        onOpenAppDetail = { pkg -> openFromHome(RouteAppDetail(packageName = pkg)) },
+                        onOpenSnapshotDiff = { ts, pkg -> openFromHome(RouteSnapshotDiff(ts, pkg)) },
                         onOpenTokenSettings = onOpenTokenSettings,
                         onOpenImport = onOpenImport,
                     )
@@ -228,6 +244,32 @@ fun AppNavHost(
                 OpaquePage {
                     OpenSourceLicensesScreen(
                         onBack = { goBackFrom(k) },
+                    )
+                }
+            }
+            entry<RouteAppDetail> { k ->
+                OpaquePage {
+                    AppDetailScreen(
+                        packageName = k.packageName,
+                        apkUri = k.apkUri,
+                        onBack = { goBackFrom(k) },
+                        onOpenAppDetail = { pkg ->
+                            if (backStack.lastOrNull() == k && pkg != k.packageName) {
+                                backStack.add(RouteAppDetail(packageName = pkg))
+                            }
+                        },
+                    )
+                }
+            }
+            entry<RouteSnapshotDiff> { k ->
+                OpaquePage {
+                    SnapshotDiffScreen(
+                        snapshotTimestamp = k.snapshotTimestamp,
+                        packageName = k.packageName,
+                        onBack = { goBackFrom(k) },
+                        onOpenAppDetail = { pkg ->
+                            if (backStack.lastOrNull() == k) backStack.add(RouteAppDetail(packageName = pkg))
+                        },
                     )
                 }
             }

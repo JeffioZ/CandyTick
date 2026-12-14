@@ -55,6 +55,8 @@ class AppContainer(
     internal val isAppResumed: StateFlow<Boolean> = MutableStateFlow(true),
 ) {
 
+    internal val appContext: Context = context.applicationContext
+
     private val appExceptionHandler = CoroutineExceptionHandler { _, throwable ->
         android.util.Log.e("CandyTickApp", "Uncaught exception in appScope", throwable)
     }
@@ -245,6 +247,50 @@ class AppContainer(
     }
 
     val storeDownloadHost: StoreDownloadHost by storeDownloads
+
+    // ── 应用分析与快照（LibChecker 核心整合，按需惰性初始化） ──
+    val inspectReloadSignal = MutableStateFlow(0)
+
+    val inspectPrefsStore: io.candy.tick.inspect.InspectPrefsStore by lazy {
+        io.candy.tick.inspect.InspectPrefsStore(context)
+    }
+
+    val rulesDatabase: io.candy.tick.inspect.rules.RulesDatabase by lazy {
+        io.candy.tick.inspect.rules.RulesDatabase(context)
+    }
+
+    val rulesUpdater: io.candy.tick.inspect.rules.RulesUpdater by lazy {
+        io.candy.tick.inspect.rules.RulesUpdater(
+            httpClient = httpClient.newBuilder()
+                .connectTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
+                .build(),
+            rulesDatabase = rulesDatabase,
+        )
+    }
+
+    val appInspector: io.candy.tick.inspect.engine.AppInspector by lazy {
+        io.candy.tick.inspect.engine.AppInspector(context, rulesDatabase)
+    }
+
+    val snapshotDatabase: io.candy.tick.inspect.snapshot.SnapshotDatabase by lazy {
+        io.candy.tick.inspect.snapshot.SnapshotDatabase(context)
+    }
+
+    val snapshotCaptureEngine: io.candy.tick.inspect.snapshot.SnapshotCaptureEngine by lazy {
+        io.candy.tick.inspect.snapshot.SnapshotCaptureEngine(context, rulesDatabase)
+    }
+
+    fun createPackageChangeMonitor(): io.candy.tick.inspect.PackageChangeMonitor =
+        io.candy.tick.inspect.PackageChangeMonitor(appContext)
+
+    fun isUnmeteredNetwork(): Boolean {
+        val cm = appContext.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+        val active = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(active) ?: return false
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||
+            !cm.isActiveNetworkMetered
+    }
 
     /** Lifecycle and cleanup callbacks only need the host when it has active or persisted work. */
     fun existingStoreDownloads(): StoreDownloadHost? =

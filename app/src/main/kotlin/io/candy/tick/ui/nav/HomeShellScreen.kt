@@ -1,6 +1,13 @@
 package io.candy.tick.ui.nav
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -50,6 +57,9 @@ import io.candy.tick.CandyTickApp
 import io.candy.tick.R
 import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.ui.common.Feedback
+import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.common.rememberMotionEnabled
+import io.candy.tick.ui.inspect.InspectScreen
 import io.candy.tick.ui.list.ListScreen
 import io.candy.tick.ui.settings.SettingsScreen
 import io.candy.tick.ui.store.StoreUpdatesScreen
@@ -71,7 +81,7 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassNavigationRail
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private enum class HomeNavTab { REPOS, STORE, SETTINGS }
+private enum class HomeNavTab { REPOS, STORE, INSPECT, SETTINGS }
 
 private val BottomNavHeight = NavigationBarDefaults.ItemHeight
 private val RailBreakpoint = 600.dp
@@ -91,6 +101,8 @@ internal fun HomeShellScreen(
     onOpenDetail: (Long) -> Unit,
     onOpenStoreSettings: () -> Unit,
     onOpenLicenses: () -> Unit,
+    onOpenAppDetail: (String) -> Unit = {},
+    onOpenSnapshotDiff: (Long, String) -> Unit = { _, _ -> },
     onOpenTokenSettings: () -> Unit = {},
     onOpenImport: () -> Unit = {},
 ) {
@@ -99,6 +111,7 @@ internal fun HomeShellScreen(
     var selectedTab by rememberSaveable { mutableStateOf(HomeNavTab.REPOS) }
     var reposReselect by rememberSaveable { mutableIntStateOf(0) }
     var storeReselect by rememberSaveable { mutableIntStateOf(0) }
+    var inspectReselect by rememberSaveable { mutableIntStateOf(0) }
     var settingsReselect by rememberSaveable { mutableIntStateOf(0) }
     val stateHolder = rememberSaveableStateHolder()
 
@@ -149,6 +162,7 @@ internal fun HomeShellScreen(
             when (tab) {
                 HomeNavTab.REPOS -> reposReselect++
                 HomeNavTab.STORE -> storeReselect++
+                HomeNavTab.INSPECT -> inspectReselect++
                 HomeNavTab.SETTINGS -> settingsReselect++
             }
         } else {
@@ -173,18 +187,37 @@ internal fun HomeShellScreen(
         val currentOnOpenDetail by rememberUpdatedState(onOpenDetail)
         val currentOnOpenStoreSettings by rememberUpdatedState(onOpenStoreSettings)
         val currentOnOpenLicenses by rememberUpdatedState(onOpenLicenses)
+        val currentOnOpenAppDetail by rememberUpdatedState(onOpenAppDetail)
+        val currentOnOpenSnapshotDiff by rememberUpdatedState(onOpenSnapshotDiff)
         val currentOnOpenTokenSettings by rememberUpdatedState(onOpenTokenSettings)
         val currentOnOpenImport by rememberUpdatedState(onOpenImport)
+
+        val currentMotionEnabled by rememberUpdatedState(rememberMotionEnabled())
 
         // 使用 movableContentOf 跨越 600dp 断点与宽屏玻璃切换分支，保持当前 Tab 组合树与内部状态不被销毁重建
         val movableTabContent = remember {
             movableContentOf<Modifier, Dp, Boolean> { mod, bottomPadding, topRoute ->
-                // 直接按当前页签挂载（保留 rememberSaveableStateHolder 滚动与状态恢复）：
-                // 避免 AnimatedContent 交叉淡入期间两整页同时录制到 captureGlassBackdrop 离屏玻璃层，
-                // 消除底栏胶囊滑移首帧掉帧；底栏自身指示胶囊已提供流畅切换反馈。
-                Box(modifier = mod) {
-                    stateHolder.SaveableStateProvider(key = selectedTab) {
-                        when (selectedTab) {
+                // 必须在 captureGlassBackdrop 内部铺底实色 background，且不做整页 scaleIn 缩边：
+                // 避免淡出/淡入交界帧把离屏玻璃层录成透明空洞，彻底消除底栏液态玻璃附近闪烁。
+                Box(modifier = mod.background(MiuixTheme.colorScheme.background)) {
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        transitionSpec = {
+                            if (currentMotionEnabled) {
+                                (fadeIn(
+                                    tween(Motion.MICRO, delayMillis = Motion.PRESS / 2, easing = Motion.Decelerate),
+                                ) togetherWith fadeOut(
+                                    tween(Motion.PRESS, easing = Motion.Decelerate),
+                                )).using(null)
+                            } else {
+                                (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                            }
+                        },
+                        label = "homeNavTab",
+                        modifier = Modifier.fillMaxSize(),
+                    ) { tab ->
+                        stateHolder.SaveableStateProvider(key = tab) {
+                            when (tab) {
                             HomeNavTab.REPOS -> ListScreen(
                                 onAdd = currentOnOpenAdd,
                                 onOpenDetail = currentOnOpenDetail,
@@ -205,6 +238,12 @@ internal fun HomeShellScreen(
                                 reselectSignal = storeReselect,
                                 extraBottomPadding = bottomPadding,
                             )
+                            HomeNavTab.INSPECT -> InspectScreen(
+                                contentBottomPadding = bottomPadding,
+                                reselectSignal = inspectReselect,
+                                onOpenAppDetail = currentOnOpenAppDetail,
+                                onOpenSnapshotDiff = currentOnOpenSnapshotDiff,
+                            )
                             HomeNavTab.SETTINGS -> SettingsScreen(
                                 onBack = null,
                                 reselectSignal = settingsReselect,
@@ -212,6 +251,7 @@ internal fun HomeShellScreen(
                                 onOpenLicenses = currentOnOpenLicenses,
                                 extraBottomPadding = bottomPadding,
                             )
+                            }
                         }
                     }
                 }
@@ -351,13 +391,15 @@ private fun rememberNavDestinations(
 ): List<NavDestination> {
     val reposLabel = stringResource(R.string.nav_tab_repos)
     val storeLabel = stringResource(R.string.nav_tab_store)
+    val inspectLabel = stringResource(R.string.nav_inspect)
     val settingsLabel = stringResource(R.string.settings_title)
-    return remember(showStoreTab, storeBadgeCount, reposLabel, storeLabel, settingsLabel) {
+    return remember(showStoreTab, storeBadgeCount, reposLabel, storeLabel, inspectLabel, settingsLabel) {
         buildList {
             add(NavDestination(HomeNavTab.REPOS, reposLabel, R.drawable.ic_book_open, R.drawable.ic_book_open_fill))
             if (showStoreTab) {
                 add(NavDestination(HomeNavTab.STORE, storeLabel, R.drawable.ic_store, R.drawable.ic_store_fill, storeBadgeCount))
             }
+            add(NavDestination(HomeNavTab.INSPECT, inspectLabel, R.drawable.ic_inspect, R.drawable.ic_inspect_fill))
             add(NavDestination(HomeNavTab.SETTINGS, settingsLabel, R.drawable.ic_settings, R.drawable.ic_settings_fill))
         }
     }

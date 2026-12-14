@@ -82,7 +82,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 private const val REPO_URL = "https://github.com/JeffioZ/CandyTick"
 
 /** 「数据」分组在 LazyColumn 的条目序号（appearance/sources/sync/appupdate 之后的第 5 项）；增删分组时同步 */
-private const val DATA_GROUP_INDEX = 4
+private const val DATA_GROUP_INDEX = 5
 
 @Composable
 fun SettingsScreen(
@@ -126,6 +126,65 @@ fun SettingsScreen(
     val clipboard = remember(context) { context.getSystemService(ClipboardManager::class.java) }
     var showTokenDialog by rememberSaveable { mutableStateOf(false) }
     var tokenVisible by rememberSaveable { mutableStateOf(false) }
+    var showCloudRulesSheet by rememberSaveable { mutableStateOf(false) }
+    var showSnapshotBackupSheet by rememberSaveable { mutableStateOf(false) }
+    var showReloadAppsConfirm by rememberSaveable { mutableStateOf(false) }
+    val inspectPrefs by app.container.inspectPrefsStore.state.collectAsStateWithLifecycle()
+
+    fun applyApkAnalyticsAlias(enabled: Boolean) {
+        runCatching {
+            val cn = android.content.ComponentName(context.packageName, "${context.packageName}.ApkAnalyticsAlias")
+            val newState = if (enabled) {
+                android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            } else {
+                android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            }
+            context.packageManager.setComponentEnabledSetting(
+                cn,
+                newState,
+                android.content.pm.PackageManager.DONT_KILL_APP,
+            )
+        }
+    }
+
+    val snapExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        app.container.appScope.launch {
+            runCatching {
+                val payload = app.container.snapshotDatabase.exportBackupJson()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(payload.toByteArray(Charsets.UTF_8))
+                    } ?: error("Cannot open output stream")
+                }
+            }.onSuccess {
+                Feedback.show(resources.getString(R.string.settings_snap_backup_export_ok))
+            }.onFailure {
+                Feedback.show(resources.getString(R.string.settings_snap_backup_export_fail), isError = true)
+            }
+        }
+    }
+    val snapImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        app.container.appScope.launch {
+            val result = runCatching {
+                val raw = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        ?: error("Cannot open input stream")
+                }
+                app.container.snapshotDatabase.importBackupJson(raw).getOrThrow()
+            }
+            result.onSuccess { count ->
+                Feedback.show(resources.getString(R.string.settings_snap_backup_import_ok, count))
+            }.onFailure {
+                Feedback.show(resources.getString(R.string.settings_snap_backup_import_fail), isError = true)
+            }
+        }
+    }
 
     // 权限状态与崩溃日志：首帧不在主线程跑同步 Binder IPC / 磁盘查询，统一放 IO 异步刷新，
     // 并在从系统设置返回（后续 ON_RESUME）时同步更新。
@@ -191,9 +250,25 @@ fun SettingsScreen(
     var showResetDefaultsSheet by rememberSaveable { mutableStateOf(false) }
     var showTranslationSheet by rememberSaveable { mutableStateOf(false) }
     var showHelpFaqSheet by rememberSaveable { mutableStateOf(false) }
-    val customizedSettingsCount = remember(state.settings) { state.settings.customizedPreferenceCount() }
-    val hasCustomizedSettings = remember(state.settings, customizedSettingsCount) {
-        customizedSettingsCount > 0 || state.settings != state.settings.restoredToDefaults()
+    val customizedSettingsCount = remember(state.settings, inspectPrefs) {
+        val inspectDiffCount = buildList {
+            val def = io.candy.tick.inspect.InspectPrefs()
+            if (inspectPrefs.rulesRepoKey != def.rulesRepoKey) add(1)
+            if (inspectPrefs.rulesAutoUpdate != def.rulesAutoUpdate) add(1)
+            if (inspectPrefs.apkAnalyticsEnabled != def.apkAnalyticsEnabled) add(1)
+            if (inspectPrefs.snapshotKeepKey != def.snapshotKeepKey) add(1)
+            if (inspectPrefs.snapshotAutoRemoveThreshold != def.snapshotAutoRemoveThreshold) add(1)
+            if (inspectPrefs.isAppearanceCustomized) add(1)
+            if (inspectPrefs.isFilterCustomized) add(1)
+            if (inspectPrefs.isSortCustomized) add(1)
+            if (inspectPrefs.isSnapshotOptionsCustomized) add(1)
+        }.size
+        state.settings.customizedPreferenceCount() + inspectDiffCount
+    }
+    val hasCustomizedSettings = remember(state.settings, inspectPrefs, customizedSettingsCount) {
+        customizedSettingsCount > 0 ||
+            state.settings != state.settings.restoredToDefaults() ||
+            inspectPrefs != io.candy.tick.inspect.InspectPrefs()
     }
     val hasTranslationKey by app.container.translator.isConfigured.collectAsStateWithLifecycle()
     // 空态「导入已有订阅」直达：等页面滑入转场落稳（miuix-nav 仅在落定栈顶时进入 RESUMED）再拉起浮层
@@ -368,20 +443,24 @@ fun SettingsScreen(
                     isContentScrolled = isListScrolled,
                 )
             } else if (glassEnabled && topBackdrop != null) {
-                val scrollLabel = stringResource(R.string.scroll_to_top)
                 GlassTopAppBar(
-                    title = stringResource(R.string.settings_title),
+                    title = "",
                     isContentScrolled = isListScrolled,
                     expandable = false,
                     progressiveBlur = true,
                     backdrop = topBackdrop,
                     bandBrush = GlassTopAppBarDefaults.bandBrush(MiuixTheme.colorScheme.background),
-                    contentModifier = Modifier.clickable(
-                        interactionSource = null,
-                        indication = null,
-                        onClickLabel = scrollLabel,
-                        onClick = scrollToTopAction,
-                    ),
+                    navigationIcon = {
+                        androidx.compose.foundation.layout.Row(
+                            modifier = Modifier.padding(start = 4.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        ) {
+                            ScrollToTopTitle(
+                                text = stringResource(R.string.settings_title),
+                                onClick = scrollToTopAction,
+                            )
+                        }
+                    },
                 )
             } else {
                 SmallTopAppBar(
@@ -566,6 +645,30 @@ fun SettingsScreen(
                     onClick = onOpenStoreSettings,
                 )
                 RowDivider()
+                val rulesRevision by app.container.rulesDatabase.revision.collectAsStateWithLifecycle()
+                val rulesSyncing by app.container.rulesUpdater.syncing.collectAsStateWithLifecycle()
+                val rulesStatus by androidx.compose.runtime.produceState(
+                    initialValue = io.candy.tick.inspect.RulesStatus(0, 0, "", false),
+                    key1 = showCloudRulesSheet,
+                    key2 = inspectPrefs.rulesRepoKey,
+                    key3 = rulesRevision,
+                ) {
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        app.container.rulesDatabase.status()
+                    }
+                }
+                SettingRow(
+                    title = stringResource(R.string.settings_cloud_rules_title),
+                    summary = stringResource(R.string.settings_cloud_rules_entry_summary),
+                    value = when {
+                        rulesSyncing -> stringResource(R.string.settings_cloud_rules_syncing_short)
+                        rulesStatus.hasLocalDb -> "${inspectPrefs.rulesRepo.displayName} · v${rulesStatus.dataVersion}"
+                        else -> stringResource(R.string.settings_cloud_rules_not_downloaded)
+                    },
+                    icon = ImageVector.vectorResource(R.drawable.ic_inspect),
+                    onClick = { showCloudRulesSheet = true },
+                )
+                RowDivider()
                 val rateLimit = state.rateLimit
                 val tokenSummary = when {
                     state.tokenRejected -> stringResource(R.string.token_quota_rejected_short)
@@ -613,6 +716,57 @@ fun SettingsScreen(
                     value = transValue,
                     icon = ImageVector.vectorResource(R.drawable.ic_translate),
                     onClick = { showTranslationSheet = true },
+                )
+            }
+            }
+
+            // ── 应用分析与快照 ──
+            item(key = "inspect") {
+            SettingsGroup(title = stringResource(R.string.settings_inspect_group)) {
+                SwitchRow(
+                    title = stringResource(R.string.settings_apk_analytics_title),
+                    summary = stringResource(R.string.settings_apk_analytics_summary),
+                    checked = inspectPrefs.apkAnalyticsEnabled,
+                    icon = ImageVector.vectorResource(R.drawable.ic_package),
+                    onChange = { enabled ->
+                        app.container.inspectPrefsStore.update { it.copy(apkAnalyticsEnabled = enabled) }
+                        applyApkAnalyticsAlias(enabled)
+                    },
+                )
+                RowDivider()
+                val keepModes = listOf(
+                    io.candy.tick.inspect.SnapshotKeepMode.ASK,
+                    io.candy.tick.inspect.SnapshotKeepMode.KEEP,
+                    io.candy.tick.inspect.SnapshotKeepMode.DISCARD,
+                )
+                val keepItems = listOf(
+                    DropdownItem(text = stringResource(R.string.settings_snap_keep_ask)),
+                    DropdownItem(text = stringResource(R.string.settings_snap_keep_keep)),
+                    DropdownItem(text = stringResource(R.string.settings_snap_keep_discard)),
+                )
+                CandyDropdownRow(
+                    title = stringResource(R.string.settings_snap_keep_title),
+                    items = keepItems,
+                    selectedIndex = keepModes.indexOf(inspectPrefs.snapshotKeepMode).coerceAtLeast(0),
+                    onSelectedIndexChange = { idx ->
+                        val picked = keepModes.getOrNull(idx) ?: return@CandyDropdownRow
+                        app.container.inspectPrefsStore.update { it.copy(snapshotKeepKey = picked.key) }
+                    },
+                    icon = ImageVector.vectorResource(R.drawable.ic_save),
+                )
+                RowDivider()
+                SettingRow(
+                    title = stringResource(R.string.settings_snap_backup_title),
+                    summary = stringResource(R.string.settings_snap_backup_summary),
+                    icon = ImageVector.vectorResource(R.drawable.ic_import),
+                    onClick = { showSnapshotBackupSheet = true },
+                )
+                RowDivider()
+                SettingRow(
+                    title = stringResource(R.string.settings_reload_apps_title),
+                    summary = stringResource(R.string.settings_reload_apps_summary),
+                    icon = ImageVector.vectorResource(R.drawable.ic_refresh),
+                    onClick = { showReloadAppsConfirm = true },
                 )
             }
             }
@@ -1083,12 +1237,16 @@ fun SettingsScreen(
     fun commitResetDefaults() {
         app.container.appScope.launch {
             val snapshot = vm.restoreDefaultSettings() ?: return@launch
+            val prevInspectPrefs = app.container.inspectPrefsStore.resetToDefaults()
+            applyApkAnalyticsAlias(io.candy.tick.inspect.InspectPrefs().apkAnalyticsEnabled)
             val localized = app.forAppLanguage(snapshot.restoredSettings.language)
             Feedback.show(
                 text = localized.getString(R.string.settings_reset_done),
                 actionLabel = localized.getString(R.string.undo),
                 onAction = {
                     app.container.appScope.launch {
+                        app.container.inspectPrefsStore.restore(prevInspectPrefs)
+                        applyApkAnalyticsAlias(prevInspectPrefs.apkAnalyticsEnabled)
                         io.candy.tick.util.AppIconManager.schedule(snapshot.previousSettings.appIconMode)
                         app.container.repoRepository.undoRestoreDefaultSettings(snapshot)
                     }
@@ -1124,6 +1282,84 @@ fun SettingsScreen(
         show = showHelpFaqSheet,
         onDismiss = { showHelpFaqSheet = false },
     )
+    io.candy.tick.ui.inspect.CloudRulesSheet(
+        show = showCloudRulesSheet,
+        rulesDatabase = app.container.rulesDatabase,
+        rulesUpdater = app.container.rulesUpdater,
+        currentRepo = inspectPrefs.rulesRepo,
+        autoUpdate = inspectPrefs.rulesAutoUpdate,
+        onAutoUpdateChange = { enabled ->
+            app.container.inspectPrefsStore.update { it.copy(rulesAutoUpdate = enabled) }
+        },
+        onRepoSelected = { repo ->
+            app.container.inspectPrefsStore.update { it.copy(rulesRepoKey = repo.key) }
+        },
+        onDismiss = { showCloudRulesSheet = false },
+    )
+    io.candy.tick.ui.common.CandyConfirmDialog(
+        show = showReloadAppsConfirm,
+        title = stringResource(R.string.settings_reload_apps_confirm_title),
+        summary = stringResource(R.string.settings_reload_apps_confirm_summary),
+        onDismissRequest = { showReloadAppsConfirm = false },
+    ) {
+        androidx.compose.foundation.layout.Column(
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+        ) {
+            io.candy.tick.ui.common.PrimaryButton(
+                text = stringResource(R.string.settings_reload_apps_confirm_action),
+                onClick = {
+                    showReloadAppsConfirm = false
+                    scope.launch {
+                        app.container.inspectReloadSignal.value = app.container.inspectReloadSignal.value + 1
+                        app.container.installedAppCache.refresh(includeSystemApps = true)
+                        Feedback.show(resources.getString(R.string.settings_reload_apps_done))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            io.candy.tick.ui.common.SecondaryButton(
+                text = stringResource(R.string.action_cancel),
+                onClick = { showReloadAppsConfirm = false },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+    io.candy.tick.ui.common.CandyDialog(
+        show = showSnapshotBackupSheet,
+        title = stringResource(R.string.settings_snap_backup_title),
+        summary = stringResource(R.string.settings_snap_backup_summary),
+        onDismissRequest = { showSnapshotBackupSheet = false },
+    ) {
+        androidx.compose.foundation.layout.Column(
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+        ) {
+            io.candy.tick.ui.common.PrimaryButton(
+                text = stringResource(R.string.settings_snap_backup_export),
+                onClick = {
+                    showSnapshotBackupSheet = false
+                    val stamp = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
+                    runCatching {
+                        snapExportLauncher.launch("candytick-snapshots-$stamp.json")
+                    }.onFailure {
+                        Feedback.show(resources.getString(R.string.file_picker_unavailable), isError = true)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            io.candy.tick.ui.common.SecondaryButton(
+                text = stringResource(R.string.settings_snap_backup_import),
+                onClick = {
+                    showSnapshotBackupSheet = false
+                    runCatching {
+                        snapImportLauncher.launch(arrayOf("application/json", "*/*"))
+                    }.onFailure {
+                        Feedback.show(resources.getString(R.string.file_picker_unavailable), isError = true)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
 }
 
 @Composable
