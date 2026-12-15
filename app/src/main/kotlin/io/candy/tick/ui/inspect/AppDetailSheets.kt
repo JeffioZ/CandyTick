@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -732,6 +733,7 @@ internal fun LibDetailSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val rulesRevision by rulesUpdater.rulesDatabase.revision.collectAsStateWithLifecycle()
     val isRulesSyncing by rulesUpdater.syncing.collectAsStateWithLifecycle()
@@ -1085,9 +1087,9 @@ internal fun LibDetailSheet(
                                 scope.launch {
                                     val res = rulesUpdater.downloadLatest(repo)
                                     res.onSuccess { (ver, count) ->
-                                        Feedback.show(context.getString(R.string.inspect_rules_updated_toast, ver, count))
+                                        Feedback.show(resources.getString(R.string.inspect_rules_updated_toast, ver, count))
                                     }.onFailure { err ->
-                                        Feedback.show(err.message ?: context.getString(R.string.inspect_lib_cloud_error_desc))
+                                        Feedback.show(err.message ?: resources.getString(R.string.inspect_lib_cloud_error_desc))
                                     }
                                 }
                             },

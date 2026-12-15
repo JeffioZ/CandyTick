@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
@@ -144,6 +145,7 @@ internal fun InspectScreen(
     onOpenSnapshotDiff: (timestamp: Long, packageName: String) -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val container = (context.applicationContext as CandyTickApp).container
     val vm: InspectViewModel = viewModel(factory = InspectViewModel.factory(container))
 
@@ -232,17 +234,17 @@ internal fun InspectScreen(
         when {
             snapState.snapshots.isEmpty() -> {
                 vm.captureAndSaveSnapshot(keepPrevious = true) { count ->
-                    Feedback.show(context.getString(R.string.inspect_snap_saved_toast, count))
+                    Feedback.show(resources.getString(R.string.inspect_snap_saved_toast, count))
                 }
             }
             prefs.snapshotKeepMode == SnapshotKeepMode.KEEP -> {
                 vm.captureAndSaveSnapshot(keepPrevious = true) { count ->
-                    Feedback.show(context.getString(R.string.inspect_snap_saved_toast, count))
+                    Feedback.show(resources.getString(R.string.inspect_snap_saved_toast, count))
                 }
             }
             prefs.snapshotKeepMode == SnapshotKeepMode.DISCARD -> {
                 vm.captureAndSaveSnapshot(keepPrevious = false) { count ->
-                    Feedback.show(context.getString(R.string.inspect_snap_saved_toast, count))
+                    Feedback.show(resources.getString(R.string.inspect_snap_saved_toast, count))
                 }
             }
             else -> showSnapSaveAskSheet = true
@@ -613,12 +615,12 @@ internal fun InspectScreen(
         show = showSnapSaveAskSheet,
         onKeepPrevious = {
             vm.captureAndSaveSnapshot(keepPrevious = true) { count ->
-                Feedback.show(context.getString(R.string.inspect_snap_saved_toast, count))
+                Feedback.show(resources.getString(R.string.inspect_snap_saved_toast, count))
             }
         },
         onDiscardPrevious = {
             vm.captureAndSaveSnapshot(keepPrevious = false) { count ->
-                Feedback.show(context.getString(R.string.inspect_snap_saved_toast, count))
+                Feedback.show(resources.getString(R.string.inspect_snap_saved_toast, count))
             }
         },
         onDismiss = { showSnapSaveAskSheet = false },

@@ -74,6 +74,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
@@ -154,6 +155,7 @@ internal fun AppDetailScreen(
     onOpenAppDetail: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val container = (context.applicationContext as CandyTickApp).container
     val prefs by container.inspectPrefsStore.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -738,7 +740,7 @@ internal fun AppDetailScreen(
                                             clipboard?.setPrimaryClip(
                                                 ClipData.newPlainText(item.name, "${item.name}=${item.value}"),
                                             )
-                                            Feedback.show(context.getString(R.string.inspect_copied_toast))
+                                            Feedback.show(resources.getString(R.string.inspect_copied_toast))
                                         },
                                     )
                                 }
@@ -785,7 +787,7 @@ internal fun AppDetailScreen(
                         onLaunchClick = {
                             val entries = data.launchActivities
                             when {
-                                entries.isEmpty() -> Feedback.show(context.getString(R.string.inspect_no_launch_entry))
+                                entries.isEmpty() -> Feedback.show(resources.getString(R.string.inspect_no_launch_entry))
                                 entries.size == 1 -> launchSpecificActivity(context, entries.first())
                                 else -> showLaunchAlternatives = true
                             }

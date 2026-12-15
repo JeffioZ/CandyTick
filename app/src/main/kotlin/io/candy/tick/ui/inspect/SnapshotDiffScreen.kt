@@ -116,7 +116,8 @@ internal fun SnapshotDiffScreen(
     var activeLibDetail by remember { mutableStateOf<LibDetailTarget?>(null) }
     var collapsedSections by remember(snapshotTimestamp, packageName) { mutableStateOf(emptySet<String>()) }
 
-    LaunchedEffect(snapshotTimestamp, packageName, rulesRevision, prefs.snapshotUseIecUnit) {
+    val contentChangedLabel = stringResource(R.string.inspect_snap_content_changed)
+    LaunchedEffect(snapshotTimestamp, packageName, rulesRevision, prefs.snapshotUseIecUnit, contentChangedLabel) {
         if (diff == null) loading = true
         val baselineItems = container.snapshotDatabase.loadSnapshotItems(snapshotTimestamp)
         val baselineForPkg = baselineItems.firstOrNull { it.packageName == packageName }
@@ -124,7 +125,6 @@ internal fun SnapshotDiffScreen(
             packageName = packageName,
             baseline = baselineForPkg,
         )
-        val contentChangedLabel = context.getString(R.string.inspect_snap_content_changed)
         diff = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             SnapshotDiffer.computeDiffs(
                 baseline = listOfNotNull(baselineForPkg),

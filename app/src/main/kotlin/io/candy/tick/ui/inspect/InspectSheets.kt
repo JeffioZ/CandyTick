@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -796,7 +797,7 @@ internal fun CloudRulesSheet(
     onRepoSelected: (RulesRepo) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val rulesRevision by rulesDatabase.revision.collectAsStateWithLifecycle()
     val isSyncing by rulesUpdater.syncing.collectAsStateWithLifecycle()
@@ -835,7 +836,7 @@ internal fun CloudRulesSheet(
             status = local.copy(latestRemoteVersion = manifest.dataVersion)
         }.onFailure { err ->
             remoteManifest = null
-            errorMsg = err.message ?: context.getString(R.string.settings_cloud_rules_check_fail)
+            errorMsg = err.message ?: resources.getString(R.string.settings_cloud_rules_check_fail)
         }
     }
 
@@ -1025,10 +1026,10 @@ internal fun CloudRulesSheet(
                                         rulesDatabase.status(latestRemoteVersion = m.dataVersion)
                                     }
                                     Feedback.show(
-                                        context.getString(R.string.inspect_rules_updated_toast, status.dataVersion, count),
+                                        resources.getString(R.string.inspect_rules_updated_toast, status.dataVersion, count),
                                     )
                                 }.onFailure { err ->
-                                    errorMsg = err.message ?: context.getString(R.string.settings_cloud_rules_download_fail)
+                                    errorMsg = err.message ?: resources.getString(R.string.settings_cloud_rules_download_fail)
                                 }
                             }
                         },
