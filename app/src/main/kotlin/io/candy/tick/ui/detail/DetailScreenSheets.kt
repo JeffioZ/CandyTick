@@ -171,7 +171,9 @@ internal fun TranslateTopBarButton(
             imageVector = ImageVector.vectorResource(R.drawable.ic_translate),
             contentDescription = null,
             tint = translateTint,
-            modifier = Modifier.graphicsLayer { alpha = pulseAlpha.value },
+            modifier = Modifier
+                .size(24.dp)
+                .graphicsLayer { alpha = pulseAlpha.value },
         )
     }
 }

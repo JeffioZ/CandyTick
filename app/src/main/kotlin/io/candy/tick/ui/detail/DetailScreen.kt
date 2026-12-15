@@ -831,6 +831,7 @@ fun DetailScreen(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_add),
                             contentDescription = null,
                             tint = scheme.primaryVariant,
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }
@@ -856,6 +857,7 @@ fun DetailScreen(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_more),
                             contentDescription = null,
                             tint = scheme.onBackground,
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }
@@ -875,7 +877,12 @@ fun DetailScreen(
                         GlassTopAppBarDefaults.bandBrush(scheme.background)
                     },
                     navigationIcon = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(end = GlassTopAppBarDefaults.HorizontalPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             TopBarIconButton(
                                 onClick = { if (showAppPicker) showAppPicker = false else onBack() },
                                 contentDescription = stringResource(R.string.back),
@@ -884,25 +891,27 @@ fun DetailScreen(
                                     imageVector = ImageVector.vectorResource(R.drawable.ic_back),
                                     contentDescription = null,
                                     tint = scheme.onBackground,
+                                    modifier = Modifier.size(24.dp),
                                 )
                             }
                             Spacer(Modifier.width(8.dp))
                             ScrollToTopTitle(
                                 text = titleText,
                                 actionLabel = titleActionLabelRes,
+                                alignment = Alignment.CenterStart,
                                 onClick = { if (showTopTitle) titleClickAction() },
                                 modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp)
                                     .graphicsLayer { alpha = topTitleProgress }
                                     .then(if (!showTopTitle) Modifier.clearAndSetSemantics { } else Modifier),
                             )
-                        }
-                    },
-                    actions = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            endActionsContent()
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                endActionsContent()
+                            }
                         }
                     },
                 )
@@ -922,6 +931,7 @@ fun DetailScreen(
                                     imageVector = ImageVector.vectorResource(R.drawable.ic_back),
                                     contentDescription = null,
                                     tint = scheme.onBackground,
+                                    modifier = Modifier.size(24.dp),
                                 )
                             }
                             Spacer(Modifier.width(8.dp))

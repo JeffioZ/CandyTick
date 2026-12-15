@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -185,7 +186,12 @@ internal fun SecondaryScrollToTopBar(
             backdrop = backdrop,
             bandBrush = topBandBrush,
             navigationIcon = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = GlassTopAppBarDefaults.HorizontalPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     TopBarIconButton(
                         onClick = onBack,
                         contentDescription = stringResource(R.string.back),
@@ -194,22 +200,25 @@ internal fun SecondaryScrollToTopBar(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_back),
                             contentDescription = null,
                             tint = MiuixTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                     Spacer(Modifier.width(8.dp))
                     ScrollToTopTitle(
                         text = title,
                         onClick = onTitleClick,
+                        alignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = if (endActions != null) 8.dp else 0.dp),
                     )
-                }
-            },
-            actions = {
-                if (endActions != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-                    ) {
-                        endActions()
+                    if (endActions != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                        ) {
+                            endActions()
+                        }
                     }
                 }
             },
@@ -242,6 +251,7 @@ internal fun SecondaryScrollToTopBar(
                             imageVector = ImageVector.vectorResource(R.drawable.ic_back),
                             contentDescription = null,
                             tint = MiuixTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                     Spacer(Modifier.width(8.dp))

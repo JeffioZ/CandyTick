@@ -41,13 +41,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +70,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.LocalContentColor
@@ -466,8 +471,8 @@ fun DangerButton(
 /**
  * 顶栏图标操作钮：
  * - 开启液态玻璃时使用 Miuix 原生 [GlassIconButton]，位于 [top.yukonga.miuix.kmp.glass.GlassTopAppBar] 内自动继承
- *   顶栏 Backdrop 与滚动浮起玻璃材质；
- * - 关闭或 API < 33 时自动回退为原有 [PressIconButton]（实底 40dp 圆形钮）。
+ *   顶栏 Backdrop 与滚动浮起玻璃材质；传入自定义 [containerColor] 时透传为玻璃填充色，禁用态屏蔽按压反馈；
+ * - 关闭或 API < 33 时自动回退为 [PressIconButton]（40dp 圆形槽位：默认透明无底、按压显圆，高亮态显自定义圆底）。
  */
 @Composable
 fun TopBarIconButton(
@@ -479,18 +484,55 @@ fun TopBarIconButton(
     content: @Composable () -> Unit,
 ) {
     if (LocalGlassEffectEnabled.current) {
-        val a11yModifier = modifier
-            .semantics {
-                if (!contentDescription.isNullOrEmpty()) this.contentDescription = contentDescription
-                if (!enabled) disabled()
-            }
-            .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.38f })
-        GlassIconButton(
-            onClick = { if (enabled) onClick() },
-            surfaceAlpha = 1f,
-            modifier = a11yModifier,
-            content = content,
+        val motion = rememberMotionEnabled()
+        val targetFill = if (containerColor != Color.Unspecified) {
+            containerColor
+        } else {
+            GlassTopAppBarDefaults.buttonFill()
+        }
+        val animatedFill by animateColorAsState(
+            targetValue = targetFill,
+            animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else snap(),
+            label = "topBarGlassFill",
         )
+        val outerModifier = modifier
+            .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
+            .then(
+                if (enabled) {
+                    Modifier
+                } else {
+                    Modifier
+                        .semantics(mergeDescendants = true) {
+                            if (!contentDescription.isNullOrEmpty()) this.contentDescription = contentDescription
+                            role = Role.Button
+                            disabled()
+                        }
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    event.changes.forEach { it.consume() }
+                                }
+                            }
+                        }
+                },
+            )
+        val innerModifier = if (enabled) {
+            Modifier.semantics {
+                if (!contentDescription.isNullOrEmpty()) this.contentDescription = contentDescription
+            }
+        } else {
+            Modifier.clearAndSetSemantics { }
+        }
+        Box(modifier = outerModifier) {
+            GlassIconButton(
+                onClick = { if (enabled) onClick() },
+                surfaceAlpha = 1f,
+                fill = animatedFill,
+                modifier = innerModifier,
+                content = content,
+            )
+        }
     } else {
         PressIconButton(
             onClick = onClick,
@@ -506,8 +548,8 @@ fun TopBarIconButton(
 
 /**
  * 图标按钮统一封装：优先委托 Miuix 原生 [IconButton]（零自绘描边 + 原生 MiuixIndication）：
- * - `outlined = true`（顶栏圆形操作按钮）：采用 Miuix 推荐的 40dp 圆形实底（默认 `surfaceContainer`，
- *   高亮态可传 `primaryContainer`）+ 外围 4dp 留白，保持 48dp 布局槽位与相邻按钮 8dp 视觉呼吸间距；
+ * - `outlined = true`（顶栏圆形操作按钮）：采用 40dp 圆形槽位 + 外围 4dp 留白（保持 48dp 布局槽位与相邻按钮 8dp
+ *   视觉呼吸间距）；默认透明无底、按压显圆，高亮态传 `primaryContainer` 显 40dp 圆形底色；
  * - `outlined = false`（卡片/输入框内轻量图标）：48dp 透明热区；
  * - 仅在需要长按回调时退回标准 `combinedClickable` 兼容长按语义。
  */
@@ -529,7 +571,7 @@ fun PressIconButton(
     val canClick = enabled && !busy
     val scheme = MiuixTheme.colorScheme
     val bgColor = when {
-        outlined -> if (containerColor == Color.Unspecified) scheme.surfaceContainer else containerColor
+        outlined -> if (containerColor == Color.Unspecified) Color.Transparent else containerColor
         containerColor == Color.Unspecified || containerColor == scheme.surfaceContainer -> Color.Transparent
         else -> containerColor
     }

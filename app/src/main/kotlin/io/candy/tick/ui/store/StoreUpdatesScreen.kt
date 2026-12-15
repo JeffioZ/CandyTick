@@ -475,7 +475,7 @@ fun StoreUpdatesScreen(
                     },
                     contentAlignment = Alignment.Center,
                     label = "storeTopAction",
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(if (glassEnabled) GlassTopAppBarDefaults.ButtonSize else 48.dp),
                 ) { action ->
                     when (action) {
                         "search" -> TopBarIconButton(
@@ -504,6 +504,7 @@ fun StoreUpdatesScreen(
                                 imageVector = ImageVector.vectorResource(R.drawable.ic_more),
                                 contentDescription = null,
                                 tint = scheme.onBackground,
+                                modifier = Modifier.size(24.dp),
                             )
                         }
                         else -> Unit
