@@ -1,6 +1,7 @@
 package io.candy.tick.ui.theme
 
 import android.app.Activity
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -205,21 +206,30 @@ fun CandyTickTheme(
     }
 }
 
-/** edge-to-edge：窗口不内缩 + 按主题档同步窗口底色/系统栏图标明暗 */
+/** edge-to-edge：按主题档差值同步窗口底色与系统栏图标明暗（避免首帧与 onCreate 重复触发 DecorView 重绘） */
 @Composable
 private fun SystemBars(dark: Boolean, windowBackground: Color) {
     val view = LocalView.current
     DisposableEffect(view, dark, windowBackground) {
         val window = (view.context as? Activity)?.window
         if (window != null) {
-            WindowCompat.setDecorFitsSystemWindows(window, false)
+            val bgArgb = windowBackground.toArgb()
             // 同步窗口底色：主题切换时消除 Compose 深色内容叠在浅色窗口底上的闪白
-            window.decorView.setBackgroundColor(windowBackground.toArgb())
+            if ((window.decorView.background as? ColorDrawable)?.color != bgArgb) {
+                window.decorView.setBackgroundColor(bgArgb)
+            }
             // 29+：关掉系统给三键导航栏强加的灰色对比纱罩
-            window.isNavigationBarContrastEnforced = false
+            if (window.isNavigationBarContrastEnforced) {
+                window.isNavigationBarContrastEnforced = false
+            }
             val controller = WindowCompat.getInsetsController(window, view)
-            controller.isAppearanceLightStatusBars = !dark
-            controller.isAppearanceLightNavigationBars = !dark
+            val lightBars = !dark
+            if (controller.isAppearanceLightStatusBars != lightBars) {
+                controller.isAppearanceLightStatusBars = lightBars
+            }
+            if (controller.isAppearanceLightNavigationBars != lightBars) {
+                controller.isAppearanceLightNavigationBars = lightBars
+            }
         }
         onDispose {}
     }

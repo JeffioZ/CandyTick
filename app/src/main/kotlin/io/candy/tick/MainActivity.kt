@@ -1,9 +1,14 @@
 package io.candy.tick
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.res.Resources
 import android.os.Bundle
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -49,10 +54,21 @@ private const val SAVED_NOTIFICATION_TARGET = "pending_notification_target"
 class MainActivity : ComponentActivity() {
 
     private var pendingNavTarget by mutableStateOf<AppRoute?>(null)
+    private var dismissSplashExit: (() -> Unit)? = null
 
     override fun onResume() {
         super.onResume()
         (application as CandyTickApp).container.existingStoreDownloads()?.onResume()
+    }
+
+    override fun onStop() {
+        dismissSplashExit?.invoke()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        dismissSplashExit?.invoke()
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -95,44 +111,64 @@ class MainActivity : ComponentActivity() {
         val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
         // 开屏退场动效（对齐 DESIGN.md §6.2）：
-        // - 真冷启动：200ms 整屏同步平滑淡出 + 图标 1.0→1.04 微呼吸缩放，底色与 L0 同值无缝衔接；
-        // - 后台被杀重建（savedInstanceState != null）或系统「动画时长缩放=0」：直接 provider.remove()，零额外延迟；
-        // - 安全读取 iconView，兼容部分 OEM 通知/快捷方式空开屏场景避免异常。
-        val isRestoredLaunch = savedInstanceState != null
+        // - 真冷启动：延后 1 帧避开首帧 Compose + 液态玻璃 Shader 首次编译尖峰，200ms 同步淡出 + 图标 1.0→1.04 微缩放；
+        // - 温启动（进程存活）、后台被杀重建（savedInstanceState != null）或系统「动画时长缩放=0」：直接 provider.remove()，零额外延迟；
+        // - 安全读取 iconView，并在 onStop/onDestroy 兜底取消动画与移除视图，避免残留或闪烁。
+        val shouldAnimateSplashExit = savedInstanceState == null && !coldSplashShown
+        coldSplashShown = true
         splashScreen.setOnExitAnimationListener { provider ->
+            dismissSplashExit?.invoke()
             val motionEnabled = android.provider.Settings.Global.getFloat(
                 contentResolver,
                 android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
                 1f,
             ) != 0f
-            if (isRestoredLaunch || !motionEnabled) {
+            if (!shouldAnimateSplashExit || !motionEnabled) {
                 provider.remove()
                 return@setOnExitAnimationListener
             }
-            val duration = 200L
-            val interpolator = android.view.animation.DecelerateInterpolator()
             var removed = false
+            var animatorSet: AnimatorSet? = null
             fun removeOnce() {
                 if (!removed) {
                     removed = true
+                    dismissSplashExit = null
                     provider.remove()
                 }
             }
-            runCatching { provider.iconView }.getOrNull()?.animate()
-                ?.scaleX(1.04f)
-                ?.scaleY(1.04f)
-                ?.setDuration(duration)
-                ?.setInterpolator(interpolator)
-                ?.start()
-            provider.view.animate()
-                .alpha(0f)
-                .setDuration(duration)
-                .setInterpolator(interpolator)
-                .setListener(object : android.animation.AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: android.animation.Animator) = removeOnce()
-                    override fun onAnimationCancel(animation: android.animation.Animator) = removeOnce()
-                })
-                .start()
+            val startExit = Runnable {
+                if (removed || !provider.view.isAttachedToWindow || isFinishing || isDestroyed) {
+                    removeOnce()
+                    return@Runnable
+                }
+                val duration = 200L
+                val interpolator = android.view.animation.DecelerateInterpolator()
+                val animators = buildList<Animator>(3) {
+                    add(ObjectAnimator.ofFloat(provider.view, View.ALPHA, 1f, 0f))
+                    runCatching { provider.iconView }.getOrNull()?.let { iconView ->
+                        add(ObjectAnimator.ofFloat(iconView, View.SCALE_X, 1f, 1.04f))
+                        add(ObjectAnimator.ofFloat(iconView, View.SCALE_Y, 1f, 1.04f))
+                    }
+                }
+                animatorSet = AnimatorSet().apply {
+                    playTogether(animators)
+                    this.duration = duration
+                    this.interpolator = interpolator
+                    addListener(object : AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: Animator) = removeOnce()
+                        override fun onAnimationCancel(animation: Animator) = removeOnce()
+                    })
+                    start()
+                }
+            }
+            dismissSplashExit = {
+                provider.view.removeCallbacks(startExit)
+                val running = animatorSet
+                animatorSet = null
+                running?.cancel()
+                removeOnce()
+            }
+            provider.view.postOnAnimation(startExit)
         }
         // 仅真冷启动消费 extra：旋转/后台回收重建会带着原 intent 重走 onCreate，
         // 此时再消费会把用户已离开的通知目标页重新压回栈
@@ -271,5 +307,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private companion object {
+        var coldSplashShown = false
     }
 }
