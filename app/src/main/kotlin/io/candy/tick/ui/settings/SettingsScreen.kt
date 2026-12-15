@@ -110,7 +110,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-/** 无提醒条时「数据与存储」分组在 LazyColumn 中的条目序号（appearance/sources/sync 之后的第 4 项）。 */
+/** 无提醒条时「数据管理」分组在 LazyColumn 中的条目序号（appearance/sources/sync 之后的第 4 项）。 */
 private const val DATA_GROUP_BASE_INDEX = 3
 
 private data class AttentionItem(
@@ -750,7 +750,7 @@ fun SettingsScreen(
                 }
             }
 
-            // ── 3. 同步与下载（4 项全单行）──
+            // ── 3. 同步更新（4 项全单行）──
             item(key = "sync") {
                 SettingsGroup(title = stringResource(R.string.settings_sync_and_notify)) {
                     val freqEntries = SyncFrequency.entries
@@ -804,7 +804,7 @@ fun SettingsScreen(
                 }
             }
 
-            // ── 4. 数据与存储（4 项全单行）──
+            // ── 4. 数据管理（4 项全单行）──
             item(key = "data") {
                 SettingsGroup(title = stringResource(R.string.settings_backup_group)) {
                     SettingRow(
@@ -1217,7 +1217,7 @@ private fun appIconModeLabel(mode: AppIconMode): String = stringResource(
     },
 )
 
-/** 「版本与更新」行尾无底框圆点目标版本号：正式版主色，测试版琥珀警示色 */
+/** 「检查更新」行尾无底框圆点目标版本号：正式版主色，测试版琥珀警示色 */
 @Composable
 private fun VersionUpdateDotLabel(
     tag: String,

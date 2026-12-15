@@ -57,7 +57,7 @@
 ## 🔒 Privacy & Network
 
 - **Local storage & GitHub token:** CandyTick requires no account and stores your subscriptions locally on your phone. Anonymous GitHub API requests are limited to 60 per hour; adding a [GitHub token](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) in Settings typically raises that limit to 5,000 per hour. Tokens are encrypted locally and excluded from backups and exports.
-- **Installed app updates:** CandyTick reads your installed app list locally to match repositories and compare versions without collecting unrelated analytics. It sends the package names of checked apps to the online stores you enable, and some stores also receive details such as the installed version and phone model. For F-Droid and IzzyOnDroid, CandyTick downloads the catalog and compares versions on your phone. Packages are downloaded directly from the selected source without relay or hosting servers, left unmodified, and signature-verified locally before installation.
+- **Store updates:** CandyTick reads your installed app list locally to match repositories and compare versions without collecting unrelated analytics. It sends the package names of checked apps to the online stores you enable, and some stores also receive details such as the installed version and phone model. For F-Droid and IzzyOnDroid, CandyTick downloads the catalog and compares versions on your phone. Packages are downloaded directly from the selected source without relay or hosting servers, left unmodified, and signature-verified locally before installation.
 - **Page translation:** Off by default. Only after you configure your own OpenAI-compatible API key in Settings and turn translation on does CandyTick send text on the current page to your chosen endpoint. API keys are encrypted locally and excluded from backups and exports.
 
 ## 🚀 Get Started
@@ -66,7 +66,7 @@
 2. Tap the **+** button in the top bar on Home (or the add button on the empty screen), then paste a GitHub repository URL, enter a name (such as `JeffioZ/CandyTick`), search by keyword, or browse Discover.
 3. Check the repository in the preview and tap **Add repository**.
 
-Want updates for a specific app? Add its GitHub repository — CandyTick links apps with matching names and lets you know when a new version lands. To check updates across all your installed apps, switch to the **Stores** tab at the bottom (or enable it under **Settings → Installed app updates** if hidden).
+Want updates for a specific app? Add its GitHub repository — CandyTick links apps with matching names and lets you know when a new version lands. To check updates across all your installed apps, switch to the **Stores** tab at the bottom (or enable it under **Settings → Store updates** if hidden).
 
 ## 📚 More
 
@@ -84,7 +84,7 @@ In Windows PowerShell, run `.\gradlew.bat assembleDebug`. The APK is written to 
 
 ## 🤝 Credits
 
-CandyTick uses [Miuix](https://github.com/compose-miuix-ui/miuix) components and [Phosphor](https://phosphoricons.com) icons (full open-source license attributions are available in **Settings → Licenses**). [Obtainium](https://github.com/ImranR98/Obtainium) inspired how CandyTick compares versions and selects packages, and [Trove](https://github.com/BeiChen-CN/Trove) served as a reference for parts of the app store update protocols; all code is written independently in CandyTick.
+CandyTick uses [Miuix](https://github.com/compose-miuix-ui/miuix) components and [Phosphor](https://phosphoricons.com) icons (full open-source license attributions are available in **Settings → About CandyTick**). [Obtainium](https://github.com/ImranR98/Obtainium) inspired how CandyTick compares versions and selects packages, and [Trove](https://github.com/BeiChen-CN/Trove) served as a reference for parts of the app store update protocols; all code is written independently in CandyTick.
 
 ## 📄 License
 

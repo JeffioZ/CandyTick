@@ -27,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,14 +62,17 @@ import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 统一「版本与更新」底部浮层（全局宿主：挂 MainActivity 层，设置页未打开也能弹——
+ * 统一「检查更新」底部浮层（全局宿主：挂 MainActivity 层，设置页未打开也能弹——
  * SyncJobService 后台自动检查发现新版同样触发）。
  *
  * 弹出策略：
  * - 自动：state 变为可比正式版 NewVersion 且该 tag 未被用户关过，或冷启动检测到已下载未装的新版包。
- * - 手动：设置页点「版本与更新」或底部落款调用 [UpdateSheetController.openManual]，
+ * - 手动：设置页点「检查更新」调用 [UpdateSheetController.openManual]，
  *   无论当前是常态（浏览本机更新日志 + 检查更新）还是新版/下载/安装相均直接打开。
  */
+/** 进程级标记：CandyMarkdown 首次类加载与 AST 解析完成后置 true，避免热打开重复等待入场。 */
+private var updateMarkdownWarmedUp = false
+
 object UpdateSheetController {
     /** 手动打开请求计数（单调递增，避免布尔标志竞态） */
     var manualOpenNonce by mutableIntStateOf(0)
@@ -135,6 +139,7 @@ fun UpdateSheet(
     var manualChecking by remember { mutableStateOf(false) }
     var recheckingDownloaded by remember { mutableStateOf(false) }
     var lastCheck by remember(show) { mutableStateOf<Pair<SelfUpdater.State.Downloaded, SelfUpdater.State>?>(null) }
+    var sheetContentReady by remember { mutableStateOf(updateMarkdownWarmedUp) }
     // Checking 期间保留上一次「已是最新」状态，避免重查时顶部版本卡右侧文案闪断
     var knownUpToDate by remember { mutableStateOf(state is SelfUpdater.State.UpToDate) }
     if (state !is SelfUpdater.State.Checking) {
@@ -142,6 +147,15 @@ fun UpdateSheet(
     }
     val scope = rememberCoroutineScope()
     val uriHandler = rememberExternalUriHandler()
+    val motionEnabled = rememberMotionEnabled()
+
+    // 冷启动首次弹出浮层时先让入场动画落稳，再挂载 CandyMarkdown 正文，避免首次类加载/AST 解析与滑入动画撞车掉帧
+    LaunchedEffect(show) {
+        if (show && !sheetContentReady) {
+            if (motionEnabled) kotlinx.coroutines.delay(200L)
+            sheetContentReady = true
+        }
+    }
 
     val release = state as? SelfUpdater.State.NewVersion
     val downloaded = state as? SelfUpdater.State.Downloaded
@@ -170,7 +184,6 @@ fun UpdateSheet(
 
     var deferredBySheet by remember { mutableStateOf(false) }
     val otherSheetsActive = CandySheetTracker.activeCount > 0
-    val motion = rememberMotionEnabled()
     val shouldAutoShow =
         (release != null && release.tag != dismissedTag && !release.incomparable && !release.isPrerelease) ||
             (downloaded != null &&
@@ -189,7 +202,7 @@ fun UpdateSheet(
             return@LaunchedEffect
         }
         if (deferredBySheet) {
-            if (motion) kotlinx.coroutines.delay(280L)
+            if (motionEnabled) kotlinx.coroutines.delay(280L)
             deferredBySheet = false
         }
         show = true
@@ -292,7 +305,6 @@ fun UpdateSheet(
         BoxWithConstraints(
             modifier = Modifier.fillMaxWidth(),
         ) {
-            val motionEnabled = rememberMotionEnabled()
             // 首帧即锁定内容槽高度，避免 OverlayBottomSheet 打开期间高度突变引发首次收起卡顿；
             // 预留高度按系统字号缩放，横屏或超大字号降级为整卡滚动且动作区前置
             val reservedChrome = 185.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -324,13 +336,29 @@ fun UpdateSheet(
                 }
             }
 
-            val skeletonReady = io.candy.tick.ui.detail.firstPagePlaceholderReady(
-                show && notesSlotState is NotesSlotState.Loading,
-            )
-            val renderedNotesSlot = if (notesSlotState is NotesSlotState.Loading && !skeletonReady) {
-                NotesSlotState.Grace
-            } else {
-                notesSlotState
+            // 骨架宽限期与入场动画并行计时（200ms）：快网/304 命中直接跳过骨架；
+            // 一旦露出骨架至少稳定停留 360ms 再切正文，防止快返回一闪而过，并用 key(show) 隔离各次开关。
+            val showSkeleton = key(show) {
+                val pastGrace = io.candy.tick.ui.detail.firstPagePlaceholderReady(
+                    pending = show && notesSlotState is NotesSlotState.Loading,
+                    graceMillis = 200L,
+                )
+                val dwelling = rememberMinDwellBusy(
+                    busy = pastGrace && sheetContentReady,
+                    minDwellMs = if (motionEnabled) 360L else 0L,
+                )
+                show && sheetContentReady && (pastGrace || dwelling)
+            }
+            val renderedNotesSlot = when {
+                !sheetContentReady -> NotesSlotState.Grace
+                showSkeleton -> NotesSlotState.Loading
+                notesSlotState is NotesSlotState.Loading -> NotesSlotState.Grace
+                else -> notesSlotState
+            }
+            LaunchedEffect(show, renderedNotesSlot) {
+                if (show && renderedNotesSlot is NotesSlotState.Loaded) {
+                    updateMarkdownWarmedUp = true
+                }
             }
             val notesBlock: @Composable () -> Unit = {
                 Box(
@@ -494,7 +522,7 @@ fun UpdateSheet(
                             contentTagOf(phase) == null -> PrimaryButton(
                                 text = stringResource(R.string.settings_current_version_title),
                                 leadingIcon = R.drawable.ic_refresh,
-                                busyText = if (manualChecking || initialLoading || state is SelfUpdater.State.Checking) {
+                                busyText = if (manualChecking || initialLoading || showSkeleton || state is SelfUpdater.State.Checking) {
                                     stringResource(R.string.settings_checking)
                                 } else null,
                                 onClick = { runManualCheck(toastUpToDate = true) },

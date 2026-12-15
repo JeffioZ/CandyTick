@@ -11,7 +11,7 @@
 
 ### 1.1 产品定位与扩展边界
 CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应用商店更新聚合工具，具备持续迭代与多源扩展定位。所有 UI 改版必须尊重以下架构边界，**严禁将扩展入口或状态逻辑写死/删减**：
-- **路由与大屏容器（`AppNavHost`）：** 完整保留 8 条 miuix-nav 路由（`RouteHome`、`RouteAdd`、`RouteDetail`、`RoutePreview`、`RouteStoreUpdates`、`RouteStoreSettings`、`RouteSettings`、`RouteOpenSourceLicenses`），维持全局 640dp 内容列居中策略，保证手机、折叠屏与平板自动获得舒适行长。
+- **路由与大屏容器（`AppNavHost`）：** 完整保留 miuix-nav 路由（`RouteHome`、`RouteAdd`、`RouteDetail`、`RoutePreview`、`RouteStoreUpdates`、`RouteStoreSettings`、`RouteSettings`、`RouteInspectSettings`、`RouteDownloadSettings`、`RouteDiagnosticsSettings`、`RouteOpenSourceLicenses`、`RouteAppDetail`、`RouteSnapshotDiff`），维持全局 640dp 内容列居中策略，保证手机、折叠屏与平板自动获得舒适行长。
 - **多源扩展槽位：** 保留 `SourceProvider`（`provider` 字段）与 `StoreCatalog`（13 家应用商店协议与优先级配置）的 UI 展示与筛选扩展能力。
 - **核心交互能力：** 保留中英文热切换（不重建 Activity）、三档桌面图标切换、首页五种排序/置顶/内联搜索/滑删撤销、详情三 Tab（README/Releases/Commits）及 DOM 流式翻译、全局自更新浮层（`UpdateSheet`）与顶层反馈宿主（`FeedbackHost`）。
 
@@ -258,4 +258,4 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 2. **添加与发现（`AddScreen`）：** 顶部高对比实底搜索输入条（含图标样式粘贴按钮）+ 清晰分隔的直达预览与热门发现卡片。
 3. **仓库详情与预览（`DetailScreen`）：** 顶栏 + 仓库信息头（48dp 头像与首页零跳动、`AppLinkRow` L2 轻胶囊）+ 分段 Tab（README / Releases / Commits）；原生 Markdown 渲染的 README 内容与 L1 卡片底色无缝一致。
 4. **多商店更新与设置（`StoreUpdatesScreen` / `StoreSettingsScreen`）：** 顶部总开关（六大 OEM 新装默认开启并启用本机厂商商店，其他品牌默认关闭）+ 扫描进度条/筛选 Tab + 应用更新卡（48dp 汇总行动胶囊热区与深色压暗反馈）。
-5. **应用设置（`SettingsScreen`）：** 标准 `SmallTitle` 分组 + L1 实底分组卡片 + `0.5dp` 内部分割线，外观分组含主题模式、语言、桌面图标与动态取色（Android 12+，置于组尾）；同步频率默认 `EVERY_12_HOURS`。
+5. **应用设置（`SettingsScreen`）：** 顶部条件式提醒条（新版/令牌失效/缺权限按需显示，最多 2 条）+ 5 组 21 行全单行布局（外观 / 核心服务 / 同步更新 / 数据管理 / 关于），全列统一单色线框前置图标；次级与低频配置归位至 5 个二级页（`商店更新` / `应用分析` / `安装设置` / `故障排查` / 一站式 `关于 CandyTick`）；同步频率默认 `EVERY_12_HOURS`。

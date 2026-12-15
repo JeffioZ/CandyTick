@@ -36,14 +36,15 @@ CandyTick 是一款专注 Android 原生体验的**仓库版本追踪与多应�
 ## Capabilities and Constraints
 
 - **核心路由与导航结构（`miuix-nav` `AppNavHost` + `HomeShellScreen`）：**
-  - `HomeShellScreen` 承载底部导航栏（订阅 / 商店 / 设置）；当本机应用更新总开关关闭时，自动隐藏「商店」Tab 收敛为两栏。
+  - `HomeShellScreen` 承载底部导航栏（订阅 / 商店 / 分析 / 设置）；当商店更新总开关关闭时，自动隐藏「商店」Tab。
   - `RouteHome`（首页订阅列表 + 右上角 `+` 添加/发现入口 + 排序/多关键词搜索/置顶/滑删撤销）
   - `RouteAdd`（首页右上角 `+` 进入的二级页：URL/仓库名/关键词搜索 + 热门发现与随机推荐）
   - `RouteDetail` / `RoutePreview`（仓库详情与未订阅预览：README / Releases / Commits 三 Tab）
   - `RouteStoreUpdates`（多应用商店本机应用更新检查、搜索、分 Tab 管理与下载安装）
   - `RouteStoreSettings`（总开关、商店开关、优先级排序、系统应用扫描策略；六大 OEM 新装默认开启总开关与本机厂商商店，其他品牌默认关闭）
-  - `RouteSettings`（外观、语言、图标、动态取色、同步频率默认每 12 小时、Token、自更新、AI 翻译、备份与缓存）
-  - `RouteOpenSourceLicenses`（开源许可声明）
+  - `RouteSettings`（顶部条件提醒条 + 5 组全单行：外观、核心服务、同步更新、数据管理、关于；同步频率默认每 12 小时）
+  - `RouteInspectSettings` / `RouteDownloadSettings` / `RouteDiagnosticsSettings`（应用分析、安装设置、故障排查二级页）
+  - `RouteOpenSourceLicenses`（一站式「关于 CandyTick」：品牌头、GitHub 仓库、GPL-3.0 协议、开源库与致谢）
 - **持续扩展边界（不可写死或删减）：**
   - `SourceProvider`（当前默认 `PROVIDER_GITHUB`，预留多代码托管平台扩展）。
   - `StoreCatalog` 与 `StoreSource` 协议层（当前接入 13 家商店，支持持续增减商店源与优先级编排）。

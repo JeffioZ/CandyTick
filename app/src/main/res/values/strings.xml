@@ -325,7 +325,7 @@
     <string name="notif_channel_repo_download_desc">Notifies you when a repository package finishes downloading in the background.</string>
     <string name="notif_repo_download_ready">Package for %1$s downloaded. Tap to view.</string>
     <string name="notif_channel_release_desc">Notifies you when a subscribed repository releases a new APK.</string>
-    <string name="notif_channel_store">Installed app updates</string>
+    <string name="notif_channel_store">Store updates</string>
     <string name="notif_channel_store_desc">Notifies you when an enabled app store finds updates for installed apps.</string>
     <string name="notif_channel_update">CandyTick updates</string>
     <string name="notif_channel_update_desc">Notifies you when a CandyTick update is ready to install.</string>
@@ -350,7 +350,7 @@
     <string name="search_clear">Clear search</string>
     <string name="toast_subscription_added">Subscription added</string>
     <string name="empty_import">Import subscriptions</string>
-    <string name="settings_backup_group">Data &amp; storage</string>
+    <string name="settings_backup_group">Data</string>
     <string name="settings_export">Export subscriptions</string>
     <string name="export_unavailable">Subscriptions aren’t ready; export canceled</string>
     <string name="export_to_file">File</string>
@@ -390,7 +390,7 @@
     <string name="settings_theme_mode">Theme</string>
     <string name="settings_dynamic_color">Dynamic color</string>
     <string name="settings_glass_effect">Liquid glass</string>
-    <string name="settings_sync_and_notify">Sync &amp; downloads</string>
+    <string name="settings_sync_and_notify">Sync &amp; updates</string>
     <string name="settings_sync_frequency">Sync frequency</string>
     <string name="settings_sync_wifi_only">Wi-Fi only sync</string>
     <string name="settings_token_row">GitHub token</string>
@@ -555,17 +555,17 @@
     <string name="app_icon_dark">Dark</string>
     <string name="app_icon_switched">App icon will update when you return to the home screen</string>
 
-    <!-- Installed app updates -->
-    <string name="store_updates_title">Installed app updates</string>
-    <string name="store_settings_title">Installed app updates</string>
+    <!-- Store updates -->
+    <string name="store_updates_title">Store updates</string>
+    <string name="store_settings_title">Store updates</string>
     <string name="store_settings_entry_summary">Check for updates via app stores</string>
     <string name="store_settings_off">Off</string>
     <string name="store_settings_enabled_count">%1$d enabled</string>
     <string name="store_settings_privacy_note">• Local catalog: F-Droid and IzzyOnDroid download their index for on-device version checks.\n\n• Online sources: Other stores receive app package names, and some also receive installed versions, signing hashes, or device info.</string>
     <string name="store_settings_oem_stores_section">Manufacturer stores</string>
-    <string name="store_settings_other_stores_section">Third-party &amp; open-source stores</string>
+    <string name="store_settings_other_stores_section">Other app stores</string>
     <string name="store_settings_data_note_action">Data info</string>
-    <string name="store_settings_data_note_title">Data &amp; privacy</string>
+    <string name="store_settings_data_note_title">Data info</string>
     <string name="store_sources_multi">%1$s · %2$d sources</string>
     <string name="list_separator">, </string>
     <string name="store_settings_behavior_section">Update checks</string>
@@ -586,7 +586,7 @@
     <string name="store_metered_over_200_desc">Recommended · ask first</string>
     <string name="store_metered_always_ask">Always</string>
     <string name="store_metered_always_ask_desc">Ask before every download</string>
-    <string name="store_settings_master_toggle">Installed app updates</string>
+    <string name="store_settings_master_toggle">Enable store updates</string>
     <string name="store_settings_master_toggle_desc">Hides the Stores tab and pauses checks when off</string>
     <string name="store_settings_master_toggle_desc_off">Enable to check installed apps across app stores</string>
     <string name="store_settings_excluded_apps">Excluded apps</string>
@@ -1131,7 +1131,7 @@
     <string name="settings_snap_keep_ask">Ask</string>
     <string name="settings_snap_keep_keep">Keep</string>
     <string name="settings_snap_keep_discard">Discard</string>
-    <string name="settings_snap_backup_title">Snapshot backup &amp; restore</string>
+    <string name="settings_snap_backup_title">Snapshot backup</string>
     <string name="settings_snap_backup_summary">Export or import snapshots as JSON</string>
     <string name="settings_snap_backup_sheet_hint">Export or import CandyTick snapshot backups (JSON).</string>
     <string name="settings_snap_backup_export">Export snapshot backup</string>
@@ -1162,7 +1162,7 @@
     <string name="settings_token_invalid_badge">Invalid</string>
     <string name="settings_diag_has_crash">Crash log</string>
     <string name="settings_inspect_section_rules">SDK rules</string>
-    <string name="settings_inspect_section_apk_snap">APK &amp; snapshots</string>
+    <string name="settings_inspect_section_apk_snap">General</string>
     <string name="settings_cloud_rules_local_desc">Local v%1$d · SDK &amp; component rules</string>
     <string name="settings_cloud_rules_update_diff">Local v%1$d → Remote v%2$d</string>
     <string name="settings_cloud_rules_not_downloaded_desc">Not downloaded · SDK rules</string>
@@ -1173,7 +1173,8 @@
     <string name="settings_cloud_rules_download_short">Get v%1$d</string>
     <string name="settings_cloud_rules_auto_update_summary_short">Silently check daily in Inspect</string>
     <string name="settings_cloud_rules_up_to_date">Rules are up to date (v%1$d)</string>
-    <string name="settings_download_install_title">Downloads &amp; install</string>
+    <string name="settings_download_install_title">Install settings</string>
+    <string name="settings_download_install_section">Downloads</string>
     <string name="settings_self_update_group">CandyTick updates</string>
     <string name="settings_permissions_group">System permissions</string>
     <string name="settings_metered_summary">Warn on mobile data by file size</string>
@@ -1184,7 +1185,7 @@
     <string name="settings_perm_install_summary_short">Required to install downloaded APKs</string>
     <string name="settings_perm_notifications_title_short">System notifications</string>
     <string name="settings_perm_notifications_summary_short">Deliver repo and store update alerts</string>
-    <string name="settings_diag_title">Diagnostics &amp; logs</string>
+    <string name="settings_diag_title">Troubleshooting</string>
     <string name="settings_diag_section_logs">Runtime logs</string>
     <string name="settings_diag_section_tools">Maintenance</string>
     <string name="settings_crash_log_has_record">Crash log available to export or clear</string>
@@ -1192,7 +1193,7 @@
     <string name="settings_diagnostic_log_summary_short">Export runtime logs without keys</string>
     <string name="settings_about_candytick">About CandyTick</string>
     <string name="settings_about_tagline">Track open-source releases and multi-store app updates</string>
-    <string name="settings_about_section_project">Project &amp; source</string>
+    <string name="settings_about_section_project">Project</string>
     <string name="settings_github_repo_summary">JeffioZ/CandyTick · Source &amp; issues</string>
     <string name="settings_open_source_license">License</string>
 </resources>

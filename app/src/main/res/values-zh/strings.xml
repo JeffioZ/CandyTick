@@ -304,7 +304,7 @@
     <string name="notif_channel_repo_download_desc">在后台下载完仓库安装包时提醒查看</string>
     <string name="notif_repo_download_ready">%1$s 的安装包已下载，点按查看。</string>
     <string name="notif_channel_release_desc">订阅的仓库发布新版安装包时通知</string>
-    <string name="notif_channel_store">本机应用更新</string>
+    <string name="notif_channel_store">商店更新</string>
     <string name="notif_channel_store_desc">通过应用商店发现已安装应用的新版本时通知</string>
     <string name="notif_channel_update">CandyTick 更新</string>
     <string name="notif_channel_update_desc">CandyTick 更新下载完成后提醒安装</string>
@@ -328,7 +328,7 @@
     <string name="search_clear">清除搜索</string>
     <string name="toast_subscription_added">已添加订阅</string>
     <string name="empty_import">导入已有订阅</string>
-    <string name="settings_backup_group">数据与存储</string>
+    <string name="settings_backup_group">数据管理</string>
     <string name="settings_export">导出订阅</string>
     <string name="export_unavailable">订阅数据未就绪，已取消导出</string>
     <string name="export_to_file">本地文件</string>
@@ -367,7 +367,7 @@
     <string name="settings_theme_mode">深浅模式</string>
     <string name="settings_dynamic_color">动态取色</string>
     <string name="settings_glass_effect">液态玻璃</string>
-    <string name="settings_sync_and_notify">同步与下载</string>
+    <string name="settings_sync_and_notify">同步更新</string>
     <string name="settings_sync_frequency">同步频率</string>
     <string name="settings_sync_wifi_only">仅 Wi-Fi 同步</string>
     <string name="settings_token_row">GitHub 令牌</string>
@@ -531,17 +531,17 @@
     <string name="app_icon_dark">深色</string>
     <string name="app_icon_switched">桌面图标将在返回桌面后生效</string>
 
-    <!-- 本机应用更新 -->
-    <string name="store_updates_title">本机应用更新</string>
-    <string name="store_settings_title">本机应用更新</string>
+    <!-- 商店更新 -->
+    <string name="store_updates_title">商店更新</string>
+    <string name="store_settings_title">商店更新</string>
     <string name="store_settings_entry_summary">通过应用商店检查更新</string>
     <string name="store_settings_off">未开启</string>
     <string name="store_settings_enabled_count">已开启 %1$d 个</string>
     <string name="store_settings_privacy_note">• 本地目录比对：F-Droid 与 IzzyOnDroid 下载索引后仅在本机比对版本。\n\n• 在线接口查询：其余商店会接收应用包名，部分来源还会收到已装版本、签名摘要或设备信息。</string>
     <string name="store_settings_oem_stores_section">手机厂商商店</string>
-    <string name="store_settings_other_stores_section">第三方与开源商店</string>
+    <string name="store_settings_other_stores_section">其他应用商店</string>
     <string name="store_settings_data_note_action">数据说明</string>
-    <string name="store_settings_data_note_title">数据与隐私说明</string>
+    <string name="store_settings_data_note_title">数据说明</string>
     <string name="store_sources_multi">%1$s 等 %2$d 个来源</string>
     <string name="list_separator">、</string>
     <string name="store_settings_behavior_section">检查设置</string>
@@ -562,11 +562,11 @@
     <string name="store_metered_over_200_desc">推荐 · 超出后提醒</string>
     <string name="store_metered_always_ask">每次询问</string>
     <string name="store_metered_always_ask_desc">每次下载前都提醒</string>
-    <string name="store_settings_master_toggle">开启本机应用更新</string>
+    <string name="store_settings_master_toggle">开启商店更新</string>
     <string name="store_settings_master_toggle_desc">关闭后隐藏「商店」并停止检查</string>
-    <string name="store_settings_master_toggle_desc_off">开启后可从多家商店检查本机更新</string>
+    <string name="store_settings_master_toggle_desc_off">开启后可从多家商店检查应用更新</string>
     <string name="store_settings_excluded_apps">已排除的应用</string>
-    <string name="store_settings_excluded_apps_desc">不参与本机更新检查</string>
+    <string name="store_settings_excluded_apps_desc">不参与商店更新检查</string>
     <string name="store_settings_excluded_short">%1$d 个</string>
     <string name="store_settings_none">无</string>
     <string name="store_settings_excluded_empty">暂无已排除的应用</string>
@@ -667,7 +667,7 @@
     <string name="store_open_in_named_store">在%1$s中打开</string>
     <string name="store_open_market_unavailable">未找到可打开的应用商店</string>
 
-    <string name="store_notif_title">发现本机应用更新</string>
+    <string name="store_notif_title">发现商店应用更新</string>
     <plurals name="store_notif_body">
         <item quantity="other">%1$d 个已装应用有新版本</item>
     </plurals>
@@ -1097,7 +1097,7 @@
     <string name="settings_snap_keep_ask">询问</string>
     <string name="settings_snap_keep_keep">保留</string>
     <string name="settings_snap_keep_discard">丢弃</string>
-    <string name="settings_snap_backup_title">快照备份与恢复</string>
+    <string name="settings_snap_backup_title">快照备份</string>
     <string name="settings_snap_backup_summary">以 JSON 导出或导入历史快照</string>
     <string name="settings_snap_backup_sheet_hint">导出或导入 CandyTick 快照备份（JSON 格式）。</string>
     <string name="settings_snap_backup_export">导出快照备份</string>
@@ -1128,7 +1128,7 @@
     <string name="settings_token_invalid_badge">已失效</string>
     <string name="settings_diag_has_crash">有崩溃记录</string>
     <string name="settings_inspect_section_rules">SDK 识别规则</string>
-    <string name="settings_inspect_section_apk_snap">APK 与快照</string>
+    <string name="settings_inspect_section_apk_snap">常规设置</string>
     <string name="settings_cloud_rules_local_desc">本地 v%1$d · 识别组件对应 SDK</string>
     <string name="settings_cloud_rules_update_diff">本地 v%1$d → 云端 v%2$d</string>
     <string name="settings_cloud_rules_not_downloaded_desc">未下载 · 识别组件对应 SDK</string>
@@ -1139,7 +1139,8 @@
     <string name="settings_cloud_rules_download_short">下载 v%1$d</string>
     <string name="settings_cloud_rules_auto_update_summary_short">进入分析页时每日静默检查</string>
     <string name="settings_cloud_rules_up_to_date">当前规则库已是最新（v%1$d）</string>
-    <string name="settings_download_install_title">下载与安装</string>
+    <string name="settings_download_install_title">安装设置</string>
+    <string name="settings_download_install_section">下载安装</string>
     <string name="settings_self_update_group">CandyTick 更新</string>
     <string name="settings_permissions_group">系统权限</string>
     <string name="settings_metered_summary">移动数据下载前按体积提醒</string>
@@ -1150,7 +1151,7 @@
     <string name="settings_perm_install_summary_short">用于直接安装已下载的 APK</string>
     <string name="settings_perm_notifications_title_short">系统通知权限</string>
     <string name="settings_perm_notifications_summary_short">推送仓库与商店的更新提醒</string>
-    <string name="settings_diag_title">诊断与日志</string>
+    <string name="settings_diag_title">故障排查</string>
     <string name="settings_diag_section_logs">运行日志</string>
     <string name="settings_diag_section_tools">维护工具</string>
     <string name="settings_crash_log_has_record">有崩溃记录，可导出或清空</string>
@@ -1158,7 +1159,7 @@
     <string name="settings_diagnostic_log_summary_short">导出同步与运行日志，不含密钥</string>
     <string name="settings_about_candytick">关于 CandyTick</string>
     <string name="settings_about_tagline">追踪开源仓库动态，聚合多商店应用更新</string>
-    <string name="settings_about_section_project">项目与源码</string>
+    <string name="settings_about_section_project">项目信息</string>
     <string name="settings_github_repo_summary">JeffioZ/CandyTick · 源码与反馈</string>
     <string name="settings_open_source_license">开源协议</string>
 </resources>

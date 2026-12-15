@@ -182,7 +182,7 @@ private fun StatusPillBadge(
     }
 }
 
-// ── 1. 设置 › 应用分析与快照 ──
+// ── 1. 设置 › 应用分析 ──
 
 @Composable
 fun InspectSettingsScreen(
@@ -486,7 +486,7 @@ fun InspectSettingsScreen(
     )
 }
 
-// ── 2. 设置 › 下载与安装 ──
+// ── 2. 设置 › 安装设置 ──
 
 @Composable
 fun DownloadSettingsScreen(
@@ -542,7 +542,7 @@ fun DownloadSettingsScreen(
     ) {
         item(key = "download_install") {
             SettingsGroup(
-                title = stringResource(R.string.settings_download_install_title),
+                title = stringResource(R.string.settings_download_install_section),
                 topPadding = 12.dp,
             ) {
                 SwitchRow(
@@ -653,7 +653,7 @@ fun DownloadSettingsScreen(
     }
 }
 
-// ── 3. 设置 › 诊断与日志 ──
+// ── 3. 设置 › 故障排查 ──
 
 @Composable
 fun DiagnosticsSettingsScreen(

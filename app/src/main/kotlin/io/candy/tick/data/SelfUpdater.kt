@@ -144,7 +144,7 @@ class SelfUpdater(
     ): State? = checkRelease(expected = downloaded, includePrerelease = includePrerelease)
 
     /**
-     * 手动打开「版本与更新」浮层时按需加载：
+     * 手动打开「检查更新」浮层时按需加载：
      * - 已有可操作新版/下载中/已下载/下载安装失败态时不打断；
      * - 已有本机日志缓存且处于 UpToDate 时零网络秒开；
      * - 其余场景（首次打开或上次拉取失败）发起一次合并检查并填充本机更新日志。

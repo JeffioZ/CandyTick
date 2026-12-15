@@ -110,9 +110,9 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
- * 「设置 › 本机应用更新」子页：
+ * 「设置 › 商店更新」子页：
  * - 复用主设置页统一视觉体系（SettingsGroup + 语义色图标芯片 + 缩进分隔线）；
- * - 商店来源拆为「手机厂商商店」与「第三方与开源商店」两张紧凑卡片，隐私说明收敛为右上「数据说明」弹层；
+ * - 商店来源拆为「手机厂商商店」与「其他应用商店」两张紧凑卡片，隐私说明收敛为右上「数据说明」弹层；
  * - 「来源优先级」下沉为带实时顺序预览的正式设置行；「已排除的应用」提供精致空态与全部恢复。
  */
 @Composable

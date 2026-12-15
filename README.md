@@ -57,7 +57,7 @@
 ## 🔒 隐私与网络
 
 - **本地存储与 GitHub 令牌：** CandyTick 无需注册，订阅保存在手机本地。匿名调用 GitHub API 时每小时最多发起 60 次请求；在设置中添加 [GitHub 令牌](https://docs.github.com/zh/rest/using-the-rest-api/rate-limits-for-the-rest-api) 后，限额通常可提高到每小时 5,000 次。令牌仅加密保存在本机，不参与备份与导出。
-- **本机应用更新：** 仅在本地读取已安装应用列表，用于关联仓库与比对版本，不采集或上传无关统计数据。检查更新时会把待检查应用的包名发给你启用的在线商店，部分商店还会收到应用版本、手机型号等信息；使用 F-Droid 或 IzzyOnDroid 时，CandyTick 会下载应用目录并在本机比对版本。下载安装包时直接连接对应来源，不经过中转或托管服务器，也不修改安装包，安装前会在本地校验签名。
+- **商店更新：** 仅在本地读取已安装应用列表，用于关联仓库与比对版本，不采集或上传无关统计数据。检查更新时会把待检查应用的包名发给你启用的在线商店，部分商店还会收到应用版本、手机型号等信息；使用 F-Droid 或 IzzyOnDroid 时，CandyTick 会下载应用目录并在本机比对版本。下载安装包时直接连接对应来源，不经过中转或托管服务器，也不修改安装包，安装前会在本地校验签名。
 - **页面翻译：** 默认关闭。只有在设置中填好自己的 OpenAI 兼容 API 密钥并手动开启翻译后，CandyTick 才会把当前页面待翻译的文本发往你指定的接口服务商。密钥仅加密保存在本机，不参与备份与导出。
 
 ## 🚀 快速上手
@@ -66,7 +66,7 @@
 2. 点首页顶栏的 **+** 按钮（或首页空态中的添加按钮），粘贴 GitHub 仓库链接、输入仓库名（如 `JeffioZ/CandyTick`）、按关键词搜索，或浏览热门发现。
 3. 确认预览中的仓库信息，点 **添加仓库**。
 
-想跟进某个应用的更新？添加它的 GitHub 仓库，CandyTick 会自动关联同名应用并在有新版时提醒你。想集中检查手机上全部已安装应用的更新，切到底部 **商店** 页即可（未显示时可在 **设置 → 本机应用更新** 中开启）。
+想跟进某个应用的更新？添加它的 GitHub 仓库，CandyTick 会自动关联同名应用并在有新版时提醒你。想集中检查手机上全部已安装应用的更新，切到底部 **商店** 页即可（未显示时可在 **设置 → 商店更新** 中开启）。
 
 ## 📚 更多
 
@@ -84,7 +84,7 @@ bash gradlew assembleDebug
 
 ## 🤝 致谢
 
-CandyTick 的界面使用 [Miuix](https://github.com/compose-miuix-ui/miuix) 和 [Phosphor 图标](https://phosphoricons.com)（完整开源协议清单可在应用内 **设置 → 开源许可** 查看）。版本比较和安装包选择参考了 [Obtainium](https://github.com/ImranR98/Obtainium)，部分应用商店的更新检查协议参考了 [Trove](https://github.com/BeiChen-CN/Trove)，相关代码均由 CandyTick 独立实现。
+CandyTick 的界面使用 [Miuix](https://github.com/compose-miuix-ui/miuix) 和 [Phosphor 图标](https://phosphoricons.com)（完整开源协议清单可在应用内 **设置 → 关于 CandyTick** 查看）。版本比较和安装包选择参考了 [Obtainium](https://github.com/ImranR98/Obtainium)，部分应用商店的更新检查协议参考了 [Trove](https://github.com/BeiChen-CN/Trove)，相关代码均由 CandyTick 独立实现。
 
 ## 📄 许可证
 
