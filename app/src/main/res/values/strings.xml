@@ -1141,9 +1141,9 @@
     <string name="settings_snap_backup_import_ok">Imported %1$d snapshots</string>
     <string name="settings_snap_backup_import_fail">Failed to import snapshot backup</string>
     <string name="settings_reload_apps_title">Reload app list</string>
-    <string name="settings_reload_apps_summary">Clear cache and rescan installed apps</string>
+    <string name="settings_reload_apps_summary">Rescan apps if Store or Inspect lists look wrong</string>
     <string name="settings_reload_apps_confirm_title">Reload app list?</string>
-    <string name="settings_reload_apps_confirm_summary">Clears the app list cache and rescans installed apps. Subscriptions and snapshots stay intact.</string>
+    <string name="settings_reload_apps_confirm_summary">Clears the app list cache and rescans installed apps for Store and Inspect. Subscriptions and snapshots won’t be affected.</string>
     <string name="settings_reload_apps_confirm_action">Reload</string>
     <string name="settings_reload_apps_done">Reloading app list</string>
     <string name="license_desc_libchecker">App component analysis &amp; snapshot reference</string>

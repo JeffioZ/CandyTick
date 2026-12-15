@@ -1107,9 +1107,9 @@
     <string name="settings_snap_backup_import_ok">已导入 %1$d 份历史快照</string>
     <string name="settings_snap_backup_import_fail">导入快照备份失败</string>
     <string name="settings_reload_apps_title">重载应用列表</string>
-    <string name="settings_reload_apps_summary">列表异常时清除缓存并重新扫描</string>
+    <string name="settings_reload_apps_summary">商店或分析列表异常时重新扫描</string>
     <string name="settings_reload_apps_confirm_title">重载应用列表？</string>
-    <string name="settings_reload_apps_confirm_summary">将清除应用列表缓存并重新扫描已安装应用，不影响订阅与快照记录。</string>
+    <string name="settings_reload_apps_confirm_summary">会清除应用列表缓存并重新扫描，同时刷新商店和分析页列表，不影响订阅和快照。</string>
     <string name="settings_reload_apps_confirm_action">立即重载</string>
     <string name="settings_reload_apps_done">正在重载应用列表</string>
     <string name="license_desc_libchecker">应用组件解析与快照对比参考</string>
