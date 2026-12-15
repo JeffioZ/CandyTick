@@ -65,19 +65,27 @@ fun LinkText(
     spaceAfter: Dp = 0.dp,
     alignInk: Boolean = false,
     alignment: Alignment = Alignment.CenterStart,
+    contentColor: Color = Color.Unspecified,
 ) {
     val inset = maxOf(4.dp, spaceAfter)
+    val activeColor = if (contentColor != Color.Unspecified) contentColor else MiuixTheme.colorScheme.primaryVariant
     val tint = if (enabled) {
-        MiuixTheme.colorScheme.primaryVariant
+        activeColor
     } else {
         MiuixTheme.colorScheme.disabledOnSecondaryVariant
     }
     val resolvedIcon = leadingIcon ?: if (showIcon) R.drawable.ic_external_link else null
+    val alignedModifier = when {
+        !alignInk -> modifier
+        alignment == Alignment.CenterEnd || alignment == Alignment.TopEnd || alignment == Alignment.BottomEnd ->
+            modifier.offset(x = TextActionInset)
+        else -> modifier.offset(x = -TextActionInset)
+    }
     CompactTextAction(
         onClick = onClick,
         enabled = enabled,
-        // offset(x) 按「起始侧」镜像，RTL 下同样是朝文字流起点外扩
-        modifier = if (alignInk) modifier.offset(x = -TextActionInset) else modifier,
+        // offset(x) 按「起始/结束侧」镜像，RTL 下同样朝外扩抵消墨迹内衬
+        modifier = alignedModifier,
         hitAreaPadding = PaddingValues(top = inset, bottom = (inset - spaceAfter).coerceAtLeast(0.dp)),
         alignment = alignment,
         spacing = 5.dp,

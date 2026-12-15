@@ -38,7 +38,7 @@ class SettingsViewModel(
     private val clearExtraMemoryCaches: () -> Unit = {},
 ) : ViewModel() {
 
-    enum class TokenTest { TESTING, VALID, REMOVED, INVALID, NETWORK, SAVE_FAILED }
+    enum class TokenTest { TESTING, REMOVING, VALID, REMOVED, INVALID, NETWORK, SAVE_FAILED }
 
     sealed interface TranslationSaveResult {
         data object Saved : TranslationSaveResult
@@ -199,24 +199,35 @@ class SettingsViewModel(
         tokenTest.value = null
     }
 
+    /** 显式移除已保存的 GitHub 令牌并切回匿名额度。 */
+    fun removeToken() {
+        if (tokenTest.value == TokenTest.REMOVING) return
+        tokenValidation?.cancel()
+        tokenTest.value = TokenTest.REMOVING
+        tokenValidation = viewModelScope.launch {
+            if (!persistSettings { it.copy(githubToken = null, githubUsername = null) }) {
+                tokenTest.value = TokenTest.SAVE_FAILED
+                return@launch
+            }
+            tokenInput.value = ""
+            // 保存成功后才清被拒标记与旧 5000 额度，避免匿名模式下继续残留旧额度数字
+            githubApi.clearTokenRejected()
+            displayedRateLimit.value = null
+            lastRateLimitSuccessMs = 0L
+            tokenTest.value = TokenTest.REMOVED
+            refreshRateLimit(force = true)
+        }
+    }
+
     /** 仅将已通过验证的草稿写入设置，空草稿用于移除原凭据。 */
     fun saveAndTestToken() {
         val token = tokenInput.value.trim().takeIf { it.isNotBlank() }
+        if (token == null) {
+            removeToken()
+            return
+        }
         tokenValidation?.cancel()
         tokenValidation = viewModelScope.launch {
-            if (token == null) {
-                if (!persistSettings { it.copy(githubToken = null, githubUsername = null) }) {
-                    tokenTest.value = TokenTest.SAVE_FAILED
-                    return@launch
-                }
-                // 保存成功后才清被拒标记与旧 5000 额度，避免匿名模式下继续残留旧额度数字
-                githubApi.clearTokenRejected()
-                displayedRateLimit.value = null
-                lastRateLimitSuccessMs = 0L
-                tokenTest.value = TokenTest.REMOVED
-                refreshRateLimit(force = true)
-                return@launch
-            }
             tokenTest.value = TokenTest.TESTING
             val result = try {
                 when (val validation = githubApi.validateToken(token)) {

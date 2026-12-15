@@ -102,6 +102,7 @@ internal fun TranslationSettingsSheet(
     var customUrlDraft by rememberSaveable { mutableStateOf("") }
     var customModelDraft by rememberSaveable { mutableStateOf("") }
     var apiKey by remember { mutableStateOf("") }
+    var savedApiKey by remember { mutableStateOf("") }
     var keyEdited by remember { mutableStateOf(false) }
     var loadedForOpen by rememberSaveable { mutableStateOf(false) }
     var loadingKey by remember { mutableStateOf(false) }
@@ -143,6 +144,7 @@ internal fun TranslationSettingsSheet(
                 loadingKey = true
                 val storedKey = onReadApiKey()
                 loadingKey = false
+                savedApiKey = storedKey
                 if (!keyEdited) apiKey = storedKey
             }
             return@LaunchedEffect
@@ -160,6 +162,7 @@ internal fun TranslationSettingsSheet(
         }
         advancedOpen = config.providerId == TranslationPresets.ID_CUSTOM
         apiKey = ""
+        savedApiKey = ""
         keyEdited = false
         keyVisible = false
         verifying = false
@@ -169,6 +172,7 @@ internal fun TranslationSettingsSheet(
         loadingKey = hasKey
         val storedKey = onReadApiKey()
         loadingKey = false
+        savedApiKey = storedKey
         if (!keyEdited) {
             apiKey = storedKey
         }
@@ -179,6 +183,31 @@ internal fun TranslationSettingsSheet(
             val fetched = onFetchBalance(config.providerId, config.baseUrl, storedKey)
             if (providerId == config.providerId && baseUrl.trim().equals(config.baseUrl.trim(), ignoreCase = true)) {
                 balanceText = fetched
+            }
+        }
+    }
+
+    fun removeKey() {
+        if (loadingKey || verifying || removingInProgress || !hasKey) return
+        focusManager.clearFocus()
+        keyboard?.hide()
+        cancelPendingVerify()
+        removingInProgress = true
+        verifyJob = scope.launch {
+            try {
+                val ok = onRemoveKey()
+                if (ok) {
+                    apiKey = ""
+                    savedApiKey = ""
+                    keyEdited = false
+                    balanceText = null
+                    statusFeedback = TranslationFeedback(TranslationFeedbackKind.REMOVED, msgRemoved)
+                    settled = true
+                } else {
+                    statusFeedback = TranslationFeedback(TranslationFeedbackKind.ERROR, msgSaveFailed)
+                }
+            } finally {
+                removingInProgress = false
             }
         }
     }
@@ -195,26 +224,7 @@ internal fun TranslationSettingsSheet(
         val trimmedUrl = baseUrl.trim()
         val trimmedModel = model.trim()
         if (trimmedKey.isEmpty()) {
-            if (!hasKey) {
-                statusFeedback = TranslationFeedback(TranslationFeedbackKind.ERROR, msgIncomplete)
-                return
-            }
-            cancelPendingVerify()
-            removingInProgress = true
-            verifyJob = scope.launch {
-                try {
-                    val ok = onRemoveKey()
-                    if (ok) {
-                        balanceText = null
-                        statusFeedback = TranslationFeedback(TranslationFeedbackKind.REMOVED, msgRemoved)
-                        settled = true
-                    } else {
-                        statusFeedback = TranslationFeedback(TranslationFeedbackKind.ERROR, msgSaveFailed)
-                    }
-                } finally {
-                    removingInProgress = false
-                }
-            }
+            statusFeedback = TranslationFeedback(TranslationFeedbackKind.ERROR, msgIncomplete)
             return
         }
         if (Translator.chatCompletionsUrl(trimmedUrl) == null || trimmedModel.isEmpty()) {
@@ -230,6 +240,8 @@ internal fun TranslationSettingsSheet(
                 when (val res = onVerifyAndSave(providerId, trimmedUrl, trimmedModel, trimmedKey)) {
                     SettingsViewModel.TranslationSaveResult.Saved -> {
                         verifying = false
+                        savedApiKey = trimmedKey
+                        keyEdited = false
                         statusFeedback = TranslationFeedback(TranslationFeedbackKind.VERIFIED, msgVerified)
                         settled = true
                         balanceText = onFetchBalance(providerId, trimmedUrl, trimmedKey)
@@ -276,6 +288,13 @@ internal fun TranslationSettingsSheet(
     ) {
         val chipCardColor = sheetCardColor()
         val chipBorderColor = sheetCardBorderColor()
+        val hasChanges = !hasKey ||
+            providerId != config.providerId ||
+            !baseUrl.trim().equals(config.baseUrl.trim(), ignoreCase = true) ||
+            model.trim() != config.model.trim() ||
+            apiKey.trim() != savedApiKey.trim()
+        val canVerifyAndSave = !loadingKey && !verifying && !removingInProgress &&
+            apiKey.isNotBlank() && hasChanges
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -290,39 +309,40 @@ internal fun TranslationSettingsSheet(
                 color = scheme.onBackgroundVariant,
             )
 
-            // 一线厂商预设胶囊（统一实底 sheetCardColor + 0.5dp sheetCardBorderColor；外围透明热区补足 ≥48dp 触控高度）
+            // 一线厂商预设胶囊：选中态走浮层克制着色（sheetSelectedRowColor + 0.5dp 主色细边），
+            // 与未选中态共享同一 36dp 视觉高度与 0.5dp 外框，消除亮蓝实心块的光学膨胀；
+            // 外层 48dp 热区上下各多 6dp，配合 verticalArrangement = 12dp 使相邻两行热区零重叠。
+            val selectedChipBg = io.candy.tick.ui.common.sheetSelectedRowColor()
+            val selectedChipFg = io.candy.tick.ui.common.sheetSelectedAccentColor()
+            val selectedChipBorder = scheme.primary.copy(alpha = 0.45f)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(0.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth().selectableGroup(),
             ) {
                 val pillShape = RoundedCornerShape(CandyRadius.Pill)
                 for (preset in TranslationPresets.all) {
                     val selected = providerId == preset.id
                     val bg by androidx.compose.animation.animateColorAsState(
-                        targetValue = if (selected) scheme.primary else chipCardColor,
+                        targetValue = if (selected) selectedChipBg else chipCardColor,
                         animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),
                         label = "transPresetBg",
                     )
                     val fg by androidx.compose.animation.animateColorAsState(
-                        targetValue = if (selected) scheme.onPrimary else scheme.onSurface,
+                        targetValue = if (selected) selectedChipFg else scheme.onSurface,
                         animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),
                         label = "transPresetFg",
                     )
                     val borderColor by androidx.compose.animation.animateColorAsState(
-                        targetValue = if (selected) chipBorderColor.copy(alpha = 0f) else chipBorderColor,
+                        targetValue = if (selected) selectedChipBorder else chipBorderColor,
                         animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),
                         label = "transPresetBorder",
                     )
-                    val borderMod = if (borderColor.alpha > 0.001f) {
-                        Modifier.border(CandyStroke.Hairline, borderColor, pillShape)
-                    } else {
-                        Modifier
-                    }
                     val pillPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
+                            .then(io.candy.tick.ui.common.compactTouchHeightModifier(36.dp))
                             .heightIn(min = 48.dp)
                             .selectable(
                                 selected = selected,
@@ -350,21 +370,25 @@ internal fun TranslationSettingsSheet(
                                         advancedOpen = true
                                     }
                                 }
-                            }
-                            .padding(vertical = 5.dp)
-                            .heightIn(min = 38.dp)
-                            .clip(pillShape)
-                            .background(bg)
-                            .then(borderMod)
-                            .indication(pillPress, androidx.compose.foundation.LocalIndication.current)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                            },
                     ) {
-                        Text(
-                            text = translationProviderLabel(preset.id),
-                            color = fg,
-                            style = io.candy.tick.ui.theme.LabelStrongStyle,
-                            maxLines = 1,
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .heightIn(min = 36.dp)
+                                .clip(pillShape)
+                                .background(bg)
+                                .border(CandyStroke.Hairline, borderColor, pillShape)
+                                .indication(pillPress, androidx.compose.foundation.LocalIndication.current)
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                        ) {
+                            Text(
+                                text = translationProviderLabel(preset.id),
+                                color = fg,
+                                style = io.candy.tick.ui.theme.LabelStrongStyle,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
@@ -391,14 +415,28 @@ internal fun TranslationSettingsSheet(
                 ),
                 keyboardActions = KeyboardActions(
                     onNext = { try { urlFocus.requestFocus() } catch (_: Exception) {} },
-                    onDone = { if (!verifying && !removingInProgress && !loadingKey && (apiKey.isNotBlank() || hasKey)) submit() },
+                    onDone = { if (canVerifyAndSave) submit() },
                 ),
                 trailingIcon = {
-                    TextFieldActionButton(
-                        onClick = { keyVisible = !keyVisible },
-                        icon = if (keyVisible) R.drawable.ic_hide else R.drawable.ic_show,
-                        actionLabel = if (keyVisible) R.string.token_hide else R.string.token_show,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (apiKey.isNotEmpty()) {
+                            TextFieldActionButton(
+                                onClick = io.candy.tick.ui.common.clearTextFieldAction(keyFocus) {
+                                    cancelPendingVerify()
+                                    keyEdited = true
+                                    apiKey = ""
+                                    statusFeedback = null
+                                    settled = false
+                                },
+                                modifier = Modifier,
+                            )
+                        }
+                        TextFieldActionButton(
+                            onClick = { keyVisible = !keyVisible },
+                            icon = if (keyVisible) R.drawable.ic_hide else R.drawable.ic_show,
+                            actionLabel = if (keyVisible) R.string.token_hide else R.string.token_show,
+                        )
+                    }
                 },
             )
 
@@ -414,42 +452,53 @@ internal fun TranslationSettingsSheet(
                 val expandStateDesc = stringResource(
                     if (advancedOpen) R.string.a11y_expanded else R.string.a11y_collapsed,
                 )
+                val expandPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 val expandIndication = androidx.compose.foundation.LocalIndication.current
-                Row(
+                // 外层保留 48dp 触控热区并用 compactTouchHeight 收紧占位至 30dp，
+                // 按压墨迹只画在内层紧贴文字的 Row 上，消除 48dp 大按压块与上下 27dp 过大空隙
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(io.candy.tick.ui.common.compactTouchHeightModifier(30.dp))
                         .heightIn(min = 48.dp)
-                        .squircleClip(CandyRadius.Inner)
                         .semantics { stateDescription = expandStateDesc }
                         .clickable(
-                            interactionSource = null,
-                            indication = expandIndication,
+                            interactionSource = expandPress,
+                            indication = null,
                             role = Role.Button,
-                        ) { advancedOpen = !advancedOpen }
-                        .padding(horizontal = 4.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        ) { advancedOpen = !advancedOpen },
                 ) {
-                    Text(
-                        text = if (providerId == TranslationPresets.ID_CUSTOM) {
-                            stringResource(R.string.translation_advanced_custom)
-                        } else {
-                            stringResource(R.string.translation_advanced_preset, model.ifBlank { "-" })
-                        },
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = scheme.onBackgroundVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_down),
-                        contentDescription = null,
-                        tint = scheme.onBackgroundVariant,
+                    Row(
                         modifier = Modifier
-                            .size(16.dp)
-                            .graphicsLayer { rotationZ = chevronRotation.value },
-                    )
+                            .fillMaxWidth()
+                            .squircleClip(CandyRadius.Compact)
+                            .indication(expandPress, expandIndication)
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (providerId == TranslationPresets.ID_CUSTOM) {
+                                stringResource(R.string.translation_advanced_custom)
+                            } else {
+                                stringResource(R.string.translation_advanced_preset, model.ifBlank { "-" })
+                            },
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = scheme.onBackgroundVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_down),
+                            contentDescription = null,
+                            tint = scheme.onBackgroundVariant,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .graphicsLayer { rotationZ = chevronRotation.value },
+                        )
+                    }
                 }
                 io.candy.tick.ui.common.CandyExpandableVisibility(
                     visible = advancedOpen,
@@ -510,7 +559,7 @@ internal fun TranslationSettingsSheet(
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             keyboardActions = KeyboardActions(
-                                onDone = { if (!verifying && !removingInProgress && !loadingKey && (apiKey.isNotBlank() || hasKey)) submit() },
+                                onDone = { if (canVerifyAndSave) submit() },
                             ),
                         )
                     }
@@ -538,13 +587,13 @@ internal fun TranslationSettingsSheet(
                 }
             }
 
-            // 单主按钮（对齐全 App PrimaryButton + busyText 脉冲动效；读 Key 期间防闪现「移除」）
-            val removing = !loadingKey && apiKey.isBlank() && hasKey
-            val canSubmit = !loadingKey && !removingInProgress && (settled || apiKey.isNotBlank() || hasKey)
-            val buttonLabel = when {
-                settled -> stringResource(R.string.done)
-                removing -> stringResource(R.string.translation_remove)
-                else -> stringResource(R.string.settings_token_test)
+            // 单主按钮（对齐 TokenDialog：已保存且未改动时禁用，避免误导；显式移除入口置于底部）
+            val semantic = io.candy.tick.ui.theme.LocalCandySemanticColors.current
+            val canSubmit = !loadingKey && !removingInProgress && (settled || (apiKey.isNotBlank() && hasChanges))
+            val buttonLabel = if (settled) {
+                stringResource(R.string.done)
+            } else {
+                stringResource(R.string.settings_token_test)
             }
             PrimaryButton(
                 text = buttonLabel,
@@ -553,6 +602,23 @@ internal fun TranslationSettingsSheet(
                 onClick = ::submit,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (hasKey && !settled && !loadingKey) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .then(io.candy.tick.ui.common.compactTouchHeightModifier(26.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    io.candy.tick.ui.common.LinkText(
+                        text = stringResource(R.string.translation_remove),
+                        onClick = ::removeKey,
+                        enabled = !verifying && !removingInProgress,
+                        contentColor = semantic.error,
+                        alignment = Alignment.Center,
+                    )
+                }
+            }
             }
 
             // 余额 + 累计 Token 居中注脚（仅在当前查看已保存服务商时展示，避免切换预览产生归属误解）

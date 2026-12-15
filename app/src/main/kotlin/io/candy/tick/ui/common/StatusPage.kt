@@ -458,13 +458,13 @@ private fun ErrorBannerMessage(title: String, hint: String?, titleColor: Color, 
         Text(
             text = title,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium, lineBreak = LineBreak.Heading),
+            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
             color = titleColor,
         )
         if (hint != null) {
             Text(
                 text = hint,
-                style = MiuixTheme.textStyles.footnote1.copy(lineBreak = LineBreak.Heading),
+                style = MiuixTheme.textStyles.footnote1,
                 color = scheme.onBackgroundVariant,
             )
         }

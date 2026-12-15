@@ -719,13 +719,14 @@ internal fun TextFieldActionButton(
     onClick: () -> Unit,
     @DrawableRes icon: Int = R.drawable.ic_close,
     @StringRes actionLabel: Int = R.string.clear_input,
+    modifier: Modifier = Modifier.padding(end = 4.dp),
 ) {
     val scheme = MiuixTheme.colorScheme
     PressIconButton(
         onClick = onClick,
         contentDescription = stringResource(actionLabel),
         tintInset = 6.dp,
-        modifier = Modifier.padding(end = 4.dp),
+        modifier = modifier,
         containerColor = Color.Transparent,
     ) {
         // 图标交叉淡入（令牌显隐等条件换图）：瞬切会与按压色块的 ~100ms 保持期打架

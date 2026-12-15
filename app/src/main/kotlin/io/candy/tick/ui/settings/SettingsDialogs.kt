@@ -810,6 +810,7 @@ fun GlobalTokenSheet(
         onToggleVisible = { tokenVisible = !tokenVisible },
         onTokenInput = vm::onTokenInput,
         onSaveAndTest = vm::saveAndTestToken,
+        onRemoveToken = vm::removeToken,
         onRefreshRateLimit = { force, onFailed -> vm.refreshRateLimit(force = force, onFailed = onFailed) },
         onOpenHelp = { links.openUri("https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens") },
         onDismiss = {
@@ -871,11 +872,13 @@ internal fun TokenDialog(
     onToggleVisible: () -> Unit,
     onTokenInput: (String) -> Unit,
     onSaveAndTest: () -> Unit,
+    onRemoveToken: () -> Unit,
     onRefreshRateLimit: (force: Boolean, onFailed: (() -> Unit)?) -> Unit,
     onOpenHelp: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val semantic = LocalCandySemanticColors.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val networkErrorMsg = stringResource(R.string.token_network_error)
@@ -892,23 +895,34 @@ internal fun TokenDialog(
     }
     val extraFontScale = (androidx.compose.ui.platform.LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)
     // show 直通（勿用 if 包裹）：退场动画依赖组件持续组合；全应用弹窗动效统一
+    // contentHorizontalPadding = 8.dp 配合内层 8.dp 边距，使底部 LinkText(alignInk = true) 的 ±8dp 负偏移按压墨迹不被 verticalScroll 裁切
     io.candy.tick.ui.common.CandyDialog(
         show = show,
         title = stringResource(R.string.settings_token_row),
         onDismissRequest = { onDismiss() },
         toastClearance = 56.dp + (20.dp * extraFontScale),
+        contentHorizontalPadding = 8.dp,
     ) {
+        val hasSavedToken = !state.settings.githubToken.isNullOrBlank()
+        val isUnchanged = hasSavedToken &&
+            state.tokenInput.trim() == state.settings.githubToken.trim()
+        val tokenSettled = state.tokenTest == SettingsViewModel.TokenTest.VALID ||
+            state.tokenTest == SettingsViewModel.TokenTest.REMOVED
+        val testing = state.tokenTest == SettingsViewModel.TokenTest.TESTING
+        val removing = state.tokenTest == SettingsViewModel.TokenTest.REMOVING
+        val busy = testing || removing
+        val canVerifyAndSave = !busy && state.tokenInput.isNotBlank() && (!isUnchanged || state.tokenRejected)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.7f)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp),
         ) {
             // 账号与 API 额度卡：未填展示匿名额度，已填展示 @用户名 + 认证额度，免费接口实时刷新
             TokenRateLimitCard(
                 username = state.settings.githubUsername,
-                hasToken = !state.settings.githubToken.isNullOrBlank(),
+                hasToken = hasSavedToken,
                 tokenRejected = state.tokenRejected,
                 rateLimit = state.rateLimit,
                 loading = state.rateLimitLoading,
@@ -918,18 +932,14 @@ internal fun TokenDialog(
                     }
                 },
             )
-            // 说明（左对齐 + LineBreak.Heading 防大字号下末尾孤儿折行）
+            // 说明贴近下方输入框（上宽 12dp、下紧 8dp），默认自然折行避免 LineBreak.Heading 拆词
             Text(
                 text = stringResource(R.string.settings_token_hint),
-                style = MiuixTheme.textStyles.footnote1.copy(
-                    lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
-                ),
+                style = MiuixTheme.textStyles.footnote1,
                 color = scheme.onBackgroundVariant,
+                modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
             )
-            val tokenSettled = state.tokenTest == SettingsViewModel.TokenTest.VALID ||
-                state.tokenTest == SettingsViewModel.TokenTest.REMOVED
-            val removingToken = state.tokenInput.isBlank() && !state.settings.githubToken.isNullOrBlank()
-            // 输入框：单行密码式，眼睛切换在原生 trailingIcon 槽位（48dp 触控），键盘「完成」直接触发验证保存
+            // 输入框：单行密码式，提供一键清空 + 显隐切换，键盘「完成」直接触发验证保存
             CandyTextField(
                 value = state.tokenInput,
                 // Token 不设前端长度上限：官方无长度文档，正确性由 Save & verify 的
@@ -947,9 +957,7 @@ internal fun TokenDialog(
                 ),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(
                     onDone = {
-                        if (state.tokenTest != SettingsViewModel.TokenTest.TESTING &&
-                            (state.tokenInput.isNotBlank() || removingToken)
-                        ) {
+                        if (canVerifyAndSave) {
                             focusManager.clearFocus()
                             keyboard?.hide()
                             onSaveAndTest()
@@ -957,11 +965,21 @@ internal fun TokenDialog(
                     },
                 ),
                 trailingIcon = {
-                    TextFieldActionButton(
-                        onClick = onToggleVisible,
-                        icon = if (tokenVisible) R.drawable.ic_hide else R.drawable.ic_show,
-                        actionLabel = if (tokenVisible) R.string.token_hide else R.string.token_show,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (state.tokenInput.isNotEmpty()) {
+                            TextFieldActionButton(
+                                onClick = io.candy.tick.ui.common.clearTextFieldAction(tokenFocus) {
+                                    onTokenInput("")
+                                },
+                                modifier = Modifier,
+                            )
+                        }
+                        TextFieldActionButton(
+                            onClick = onToggleVisible,
+                            icon = if (tokenVisible) R.drawable.ic_hide else R.drawable.ic_show,
+                            actionLabel = if (tokenVisible) R.string.token_hide else R.string.token_show,
+                        )
+                    }
                 },
             )
             // 验证结果 / 被拒提示（平滑展开与淡入，消除弹窗高度与文案突跳）
@@ -994,8 +1012,8 @@ internal fun TokenDialog(
                     else -> Unit
                 }
             }
-            // 满宽主按钮：验证或移除成功后原地切「完成」一键关闭，重新编辑输入框自动复位
-            Column {
+            // 满宽主按钮：未改动时禁用避免误导；验证或移除成功后原地切「完成」一键关闭，重新编辑输入框自动复位
+            Column(modifier = Modifier.padding(top = 12.dp)) {
                 io.candy.tick.ui.common.CandyExpandableVisibility(
                     visible = tokenStatus != null,
                     motionEnabled = motionEnabled,
@@ -1015,11 +1033,7 @@ internal fun TokenDialog(
                 }
                 PrimaryButton(
                     text = stringResource(
-                        when {
-                            tokenSettled -> R.string.done
-                            removingToken -> R.string.remove_token
-                            else -> R.string.settings_token_test
-                        },
+                        if (tokenSettled) R.string.done else R.string.settings_token_test,
                     ),
                     onClick = {
                         if (tokenSettled) {
@@ -1030,19 +1044,41 @@ internal fun TokenDialog(
                             onSaveAndTest()
                         }
                     },
-                    enabled = tokenSettled || state.tokenInput.isNotBlank() || removingToken,
-                    busyText = if (state.tokenTest == SettingsViewModel.TokenTest.TESTING) {
+                    enabled = tokenSettled || canVerifyAndSave,
+                    busyText = if (testing) {
                         stringResource(R.string.settings_token_verifying)
                     } else null,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                io.candy.tick.ui.common.LinkText(
-                    text = stringResource(R.string.token_help_link),
-                    onClick = onOpenHelp,
-                    showIcon = true,
-                    // 图标与弹层内的说明、输入框、按钮左缘对齐
-                    alignInk = true,
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    io.candy.tick.ui.common.LinkText(
+                        text = stringResource(R.string.token_help_link),
+                        onClick = onOpenHelp,
+                        showIcon = true,
+                        // 图标与弹层内的说明、输入框、按钮左缘对齐
+                        alignInk = true,
+                    )
+                    if (hasSavedToken && !tokenSettled) {
+                        io.candy.tick.ui.common.LinkText(
+                            text = stringResource(R.string.remove_token),
+                            onClick = {
+                                focusManager.clearFocus()
+                                keyboard?.hide()
+                                onRemoveToken()
+                            },
+                            enabled = !busy,
+                            contentColor = semantic.error,
+                            alignInk = true,
+                            alignment = Alignment.CenterEnd,
+                        )
+                    }
+                }
             }
         }
     }
@@ -1072,9 +1108,9 @@ private fun TokenRateLimitCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                // 右侧 0dp 配合 48dp 刷新热区，使 16dp 图标右缘自然与下方进度条对齐
-                .padding(start = 14.dp, end = 0.dp, top = 4.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                // 顶部 0dp 抵消 48dp 刷新热区自带的 ~14dp 上下透明余量，与 bottom = 14dp 保持上下视觉对称
+                .padding(start = 14.dp, end = 0.dp, top = 0.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1130,7 +1166,9 @@ private fun TokenRateLimitCard(
                             enabled = !spinning,
                             role = Role.Button,
                             onClick = onRefresh,
-                        ),
+                        )
+                        // 48dp 热区全宽可点，内容区左让 4dp（剩 44dp 居中 16dp 图标），使图标右缘精确落在 14dp 与进度条对齐
+                        .padding(start = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(

@@ -496,6 +496,7 @@ internal fun CandyDialog(
     onDismissFinished: (() -> Unit)? = null,
     toastClearance: Dp = 0.dp,
     trackOccupancy: Boolean = true,
+    contentHorizontalPadding: Dp = 16.dp,
     content: @Composable () -> Unit,
 ) {
     val releaseOccupancy = rememberOverlayOccupancyRelease(show, trackOccupancy)
@@ -525,7 +526,7 @@ internal fun CandyDialog(
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
                 .imePadding()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = contentHorizontalPadding)
                 .padding(top = if (title == null) 12.dp else 0.dp, bottom = 16.dp),
         ) {
             if (!summary.isNullOrBlank()) {

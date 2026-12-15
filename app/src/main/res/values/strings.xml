@@ -395,7 +395,7 @@
     <string name="settings_sync_wifi_only">Wi-Fi only sync</string>
     <string name="settings_token_row">GitHub token</string>
     <string name="settings_token_hint_short">60/hr anonymously, 5,000/hr with token</string>
-    <string name="token_input_hint">Paste a token</string>
+    <string name="token_input_hint">Personal access token</string>
     <string name="token_set">Set</string>
     <string name="token_unset">Not set</string>
     <string name="settings_language">Language</string>
@@ -535,8 +535,8 @@
     <string name="token_quota_auth_mode">Authenticated</string>
     <string name="token_quota_rejected_mode">Token rejected · Anonymous</string>
     <string name="token_quota_rejected_short">Token rejected · Using anonymous quota</string>
-    <string name="token_quota_summary">Used %1$d · %2$d / %3$d left</string>
-    <string name="token_quota_detail">Used %1$d · %2$d / %3$d left</string>
+    <string name="token_quota_summary">%2$,d / %3$,d left · %1$,d used</string>
+    <string name="token_quota_detail">%2$,d / %3$,d left · %1$,d used</string>
     <string name="token_quota_reset">Resets %1$s</string>
     <string name="token_quota_loading">Checking quota…</string>
     <string name="token_quota_unavailable">Quota unavailable</string>
@@ -810,7 +810,7 @@
     <string name="settings_translation_row">Translation service</string>
     <string name="settings_translation_summary_unset">Translate README, description &amp; release notes</string>
     <string name="settings_translation_hint">Add an OpenAI-compatible API key to translate descriptions, READMEs, and release notes. Stored encrypted on your device and excluded from backups.</string>
-    <string name="translation_key_hint">Paste API key</string>
+    <string name="translation_key_hint">API key</string>
     <string name="translation_base_url_hint">Base URL</string>
     <string name="translation_model_hint">Model name</string>
     <string name="translation_advanced_preset">Model &amp; endpoint (%1$s)</string>

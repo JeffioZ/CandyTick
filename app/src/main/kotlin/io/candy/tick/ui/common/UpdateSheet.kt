@@ -301,6 +301,7 @@ fun UpdateSheet(
         onDismissFinished = { scope.launch { scroll.scrollTo(0) } },
         toastClearance = 84.dp + (40.dp * extraFontScale),
         trackOccupancy = false,
+        contentHorizontalPadding = 8.dp,
     ) {
         BoxWithConstraints(
             modifier = Modifier.fillMaxWidth(),
@@ -666,7 +667,8 @@ fun UpdateSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(if (shortBody) Modifier.verticalScroll(scroll) else Modifier),
+                    .then(if (shortBody) Modifier.verticalScroll(scroll) else Modifier)
+                    .padding(horizontal = 8.dp),
             ) {
                 if (bannerTag != null) {
                     UpdateVersionBanner(
