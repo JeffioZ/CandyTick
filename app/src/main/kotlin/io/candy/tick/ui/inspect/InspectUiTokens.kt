@@ -41,14 +41,12 @@ import androidx.compose.ui.unit.sp
 import io.candy.tick.R
 import io.candy.tick.inspect.AbiCode
 import io.candy.tick.inspect.DiffKind
-import io.candy.tick.ui.common.AppIconImage
 import io.candy.tick.ui.common.CandyTextField
 import io.candy.tick.ui.common.InputLimits
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.TextFieldActionButton
 import io.candy.tick.ui.common.TopBarIconButton
 import io.candy.tick.ui.common.clearTextFieldAction
-import io.candy.tick.ui.common.rememberAppIcon
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.LocalDarkTheme
@@ -318,29 +316,17 @@ internal fun InspectSearchBar(
 @Composable
 internal fun PackageIconView(
     packageName: String,
-    size: Dp,
-    corner: Dp,
+    size: Dp = io.candy.tick.ui.common.AppIconSpec.CardSize,
+    corner: Dp = io.candy.tick.ui.common.AppIconSpec.CardCorner,
     modifier: Modifier = Modifier,
 ) {
-    val bmp = rememberAppIcon(packageName)
-    if (bmp != null) {
-        AppIconImage(bitmap = bmp, size = size, corner = corner, modifier = modifier)
-    } else {
-        val scheme = MiuixTheme.colorScheme
-        Box(
-            modifier = modifier
-                .size(size)
-                .squircleSurface(color = scheme.surfaceContainerHigh, cornerRadius = corner),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_package),
-                contentDescription = null,
-                tint = scheme.onSurfaceContainerVariant,
-                modifier = Modifier.size(size * 0.48f),
-            )
-        }
-    }
+    io.candy.tick.ui.common.AppIconSlot(
+        packageName = packageName,
+        size = size,
+        corner = corner,
+        showFallbackGlyph = true,
+        modifier = modifier,
+    )
 }
 
 @Composable

@@ -603,8 +603,8 @@ internal fun FeatureDetailSheet(
                     ) {
                         PackageIconView(
                             packageName = pkgRef,
-                            size = 40.dp,
-                            corner = 10.dp,
+                            size = io.candy.tick.ui.common.AppIconSpec.CompactSize,
+                            corner = io.candy.tick.ui.common.AppIconSpec.CompactCorner,
                         )
                         Column(
                             modifier = Modifier.weight(1f),

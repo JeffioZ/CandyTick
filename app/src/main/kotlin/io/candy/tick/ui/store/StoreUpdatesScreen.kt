@@ -13,7 +13,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -167,6 +166,13 @@ fun StoreUpdatesScreen(
     val checking = state.refreshing || checkRunning
     var activeTab by rememberSaveable { mutableStateOf(StoreFilterTab.UPDATABLE) }
     var installedFilter by rememberSaveable { mutableStateOf(AllInstalledFilter.ALL) }
+    var suppressInstalledBatchAnim by remember { mutableStateOf(false) }
+    LaunchedEffect(installedFilter) {
+        if (suppressInstalledBatchAnim) {
+            kotlinx.coroutines.delay(Motion.MICRO.toLong())
+            suppressInstalledBatchAnim = false
+        }
+    }
     var sheetPackage by remember { mutableStateOf<String?>(null) }
     var pendingBatch by remember { mutableStateOf<StoreBatchPlan?>(null) }
     var showCheckDetails by rememberSaveable { mutableStateOf(false) }
@@ -1073,20 +1079,21 @@ fun StoreUpdatesScreen(
                                             if (!motionEnabled) {
                                                 Modifier
                                             } else if (pageTab == StoreFilterTab.ALL_INSTALLED) {
-                                                // 「已安装」支持筛选切换与搜索过滤：批量替换时禁用 fadeOut/placement，
-                                                // 避免旧卡片残影叠在新卡片上或大量项跨行乱飞，仅新入场项轻淡入。
+                                                // 「已安装」搜索过滤或刚切换筛选分类（批量替换）时禁用跨行 placement/fadeOut，
+                                                // 避免旧卡片残影叠在新卡片上或大量项乱飞；常规排序与单项排除/卸载启用全站统一弹簧补位。
+                                                val isBatchReplace = query.isNotBlank() || suppressInstalledBatchAnim
                                                 Modifier.animateItem(
                                                     fadeInSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
-                                                    fadeOutSpec = null,
-                                                    placementSpec = null,
+                                                    fadeOutSpec = if (isBatchReplace) null else tween(Motion.PRESS),
+                                                    placementSpec = if (isBatchReplace) null else Motion.reorderSpringSpec(),
                                                 )
                                             } else {
-                                                // 列表项增删遵循 DESIGN.md §5.2/§5.3.4：150ms 柔和退场 + 无回弹临界阻尼弹簧补位；
-                                                // 入场延后 150ms 与空态退场接力，撤销/恢复 0→N 时零叠影
+                                                // 列表项增删遵循 DESIGN.md §5.2/§5.3.4：150ms 柔和退场 + 全站统一无回弹临界阻尼弹簧补位；
+                                                // 入场延后 150ms 与空态/顶部操作条退场接力，撤销/恢复 0→N 时零叠影
                                                 Modifier.animateItem(
                                                     fadeInSpec = tween(Motion.PHASE, delayMillis = Motion.MICRO, easing = Motion.Decelerate),
                                                     fadeOutSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
-                                                    placementSpec = spring(dampingRatio = 1f, stiffness = 260f),
+                                                    placementSpec = Motion.reorderSpringSpec(),
                                                 )
                                             },
                                         )
@@ -1504,6 +1511,7 @@ fun StoreUpdatesScreen(
         showHeadless = state.includeSystemApps && headlessAppCount > 0,
         onSelect = { filter ->
             if (installedFilter != filter) {
+                suppressInstalledBatchAnim = true
                 installedFilter = filter
                 scope.launch {
                     listStates[StoreFilterTab.ALL_INSTALLED.ordinal].scrollToItem(0)
@@ -1519,8 +1527,11 @@ fun StoreUpdatesScreen(
         ascending = state.installedSortAscending,
         onSelect = { mode ->
             vm.selectInstalledSort(mode)
-            scope.launch {
-                listStates[StoreFilterTab.ALL_INSTALLED.ordinal].scrollToItem(0)
+            val st = listStates[StoreFilterTab.ALL_INSTALLED.ordinal]
+            if (st.firstVisibleItemIndex > 0 || st.firstVisibleItemScrollOffset > 0) {
+                scope.launch {
+                    if (motionEnabled) st.animateScrollToItem(0) else st.scrollToItem(0)
+                }
             }
         },
         onDismiss = { showSortSheet = false },
@@ -1619,7 +1630,7 @@ private fun StoreAppSkeletonCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(io.candy.tick.ui.common.AppIconSpec.CardSize)
                     .drawBehind {
                         drawRoundRect(
                             color = baseColor.copy(alpha = pulseState?.value ?: staticAlpha),

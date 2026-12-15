@@ -504,6 +504,11 @@ private fun SearchContent(
                                 iconRevision = iconRevision,
                                 subscribed = info.githubId in state.subscribedIds,
                                 onPick = onPick,
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = if (overscrollMotion) tween(Motion.MICRO, easing = Motion.Decelerate) else null,
+                                    placementSpec = null,
+                                    fadeOutSpec = if (overscrollMotion) tween(Motion.PRESS) else null,
+                                ),
                             )
                         }
                         item(key = "search-end") {
@@ -576,6 +581,7 @@ internal fun RepoResultCard(
     rank: Int? = null,
     subscribed: Boolean = false,
     fixedDescriptionLines: Boolean = false,
+    modifier: Modifier = Modifier,
     onPick: (RepoInfo) -> Unit,
 ) {
     val icon = rememberAppIconResult(linkedPackage, refreshKey = iconRevision)
@@ -583,7 +589,7 @@ internal fun RepoResultCard(
     PressableCard(
         onClickLabel = stringResource(R.string.preview_repo_a11y),
         onClick = { onPick(info) },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             RepoIdentityHeader(

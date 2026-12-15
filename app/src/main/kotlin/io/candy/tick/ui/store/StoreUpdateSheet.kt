@@ -112,7 +112,7 @@ internal fun StoreAppIconSlot(
 
 /**
  * 本机应用浮层共享头部（可更新浮层 / 已安装浮层 100% 对齐）：
- * 左侧 44dp 圆角应用图标，右侧应用名称 + 包名（均支持长按复制）。
+ * 左侧 48dp 圆角应用图标（与全站主列表卡/详情头卡一致），右侧应用名称 + 等宽包名（均支持长按复制）。
  */
 @Composable
 internal fun StoreSheetAppHeader(
@@ -126,8 +126,15 @@ internal fun StoreSheetAppHeader(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        StoreAppIconSlot(icon = icon, size = 44.dp, corner = 12.dp)
-        Column(modifier = Modifier.weight(1f)) {
+        StoreAppIconSlot(
+            icon = icon,
+            size = io.candy.tick.ui.common.AppIconSpec.CardSize,
+            corner = io.candy.tick.ui.common.AppIconSpec.CardCorner,
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(
                 text = displayName,
                 style = MiuixTheme.textStyles.title4,
@@ -138,7 +145,7 @@ internal fun StoreSheetAppHeader(
             )
             Text(
                 text = packageName,
-                style = MiuixTheme.textStyles.footnote1,
+                style = io.candy.tick.ui.theme.MonoTokenStyle,
                 color = scheme.onSurfaceContainerVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

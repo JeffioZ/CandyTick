@@ -300,7 +300,7 @@ private fun DiscoverCategoryPage(
                     contentPadding = PaddingValues(top = extraTopPadding, bottom = 32.dp + extraBottomPadding),
                     verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
                 ) {
-                    val placementSpec = tween<androidx.compose.ui.unit.IntOffset>(Motion.PHASE, easing = Motion.Decelerate)
+                    val placementSpec = Motion.reorderSpringSpec()
                     val fadeInSpec = tween<Float>(Motion.MICRO, easing = Motion.Decelerate)
                     val fadeOutSpec = tween<Float>(Motion.MICRO)
                     val skeletonFadeOutSpec = tween<Float>(fadeOutDuration)

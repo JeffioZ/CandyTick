@@ -689,6 +689,33 @@ private fun AppsTabContent(
                     if (motionEnabled) listState.animateScrollToItem(0) else listState.scrollToItem(0)
                 }
             }
+            val filterSignature = remember(
+                prefs.showSystemApps,
+                prefs.showSystemFrameworkApps,
+                prefs.showOverlays,
+                prefs.show64BitApps,
+                prefs.show32BitApps,
+            ) {
+                listOf(
+                    prefs.showSystemApps,
+                    prefs.showSystemFrameworkApps,
+                    prefs.showOverlays,
+                    prefs.show64BitApps,
+                    prefs.show32BitApps,
+                )
+            }
+            val prevFilterSig = remember { object { var value = filterSignature } }
+            val filterJustChanged = prevFilterSig.value != filterSignature
+            var filterSettling by remember { mutableStateOf(false) }
+            LaunchedEffect(filterSignature) {
+                if (prevFilterSig.value != filterSignature) {
+                    filterSettling = true
+                    prevFilterSig.value = filterSignature
+                    kotlinx.coroutines.delay(Motion.MICRO.toLong())
+                    filterSettling = false
+                }
+            }
+            val suppressFilterPlacement = filterJustChanged || filterSettling
             LazyColumn(
                 state = listState,
                 overscrollEffect = null,
@@ -723,14 +750,15 @@ private fun AppsTabContent(
                     )
                 }
                 items(apps, key = { it.packageName }) { app ->
+                    val batchReplace = isSearching || suppressFilterPlacement
                     InspectAppRowCard(
                         app = app,
                         prefs = prefs,
                         onClick = { onAppClick(app) },
                         modifier = Modifier.animateItem(
-                            fadeInSpec = if (motionEnabled) tween(Motion.MICRO) else null,
-                            placementSpec = null,
-                            fadeOutSpec = if (motionEnabled) tween(Motion.PRESS) else null,
+                            fadeInSpec = if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else null,
+                            placementSpec = if (motionEnabled && !batchReplace) Motion.reorderSpringSpec() else null,
+                            fadeOutSpec = if (motionEnabled && !batchReplace) tween(Motion.PRESS) else null,
                         ),
                     )
                 }
@@ -890,14 +918,14 @@ private fun InspectAppRowCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = CandySpacing.CardPadding, vertical = 14.dp),
+                .padding(horizontal = CandySpacing.CardPadding, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             PackageIconView(
                 packageName = app.packageName,
-                size = 48.dp,
-                corner = 12.dp,
+                size = io.candy.tick.ui.common.AppIconSpec.CardSize,
+                corner = io.candy.tick.ui.common.AppIconSpec.CardCorner,
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -910,7 +938,7 @@ private fun InspectAppRowCard(
                 ) {
                     Text(
                         text = app.label,
-                        style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.SemiBold),
+                        style = MiuixTheme.textStyles.title4,
                         color = scheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -920,7 +948,7 @@ private fun InspectAppRowCard(
                 }
                 Text(
                     text = app.packageName,
-                    style = MiuixTheme.textStyles.footnote1,
+                    style = io.candy.tick.ui.theme.MonoTokenStyle,
                     color = scheme.onSurfaceContainerVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -940,7 +968,7 @@ private fun InspectAppRowCard(
                 Text(
                     text = metaParts.joinToString(" · "),
                     style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
-                    color = scheme.onSurfaceContainerVariant.copy(alpha = 0.85f),
+                    color = scheme.onSurfaceContainerVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1201,6 +1229,11 @@ private fun SnapshotTabContent(
                                 diff = diff,
                                 prefs = prefs,
                                 onClick = { onDiffClick(diff) },
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else null,
+                                    placementSpec = if (motionEnabled && !isSearching) Motion.reorderSpringSpec() else null,
+                                    fadeOutSpec = if (motionEnabled) tween(Motion.PRESS) else null,
+                                ),
                             )
                         }
                     }
@@ -1246,10 +1279,11 @@ private fun SnapshotDiffRowCard(
     diff: SnapshotDiffItem,
     prefs: InspectPrefs,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     PressableCard(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         SnapshotDiffCardBody(
             diff = diff,
@@ -1288,7 +1322,7 @@ internal fun SnapshotDiffCardBody(
 
     val diffHighlightColor = palette.change
     val diffEmphasisWeight = if (prefs.snapshotDiffEmphasis) FontWeight.SemiBold else FontWeight.Normal
-    val mutedTextColor = scheme.onSurfaceContainerVariant.copy(alpha = 0.85f)
+    val mutedTextColor = scheme.onSurfaceContainerVariant
 
     // Right 4-color indicator bar: shown only for updated apps (hidden for new/deleted, aligned with LibChecker)
     val activeColors = if (isNewOrDeleted) {
@@ -1308,7 +1342,7 @@ internal fun SnapshotDiffCardBody(
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = if (diff.isDeleted) 0.7f else 1f }
-            .padding(horizontal = CandySpacing.CardPadding, vertical = 14.dp),
+            .padding(horizontal = CandySpacing.CardPadding, vertical = 12.dp),
     ) {
         Row(
             modifier = Modifier
@@ -1344,7 +1378,7 @@ internal fun SnapshotDiffCardBody(
             ) {
                 Text(
                     text = titleText,
-                    style = MiuixTheme.textStyles.body1.copy(
+                    style = MiuixTheme.textStyles.title4.copy(
                         fontWeight = if (prefs.snapshotDiffEmphasis && (isLabelChanged || isNewOrDeleted)) {
                             FontWeight.Bold
                         } else {
@@ -1370,10 +1404,10 @@ internal fun SnapshotDiffCardBody(
                 }
             }
 
-            // 2. Package name (single line ellipsis)
+            // 2. Package name (single line ellipsis, monospace)
             Text(
                 text = diff.packageName,
-                style = MiuixTheme.textStyles.footnote1,
+                style = io.candy.tick.ui.theme.MonoTokenStyle,
                 color = scheme.onSurfaceContainerVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1581,7 +1615,7 @@ internal fun SnapshotDiffCardBody(
                 Text(
                     text = formattedTime,
                     style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
-                    color = scheme.onSurfaceContainerVariant.copy(alpha = 0.78f),
+                    color = scheme.onSurfaceContainerVariant,
                 )
             }
         }

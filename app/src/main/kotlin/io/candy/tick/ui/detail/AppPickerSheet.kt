@@ -41,7 +41,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
-import io.candy.tick.ui.common.AppIconImage
 import io.candy.tick.ui.common.CandyDialog
 import io.candy.tick.ui.common.LoadingDots
 import io.candy.tick.ui.common.Motion
@@ -49,7 +48,6 @@ import io.candy.tick.ui.common.PICKER_SEARCH_THRESHOLD
 import io.candy.tick.ui.common.PickerList
 import io.candy.tick.ui.common.SheetChoiceRow
 import io.candy.tick.ui.common.StatusPage
-import io.candy.tick.ui.common.rememberAppIcon
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.data.store.needsInstalledAppsPermission
 import io.candy.tick.util.appDisplayName
@@ -246,13 +244,12 @@ fun AppPickerSheet(
                         title = app.label,
                         summary = app.packageName,
                         startAction = {
-                            rememberAppIcon(app.packageName)?.let {
-                                AppIconImage(
-                                    bitmap = it,
-                                    size = 36.dp,
-                                    corner = 9.dp,
-                                )
-                            } ?: Box(modifier = Modifier.size(36.dp))
+                            io.candy.tick.ui.common.AppIconSlot(
+                                packageName = app.packageName,
+                                size = io.candy.tick.ui.common.AppIconSpec.CompactSize,
+                                corner = io.candy.tick.ui.common.AppIconSpec.CompactCorner,
+                                showFallbackGlyph = false,
+                            )
                         },
                         onClick = { onPick(app.packageName, app.label) },
                     )

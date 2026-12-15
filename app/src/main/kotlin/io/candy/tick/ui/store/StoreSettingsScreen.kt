@@ -797,7 +797,6 @@ private fun ExcludedAppRow(
     onRestore: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val icon = io.candy.tick.ui.common.rememberAppIcon(packageName)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -806,7 +805,11 @@ private fun ExcludedAppRow(
             .heightIn(min = 62.dp)
             .padding(start = 14.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
     ) {
-        StoreAppIconSlot(icon = icon, size = 36.dp, corner = 10.dp)
+        io.candy.tick.ui.common.AppIconSlot(
+            packageName = packageName,
+            size = io.candy.tick.ui.common.AppIconSpec.CompactSize,
+            corner = io.candy.tick.ui.common.AppIconSpec.CompactCorner,
+        )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -821,7 +824,7 @@ private fun ExcludedAppRow(
             if (displayName != packageName) {
                 Text(
                     text = packageName,
-                    style = MiuixTheme.textStyles.footnote2,
+                    style = io.candy.tick.ui.theme.MonoTokenStyle,
                     color = scheme.onSurfaceContainerVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

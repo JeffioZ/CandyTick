@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -106,6 +107,7 @@ import io.candy.tick.ui.common.CandySortSheet
 import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.LoadingDots
 import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.common.longPressCopy
 import io.candy.tick.ui.common.SecondaryScrollToTopBar
 import io.candy.tick.ui.common.SectionDivider
 import io.candy.tick.ui.common.SortSheetOption
@@ -879,35 +881,34 @@ private fun AppDetailIdentityCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(CandySpacing.CardPadding),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = CandySpacing.CardPadding, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // Clean 52dp Squircle app icon (no badge overlay; matched Squircle clip + SinkFeedback)
+                // Unified 48dp/12dp Squircle app icon (matches IconDecodeCeiling = 48dp, zero upscaling)
                 Box(
                     modifier = Modifier
                         .then(if (motionEnabled) Modifier.pressable(iconInteraction, SinkFeedback()) else Modifier)
-                        .squircleClip(13.dp)
+                        .squircleClip(io.candy.tick.ui.common.AppIconSpec.CardCorner)
                         .clickable(
                             interactionSource = iconInteraction,
                             indication = null,
                             role = Role.Button,
+                            onClickLabel = stringResource(R.string.store_more_actions),
                             onClick = onIconClick,
                         ),
                 ) {
                     PackageIconView(
                         packageName = data.packageName,
-                        size = 52.dp,
-                        corner = 13.dp,
+                        size = io.candy.tick.ui.common.AppIconSpec.CardSize,
+                        corner = io.candy.tick.ui.common.AppIconSpec.CardCorner,
                     )
                 }
 
-                val context = LocalContext.current
-                val haptics = LocalHapticFeedback.current
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -918,20 +919,15 @@ private fun AppDetailIdentityCard(
                     ) {
                         Text(
                             text = data.label,
-                            style = MiuixTheme.textStyles.title3.copy(fontWeight = FontWeight.SemiBold),
+                            style = MiuixTheme.textStyles.title4,
                             color = scheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .weight(1f, fill = false)
-                                .combinedClickable(
-                                    interactionSource = null,
-                                    indication = null,
-                                    onClick = {},
-                                    onLongClick = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        copyTextWithFeedback(context, "label", data.label)
-                                    },
+                                .longPressCopy(
+                                    label = stringResource(R.string.copy_label_app_name),
+                                    value = data.label,
                                 ),
                         )
                         val has32BitLibs = data.nativeLibsByDir.keys.any {
@@ -961,46 +957,96 @@ private fun AppDetailIdentityCard(
                     }
                     Text(
                         text = data.packageName,
-                        style = MiuixTheme.textStyles.footnote1,
+                        style = io.candy.tick.ui.theme.MonoTokenStyle,
                         color = scheme.onSurfaceContainerVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.combinedClickable(
-                            interactionSource = null,
-                            indication = null,
-                            onClick = {},
-                            onLongClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                copyTextWithFeedback(context, "packageName", data.packageName)
-                            },
+                        modifier = Modifier.longPressCopy(
+                            label = stringResource(R.string.copy_label_package_name),
+                            value = data.packageName,
                         ),
                     )
                     val versionSummary = "${data.versionName} (${data.versionCode}) · Target ${data.targetSdk} · ${formatBytes(data.packageSizeBytes, prefs.snapshotUseIecUnit)}"
                     Text(
                         text = versionSummary,
                         style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
-                        color = scheme.onSurfaceContainerVariant.copy(alpha = 0.82f),
+                        color = scheme.onSurfaceContainerVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.combinedClickable(
-                            interactionSource = null,
-                            indication = null,
-                            onClick = {},
-                            onLongClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                copyTextWithFeedback(context, "version", versionSummary)
-                            },
+                        modifier = Modifier.longPressCopy(
+                            label = stringResource(R.string.copy_label_version),
+                            value = versionSummary,
                         ),
+                    )
+                }
+
+                io.candy.tick.ui.common.PressIconButton(
+                    onClick = onIconClick,
+                    contentDescription = stringResource(R.string.store_more_actions),
+                    modifier = Modifier.offset(x = 10.dp),
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_more),
+                        contentDescription = null,
+                        tint = scheme.onSurfaceContainerVariant,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
 
             if (data.features.isNotEmpty()) {
                 SectionDivider()
+                val featureScrollState = rememberScrollState()
+                val hasFeatureOverflow by remember {
+                    androidx.compose.runtime.derivedStateOf {
+                        featureScrollState.maxValue in 1 until Int.MAX_VALUE
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                        .graphicsLayer {
+                            compositingStrategy = if (hasFeatureOverflow) {
+                                CompositingStrategy.Offscreen
+                            } else {
+                                CompositingStrategy.Auto
+                            }
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            val max = featureScrollState.maxValue
+                            if (max !in 1 until Int.MAX_VALUE) return@drawWithContent
+                            val featherPx = 18.dp.toPx().coerceAtMost(size.width * 0.2f)
+                            if (featherPx <= 0f) return@drawWithContent
+                            val leftStrength = (featureScrollState.value / featherPx).coerceIn(0f, 1f)
+                            val rightStrength = ((max - featureScrollState.value) / featherPx).coerceIn(0f, 1f)
+                            if (leftStrength > 0.001f) {
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        colors = listOf(Color.Black.copy(alpha = 1f - leftStrength), Color.Black),
+                                        startX = 0f,
+                                        endX = featherPx,
+                                    ),
+                                    topLeft = Offset.Zero,
+                                    size = Size(featherPx, size.height),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
+                            if (rightStrength > 0.001f) {
+                                val startX = size.width - featherPx
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        colors = listOf(Color.Black, Color.Black.copy(alpha = 1f - rightStrength)),
+                                        startX = startX,
+                                        endX = size.width,
+                                    ),
+                                    topLeft = Offset(startX, 0f),
+                                    size = Size(featherPx, size.height),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
+                        }
+                        .horizontalScroll(featureScrollState),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     data.features.forEach { badge ->

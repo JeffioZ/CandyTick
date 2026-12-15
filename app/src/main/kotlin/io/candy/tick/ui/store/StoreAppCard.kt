@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import io.candy.tick.ui.common.rememberAppIcon
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -382,7 +381,6 @@ internal fun StoreAppCard(
     val semantic = LocalCandySemanticColors.current
     val motion = rememberMotionEnabled()
     val pkg = row.local.packageName
-    val icon = rememberAppIcon(pkg)
     val task = row.recommendedTask
     val rightAction = when (task) {
         is StoreTaskState.Downloading -> StoreCardRightAction.Downloading
@@ -417,7 +415,12 @@ internal fun StoreAppCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                StoreAppIconSlot(icon = icon, size = 44.dp, corner = 12.dp)
+                io.candy.tick.ui.common.AppIconSlot(
+                    packageName = pkg,
+                    size = io.candy.tick.ui.common.AppIconSpec.CardSize,
+                    corner = io.candy.tick.ui.common.AppIconSpec.CardCorner,
+                    showFallbackGlyph = false,
+                )
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp),

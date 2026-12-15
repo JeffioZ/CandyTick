@@ -261,14 +261,14 @@ internal fun SnapshotDiffScreen(
                                                     Modifier
                                                 },
                                             )
-                                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                                            .padding(horizontal = CandySpacing.CardPadding, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
                                         PackageIconView(
                                             packageName = data.packageName,
-                                            size = 48.dp,
-                                            corner = 12.dp,
+                                            size = io.candy.tick.ui.common.AppIconSpec.CardSize,
+                                            corner = io.candy.tick.ui.common.AppIconSpec.CardCorner,
                                         )
                                         Column(
                                             modifier = Modifier.weight(1f),
@@ -295,7 +295,7 @@ internal fun SnapshotDiffScreen(
                                                 }
                                                 Text(
                                                     text = headerTitleText,
-                                                    style = MiuixTheme.textStyles.headline2.copy(
+                                                    style = MiuixTheme.textStyles.title4.copy(
                                                         fontWeight = if (prefs.snapshotDiffEmphasis && (isLabelChanged || isNewOrDeleted)) {
                                                             FontWeight.Bold
                                                         } else {
@@ -333,7 +333,7 @@ internal fun SnapshotDiffScreen(
                                             }
                                             Text(
                                                 text = data.packageName,
-                                                style = MiuixTheme.textStyles.footnote1.copy(fontFamily = FontFamily.Monospace),
+                                                style = io.candy.tick.ui.theme.MonoTokenStyle,
                                                 color = scheme.onSurfaceContainerVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
@@ -358,10 +358,10 @@ internal fun SnapshotDiffScreen(
                                         }
                                     }
 
-                                    SectionDivider(modifier = Modifier.padding(horizontal = 14.dp))
+                                    SectionDivider(modifier = Modifier.padding(horizontal = CandySpacing.CardPadding))
 
                                     Column(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                        modifier = Modifier.padding(horizontal = CandySpacing.CardPadding, vertical = 12.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         val isNewOrDeleted = data.isNewInstalled || data.isDeleted
