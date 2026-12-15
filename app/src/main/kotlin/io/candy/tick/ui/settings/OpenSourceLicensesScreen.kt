@@ -3,6 +3,7 @@ package io.candy.tick.ui.settings
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,10 +15,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -30,11 +31,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,28 +45,31 @@ import io.candy.tick.R
 import io.candy.tick.data.model.AppIconMode
 import io.candy.tick.ui.common.CandyAppIconBadge
 import io.candy.tick.ui.common.CandyDialog
+import io.candy.tick.ui.common.LocalInSheetSurface
 import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.SecondaryScrollToTopBar
 import io.candy.tick.ui.common.candyScrollBar
+import io.candy.tick.ui.common.copyTextWithFeedback
+import io.candy.tick.ui.common.isGlassSheetSurface
+import io.candy.tick.ui.common.isScrolledPastTop
 import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
+import io.candy.tick.ui.common.sheetCardBorderColor
+import io.candy.tick.ui.common.sheetCardColor
 import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.common.topEdgeFeather
-import io.candy.tick.ui.common.isScrolledPastTop
 import io.candy.tick.ui.common.topFeatherProgress
-import io.candy.tick.ui.theme.CandyCard
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandySpacing
+import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalDarkTheme
+import io.candy.tick.ui.theme.MonoTokenStyle
 import io.candy.tick.ui.theme.captureGlassBackdrop
 import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
-import io.candy.tick.ui.theme.CandyStroke
-import io.candy.tick.ui.theme.MonoTokenStyle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.squircle.squircleBorder
@@ -141,29 +145,27 @@ fun OpenSourceLicensesScreen(
         ) {
             item(key = "brand_header") {
                 AboutBrandHeader(
-                    modifier = Modifier.padding(top = 16.dp, bottom = 12.dp),
+                    modifier = Modifier.padding(top = 18.dp, bottom = 10.dp),
                 )
             }
 
             item(key = "project") {
                 SettingsGroup(
                     title = stringResource(R.string.settings_about_section_project),
-                    topPadding = 8.dp,
+                    topPadding = 10.dp,
                 ) {
-                    SettingRow(
-                        icon = ImageVector.vectorResource(R.drawable.ic_external_link),
+                    top.yukonga.miuix.kmp.preference.ArrowPreference(
+                        modifier = Modifier.fillMaxWidth(),
                         title = stringResource(R.string.settings_github_repo),
                         summary = stringResource(R.string.settings_github_repo_summary),
                         onClick = { links.openUri("https://github.com/JeffioZ/CandyTick") },
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     )
-                    RowDivider()
+                    LicenseRowDivider()
                     top.yukonga.miuix.kmp.preference.ArrowPreference(
                         modifier = Modifier.fillMaxWidth(),
                         title = stringResource(R.string.settings_open_source_license),
                         summary = stringResource(OpenSourceCatalog.selfEntry.summaryRes),
-                        startAction = {
-                            PrefLeadingIcon(icon = ImageVector.vectorResource(R.drawable.ic_scale))
-                        },
                         endActions = {
                             OpenSourceCatalog.selfEntry.license?.spdx?.let { LicensePill(text = it) }
                         },
@@ -239,18 +241,21 @@ private fun AboutBrandHeader(
             if (buildNumber.isNotEmpty()) "$display ($buildNumber)" else display
         }
 
+    val context = LocalContext.current
+    val versionCopyLabel = stringResource(R.string.copy_label_version)
+    val copyVersionAction = stringResource(R.string.action_copy_item, versionCopyLabel)
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         CandyAppIconBadge(
             mode = resolvedIconMode,
             size = 60.dp,
             cornerRadius = 17.dp,
-            modifier = Modifier.padding(bottom = 8.dp),
+            modifier = Modifier.padding(bottom = 12.dp),
         )
         Text(
             text = stringResource(R.string.app_name),
@@ -259,12 +264,42 @@ private fun AboutBrandHeader(
             maxLines = 1,
         )
         if (versionLine != null) {
-            Text(
-                text = versionLine,
-                style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
-                color = scheme.onSurfaceContainerVariant,
-                maxLines = 1,
-            )
+            val pillInteraction = remember { MutableInteractionSource() }
+            // 40dp 触控热区包 24dp 视觉胶囊（上下各 8dp 透明余量），净距折算：上 8dp / 下 8+2=10dp
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 40.dp)
+                    .clickable(
+                        interactionSource = pillInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClickLabel = copyVersionAction,
+                    ) {
+                        copyTextWithFeedback(context, versionCopyLabel, versionLine)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .squircleSurface(color = scheme.surfaceContainerHigh, cornerRadius = CandyRadius.Pill)
+                        .squircleBorder(
+                            width = CandyStroke.Hairline,
+                            color = scheme.outline,
+                            cornerRadius = CandyRadius.Pill,
+                        )
+                        .clip(CircleShape)
+                        .indication(pillInteraction, LocalIndication.current)
+                        .padding(horizontal = 11.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = versionLine,
+                        style = MonoTokenStyle,
+                        color = scheme.onSurfaceContainerVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
         }
         Text(
             text = stringResource(R.string.settings_about_tagline),
@@ -273,7 +308,7 @@ private fun AboutBrandHeader(
             ),
             color = scheme.onSurfaceContainerVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            modifier = Modifier.padding(top = 4.dp),
+            modifier = Modifier.padding(top = if (versionLine != null) 2.dp else 10.dp),
         )
     }
 }
@@ -303,14 +338,27 @@ private fun LicenseEntryRow(
     )
 }
 
-/** 全页与详情浮层统一的等宽中性协议标签（遵循 DESIGN.md 20dp 等高微胶囊体系）。 */
+/** 全页与详情浮层统一的等宽中性协议标签（自动适配 L1 卡片与 L3 浮层深浅/液态玻璃 4 态对比度）。 */
 @Composable
 private fun LicensePill(text: String) {
     val scheme = MiuixTheme.colorScheme
+    val dark = LocalDarkTheme.current
+    val inSheet = LocalInSheetSurface.current
+    val isGlassSheet = inSheet && isGlassSheetSurface()
+    val bg = when {
+        isGlassSheet -> sheetCardColor()
+        dark && inSheet -> scheme.onSurface.copy(alpha = 0.08f).compositeOver(scheme.surfaceContainerHighest)
+        else -> scheme.surfaceContainerHigh
+    }
+    val border = when {
+        isGlassSheet -> sheetCardBorderColor()
+        dark && inSheet -> scheme.onSurface.copy(alpha = 0.14f)
+        else -> scheme.outline
+    }
     Box(
         modifier = Modifier
-            .squircleSurface(color = scheme.surfaceContainerHigh, cornerRadius = CandyRadius.Badge)
-            .squircleBorder(width = CandyStroke.Hairline, color = scheme.outline, cornerRadius = CandyRadius.Badge)
+            .squircleSurface(color = bg, cornerRadius = CandyRadius.Badge)
+            .squircleBorder(width = CandyStroke.Hairline, color = border, cornerRadius = CandyRadius.Badge)
             .padding(horizontal = 7.dp, vertical = 2.dp),
     ) {
         Text(

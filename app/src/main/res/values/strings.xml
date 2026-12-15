@@ -461,7 +461,7 @@
     <string name="licenses_group_credits">Credits</string>
     <string name="licenses_open_project_home">Open project homepage</string>
     <string name="licenses_view_full_on_github">View full license on GitHub</string>
-    <string name="license_desc_candytick">Open source under GPL-3.0</string>
+    <string name="license_desc_candytick">Free software copyleft license</string>
     <string name="license_desc_miuix">UI component and navigation library</string>
     <string name="license_desc_phosphor">Vector icon set</string>
     <string name="license_desc_androidx">App architecture and UI toolkit</string>
@@ -1147,6 +1147,7 @@
     <string name="settings_reload_apps_confirm_action">Reload</string>
     <string name="settings_reload_apps_done">Reloading app list</string>
     <string name="license_desc_libchecker">App component analysis &amp; snapshot reference</string>
+    <string name="license_credit_libchecker_note">CandyTick’s app component analysis and snapshot diff approach reference LibChecker (Apache-2.0), with all code written independently in Kotlin.</string>
     <string name="license_desc_libchecker_rules">Open-source rules for native libs &amp; components</string>
 
     <!-- Settings redesign strings -->
@@ -1192,8 +1193,8 @@
     <string name="settings_crash_log_empty_short">Empty</string>
     <string name="settings_diagnostic_log_summary_short">Export runtime logs without keys</string>
     <string name="settings_about_candytick">About CandyTick</string>
-    <string name="settings_about_tagline">Track open-source releases and multi-store app updates</string>
+    <string name="settings_about_tagline">Open-source releases, store updates, and app inspection</string>
     <string name="settings_about_section_project">Project</string>
-    <string name="settings_github_repo_summary">JeffioZ/CandyTick · Source &amp; issues</string>
+    <string name="settings_github_repo_summary">github.com/JeffioZ/CandyTick</string>
     <string name="settings_open_source_license">License</string>
 </resources>

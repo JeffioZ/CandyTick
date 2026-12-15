@@ -104,15 +104,6 @@ internal object OpenSourceCatalog {
             url = "https://github.com/JetBrains/kotlin",
         ),
         OpenSourceEntry(
-            id = "libchecker",
-            name = "LibChecker",
-            summaryRes = R.string.license_desc_libchecker,
-            license = LicenseType.APACHE_2_0,
-            version = "2.5.x (256683c)",
-            copyright = "Copyright © Absinthe & LibChecker contributors",
-            url = "https://github.com/LibChecker/LibChecker",
-        ),
-        OpenSourceEntry(
             id = "libchecker-rules",
             name = "LibChecker-Rules",
             summaryRes = R.string.license_desc_libchecker_rules,
@@ -163,6 +154,16 @@ internal object OpenSourceCatalog {
 
     /** 协议与实现参考致谢（按名称 A–Z 排序） */
     val credits: List<OpenSourceEntry> = listOf(
+        OpenSourceEntry(
+            id = "libchecker",
+            name = "LibChecker",
+            summaryRes = R.string.license_desc_libchecker,
+            license = LicenseType.APACHE_2_0,
+            version = "2.5.x (256683c)",
+            copyright = "Copyright © Absinthe & LibChecker contributors",
+            url = "https://github.com/LibChecker/LibChecker",
+            creditNoteRes = R.string.license_credit_libchecker_note,
+        ),
         OpenSourceEntry(
             id = "obtainium",
             name = "Obtainium",

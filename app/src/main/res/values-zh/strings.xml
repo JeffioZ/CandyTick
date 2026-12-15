@@ -438,7 +438,7 @@
     <string name="licenses_group_credits">致谢</string>
     <string name="licenses_open_project_home">访问项目主页</string>
     <string name="licenses_view_full_on_github">在 GitHub 查看完整协议</string>
-    <string name="license_desc_candytick">遵循 GPL-3.0 开源</string>
+    <string name="license_desc_candytick">自由软件开源许可</string>
     <string name="license_desc_miuix">界面组件与页面导航库</string>
     <string name="license_desc_phosphor">应用内矢量图标</string>
     <string name="license_desc_androidx">应用框架与界面工具包</string>
@@ -1113,6 +1113,7 @@
     <string name="settings_reload_apps_confirm_action">立即重载</string>
     <string name="settings_reload_apps_done">正在重载应用列表</string>
     <string name="license_desc_libchecker">应用组件解析与快照对比参考</string>
+    <string name="license_credit_libchecker_note">CandyTick 的应用组件解析与快照对比思路参考了 LibChecker（Apache-2.0），所有代码均以 Kotlin 独立实现。</string>
     <string name="license_desc_libchecker_rules">应用组件与原生库识别规则库</string>
 
     <!-- 设置页改版新增文案 -->
@@ -1158,8 +1159,8 @@
     <string name="settings_crash_log_empty_short">空</string>
     <string name="settings_diagnostic_log_summary_short">导出同步与运行日志，不含密钥</string>
     <string name="settings_about_candytick">关于 CandyTick</string>
-    <string name="settings_about_tagline">追踪开源仓库动态，聚合多商店应用更新</string>
+    <string name="settings_about_tagline">开源仓库追踪、多商店更新和应用分析</string>
     <string name="settings_about_section_project">项目信息</string>
-    <string name="settings_github_repo_summary">JeffioZ/CandyTick · 源码与反馈</string>
+    <string name="settings_github_repo_summary">github.com/JeffioZ/CandyTick</string>
     <string name="settings_open_source_license">开源协议</string>
 </resources>
