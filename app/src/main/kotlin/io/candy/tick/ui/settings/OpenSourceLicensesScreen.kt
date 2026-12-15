@@ -98,7 +98,7 @@ fun OpenSourceLicensesScreen(
         containerColor = Color.Transparent,
         topBar = {
             SecondaryScrollToTopBar(
-                title = stringResource(R.string.settings_license),
+                title = stringResource(R.string.settings_about_candytick),
                 onBack = onBack,
                 onTitleClick = { scope.launch { listState.scrollToTop(motionEnabled) } },
                 backdrop = topBackdrop,
@@ -139,12 +139,38 @@ fun OpenSourceLicensesScreen(
                 bottom = padding.calculateBottomPadding() + 32.dp,
             ),
         ) {
-            item(key = "self") {
-                SelfLicenseHeaderCard(
-                    entry = OpenSourceCatalog.selfEntry,
-                    onClick = { openEntry(OpenSourceCatalog.selfEntry) },
-                    modifier = Modifier.padding(top = 12.dp),
+            item(key = "brand_header") {
+                AboutBrandHeader(
+                    modifier = Modifier.padding(top = 16.dp, bottom = 12.dp),
                 )
+            }
+
+            item(key = "project") {
+                SettingsGroup(
+                    title = stringResource(R.string.settings_about_section_project),
+                    topPadding = 8.dp,
+                ) {
+                    SettingRow(
+                        icon = ImageVector.vectorResource(R.drawable.ic_external_link),
+                        title = stringResource(R.string.settings_github_repo),
+                        summary = stringResource(R.string.settings_github_repo_summary),
+                        onClick = { links.openUri("https://github.com/JeffioZ/CandyTick") },
+                    )
+                    RowDivider()
+                    top.yukonga.miuix.kmp.preference.ArrowPreference(
+                        modifier = Modifier.fillMaxWidth(),
+                        title = stringResource(R.string.settings_open_source_license),
+                        summary = stringResource(OpenSourceCatalog.selfEntry.summaryRes),
+                        startAction = {
+                            PrefLeadingIcon(icon = ImageVector.vectorResource(R.drawable.ic_scale))
+                        },
+                        endActions = {
+                            OpenSourceCatalog.selfEntry.license?.spdx?.let { LicensePill(text = it) }
+                        },
+                        onClick = { openEntry(OpenSourceCatalog.selfEntry) },
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                }
             }
 
             item(key = "libraries") {
@@ -182,15 +208,12 @@ fun OpenSourceLicensesScreen(
     )
 }
 
-/** 顶部本应用开源声明头卡：以品牌符号建立身份锚点，协议标签与下方第三方保持统一中性色。 */
+/** 一站式「关于 CandyTick」顶部品牌身份区：随桌面图标风格联动，居中克制呈现版本与一句话定位。 */
 @Composable
-private fun SelfLicenseHeaderCard(
-    entry: OpenSourceEntry,
-    onClick: () -> Unit,
+private fun AboutBrandHeader(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val interactionSource = remember { MutableInteractionSource() }
     val app = LocalContext.current.applicationContext as CandyTickApp
     val appIconMode by remember(app) {
         app.container.appStateStore.state
@@ -205,59 +228,53 @@ private fun SelfLicenseHeaderCard(
         AppIconMode.DARK -> AppIconMode.DARK
         AppIconMode.SYSTEM -> if (darkTheme) AppIconMode.DARK else AppIconMode.LIGHT
     }
-
-    CandyCard(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 68.dp)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = LocalIndication.current,
-                    role = Role.Button,
-                    onClick = onClick,
-                )
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            CandyAppIconBadge(
-                mode = resolvedIconMode,
-                size = 40.dp,
-                cornerRadius = CandyRadius.Inner,
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = entry.name,
-                    style = MiuixTheme.textStyles.title4,
-                    color = scheme.onSurfaceContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = stringResource(entry.summaryRes),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = scheme.onSurfaceContainerVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                entry.license?.spdx?.let { LicensePill(text = it) }
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_right),
-                    contentDescription = null,
-                    tint = scheme.onSurfaceContainerVariant,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
+    val localVersion = remember(app) { app.container.selfUpdater.localVersionName() }
+    val buildNumber = stringResource(R.string.app_build_number).trim()
+    val versionLine = localVersion
+        ?.substringBefore('+')
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?.let { v ->
+            val display = "v${io.candy.tick.util.VersionCompare.displayVersion(v)}"
+            if (buildNumber.isNotEmpty()) "$display ($buildNumber)" else display
         }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        CandyAppIconBadge(
+            mode = resolvedIconMode,
+            size = 60.dp,
+            cornerRadius = 17.dp,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+        Text(
+            text = stringResource(R.string.app_name),
+            style = MiuixTheme.textStyles.title3,
+            color = scheme.onSurface,
+            maxLines = 1,
+        )
+        if (versionLine != null) {
+            Text(
+                text = versionLine,
+                style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
+                color = scheme.onSurfaceContainerVariant,
+                maxLines = 1,
+            )
+        }
+        Text(
+            text = stringResource(R.string.settings_about_tagline),
+            style = MiuixTheme.textStyles.footnote1.copy(
+                lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
+            ),
+            color = scheme.onSurfaceContainerVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 

@@ -50,6 +50,7 @@ internal fun CandyDropdownRow(
     items: List<DropdownItem>,
     selectedIndex: Int,
     onSelectedIndexChange: (Int) -> Unit,
+    summary: String? = null,
     icon: ImageVector? = null,
     insideMargin: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
 ) {
@@ -63,6 +64,7 @@ internal fun CandyDropdownRow(
     if (LocalGlassEffectEnabled.current && rootBackdrop != null && !hasSummary) {
         GlassDropdownPreference(
             title = title,
+            summary = summary,
             items = items.map { it.text },
             selectedIndex = selectedIndex,
             onSelectedIndexChange = onSelectedIndexChange,
@@ -73,6 +75,7 @@ internal fun CandyDropdownRow(
     } else {
         OverlaySpinnerPreference(
             title = title,
+            summary = summary,
             items = items,
             selectedIndex = selectedIndex,
             onSelectedIndexChange = onSelectedIndexChange,
@@ -93,7 +96,7 @@ internal fun SettingsGroup(
         SmallTitle(
             text = title,
             modifier = Modifier.semantics { heading() },
-            insideMargin = PaddingValues(start = 12.dp, top = topPadding, bottom = 8.dp),
+            insideMargin = PaddingValues(start = 12.dp, top = topPadding, bottom = 6.dp),
         )
         CandyCard(modifier = Modifier.fillMaxWidth(), content = content)
     }
@@ -142,20 +145,23 @@ internal fun SettingRow(
     summary: String? = null,
     value: String? = null,
     valueMonospace: Boolean = false,
+    showArrow: Boolean? = null,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val insideMargin = PaddingValues(horizontal = RowSideInset, vertical = 12.dp)
+    val useArrow = showArrow ?: (onClick != null && trailing == null)
 
-    if (onClick != null && trailing == null) {
+    if (onClick != null && useArrow) {
         ArrowPreference(
             modifier = modifier.fillMaxWidth(),
             title = title,
             summary = summary,
             startAction = { PrefLeadingIcon(icon = icon, tone = iconTone) },
             endActions = {
-                if (value != null) {
-                    Text(
+                when {
+                    trailing != null -> trailing()
+                    value != null -> Text(
                         text = value,
                         style = if (valueMonospace) MonoTokenStyle else MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onSurfaceVariantActions,

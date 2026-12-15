@@ -328,9 +328,8 @@
     <string name="search_clear">清除搜索</string>
     <string name="toast_subscription_added">已添加订阅</string>
     <string name="empty_import">导入已有订阅</string>
-    <string name="settings_backup_group">数据</string>
+    <string name="settings_backup_group">数据与存储</string>
     <string name="settings_export">导出订阅</string>
-    <string name="settings_export_summary">保存、复制或分享 JSON 备份</string>
     <string name="export_unavailable">订阅数据未就绪，已取消导出</string>
     <string name="export_to_file">本地文件</string>
     <string name="export_to_clipboard">剪贴板</string>
@@ -341,7 +340,6 @@
     <string name="export_too_large_for_clipboard">备份过大，请改用本地文件保存</string>
     <string name="state_corrupt_notice">本地数据异常，订阅已重置（原文件已备份）</string>
     <string name="settings_import">导入订阅</string>
-    <string name="settings_import_summary">从备份或 GitHub 链接导入</string>
     <plurals name="import_result">
         <item quantity="other">已导入 %1$d 个仓库</item>
     </plurals>
@@ -368,13 +366,10 @@
     <string name="import_result_separator">，</string>
     <string name="settings_theme_mode">深浅模式</string>
     <string name="settings_dynamic_color">动态取色</string>
-    <string name="settings_dynamic_color_summary">跟随系统壁纸配色</string>
-    <string name="settings_glass_effect">液态玻璃效果</string>
-    <string name="settings_glass_effect_summary">实时模糊与玻璃质感</string>
-    <string name="settings_sync_and_notify">同步与通知</string>
+    <string name="settings_glass_effect">液态玻璃</string>
+    <string name="settings_sync_and_notify">同步与下载</string>
     <string name="settings_sync_frequency">同步频率</string>
-    <string name="settings_sync_wifi_only">移动数据暂停自动同步</string>
-    <string name="settings_sync_wifi_only_summary">仍可手动下拉刷新</string>
+    <string name="settings_sync_wifi_only">仅 Wi-Fi 同步</string>
     <string name="settings_token_row">GitHub 令牌</string>
     <string name="settings_token_hint_short">匿名限 60 次/时，配置后升至 5,000 次</string>
     <string name="token_input_hint">粘贴令牌</string>
@@ -384,7 +379,7 @@
     <string name="lang_system">跟随系统</string>
     <string name="lang_chinese">简体中文</string>
     <string name="lang_english">English</string>
-    <string name="settings_token_hint">可选，可将每小时 API 限额从 60 次提升至 5,000 次。</string>
+    <string name="settings_token_hint">填入后每小时 API 限额从 60 次提升至 5,000 次，令牌仅加密存于本机。</string>
     <string name="settings_token_test">验证并保存</string>
     <string name="settings_token_verifying">正在验证令牌</string>
     <string name="remove_token">移除令牌</string>
@@ -392,8 +387,8 @@
     <string name="token_show">显示令牌</string>
     <string name="token_hide">隐藏令牌</string>
     <string name="download_update_action">下载更新</string>
-    <string name="settings_auto_install">下载后打开安装程序</string>
-    <string name="settings_auto_install_summary">下载更新后自动启动安装</string>
+    <string name="settings_auto_install">下载后自动安装</string>
+    <string name="settings_auto_install_summary">下载完成后自动拉起安装器</string>
     <string name="token_verified">令牌已验证</string>
     <string name="token_removed">令牌已移除</string>
     <string name="done">完成</string>
@@ -405,9 +400,7 @@
 
     <!-- 权限 -->
     <string name="settings_perm_install_unknown">安装权限</string>
-    <string name="settings_perm_install_summary">允许安装未知来源应用</string>
     <string name="settings_perm_notifications">通知权限</string>
-    <string name="settings_perm_notifications_missing">缺少系统通知权限，点按授权</string>
     <string name="perm_granted">已授权</string>
     <string name="perm_not_granted">未授权</string>
     <string name="system_settings_unavailable">无法打开系统设置</string>
@@ -415,7 +408,7 @@
     <string name="file_picker_unavailable">无法打开文件选择器</string>
     <string name="settings_app_updates">更新与安装</string>
     <string name="settings_current_version_title">检查更新</string>
-    <string name="settings_version_and_updates">版本与更新</string>
+    <string name="settings_version_and_updates">检查更新</string>
     <string name="settings_version_up_to_date">已是最新</string>
     <string name="self_update_current_version_subtitle">当前 %1$s</string>
     <string name="settings_self_update_check">自动检查 CandyTick 更新</string>
@@ -459,7 +452,6 @@
     <string name="license_credit_obtainium_note">CandyTick 的版本号规整、比较规则与多 APK 自动选择策略参考了 Obtainium（GPL-3.0），所有代码均以 Kotlin 独立实现。</string>
     <string name="license_desc_trove">应用商店更新检查协议参考</string>
     <string name="license_credit_trove_note">CandyTick 的部分应用商店更新检查协议参考了 Trove（BeiChen-CN/Trove），所有代码均以 Kotlin 独立实现。</string>
-    <string name="settings_cache_summary">安装包与其他缓存</string>
     <string name="settings_cache_cleanup">清理缓存</string>
     <string name="settings_cache_apk">已下载的安装包</string>
     <string name="settings_cache_apk_note">不影响订阅与设置</string>
@@ -472,19 +464,16 @@
     <string name="settings_cache_none">无</string>
     <string name="settings_cache_freed">已清理 %1$s</string>
     <string name="settings_reset_defaults">恢复默认设置</string>
-    <string name="settings_reset_defaults_summary">还原偏好，保留订阅与密钥</string>
     <string name="settings_reset_already_default">当前已是默认设置</string>
     <plurals name="settings_reset_confirm_body">
-        <item quantity="other">将当前已修改的 %1$d 项偏好还原为默认状态。</item>
+        <item quantity="other">将已修改的 %1$d 项设置恢复为默认。</item>
     </plurals>
-    <string name="settings_reset_confirm_body_fallback">将应用偏好还原为默认状态。</string>
-    <string name="settings_reset_confirm_note">订阅列表、各类密钥与本地数据均会保留，恢复后支持撤销。</string>
+    <string name="settings_reset_confirm_body_fallback">将应用设置恢复为默认。</string>
+    <string name="settings_reset_confirm_note">订阅列表、令牌和密钥都会保留，恢复后可撤销。</string>
     <string name="settings_reset_confirm_action">恢复默认</string>
     <string name="settings_reset_done">已恢复默认设置</string>
     <string name="settings_crash_log">崩溃日志</string>
-    <string name="settings_crash_log_summary">导出、分享或清空崩溃日志</string>
     <string name="settings_diagnostic_log">诊断日志</string>
-    <string name="settings_diagnostic_log_summary">导出、分享或清空诊断日志</string>
     <string name="diagnostic_log_footnote">diagnostic.log · %1$s · 不含令牌与密钥</string>
     <string name="diagnostic_log_clear">清空诊断日志</string>
     <string name="diagnostic_log_saved">已保存诊断日志</string>
@@ -494,7 +483,7 @@
     <string name="diagnostic_log_clear_failed">无法清空诊断日志</string>
     <string name="settings_help_faq">常见问题</string>
     <string name="faq_token_q">为什么刷新会提示请求受限？</string>
-    <string name="faq_token_a">不填令牌时，GitHub 每小时只允许 60 次请求，订阅多了容易用完。在「数据源与服务 › GitHub 令牌」填入个人访问令牌后，额度会提到每小时 5,000 次。令牌只加密存在本机，导出备份时不会带出。</string>
+    <string name="faq_token_a">不填令牌时，GitHub 每小时只允许 60 次请求，订阅多了容易用完。在「核心服务 › GitHub 令牌」填入个人访问令牌后，额度会提到每小时 5,000 次。令牌只加密存在本机，导出备份时不会带出。</string>
     <string name="faq_signature_q">安装更新时提示签名冲突怎么办？</string>
     <string name="faq_signature_a">GitHub 发布页和各应用商店的安装包可能签名不同，系统不允许直接覆盖安装。建议改用和本机一致的更新渠道，或先备份应用数据再卸载重装。</string>
     <string name="faq_gestures_q">首页和列表有哪些快捷操作？</string>
@@ -546,7 +535,7 @@
     <string name="store_updates_title">本机应用更新</string>
     <string name="store_settings_title">本机应用更新</string>
     <string name="store_settings_entry_summary">通过应用商店检查更新</string>
-    <string name="store_settings_off">未开启 · 13 家商店</string>
+    <string name="store_settings_off">未开启</string>
     <string name="store_settings_enabled_count">已开启 %1$d 个</string>
     <string name="store_settings_privacy_note">• 本地目录比对：F-Droid 与 IzzyOnDroid 下载索引后仅在本机比对版本。\n\n• 在线接口查询：其余商店会接收应用包名，部分来源还会收到已装版本、签名摘要或设备信息。</string>
     <string name="store_settings_oem_stores_section">手机厂商商店</string>
@@ -786,7 +775,7 @@
     <string name="readme_download_not_found">未在发布记录中找到该文件，已改用浏览器打开</string>
     <string name="settings_translation_row">翻译服务</string>
     <string name="settings_translation_summary_unset">翻译简介、README 与更新日志</string>
-    <string name="settings_translation_hint">可选。填入 OpenAI 兼容接口的 API 密钥后，可翻译仓库简介、README 和更新日志。密钥仅加密保存在本机，不随备份导出；翻译请求仅发往你选择的服务商。</string>
+    <string name="settings_translation_hint">填入 OpenAI 兼容接口密钥，即可翻译简介、README 与更新日志。密钥仅加密存于本机，不随备份导出。</string>
     <string name="translation_key_hint">粘贴 API 密钥</string>
     <string name="translation_base_url_hint">接口地址（Base URL）</string>
     <string name="translation_model_hint">模型名称</string>
@@ -817,7 +806,7 @@
     <string name="nav_tab_store">商店</string>
     <string name="add_paste_action">粘贴</string>
     <string name="add_clipboard_empty">剪贴板为空</string>
-    <string name="settings_sources_and_services">数据源与服务</string>
+    <string name="settings_sources_and_services">核心服务</string>
     <string name="store_update_all_short">全部更新</string>
     <string name="store_cancel_all_short">全部取消</string>
     <string name="store_unskip_all_short">全部恢复</string>
@@ -1091,33 +1080,26 @@
 
     <!-- 设置页新增项与开源许可 -->
     <string name="settings_cloud_rules_title">云端规则</string>
-    <string name="settings_cloud_rules_entry_summary">管理组件与 SDK 识别规则</string>
-    <string name="settings_cloud_rules_summary">用于识别应用原生库、组件与 DEX 包对应的 SDK 名称与说明</string>
-    <string name="settings_cloud_rules_local_ver">本地规则版本</string>
-    <string name="settings_cloud_rules_remote_ver">云端规则版本</string>
     <string name="settings_cloud_rules_not_downloaded">未下载</string>
     <string name="settings_cloud_rules_syncing_short">下载中…</string>
     <string name="settings_cloud_rules_check_fail">检查失败</string>
     <string name="settings_cloud_rules_download_fail">下载失败</string>
     <string name="inspect_copied_toast">已复制到剪贴板</string>
-    <string name="settings_cloud_rules_repo_label">规则仓库源</string>
-    <string name="settings_cloud_rules_check_btn">重新检查</string>
-    <string name="settings_cloud_rules_retry_btn">重试检查</string>
+    <string name="settings_cloud_rules_repo_label">规则来源</string>
     <string name="settings_cloud_rules_checking">正在检查…</string>
     <string name="settings_cloud_rules_downloading">正在下载并校验…</string>
     <string name="settings_cloud_rules_download_ver">下载 v%1$d</string>
-    <string name="settings_cloud_rules_install_ver">更新至 v%1$d</string>
     <string name="settings_cloud_rules_auto_update_title">自动更新规则</string>
-    <string name="settings_cloud_rules_auto_update_summary">首次使用自动下载，之后进入分析页时每日静默检查更新</string>
-    <string name="settings_inspect_group">应用分析与快照</string>
-    <string name="settings_apk_analytics_title">APK 分析</string>
-    <string name="settings_apk_analytics_summary">通过打开方式分析外部 APK</string>
-    <string name="settings_snap_keep_title">快照默认保留规则</string>
+    <string name="settings_inspect_group">应用分析</string>
+    <string name="settings_apk_analytics_title">外部 APK 分析</string>
+    <string name="settings_apk_analytics_summary">通过「打开方式」分析外部 APK</string>
+    <string name="settings_snap_keep_title">旧快照处理</string>
     <string name="settings_snap_keep_ask">询问</string>
     <string name="settings_snap_keep_keep">保留</string>
     <string name="settings_snap_keep_discard">丢弃</string>
     <string name="settings_snap_backup_title">快照备份与恢复</string>
-    <string name="settings_snap_backup_summary">导出或导入快照历史记录（JSON 格式）</string>
+    <string name="settings_snap_backup_summary">以 JSON 导出或导入历史快照</string>
+    <string name="settings_snap_backup_sheet_hint">导出或导入 CandyTick 快照备份（JSON 格式）。</string>
     <string name="settings_snap_backup_export">导出快照备份</string>
     <string name="settings_snap_backup_import">导入快照备份</string>
     <string name="settings_snap_backup_export_ok">快照备份已导出</string>
@@ -1125,11 +1107,58 @@
     <string name="settings_snap_backup_import_ok">已导入 %1$d 份历史快照</string>
     <string name="settings_snap_backup_import_fail">导入快照备份失败</string>
     <string name="settings_reload_apps_title">重载应用列表</string>
-    <string name="settings_reload_apps_summary">应用列表显示异常时，可重新扫描</string>
+    <string name="settings_reload_apps_summary">列表异常时清除缓存并重新扫描</string>
     <string name="settings_reload_apps_confirm_title">重载应用列表？</string>
-    <string name="settings_reload_apps_confirm_summary">将清除缓存并重新扫描已安装应用</string>
+    <string name="settings_reload_apps_confirm_summary">将清除应用列表缓存并重新扫描已安装应用，不影响订阅与快照记录。</string>
     <string name="settings_reload_apps_confirm_action">立即重载</string>
     <string name="settings_reload_apps_done">正在重载应用列表</string>
     <string name="license_desc_libchecker">应用组件解析与快照对比参考</string>
     <string name="license_desc_libchecker_rules">应用组件与原生库识别规则库</string>
+
+    <!-- 设置页改版新增文案 -->
+    <string name="settings_attention_update">发现新版本 %1$s</string>
+    <string name="settings_attention_view">查看</string>
+    <string name="settings_attention_token_rejected">GitHub 令牌已失效</string>
+    <string name="settings_attention_reconfigure">重新配置</string>
+    <string name="settings_attention_perm_notif">缺少系统通知权限</string>
+    <string name="settings_attention_perm_install">缺少安装应用权限</string>
+    <string name="settings_attention_perm_both">缺少通知与安装权限</string>
+    <string name="settings_attention_grant">去授权</string>
+    <string name="settings_inspect_rules_ver">规则 v%1$d</string>
+    <string name="settings_token_invalid_badge">已失效</string>
+    <string name="settings_diag_has_crash">有崩溃记录</string>
+    <string name="settings_inspect_section_rules">SDK 识别规则</string>
+    <string name="settings_inspect_section_apk_snap">APK 与快照</string>
+    <string name="settings_cloud_rules_local_desc">本地 v%1$d · 识别组件对应 SDK</string>
+    <string name="settings_cloud_rules_update_diff">本地 v%1$d → 云端 v%2$d</string>
+    <string name="settings_cloud_rules_not_downloaded_desc">未下载 · 识别组件对应 SDK</string>
+    <string name="settings_cloud_rules_check_short">检查更新</string>
+    <string name="settings_cloud_rules_checking_short">检查中…</string>
+    <string name="settings_cloud_rules_downloading_short">更新中…</string>
+    <string name="settings_cloud_rules_update_short">更新 v%1$d</string>
+    <string name="settings_cloud_rules_download_short">下载 v%1$d</string>
+    <string name="settings_cloud_rules_auto_update_summary_short">进入分析页时每日静默检查</string>
+    <string name="settings_cloud_rules_up_to_date">当前规则库已是最新（v%1$d）</string>
+    <string name="settings_download_install_title">下载与安装</string>
+    <string name="settings_self_update_group">CandyTick 更新</string>
+    <string name="settings_permissions_group">系统权限</string>
+    <string name="settings_metered_summary">移动数据下载前按体积提醒</string>
+    <string name="settings_self_update_check_short">自动检查更新</string>
+    <string name="settings_self_update_download_short">自动下载更新</string>
+    <string name="settings_self_update_download_summary">发现新版后后台自动下载</string>
+    <string name="settings_perm_install_title_short">安装未知应用</string>
+    <string name="settings_perm_install_summary_short">用于直接安装已下载的 APK</string>
+    <string name="settings_perm_notifications_title_short">系统通知权限</string>
+    <string name="settings_perm_notifications_summary_short">推送仓库与商店的更新提醒</string>
+    <string name="settings_diag_title">诊断与日志</string>
+    <string name="settings_diag_section_logs">运行日志</string>
+    <string name="settings_diag_section_tools">维护工具</string>
+    <string name="settings_crash_log_has_record">有崩溃记录，可导出或清空</string>
+    <string name="settings_crash_log_empty_short">空</string>
+    <string name="settings_diagnostic_log_summary_short">导出同步与运行日志，不含密钥</string>
+    <string name="settings_about_candytick">关于 CandyTick</string>
+    <string name="settings_about_tagline">追踪开源仓库动态，聚合多商店应用更新</string>
+    <string name="settings_about_section_project">项目与源码</string>
+    <string name="settings_github_repo_summary">JeffioZ/CandyTick · 源码与反馈</string>
+    <string name="settings_open_source_license">开源协议</string>
 </resources>

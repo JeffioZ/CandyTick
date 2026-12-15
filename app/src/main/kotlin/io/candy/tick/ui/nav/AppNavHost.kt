@@ -22,6 +22,9 @@ import io.candy.tick.ui.detail.DetailScreen
 import io.candy.tick.ui.detail.DetailTarget
 import io.candy.tick.ui.inspect.AppDetailScreen
 import io.candy.tick.ui.inspect.SnapshotDiffScreen
+import io.candy.tick.ui.settings.DiagnosticsSettingsScreen
+import io.candy.tick.ui.settings.DownloadSettingsScreen
+import io.candy.tick.ui.settings.InspectSettingsScreen
 import io.candy.tick.ui.settings.OpenSourceLicensesScreen
 import io.candy.tick.ui.settings.SettingsScreen
 import io.candy.tick.ui.store.StoreSettingsScreen
@@ -70,6 +73,15 @@ data object RouteStoreSettings : AppRoute
 
 @Serializable
 data object RouteOpenSourceLicenses : AppRoute
+
+@Serializable
+data object RouteInspectSettings : AppRoute
+
+@Serializable
+data object RouteDownloadSettings : AppRoute
+
+@Serializable
+data object RouteDiagnosticsSettings : AppRoute
 
 @Serializable
 data class RouteAppDetail(
@@ -200,6 +212,9 @@ fun AppNavHost(
                         onOpenAdd = { openFromHome(RouteAdd) },
                         onOpenDetail = { openFromHome(RouteDetail(it)) },
                         onOpenStoreSettings = { openFromHome(RouteStoreSettings) },
+                        onOpenInspectSettings = { openFromHome(RouteInspectSettings) },
+                        onOpenDownloadSettings = { openFromHome(RouteDownloadSettings) },
+                        onOpenDiagnosticsSettings = { openFromHome(RouteDiagnosticsSettings) },
                         onOpenLicenses = { openFromHome(RouteOpenSourceLicenses) },
                         onOpenAppDetail = { pkg -> openFromHome(RouteAppDetail(packageName = pkg)) },
                         onOpenSnapshotDiff = { ts, pkg -> openFromHome(RouteSnapshotDiff(ts, pkg)) },
@@ -236,7 +251,31 @@ fun AppNavHost(
                         autoOpenImport = k.focusImport,
                         autoOpenToken = k.focusToken,
                         onOpenStoreSettings = { openOrPopTo(RouteStoreSettings) },
+                        onOpenInspectSettings = { openOrPopTo(RouteInspectSettings) },
+                        onOpenDownloadSettings = { openOrPopTo(RouteDownloadSettings) },
+                        onOpenDiagnosticsSettings = { openOrPopTo(RouteDiagnosticsSettings) },
                         onOpenLicenses = { openOrPopTo(RouteOpenSourceLicenses) },
+                    )
+                }
+            }
+            entry<RouteInspectSettings> { k ->
+                OpaquePage {
+                    InspectSettingsScreen(
+                        onBack = { goBackFrom(k) },
+                    )
+                }
+            }
+            entry<RouteDownloadSettings> { k ->
+                OpaquePage {
+                    DownloadSettingsScreen(
+                        onBack = { goBackFrom(k) },
+                    )
+                }
+            }
+            entry<RouteDiagnosticsSettings> { k ->
+                OpaquePage {
+                    DiagnosticsSettingsScreen(
+                        onBack = { goBackFrom(k) },
                     )
                 }
             }

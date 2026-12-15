@@ -118,6 +118,9 @@ internal fun HomeShellScreen(
     onOpenAdd: () -> Unit,
     onOpenDetail: (Long) -> Unit,
     onOpenStoreSettings: () -> Unit,
+    onOpenInspectSettings: () -> Unit = {},
+    onOpenDownloadSettings: () -> Unit = {},
+    onOpenDiagnosticsSettings: () -> Unit = {},
     onOpenLicenses: () -> Unit,
     onOpenAppDetail: (String) -> Unit = {},
     onOpenSnapshotDiff: (Long, String) -> Unit = { _, _ -> },
@@ -257,6 +260,9 @@ internal fun HomeShellScreen(
         val currentOnOpenAdd by rememberUpdatedState(onOpenAdd)
         val currentOnOpenDetail by rememberUpdatedState(onOpenDetail)
         val currentOnOpenStoreSettings by rememberUpdatedState(onOpenStoreSettings)
+        val currentOnOpenInspectSettings by rememberUpdatedState(onOpenInspectSettings)
+        val currentOnOpenDownloadSettings by rememberUpdatedState(onOpenDownloadSettings)
+        val currentOnOpenDiagnosticsSettings by rememberUpdatedState(onOpenDiagnosticsSettings)
         val currentOnOpenLicenses by rememberUpdatedState(onOpenLicenses)
         val currentOnOpenAppDetail by rememberUpdatedState(onOpenAppDetail)
         val currentOnOpenSnapshotDiff by rememberUpdatedState(onOpenSnapshotDiff)
@@ -319,7 +325,11 @@ internal fun HomeShellScreen(
                                 onBack = null,
                                 reselectSignal = settingsReselect,
                                 onOpenStoreSettings = currentOnOpenStoreSettings,
+                                onOpenInspectSettings = currentOnOpenInspectSettings,
+                                onOpenDownloadSettings = currentOnOpenDownloadSettings,
+                                onOpenDiagnosticsSettings = currentOnOpenDiagnosticsSettings,
                                 onOpenLicenses = currentOnOpenLicenses,
+                                isTopRoute = topRoute,
                                 extraBottomPadding = bottomPadding,
                             )
                             }

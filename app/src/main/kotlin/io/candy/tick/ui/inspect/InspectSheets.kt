@@ -30,21 +30,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -57,19 +53,13 @@ import io.candy.tick.inspect.AppSortMode
 import io.candy.tick.inspect.DiffItemRow
 import io.candy.tick.inspect.DiffKind
 import io.candy.tick.inspect.InspectPrefs
-import io.candy.tick.inspect.RulesRepo
-import io.candy.tick.inspect.RulesStatus
 import io.candy.tick.inspect.SnapshotDiffItem
 import io.candy.tick.inspect.SnapshotMeta
 import io.candy.tick.inspect.engine.androidVersionNameForApi
 import io.candy.tick.inspect.engine.formatBytes
-import io.candy.tick.inspect.rules.RemoteV5Manifest
-import io.candy.tick.inspect.rules.RulesDatabase
-import io.candy.tick.inspect.rules.RulesUpdater
 import io.candy.tick.ui.common.CandyDialog
 import io.candy.tick.ui.common.CandySortSheet
 import io.candy.tick.ui.common.Feedback
-import io.candy.tick.ui.common.LoadingDots
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.OptionRow
 import io.candy.tick.ui.common.PrimaryButton
@@ -84,8 +74,6 @@ import io.candy.tick.ui.theme.CandyStroke
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Switch
@@ -781,289 +769,4 @@ internal fun SaveSnapshotAskSheet(
     }
 }
 
-/**
- * Unified Cloud Rules sheet (in Settings -> 数据源与服务 -> 云端规则):
- * Auto-checks remote v5 manifest on open & repo switch, displays paired Local / Remote status card,
- * GitLab / GitHub source selector, and direct Download / Update action.
- */
-@Composable
-internal fun CloudRulesSheet(
-    show: Boolean,
-    rulesDatabase: RulesDatabase,
-    rulesUpdater: RulesUpdater,
-    currentRepo: RulesRepo,
-    autoUpdate: Boolean,
-    onAutoUpdateChange: (Boolean) -> Unit,
-    onRepoSelected: (RulesRepo) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val resources = LocalResources.current
-    val scope = rememberCoroutineScope()
-    val rulesRevision by rulesDatabase.revision.collectAsStateWithLifecycle()
-    val isSyncing by rulesUpdater.syncing.collectAsStateWithLifecycle()
-    var status by remember {
-        mutableStateOf(RulesStatus(dataVersion = 0, sourceRevision = "", ruleCount = 0, hasLocalDb = false))
-    }
-    var checking by remember { mutableStateOf(false) }
-    var downloading by remember { mutableStateOf(false) }
-    var remoteManifest by remember { mutableStateOf<RemoteV5Manifest?>(null) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
-    var checkNonce by remember { mutableStateOf(0) }
 
-    LaunchedEffect(show, rulesRevision) {
-        if (!show) return@LaunchedEffect
-        val local = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            rulesDatabase.status(latestRemoteVersion = remoteManifest?.dataVersion)
-        }
-        status = local
-    }
-
-    LaunchedEffect(show, currentRepo, checkNonce) {
-        if (!show) return@LaunchedEffect
-        val local = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            rulesDatabase.status()
-        }
-        status = local
-        val startedAt = android.os.SystemClock.elapsedRealtime()
-        checking = true
-        errorMsg = null
-        val res = rulesUpdater.fetchManifest(currentRepo)
-        val remain = 450L - (android.os.SystemClock.elapsedRealtime() - startedAt)
-        if (remain > 0L) delay(remain)
-        checking = false
-        res.onSuccess { manifest ->
-            remoteManifest = manifest
-            status = local.copy(latestRemoteVersion = manifest.dataVersion)
-        }.onFailure { err ->
-            remoteManifest = null
-            errorMsg = err.message ?: resources.getString(R.string.settings_cloud_rules_check_fail)
-        }
-    }
-
-    CandyDialog(
-        show = show,
-        title = stringResource(R.string.settings_cloud_rules_title),
-        summary = stringResource(R.string.settings_cloud_rules_summary),
-        onDismissRequest = onDismiss,
-    ) {
-        val scheme = MiuixTheme.colorScheme
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            SheetCard {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_cloud_rules_local_ver),
-                            style = MiuixTheme.textStyles.body2,
-                            color = scheme.onSurfaceContainerVariant,
-                        )
-                        Text(
-                            text = if (status.hasLocalDb) {
-                                "v${status.dataVersion} · ${status.ruleCount}"
-                            } else {
-                                stringResource(R.string.settings_cloud_rules_not_downloaded)
-                            },
-                            style = MiuixTheme.textStyles.body2.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = if (status.hasLocalDb) scheme.onSurface else scheme.onSurfaceContainerVariant,
-                        )
-                    }
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), CandyStroke.Hairline, sheetDividerColor())
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_cloud_rules_remote_ver),
-                            style = MiuixTheme.textStyles.body2,
-                            color = scheme.onSurfaceContainerVariant,
-                        )
-                        when {
-                            checking -> {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    LoadingDots(size = 12.dp, contentDescription = null)
-                                    Text(
-                                        text = stringResource(R.string.settings_cloud_rules_checking),
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = scheme.onSurfaceContainerVariant,
-                                    )
-                                }
-                            }
-                            remoteManifest != null -> {
-                                val m = remoteManifest!!
-                                val hasUpdate = !status.hasLocalDb || m.dataVersion > status.dataVersion
-                                Text(
-                                    text = "v${m.dataVersion} · ${m.ruleCount}",
-                                    style = MiuixTheme.textStyles.body2.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontFeatureSettings = "tnum",
-                                    ),
-                                    color = if (hasUpdate) scheme.primaryVariant else scheme.onSurface,
-                                )
-                            }
-                            errorMsg != null -> {
-                                Text(
-                                    text = errorMsg!!,
-                                    style = MiuixTheme.textStyles.footnote1,
-                                    color = scheme.error,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                                    modifier = Modifier.weight(1f, fill = false),
-                                )
-                            }
-                            else -> {
-                                Text(
-                                    text = "—",
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = scheme.onSurfaceContainerVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.settings_cloud_rules_repo_label),
-                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.SemiBold),
-                    color = scheme.onSurfaceContainerVariant,
-                    modifier = Modifier.padding(start = 4.dp),
-                )
-                SheetCard {
-                    OptionRow(
-                        label = "GitLab",
-                        selected = currentRepo == RulesRepo.GITLAB,
-                        inCard = true,
-                        onClick = { if (!downloading) onRepoSelected(RulesRepo.GITLAB) },
-                    )
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), CandyStroke.Hairline, sheetDividerColor())
-                    OptionRow(
-                        label = "GitHub",
-                        selected = currentRepo == RulesRepo.GITHUB,
-                        inCard = true,
-                        onClick = { if (!downloading) onRepoSelected(RulesRepo.GITHUB) },
-                    )
-                }
-            }
-
-            SheetCard {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .toggleable(
-                            value = autoUpdate,
-                            role = Role.Switch,
-                            onValueChange = onAutoUpdateChange,
-                        )
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_cloud_rules_auto_update_title),
-                            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
-                            color = scheme.onSurface,
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_cloud_rules_auto_update_summary),
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = scheme.onSurfaceContainerVariant,
-                        )
-                    }
-                    Switch(
-                        checked = autoUpdate,
-                        onCheckedChange = null,
-                    )
-                }
-            }
-
-            val manifestToInstall = remoteManifest
-            val needsInstall = manifestToInstall != null &&
-                (!status.hasLocalDb || manifestToInstall.dataVersion > status.dataVersion)
-            val isDownloading = downloading || isSyncing
-            when {
-                needsInstall -> {
-                    val m = manifestToInstall
-                    PrimaryButton(
-                        text = if (!status.hasLocalDb) {
-                            stringResource(R.string.settings_cloud_rules_download_ver, m.dataVersion)
-                        } else {
-                            stringResource(R.string.settings_cloud_rules_install_ver, m.dataVersion)
-                        },
-                        busyText = if (isDownloading) {
-                            stringResource(R.string.settings_cloud_rules_downloading)
-                        } else {
-                            null
-                        },
-                        enabled = !checking,
-                        onClick = {
-                            scope.launch {
-                                downloading = true
-                                errorMsg = null
-                                val result = rulesUpdater.downloadAndInstall(currentRepo, m)
-                                downloading = false
-                                result.onSuccess { count ->
-                                    status = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                        rulesDatabase.status(latestRemoteVersion = m.dataVersion)
-                                    }
-                                    Feedback.show(
-                                        resources.getString(R.string.inspect_rules_updated_toast, status.dataVersion, count),
-                                    )
-                                }.onFailure { err ->
-                                    errorMsg = err.message ?: resources.getString(R.string.settings_cloud_rules_download_fail)
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                errorMsg != null -> {
-                    PrimaryButton(
-                        text = stringResource(R.string.settings_cloud_rules_retry_btn),
-                        busyText = if (checking) {
-                            stringResource(R.string.settings_cloud_rules_checking)
-                        } else {
-                            null
-                        },
-                        enabled = !downloading,
-                        onClick = { checkNonce++ },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                else -> {
-                    SecondaryButton(
-                        text = stringResource(R.string.settings_cloud_rules_check_btn),
-                        busyText = if (checking) {
-                            stringResource(R.string.settings_cloud_rules_checking)
-                        } else {
-                            null
-                        },
-                        leadingIcon = R.drawable.ic_refresh,
-                        enabled = !downloading,
-                        onClick = { checkNonce++ },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        }
-    }
-}

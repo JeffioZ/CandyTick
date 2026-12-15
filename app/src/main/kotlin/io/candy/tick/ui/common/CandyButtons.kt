@@ -79,7 +79,41 @@ import top.yukonga.miuix.kmp.utils.MiuixIndication
 import top.yukonga.miuix.kmp.utils.SinkFeedback
 import top.yukonga.miuix.kmp.utils.pressable
 
-/** 主操作按钮：使用主题 primary / onPrimary 槽位（浅色白字、深色深墨字）。 */
+private data class DisabledButtonColors(
+    val bg: Color,
+    val fg: Color,
+    val border: Color,
+)
+
+/**
+ * 全站按钮统一的 4 态禁用样式（深/浅 × 实底/液态玻璃浮层）：
+ * 避免深色 L3 浮层内禁用按钮无描边凹陷融底、文字发虚，并与上方未选中胶囊保持一致材质。
+ */
+@Composable
+private fun disabledButtonColors(): DisabledButtonColors {
+    val scheme = MiuixTheme.colorScheme
+    val dark = LocalDarkTheme.current
+    val inSheet = LocalInSheetSurface.current
+    val isGlassSheet = inSheet && isGlassSheetSurface()
+    val bg = when {
+        isGlassSheet -> sheetCardColor()
+        dark && inSheet -> scheme.onSurface.copy(alpha = 0.06f).compositeOver(scheme.surfaceContainerHighest)
+        else -> scheme.disabledPrimaryButton
+    }
+    val fg = when {
+        isGlassSheet -> scheme.onSurfaceContainerVariant.copy(alpha = if (dark) 0.65f else 0.72f)
+        else -> scheme.disabledOnPrimaryButton
+    }
+    val border = when {
+        isGlassSheet -> sheetCardBorderColor()
+        dark && inSheet -> scheme.onSurface.copy(alpha = 0.12f)
+        dark -> scheme.onSurface.copy(alpha = 0.10f)
+        else -> scheme.outline
+    }
+    return DisabledButtonColors(bg = bg, fg = fg, border = border)
+}
+
+/** 主操作按钮：使用主题 primary / onPrimary 槽位（浅色白字、深色深墨字），禁用态自动适配 4 态表面 + 极细轮廓。 */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -95,13 +129,21 @@ fun PrimaryButton(
     val interactive = enabled && busyText == null && shownBusyText == null
     val busy = busyText != null || shownBusyText != null
     val dark = LocalDarkTheme.current
+    val disabledStyle = disabledButtonColors()
     val activeBg = scheme.primary
     val bg = when {
         dark && busy -> activeBg.copy(alpha = 0.82f)
         interactive || busy -> activeBg
-        else -> scheme.disabledPrimaryButton
+        else -> disabledStyle.bg
     }
-    val contentColor = if (interactive || busy) scheme.onPrimary else scheme.disabledOnPrimaryButton
+    val contentColor = if (interactive || busy) scheme.onPrimary else disabledStyle.fg
+    val disabledBorderMod = if (!interactive && !busy) {
+        Modifier.squircleBorder(
+            width = CandyStroke.Hairline,
+            color = disabledStyle.border,
+            cornerRadius = CandyRadius.Control,
+        )
+    } else Modifier
     // 实色主按钮统一走黑色压暗 + Miuix 原生 SinkFeedback 物理下沉
     val buttonIndication = remember { MiuixIndication(color = Color.Black) }
     val interactionSource = remember { MutableInteractionSource() }
@@ -111,7 +153,9 @@ fun PrimaryButton(
     CompositionLocalProvider(LocalIndication provides buttonIndication) {
         Button(
             onClick = onClick,
-            modifier = modifier.then(sinkModifier),
+            modifier = modifier
+                .then(sinkModifier)
+                .then(disabledBorderMod),
             enabled = interactive,
             cornerRadius = CandyRadius.Control,
             interactionSource = interactionSource,
@@ -150,6 +194,7 @@ fun SecondaryButton(
     val motion = rememberMotionEnabled()
     val interactive = enabled && busyText == null && shownBusyText == null
     val busy = busyText != null || shownBusyText != null
+    val disabledStyle = disabledButtonColors()
     val bg = when {
         interactive || busy -> when {
             isGlassSheet -> sheetCardColor()
@@ -157,17 +202,11 @@ fun SecondaryButton(
             isDark -> scheme.surfaceContainerHigh
             else -> scheme.secondary
         }
-        else -> when {
-            isGlassSheet -> sheetCardColor().copy(alpha = 0.55f)
-            isDark -> scheme.disabledSecondary
-            else -> scheme.disabledSecondary
-        }
+        else -> disabledStyle.bg
     }
-    val contentColor = when {
-        interactive || busy -> scheme.onSecondary
-        else -> if (isDark) scheme.onSurfaceContainerVariant.copy(alpha = 0.68f) else scheme.disabledOnSecondary
-    }
+    val contentColor = if (interactive || busy) scheme.onSecondary else disabledStyle.fg
     val borderColor = when {
+        !interactive && !busy -> disabledStyle.border
         isGlassSheet -> sheetCardBorderColor()
         isDark -> scheme.onSurface.copy(alpha = 0.14f)
         else -> scheme.outline
@@ -350,8 +389,9 @@ fun CompactActionButton(
     val inSheet = LocalInSheetSurface.current
     val isGlassSheet = inSheet && isGlassSheetSurface()
     val motion = rememberMotionEnabled()
+    val disabledStyle = disabledButtonColors()
     val colorSpec = if (motion) tween<Color>(Motion.PHASE, easing = Motion.Decelerate) else snap()
-    val targetBg = when (tone) {
+    val targetBg = if (!enabled) disabledStyle.bg else when (tone) {
         CompactActionTone.PRIMARY -> scheme.primary
         CompactActionTone.TONAL -> scheme.primaryContainer
         CompactActionTone.SECONDARY -> when {
@@ -361,13 +401,13 @@ fun CompactActionButton(
         }
         CompactActionTone.DESTRUCTIVE -> semantic.errorContainer
     }
-    val targetFg = when (tone) {
+    val targetFg = if (!enabled) disabledStyle.fg else when (tone) {
         CompactActionTone.PRIMARY -> scheme.onPrimary
         CompactActionTone.TONAL -> scheme.onPrimaryContainer
         CompactActionTone.SECONDARY -> scheme.onSecondary
         CompactActionTone.DESTRUCTIVE -> semantic.error
     }
-    val targetBorder = when (tone) {
+    val targetBorder = if (!enabled) disabledStyle.border else when (tone) {
         CompactActionTone.PRIMARY -> Color.Transparent
         CompactActionTone.TONAL -> scheme.primary.copy(alpha = 0.28f)
         CompactActionTone.SECONDARY -> when {
@@ -402,7 +442,6 @@ fun CompactActionButton(
         Box(
             modifier = Modifier
                 .then(if (motion && enabled) Modifier.pressable(pressSrc, SinkFeedback()) else Modifier)
-                .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.38f })
                 .heightIn(min = 34.dp)
                 .squircleSurface(color = bg, cornerRadius = CandyRadius.Control)
                 .squircleBorder(width = CandyStroke.Hairline, color = border, cornerRadius = CandyRadius.Control)
