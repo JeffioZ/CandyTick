@@ -582,6 +582,8 @@
     <string name="store_settings_behavior_section">Update checks</string>
     <string name="store_settings_system_apps">Check system apps</string>
     <string name="store_settings_system_apps_desc">Filters sources by your device brand</string>
+    <string name="store_xiaomi_gray_probe">Probe Xiaomi staged rollouts</string>
+    <string name="store_xiaomi_gray_probe_desc">Extra checks for staged rollouts, slightly slower</string>
     <string name="store_priority_title">Reorder update sources</string>
     <string name="store_priority_summary">Preferred order when versions match</string>
     <string name="store_priority_desc">Drag handles to reorder. Higher-ranked sources are preferred when versions match, unless a source is pinned.</string>
@@ -638,6 +640,10 @@
     <plurals name="store_home_updatable">
         <item quantity="one">%1$d update available</item>
         <item quantity="other">%1$d updates available</item>
+    </plurals>
+    <plurals name="repos_home_updatable">
+        <item quantity="one">%1$d subscription has an update</item>
+        <item quantity="other">%1$d subscriptions have updates</item>
     </plurals>
     <string name="store_home_combined_status">%1$s · %2$s</string>
 
@@ -757,6 +763,7 @@
     <string name="store_sources_unreadable">Couldn’t read update info from %1$s. Try again later.</string>
     <string name="store_skipped_status">Update ignored</string>
     <string name="store_skipped_hint">Current update ignored. Newer versions will still be shown.</string>
+    <string name="store_skipped_header_hint">Notifies again on a newer version</string>
     <string name="store_delete_apk">Delete package</string>
     <string name="store_delete_apk_size">Delete package · %1$s</string>
     <string name="store_apk_deleted">Deleted package · %1$s</string>
@@ -845,7 +852,7 @@
     <string name="add_paste_action">Paste</string>
     <string name="add_clipboard_empty">Clipboard is empty</string>
     <string name="settings_sources_and_services">Sources &amp; services</string>
-    <string name="store_update_all_count">Update all (%1$d)</string>
+    <string name="store_update_all_short">Update all</string>
     <string name="store_cancel_all_short">Cancel all</string>
     <string name="store_unskip_all_short">Restore all</string>
     <string name="store_priority_move_up">Move up</string>
@@ -1118,7 +1125,7 @@
 
     <!-- Settings additions & Open Source -->
     <string name="settings_cloud_rules_title">Cloud rules</string>
-    <string name="settings_cloud_rules_entry_summary">Manage LibChecker-Rules v5 database and source</string>
+    <string name="settings_cloud_rules_entry_summary">Manage SDK &amp; component rules</string>
     <string name="settings_cloud_rules_summary">Identifies SDK names and descriptions for native libraries, components, and DEX packages</string>
     <string name="settings_cloud_rules_local_ver">Local version</string>
     <string name="settings_cloud_rules_remote_ver">Remote version</string>
@@ -1138,7 +1145,7 @@
     <string name="settings_cloud_rules_auto_update_summary">Auto-download on first use, then silently check daily when opening Inspect</string>
     <string name="settings_inspect_group">App Inspection &amp; Snapshots</string>
     <string name="settings_apk_analytics_title">APK analytics</string>
-    <string name="settings_apk_analytics_summary">Register read-only external APK inspection in system Open With menu</string>
+    <string name="settings_apk_analytics_summary">Inspect external APKs via Open With</string>
     <string name="settings_snap_keep_title">Default snapshot retention</string>
     <string name="settings_snap_keep_ask">Ask</string>
     <string name="settings_snap_keep_keep">Keep</string>

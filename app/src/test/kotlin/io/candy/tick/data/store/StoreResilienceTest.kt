@@ -310,6 +310,138 @@ class StoreResilienceTest {
     }
 
     @Test
+    fun `XiaomiStore gray probe persists 4 auxiliary buckets, merges highest version, and binds download across restarts`() = runBlocking {
+        val tempDir = Files.createTempDirectory("xiaomi-gray-probe-test").toFile()
+        try {
+            val seenUpdateIids = java.util.Collections.synchronizedList(mutableListOf<String>())
+            val seenDownloadIids = java.util.Collections.synchronizedList(mutableListOf<String>())
+            val winningBucketIid = java.util.concurrent.atomic.AtomicReference<String?>(null)
+
+            val client = mockClient { req ->
+                val url = req.url.toString()
+                when {
+                    "/expId" in url -> textResponse(req, 200, """{"dctx":"exp-primary"}""")
+                    "/updateinfo/v2" in url -> {
+                        val buf = okio.Buffer()
+                        req.body?.writeTo(buf)
+                        val form = buf.readUtf8()
+                        val iid = form.split('&').firstOrNull { it.startsWith("instance_id=") }
+                            ?.substringAfter('=').orEmpty()
+                        seenUpdateIids += iid
+                        val probeFile = File(tempDir, "probe-instance-ids")
+                        val probes = if (probeFile.isFile) probeFile.readLines().map(String::trim) else emptyList()
+                        val targetIid = probes.getOrNull(1)
+                        if (targetIid != null && iid == targetIid) {
+                            winningBucketIid.set(iid)
+                            textResponse(
+                                req,
+                                200,
+                                """{"listApp":[],"miuiApp":[{"packageName":"com.android.browser","versionCode":200,"versionName":"2.0","appId":105559}]}""",
+                            )
+                        } else {
+                            textResponse(req, 200, """{"listApp":[],"miuiApp":[]}""")
+                        }
+                    }
+                    "/apm/download/" in url -> {
+                        val iid = req.url.queryParameter("instance_id").orEmpty()
+                        seenDownloadIids += iid
+                        if (iid == winningBucketIid.get()) {
+                            textResponse(
+                                req,
+                                200,
+                                """{"host":"https://dl.example.com/","apks":[{"apk":"browser_200.apk","apkSize":4096,"versionCode":200}]}""",
+                            )
+                        } else {
+                            textResponse(req, 200, """{"apks":[]}""")
+                        }
+                    }
+                    else -> textResponse(req, 200, "{}")
+                }
+            }
+
+            val browser = LocalInstalledApp("com.android.browser", "Browser", 100L, "1.0", isSystemApp = true)
+            val store1 = XiaomiStore(
+                stateDir = tempDir,
+                httpClient = client,
+                grayProbeEnabled = { true },
+            ) { emptyMap() }
+            val result = store1.checkBatch(listOf(browser))
+            val release = result.updates["com.android.browser"]
+            assertEquals(200L, release?.versionCode)
+            assertEquals(5, seenUpdateIids.distinct().size)
+
+            val primaryId = File(tempDir, "instance-id").readText().trim()
+            val probeIds = File(tempDir, "probe-instance-ids").readLines().map(String::trim).filter { it.isNotEmpty() }
+            assertEquals(4, probeIds.size)
+            assertTrue(probeIds.none { it == primaryId })
+
+            val hitBucketsText = File(tempDir, "hit-buckets.tsv").readText().trim()
+            assertEquals("com.android.browser\t200\t2", hitBucketsText)
+
+            // Fresh XiaomiStore instance (simulating process restart) should try bucket 2 first for download.
+            val store2 = XiaomiStore(
+                stateDir = tempDir,
+                httpClient = client,
+                grayProbeEnabled = { true },
+            ) { emptyMap() }
+            val spec = store2.resolveDownload(browser, release!!)
+            assertEquals("https://dl.example.com/browser_200.apk", spec.url)
+            assertEquals(listOf(probeIds[1]), seenDownloadIids)
+        } finally {
+            StoreHttp.clearCooldowns()
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `XiaomiStore gray probe preserves primary result and stops auxiliary buckets on HTTP 429`() = runBlocking {
+        val tempDir = Files.createTempDirectory("xiaomi-gray-429-test").toFile()
+        try {
+            val updateCalls = AtomicInteger(0)
+            val client = mockClient { req ->
+                val url = req.url.toString()
+                when {
+                    "/expId" in url -> textResponse(req, 200, """{"dctx":"exp-primary"}""")
+                    "/updateinfo/v2" in url -> {
+                        val call = updateCalls.incrementAndGet()
+                        if (call == 1) {
+                            textResponse(
+                                req,
+                                200,
+                                """{"listApp":[{"packageName":"com.demo.app","versionCode":150,"versionName":"1.5","appId":777}],"miuiApp":[]}""",
+                            )
+                        } else {
+                            Response.Builder()
+                                .request(req)
+                                .protocol(Protocol.HTTP_1_1)
+                                .code(429)
+                                .message("Too Many Requests")
+                                .header("Retry-After", "60")
+                                .body("rate limited".toResponseBody("text/plain".toMediaType()))
+                                .build()
+                        }
+                    }
+                    else -> textResponse(req, 200, "{}")
+                }
+            }
+
+            val app = LocalInstalledApp("com.demo.app", "Demo", 100L, "1.0", isSystemApp = false)
+            val store = XiaomiStore(
+                stateDir = tempDir,
+                httpClient = client,
+                grayProbeEnabled = { true },
+            ) { emptyMap() }
+            val result = store.checkBatch(listOf(app))
+            assertEquals(150L, result.updates["com.demo.app"]?.versionCode)
+            assertTrue(result.unconfirmed.isEmpty())
+            assertTrue("Expected rate-limit early-stop (<5 total calls), got ${updateCalls.get()}", updateCalls.get() <= 3)
+        } finally {
+            StoreHttp.clearCooldowns()
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `AppchinaStore upgrades gateway 302 to https CDN and ignores non-allowlisted redirects`() = runBlocking {
         val gateway = "https://mobile.d.appchina.com/McDonald/e/7721802/package_3220.1"
         val cdn = "qn.yingyonghui.com/apk/7721802/data?sign=a%2Bb&t=123&attname=app.apk"

@@ -705,7 +705,7 @@ private fun AppsTabContent(
                 contentPadding = PaddingValues(
                     start = CandySpacing.ScreenHorizontal,
                     end = CandySpacing.ScreenHorizontal,
-                    top = topPadding,
+                    top = topPadding + 2.dp,
                     bottom = bottomPadding + 20.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
@@ -781,6 +781,7 @@ private fun InspectFilterSortBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(io.candy.tick.ui.common.compactTouchHeightModifier(36.dp))
             .padding(horizontal = horizontalPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,

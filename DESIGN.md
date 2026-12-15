@@ -29,7 +29,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 4. **玻璃浮层内部规则：**
    - 卡片统一走 `SheetCard`，开玻璃时底色为 `sheetCardColor()`（`GlassCardDefaults.color()` 的半透明填充），**不加描边**；描边只属于「按钮」（如 `SheetDestructiveAction`）与胶囊，用来界定半透明面上的可点击范围。
    - 浮层内输入框用 `GlassTextField` + 同款半透明填充（由 `LocalGlassSheetSurface` 触发），**不再叠 `Modifier.glass`**；页面浮动搜索框才叠 `Modifier.glass`。
-   - 浮层内选中行、分隔线、危险操作色分别取 `sheetSelectedRowColor()`、`sheetDividerColor()` 与语义 `error`，不在页面内另写。
+   - 浮层内选中行、分隔线、危险操作色分别取 `sheetSelectedRowColor()`、`sheetDividerColor()`（基于 `onSurface` 的 4 态半透明发丝线：浅实底 10%、深实底/浅玻璃 11%、深玻璃 12%，避免 L0 卡片与半透明玻璃面吞掉分隔线；`12–16dp` 短竖线因视觉面积小，统一用 `1dp` 线宽 + `onSurface` 浅 18% / 深 22%）与语义 `error`，不在页面内另写。
    - 半透明表面上的文字对比度必须在深色、浅色与复杂背景三种情况下人工验收，不依赖默认值。
 
 ---
@@ -226,13 +226,14 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 
 ### 6.4 触控热区、间距网格与圆角体系
 - **间距基准：** 严格使用 `4dp` 基准网格（页面左右边距 `16dp`、卡片间距 `10dp–12dp`、仓库/商店/添加预览卡片内边距统一 `horizontal = 16dp, top/vertical = 12dp`、区块间距 `20dp–24dp`）；首页与详情页统一采用 `48dp`（圆角 `12dp`）仓库头像，`RepoIdentityHeader` 右侧列统一 `spacedBy(6.dp)`，全站微状态胶囊统一 `vertical = 2dp`（`20dp` 等高体系）；四套视觉选择器弹层采用 `14dp` 内圆角 + `5dp` 边距 = `19dp` 外圆角同心几何。
+- **L0 画布轻量工具栏 / 分组操作栏规范：** 位于 L0 画布、介于分段页签与首张 L1 卡片之间的次级工具栏（如「已忽略」顶部说明与「全部恢复」、「已安装」与应用分析页的筛选/排序栏），严禁将带底色描边的实体按钮裸浮在 L0 画布上与纯灰说明并排（避免左轻右重及与下方卡片内按钮右缘错位 `16dp`）；轻量文字工具栏统一采用「左 `14dp` 柔灰图标 + 精简说明，右 `14dp` 图标 + 主色 `CompactTextAction`（`offset(x = TextActionInset)` 右缘齐平，批量动作仅 `≥ 2` 项时显示）」。所有工具栏均须**按视觉可见边折算净距**，通过 `compactTouchHeight` 保留完整 `48dp` 触控热区并将布局占位收紧至视觉高度（筛选胶囊栏 `36dp` + `top = 2dp`、轻文字工具栏 `26dp` + `top = 0dp`），使各页签「分段栏下沿 → 首项可见顶边」统一锁定 `14dp`（实底 `10dp`）、「首项可见底边 → 首张卡片」紧凑落在 `10–14dp`。
 - **浮层内部间距角色（按关系定，不定单一值）：** 同一组内相邻元素（说明文字与输入框、按钮与按钮）`10dp`；不同组之间（卡片与卡片、卡片与操作区）`12dp`；可点击目标之间不少于 `8dp`。隐藏态的可折叠子项不得留在带 `spacedBy` 的列里（会多出一份间距），需和相邻元素包在同一组里。
 - **圆角体系：**
   - 大容器/底部弹层顶角：`20dp`
   - 常规卡片（`Card`）/ 对话框：`16dp`
-  - 输入框 / 按钮 / 分段器容器：`12dp`
+  - 输入框 / 全站实体操作按钮（含 `CompactActionButton`）/ 分段器容器：`12dp` Squircle（仅 Toast 内部操作钮沿用 `18dp` 同心圆角贴合 `24dp` 胶囊外廓）
   - 内部次级区块 / 列表项选中底：`10dp`
-  - 提示胶囊 / 状态标签徽章：`999dp`（全圆角胶囊）或 `6dp`（紧凑技术标签）
+  - 提示胶囊 / 状态标签 / 筛选胶囊 / 计数微标：`999dp`（全圆角胶囊，与 `12dp` 方圆角操作按钮形成清晰视觉语法区分）或 `6dp`（紧凑技术标签）
 - **最小触控热区：** 所有图标按钮、卡片内次级操作、折叠开关、徽章可点击项均满足 **`≥ 48×48dp`**（视觉图标可为 `20dp–24dp`，通过外围透明热区补足），相邻可点击目标间距 **`≥ 8dp`**。
 
 ### 6.5 `miuix 0.9.5-rc06` 真实组件库能力与工程约束
@@ -245,8 +246,8 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 | **卡片与表面** | 纯原生 `Card(colors = CardDefaults.defaultColors(...), cornerRadius = 16.dp)`、`HorizontalDivider`、`SmallTitle` | 去掉自绘卡片描边与自研 `CardPressIndication`，靠 L0/L1 实底色阶、Squircle 曲率与全局 `MiuixIndication` 建立层次；含嵌套子按钮的卡片走 Main-pass `clickable` 避免子按钮与父卡片双响 |
 | **浮层与弹窗** | `GlassBottomSheet`、`GlassDialog`（回退 `OverlayBottomSheet`）、`OverlayListPopup` | 业务浮层统一走 `CandyDialog`、短确认框统一走 `CandyConfirmDialog`，**禁止业务代码直接调用 `GlassBottomSheet` / `OverlayBottomSheet` / `OverlayDialog`**；全应用所有浮层（确认、提醒、排序/筛选、快捷操作、选择器、表单、更新详情与协议正文）统一收口到基于原生 `OverlayBottomSheet` 的 `CandyDialog`（贴底贴边、20dp 顶圆角；开玻璃时为玻璃面 + 半透明无描边 `SheetCard`，关玻璃时为 L3 实底 + 冷墨遮罩 + 原生无描边 `SheetCard`/`Card`；内容用 `BasicComponent`/`TextButton`，危险次级操作用 `SheetDestructiveAction`） |
 | **输入与设置生态** | 状态式 `TextField`（L2 `surfaceContainerHigh` 实底无描边）、`SwitchPreference`、`ArrowPreference`、`OverlayDropdownPreference`、`OverlaySpinnerPreference`、`RadioButtonPreference`、`CheckboxPreference` | 输入框统一走 `CandyTextField`：开玻璃时，页面浮动搜索框用 `GlassTextField` + `Modifier.glass`，浮层内输入框用仅带半透明填充的 `GlassTextField`。保留 `CandyTextField` 层的本地回声队列（防快打/拼音吞字）与最大长度/密码遮罩；设置项前置图标采用原生 `startAction`（20dp 线框图标 + 12dp 图文距），去掉自绘方形 `IconChip`；全应用设置单选（语言、深浅模式、桌面图标、同步频率、流量下载策略、F-Droid 镜像源）统一经 `CandyDropdownRow`：开玻璃时为 `GlassDropdownPreference`，否则为无图标 `OverlaySpinnerPreference` 原生下拉菜单 |
-| **导航与页签** | `NavigationBar` / `NavigationRail` + `Badge`、`TabRowWithContour` | 开玻璃时用 `GlassNavigationBar` / `GlassNavigationRail` 与 `GlassSegmentedTabRow`；以下为关玻璃的回退形态：`HomeShellScreen` 在 `<600dp` 用原生 `NavigationBar`、`≥600dp` 自动切换原生 `NavigationRail`（统一无底块、主色高亮、钴蓝 `Badge`、无矩形按压色块）；详情/商店/发现三处分段页签统一使用原生 `TabRowWithContour`（48dp 高 + L2/L1-L3 色阶），详情未读采用贴字右上肩原生 6dp `Badge()` |
-| **列表物理与反馈** | `overScrollVertical`、`scrollEndHaptic`、`Button`、`TextButton`、`IconButton(48dp)`、`PullToRefresh`、`LinearProgressIndicator`、`verticalScrollBar` | 长列表统一挂 `.overScrollVertical(isEnabled = { motionEnabled })` + `.scrollEndHaptic()`；轻量加载保留自有 2×2 四点 `LoadingDots`；`FeedbackHost` 保留现有独立实现 |
+| **导航与页签** | `NavigationBar` / `NavigationRail` + 自控 `NavBadge`、`TabRowWithContour` | 开玻璃时用 `GlassNavigationBar` / `GlassNavigationRail` 与 `GlassSegmentedTabRow`；以下为关玻璃的回退形态：`HomeShellScreen` 在 `<600dp` 用原生 `NavigationBar`、`≥600dp` 自动切换原生 `NavigationRail`（统一无底块、主色高亮、无矩形按压色块）；导航数字角标统一走 `NavBadge`（`15dp` 紧凑胶囊 + `10sp SemiBold` `tnum` 光学居中 + 轻微内收偏移，严丝合缝位于玻璃选中胶囊内；未选中实心主色无描边提醒、选中退让为 `primaryContainer` 浅钴蓝 + `0.5dp` 极细主色边；「订阅」为未读且可更新提醒型角标，「商店」为可更新总数角标）；详情/商店/发现三处分段页签统一使用原生 `TabRowWithContour`（48dp 高 + L2/L1-L3 色阶），详情未读采用贴字右上肩原生 6dp `Badge()` |
+| **列表物理与反馈** | `overScrollVertical`、`scrollEndHaptic`、`Button`、`CompactActionButton`、`TextButton`、`IconButton(48dp)`、`PullToRefresh`、`LinearProgressIndicator`、`verticalScrollBar` | 长列表统一挂 `.overScrollVertical(isEnabled = { motionEnabled })` + `.scrollEndHaptic()`；全站紧凑实体操作按钮统一收敛至 `CompactActionButton`（`12dp` Squircle、视觉高 `34dp` / 热区 `48dp`、`body2 SemiBold` 光学居中、`SinkFeedback`、4 档语义色阶 `Primary/Tonal/Secondary/Destructive`）；轻量加载保留自有 2×2 四点 `LoadingDots`；`FeedbackHost` 保留现有独立实现并补齐操作钮 `SinkFeedback` |
 | **依赖状态** | `miuix-ui`、`miuix-preference`、`miuix-nav`、`miuix-material`、`miuix-blur`、`miuix-glass` | `miuix-blur` 声明 minSdk 33，通过 `tools:overrideLibrary` 兼容应用 minSdk 29，运行时以 `isRuntimeShaderSupported()` 保护；已移除 `androidx.navigation3` |
 
 ---

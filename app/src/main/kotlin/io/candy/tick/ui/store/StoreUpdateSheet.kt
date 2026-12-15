@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -155,6 +156,10 @@ internal fun StoreSheetLinkRow(
     actions: List<Pair<String, () -> Unit>>,
 ) {
     if (actions.isEmpty()) return
+    val scheme = MiuixTheme.colorScheme
+    val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
+    // 12dp 短竖线视觉面积远小于全宽横分隔线，采用 1dp 线宽 + 更高不透明度保证在深浅实底/玻璃上均清晰利落
+    val tickColor = scheme.onSurface.copy(alpha = if (dark) 0.22f else 0.18f)
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(0.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -163,12 +168,11 @@ internal fun StoreSheetLinkRow(
     ) {
         actions.forEachIndexed { idx, (label, onClick) ->
             if (idx > 0) {
-                top.yukonga.miuix.kmp.basic.VerticalDivider(
+                Box(
                     modifier = Modifier
                         .padding(horizontal = 4.dp)
-                        .height(12.dp),
-                    thickness = CandyStroke.Hairline,
-                    color = sheetDividerColor(),
+                        .size(width = 1.dp, height = 12.dp)
+                        .background(tickColor, androidx.compose.foundation.shape.CircleShape),
                 )
             }
             LinkText(

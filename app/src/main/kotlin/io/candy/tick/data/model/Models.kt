@@ -310,6 +310,7 @@ data class Settings(
         if (sp.enabled != dsp.enabled || sp.enabledStores != dsp.enabledStores) count++
         if (sp.priorityCustomized != dsp.priorityCustomized) count++
         if (sp.includeSystemApps != dsp.includeSystemApps) count++
+        if (sp.xiaomiGrayProbe != dsp.xiaomiGrayProbe) count++
         if (sp.fdroidMirror != dsp.fdroidMirror) count++
         if (sp.installedSortMode != dsp.installedSortMode || sp.installedSortAscending != dsp.installedSortAscending) count++
         return count

@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
@@ -116,7 +117,7 @@ internal fun StoreMoreSheet(
     androidx.compose.runtime.SideEffect { if (show) cachedSnapshot = liveSnapshot }
     val snap = if (show) liveSnapshot else cachedSnapshot
 
-    val showSkipAll = snap.hasEnabledStores && snap.activeTab == StoreFilterTab.UPDATABLE && snap.ignorableCount > 0
+    val showSkipAll = snap.hasEnabledStores && snap.activeTab == StoreFilterTab.UPDATABLE && snap.ignorableCount >= 2
 
     io.candy.tick.ui.common.CandyDialog(
         show = show,
@@ -242,18 +243,54 @@ internal fun StoreCheckSummaryCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (trailingAction != null) {
-                    trailingAction()
-                } else {
-                    Box(
-                        modifier = Modifier.heightIn(min = 48.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_info),
-                            contentDescription = null,
-                            tint = scheme.onSurfaceContainerVariant,
-                        )
+                var lastTrailingAction by remember { mutableStateOf(trailingAction) }
+                SideEffect {
+                    if (trailingAction != null) lastTrailingAction = trailingAction
+                }
+                androidx.compose.animation.AnimatedContent(
+                    targetState = trailingAction != null,
+                    contentAlignment = Alignment.CenterEnd,
+                    transitionSpec = {
+                        if (motion) {
+                            (
+                                androidx.compose.animation.fadeIn(
+                                    androidx.compose.animation.core.tween(
+                                        io.candy.tick.ui.common.Motion.MICRO,
+                                        easing = io.candy.tick.ui.common.Motion.Decelerate,
+                                    ),
+                                ) togetherWith androidx.compose.animation.fadeOut(
+                                    androidx.compose.animation.core.tween(io.candy.tick.ui.common.Motion.PRESS),
+                                )
+                            ).using(
+                                androidx.compose.animation.SizeTransform(clip = false) { _, _ ->
+                                    androidx.compose.animation.core.tween(
+                                        io.candy.tick.ui.common.Motion.PHASE,
+                                        easing = io.candy.tick.ui.common.Motion.Decelerate,
+                                    )
+                                },
+                            )
+                        } else {
+                            (
+                                androidx.compose.animation.EnterTransition.None togetherWith
+                                    androidx.compose.animation.ExitTransition.None
+                            ).using(null)
+                        }
+                    },
+                    label = "storeSummaryTrailing",
+                ) { hasAction ->
+                    if (hasAction) {
+                        (trailingAction ?: lastTrailingAction)?.invoke()
+                    } else {
+                        Box(
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_info),
+                                contentDescription = null,
+                                tint = scheme.onSurfaceContainerVariant,
+                            )
+                        }
                     }
                 }
             }

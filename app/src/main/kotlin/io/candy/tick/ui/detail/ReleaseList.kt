@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -815,13 +816,20 @@ private fun AssetsAccordionHeader(
             color = scheme.onBackground,
         )
         if (count > 0) {
-            top.yukonga.miuix.kmp.basic.Badge(
-                containerColor = scheme.surfaceContainerHigh,
-                contentColor = scheme.onBackgroundVariant,
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 18.dp)
+                    .widthIn(min = 18.dp)
+                    .background(scheme.surfaceContainerHigh, CircleShape)
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = count.toString(),
                     style = BadgeNumericStyle,
+                    color = scheme.onBackgroundVariant,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }

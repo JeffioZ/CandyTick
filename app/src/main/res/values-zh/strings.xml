@@ -558,6 +558,8 @@
     <string name="store_settings_behavior_section">检查设置</string>
     <string name="store_settings_system_apps">检查系统应用</string>
     <string name="store_settings_system_apps_desc">按设备品牌筛选更新来源</string>
+    <string name="store_xiaomi_gray_probe">探测小米灰度更新</string>
+    <string name="store_xiaomi_gray_probe_desc">多查几轮以发现分批推送，耗时略增</string>
     <string name="store_priority_title">调整更新源优先级</string>
     <string name="store_priority_summary">同版本时的更新源选用顺序</string>
     <string name="store_priority_desc">拖动右侧把手调整顺序，松手自动生效。多来源版本相同时，优先采用靠前的来源（已单独固定来源的应用不受影响）。</string>
@@ -612,6 +614,9 @@
 
     <plurals name="store_home_updatable">
         <item quantity="other">%1$d 个应用可更新</item>
+    </plurals>
+    <plurals name="repos_home_updatable">
+        <item quantity="other">%1$d 个订阅有新版本</item>
     </plurals>
     <string name="store_home_combined_status">%1$s · %2$s</string>
 
@@ -728,6 +733,7 @@
     <string name="store_sources_unreadable">无法解析 %1$s 返回的更新信息，请稍后重试。</string>
     <string name="store_skipped_status">已忽略更新</string>
     <string name="store_skipped_hint">已忽略当前更新，有更高版本时会再提醒</string>
+    <string name="store_skipped_header_hint">有更高版本时会再提醒</string>
     <string name="store_delete_apk">删除安装包</string>
     <string name="store_delete_apk_size">删除安装包 · %1$s</string>
     <string name="store_apk_deleted">已删除安装包 · %1$s</string>
@@ -812,7 +818,7 @@
     <string name="add_paste_action">粘贴</string>
     <string name="add_clipboard_empty">剪贴板为空</string>
     <string name="settings_sources_and_services">数据源与服务</string>
-    <string name="store_update_all_count">全部更新（%1$d）</string>
+    <string name="store_update_all_short">全部更新</string>
     <string name="store_cancel_all_short">全部取消</string>
     <string name="store_unskip_all_short">全部恢复</string>
     <string name="store_priority_move_up">上移</string>
@@ -1085,7 +1091,7 @@
 
     <!-- 设置页新增项与开源许可 -->
     <string name="settings_cloud_rules_title">云端规则</string>
-    <string name="settings_cloud_rules_entry_summary">管理 LibChecker-Rules v5 规则库与更新源</string>
+    <string name="settings_cloud_rules_entry_summary">管理组件与 SDK 识别规则</string>
     <string name="settings_cloud_rules_summary">用于识别应用原生库、组件与 DEX 包对应的 SDK 名称与说明</string>
     <string name="settings_cloud_rules_local_ver">本地规则版本</string>
     <string name="settings_cloud_rules_remote_ver">云端规则版本</string>
@@ -1105,7 +1111,7 @@
     <string name="settings_cloud_rules_auto_update_summary">首次使用自动下载，之后进入分析页时每日静默检查更新</string>
     <string name="settings_inspect_group">应用分析与快照</string>
     <string name="settings_apk_analytics_title">APK 分析</string>
-    <string name="settings_apk_analytics_summary">在系统「打开方式」中注册，支持只读分析外部 APK 文件</string>
+    <string name="settings_apk_analytics_summary">通过打开方式分析外部 APK</string>
     <string name="settings_snap_keep_title">快照默认保留规则</string>
     <string name="settings_snap_keep_ask">询问</string>
     <string name="settings_snap_keep_keep">保留</string>

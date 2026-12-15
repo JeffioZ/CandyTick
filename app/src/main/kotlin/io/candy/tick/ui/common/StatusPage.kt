@@ -51,6 +51,7 @@ import io.candy.tick.ui.theme.SectionLabelStyle
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.pressable
 
 /** 表单内联校验成功提示行（与 [InlineErrorRow] 对称，供 TokenDialog 与 TranslationSettingsSheet 复用）。 */
 @Composable
@@ -480,17 +481,19 @@ internal fun ErrorBannerActionPill(
 ) {
     val pressSrc = remember { MutableInteractionSource() }
     val indication = LocalIndication.current
-    // clickable 在纵向 9dp 透明热区之前：视觉胶囊 30dp 紧凑利落，触控热区完整达到 48dp
+    val motion = rememberMotionEnabled()
+    // clickable 在纵向透明热区之前：视觉胶囊紧凑利落，触控热区完整达到 48dp；圆角与全站按钮体系统一为 12dp Squircle
     Box(
         modifier = Modifier
             .clickable(enabled = enabled, interactionSource = pressSrc, indication = null, role = Role.Button, onClick = onClick)
             .padding(vertical = BannerPillTouchInset)
+            .then(if (motion && enabled) Modifier.pressable(pressSrc, top.yukonga.miuix.kmp.utils.SinkFeedback()) else Modifier)
             .squircleSurface(
                 color = if (enabled) containerColor else containerColor.copy(alpha = 0.5f),
-                cornerRadius = CandyRadius.Badge,
+                cornerRadius = CandyRadius.Control,
             )
             .indication(pressSrc, indication)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

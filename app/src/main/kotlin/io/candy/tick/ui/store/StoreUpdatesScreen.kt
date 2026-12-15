@@ -13,6 +13,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -25,10 +26,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -126,7 +127,6 @@ import io.candy.tick.ui.common.PressIconButton
 import io.candy.tick.ui.common.SecondaryScrollToTopBar
 import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.candyScrollBar
-import io.candy.tick.ui.common.copyTextWithFeedback
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.statusTextTransition
 import io.candy.tick.ui.common.scrollToTop
@@ -139,9 +139,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.SinkFeedback
 import top.yukonga.miuix.kmp.utils.overScrollVertical
-import top.yukonga.miuix.kmp.utils.pressable
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Composable
@@ -253,7 +251,6 @@ fun StoreUpdatesScreen(
     }
 
     val scheme = MiuixTheme.colorScheme
-    val copyPkgLabel = stringResource(R.string.copy_label_package_name)
     val pagerState = rememberPagerState(
         initialPage = StoreFilterTab.entries.indexOf(activeTab).coerceAtLeast(0),
         pageCount = { StoreFilterTab.entries.size },
@@ -420,7 +417,7 @@ fun StoreUpdatesScreen(
 
     val hasSecondaryMoreActions = state.enabledStores.isNotEmpty() &&
         currentTab == StoreFilterTab.UPDATABLE &&
-        ignorableTargets.isNotEmpty()
+        ignorableTargets.size >= 2
     LaunchedEffect(hasSecondaryMoreActions) {
         if (!hasSecondaryMoreActions) showMoreSheet = false
     }
@@ -456,36 +453,61 @@ fun StoreUpdatesScreen(
                     hasSecondaryMoreActions -> "more"
                     else -> null
                 }
-                when (primaryTopAction) {
-                    "search" -> TopBarIconButton(
-                        onClick = {
-                            if (showSearch) {
-                                closeSearch()
-                            } else {
-                                pendingSearchFocus = true
-                                showSearch = true
-                            }
-                        },
-                        contentDescription = stringResource(if (showSearch) R.string.close_search else R.string.action_search),
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(if (showSearch) R.drawable.ic_back else R.drawable.ic_search),
-                            contentDescription = null,
-                            tint = if (showSearch) scheme.primaryVariant else scheme.onBackground,
-                            modifier = Modifier.size(24.dp),
-                        )
+                AnimatedContent(
+                    targetState = primaryTopAction,
+                    transitionSpec = {
+                        if (motionEnabled) {
+                            (
+                                fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
+                                    androidx.compose.animation.scaleIn(
+                                        animationSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
+                                        initialScale = 0.88f,
+                                    ) togetherWith
+                                    fadeOut(tween(Motion.PRESS, easing = Motion.Decelerate)) +
+                                    androidx.compose.animation.scaleOut(
+                                        animationSpec = tween(Motion.PRESS, easing = Motion.Decelerate),
+                                        targetScale = 0.88f,
+                                    )
+                            ).using(null)
+                        } else {
+                            (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                        }
+                    },
+                    contentAlignment = Alignment.Center,
+                    label = "storeTopAction",
+                    modifier = Modifier.size(48.dp),
+                ) { action ->
+                    when (action) {
+                        "search" -> TopBarIconButton(
+                            onClick = {
+                                if (showSearch) {
+                                    closeSearch()
+                                } else {
+                                    pendingSearchFocus = true
+                                    showSearch = true
+                                }
+                            },
+                            contentDescription = stringResource(if (showSearch) R.string.close_search else R.string.action_search),
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(if (showSearch) R.drawable.ic_back else R.drawable.ic_search),
+                                contentDescription = null,
+                                tint = if (showSearch) scheme.primaryVariant else scheme.onBackground,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                        "more" -> TopBarIconButton(
+                            onClick = { showMoreSheet = true },
+                            contentDescription = stringResource(R.string.store_more_actions),
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_more),
+                                contentDescription = null,
+                                tint = scheme.onBackground,
+                            )
+                        }
+                        else -> Unit
                     }
-                    "more" -> TopBarIconButton(
-                        onClick = { showMoreSheet = true },
-                        contentDescription = stringResource(R.string.store_more_actions),
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_more),
-                            contentDescription = null,
-                            tint = scheme.onBackground,
-                        )
-                    }
-                    else -> Unit
                 }
             }
             val storeBarOverlay: (@Composable () -> Unit)? = if (state.enabledStores.isNotEmpty()) {
@@ -702,10 +724,11 @@ fun StoreUpdatesScreen(
                             if (!checking) settledEmptyErrorKind = rawEmptyErrorKind
                             if (activeEmptyErrorKind != null) lastEmptyErrorKind = activeEmptyErrorKind
                         }
-                        val listTopPad = if (
-                            pageTab == StoreFilterTab.ALL_INSTALLED ||
-                            (pageTab == StoreFilterTab.SKIPPED && state.skipped.isNotEmpty())
-                        ) 0.dp else 4.dp
+                        val listTopPad = when (pageTab) {
+                            StoreFilterTab.UPDATABLE -> 4.dp
+                            StoreFilterTab.ALL_INSTALLED -> 2.dp
+                            StoreFilterTab.SKIPPED -> 0.dp
+                        }
                         val pageListContent: @Composable () -> Unit = {
                             val awaitingLocalScan = !state.installedLoaded && state.lastCheckComplete != null
                             // 从「尚未检查 + 空列表」（如设置里开关商店返回）发起检查时，将骨架与顶部汇总卡锁定到整轮 checking 结束，
@@ -763,13 +786,11 @@ fun StoreUpdatesScreen(
                                     item(key = "check_summary", contentType = "summary") {
                                         val semantic = LocalCandySemanticColors.current
                                         val summaryActionEntry: Pair<String, (@Composable (Boolean) -> Unit)?> = when {
-                                            downloadingPackages.isNotEmpty() -> {
+                                            downloadingPackages.size >= 2 -> {
                                                 "pill" to { isCurrent ->
                                                     StoreSummaryActionPill(
                                                         text = stringResource(R.string.store_cancel_all_short),
-                                                        containerColor = semantic.errorContainer,
-                                                        contentColor = semantic.error,
-                                                        borderColor = semantic.error.copy(alpha = 0.28f),
+                                                        tone = io.candy.tick.ui.common.CompactActionTone.DESTRUCTIVE,
                                                         onClick = {
                                                             if (!isCurrent) return@StoreSummaryActionPill
                                                             val canceled = vm.cancelAllDownloads(downloadingPackages)
@@ -786,14 +807,11 @@ fun StoreUpdatesScreen(
                                                     )
                                                 }
                                             }
-                                            !isEmptyUncheckedScan && batch.count > 0 -> {
+                                            !isEmptyUncheckedScan && batch.count >= 2 -> {
                                                 "pill" to { isCurrent ->
                                                     StoreSummaryActionPill(
-                                                        text = stringResource(R.string.store_update_all_count, batch.count),
-                                                        containerColor = scheme.primary,
-                                                        contentColor = scheme.onPrimary,
-                                                        tabularDigits = true,
-                                                        darkHighLuminance = true,
+                                                        text = stringResource(R.string.store_update_all_short),
+                                                        tone = io.candy.tick.ui.common.CompactActionTone.PRIMARY,
                                                         onClick = {
                                                             if (!isCurrent) return@StoreSummaryActionPill
                                                             if (batch.downloads.isNotEmpty() && vm.shouldPromptMetered(batch.estimatedBytes ?: 0L)) {
@@ -822,35 +840,84 @@ fun StoreUpdatesScreen(
 
                                 if (pageTab == StoreFilterTab.SKIPPED && state.skipped.isNotEmpty()) {
                                     item(key = "skipped_actions", contentType = "skipped_actions") {
+                                        val headerAnimMod = if (!motionEnabled) {
+                                            Modifier
+                                        } else {
+                                            Modifier.animateItem(
+                                                fadeInSpec = tween(Motion.PHASE, delayMillis = Motion.MICRO, easing = Motion.Decelerate),
+                                                fadeOutSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
+                                                placementSpec = null,
+                                            )
+                                        }
                                         Row(
                                             modifier = tabJump.pageModifier(page)
-                                                .fillMaxWidth(),
+                                                .then(headerAnimMod)
+                                                .fillMaxWidth()
+                                                .then(io.candy.tick.ui.common.compactTouchHeightModifier(26.dp))
+                                                .padding(start = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         ) {
-                                            Text(
-                                                text = stringResource(R.string.store_skipped_hint),
-                                                style = MiuixTheme.textStyles.footnote1,
-                                                color = scheme.onSurfaceContainerVariant,
+                                            Row(
                                                 modifier = Modifier.weight(1f),
-                                            )
-                                            StoreSummaryActionPill(
-                                                text = stringResource(R.string.store_unskip_all_short),
-                                                containerColor = scheme.primaryContainer,
-                                                contentColor = scheme.onPrimaryContainer,
-                                                borderColor = scheme.primary.copy(alpha = 0.28f),
-                                                onClick = {
-                                                    val pkgs = state.skipped.map { it.local.packageName }
-                                                    val prev = vm.unskipAll(pkgs)
-                                                    if (prev.isNotEmpty()) {
-                                                        Feedback.show(
-                                                            text = resources.getQuantityString(R.plurals.store_unskip_all_toast, prev.size, prev.size),
-                                                            actionLabel = resources.getString(R.string.undo),
-                                                            onAction = { vm.restoreSkippedVersions(prev) },
-                                                        )
-                                                    }
-                                                },
-                                            )
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = ImageVector.vectorResource(R.drawable.ic_info),
+                                                    contentDescription = null,
+                                                    tint = scheme.onSurfaceContainerVariant,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                                Text(
+                                                    text = stringResource(R.string.store_skipped_header_hint),
+                                                    style = MiuixTheme.textStyles.footnote1,
+                                                    color = scheme.onSurfaceContainerVariant,
+                                                    maxLines = 2,
+                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            AnimatedVisibility(
+                                                visible = state.skipped.size >= 2,
+                                                enter = if (motionEnabled) {
+                                                    fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate))
+                                                } else EnterTransition.None,
+                                                exit = if (motionEnabled) {
+                                                    fadeOut(tween(Motion.PRESS, easing = Motion.Decelerate))
+                                                } else ExitTransition.None,
+                                                label = "unskipAllAction",
+                                            ) {
+                                                io.candy.tick.ui.common.CompactTextAction(
+                                                    onClick = {
+                                                        val pkgs = state.skipped.map { it.local.packageName }
+                                                        val prev = vm.unskipAll(pkgs)
+                                                        if (prev.isNotEmpty()) {
+                                                            Feedback.show(
+                                                                text = resources.getQuantityString(R.plurals.store_unskip_all_toast, prev.size, prev.size),
+                                                                actionLabel = resources.getString(R.string.undo),
+                                                                onAction = { vm.restoreSkippedVersions(prev) },
+                                                            )
+                                                        }
+                                                    },
+                                                    modifier = Modifier.offset(x = io.candy.tick.ui.common.TextActionInset),
+                                                    alignment = Alignment.CenterEnd,
+                                                    spacing = 4.dp,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = ImageVector.vectorResource(R.drawable.ic_refresh),
+                                                        contentDescription = null,
+                                                        tint = scheme.primaryVariant,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                    Text(
+                                                        text = stringResource(R.string.store_unskip_all_short),
+                                                        style = io.candy.tick.ui.theme.SectionLabelStyle,
+                                                        color = scheme.primaryVariant,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -909,9 +976,10 @@ fun StoreUpdatesScreen(
                                                 placementSpec = null,
                                             )
                                         } else {
+                                            // 等待退场卡片与操作条在 Motion.MICRO (150ms) 内完整淡出后再接力淡入，零叠影且退场柔和
                                             jumpMod.animateItem(
-                                                fadeInSpec = tween(Motion.PHASE, delayMillis = Motion.PRESS / 2, easing = Motion.Decelerate),
-                                                fadeOutSpec = tween(Motion.PRESS),
+                                                fadeInSpec = tween(Motion.PHASE, delayMillis = Motion.MICRO, easing = Motion.Decelerate),
+                                                fadeOutSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
                                                 placementSpec = null,
                                             )
                                         }
@@ -1012,10 +1080,12 @@ fun StoreUpdatesScreen(
                                                     placementSpec = null,
                                                 )
                                             } else {
+                                                // 列表项增删遵循 DESIGN.md §5.2/§5.3.4：150ms 柔和退场 + 无回弹临界阻尼弹簧补位；
+                                                // 入场延后 150ms 与空态退场接力，撤销/恢复 0→N 时零叠影
                                                 Modifier.animateItem(
-                                                    fadeInSpec = tween(Motion.PHASE, easing = Motion.Decelerate),
-                                                    fadeOutSpec = tween(Motion.MICRO),
-                                                    placementSpec = tween(Motion.PHASE, easing = Motion.Decelerate),
+                                                    fadeInSpec = tween(Motion.PHASE, delayMillis = Motion.MICRO, easing = Motion.Decelerate),
+                                                    fadeOutSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
+                                                    placementSpec = spring(dampingRatio = 1f, stiffness = 260f),
                                                 )
                                             },
                                         )
@@ -1043,10 +1113,6 @@ fun StoreUpdatesScreen(
                                         StoreAppCard(
                                             row = if (task == row.task) row else row.copy(task = task),
                                             onCardClick = { sheetPackage = row.local.packageName },
-                                            // PressableCard 的 combinedClickable 已内置长按 LongPress 触觉，此处不二次触发
-                                            onCardLongClick = {
-                                                copyTextWithFeedback(context, copyPkgLabel, row.local.packageName)
-                                            },
                                             onQuickUpdate = {
                                                 val release = row.best
                                                 if (release != null && row.isConfirmed(release) && !vm.shouldPromptMetered(release.exactSizeBytes ?: 0L)) {
@@ -1102,12 +1168,22 @@ fun StoreUpdatesScreen(
                         // 仅对存在真实刷新对象的状态开放下拉：无应用列表权限态（无权扫描，返回设置自动复查）、
                         // 已忽略空态（0 项可查）与系统应用未开启态（结果恒为 0）禁下拉；
                         // 已安装搜索无结果仍保留下拉，方便刚从外部装完应用后顺手重扫本机列表。
-                        val pullEnabled = when (pageTab) {
+                        val rawPullEnabled = when (pageTab) {
                             StoreFilterTab.UPDATABLE -> activeEmptyErrorKind != "permission"
                             StoreFilterTab.ALL_INSTALLED ->
                                 !(appListPermissionDenied && pageItems.isEmpty()) &&
                                     !(installedFilter == AllInstalledFilter.SYSTEM && !state.includeSystemApps && query.isBlank())
                             StoreFilterTab.SKIPPED -> state.skipped.isNotEmpty()
+                        }
+                        // 延后切换外层下拉容器：避免 1→0 / 0→N 当帧立刻把 LazyColumn 从 CandyPullToRefresh
+                        // 迁移到 Box（movableContentOf 重挂载会瞬间中止全部 animateItem 退场/入场动画导致硬切）
+                        var pullEnabled by remember { mutableStateOf(rawPullEnabled) }
+                        LaunchedEffect(rawPullEnabled, motionEnabled) {
+                            if (pullEnabled == rawPullEnabled) return@LaunchedEffect
+                            if (motionEnabled) {
+                                kotlinx.coroutines.delay((Motion.MICRO + Motion.PHASE + 60).toLong())
+                            }
+                            pullEnabled = rawPullEnabled
                         }
                         val movablePageBody = remember {
                             androidx.compose.runtime.movableContentOf<@Composable () -> Unit> { content ->
@@ -1474,90 +1550,22 @@ fun StoreUpdatesScreen(
     )
 }
 
-/** 商店列表顶部汇总行动胶囊：外层补足 48dp 触控热区，内层保持 34dp 视觉胶囊；深色高明度主色底走黑色压暗。 */
+/** 商店列表顶部汇总行动按钮：统一委托 [io.candy.tick.ui.common.CompactActionButton]，与卡片右侧按钮共享 12dp Squircle 风格。 */
 @Composable
 private fun StoreSummaryActionPill(
     text: String,
-    containerColor: Color,
-    contentColor: Color,
-    borderColor: Color? = null,
+    tone: io.candy.tick.ui.common.CompactActionTone,
     tabularDigits: Boolean = false,
-    darkHighLuminance: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val pressSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
-    val motion = rememberMotionEnabled()
-    val colorSpec = if (motion) tween<Color>(Motion.PHASE, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
-    val animatedBg by androidx.compose.animation.animateColorAsState(
-        targetValue = containerColor,
-        animationSpec = colorSpec,
-        label = "storeSummaryPillBg",
+    io.candy.tick.ui.common.CompactActionButton(
+        text = text,
+        tone = tone,
+        onClick = onClick,
+        enabled = enabled,
+        tabularDigits = tabularDigits,
     )
-    val animatedFg by androidx.compose.animation.animateColorAsState(
-        targetValue = contentColor,
-        animationSpec = colorSpec,
-        label = "storeSummaryPillFg",
-    )
-    val animatedBorder by androidx.compose.animation.animateColorAsState(
-        targetValue = borderColor ?: Color.Transparent,
-        animationSpec = colorSpec,
-        label = "storeSummaryPillBorder",
-    )
-    val pillIndication = if (darkHighLuminance && dark) {
-        remember { top.yukonga.miuix.kmp.utils.MiuixIndication(color = Color.Black) }
-    } else {
-        androidx.compose.foundation.LocalIndication.current
-    }
-    Box(
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .clickable(
-                enabled = enabled,
-                interactionSource = pressSrc,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .then(if (motion && enabled) Modifier.pressable(pressSrc, SinkFeedback()) else Modifier)
-                .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.38f })
-                .heightIn(min = 34.dp)
-                .clip(CircleShape)
-                .background(animatedBg, CircleShape)
-                .border(CandyStroke.Hairline, animatedBorder, CircleShape)
-                .indication(pressSrc, pillIndication)
-                .animateContentSize(
-                    animationSpec = if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),
-                )
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            AnimatedContent(
-                targetState = text to tabularDigits,
-                contentKey = { it.first },
-                transitionSpec = { statusTextTransition(motion) },
-                contentAlignment = Alignment.Center,
-                label = "storeSummaryPillText",
-            ) { (shownText, shownTnum) ->
-                Text(
-                    text = shownText,
-                    style = if (shownTnum) {
-                        io.candy.tick.ui.theme.SectionLabelStyle.copy(fontFeatureSettings = "tnum")
-                    } else {
-                        io.candy.tick.ui.theme.SectionLabelStyle
-                    },
-                    color = animatedFg,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        }
-    }
 }
 
 /** 商店更新首次无缓存扫描骨架卡（与各页签 StoreAppCard 同尺寸结构，共享呼吸时钟遵循 DESIGN.md §4.2） */

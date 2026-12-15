@@ -190,6 +190,7 @@ class AppContainer(
             StoreCatalog.ID_XIAOMI to XiaomiStore(
                 stateDir = File(context.noBackupFilesDir, "xiaomi-store"),
                 previousUpdates = { appStateStore.state.value.storeState.updates },
+                grayProbeEnabled = { appStateStore.state.value.settings.storePrefs.xiaomiGrayProbe },
             ),
             StoreCatalog.ID_VIVO to VivoStore(),
             StoreCatalog.ID_WANDOUJIA to WandoujiaStore(),

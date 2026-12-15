@@ -167,7 +167,8 @@ class StoreUpdateChecker(
             if (!currentPrefs.enabled ||
                 prefs.enabledStores.toSet() != currentPrefs.enabledStores.toSet() ||
                 prefs.includeSystemApps != currentPrefs.includeSystemApps || prefs.excludedPackages != currentPrefs.excludedPackages ||
-                (StoreCatalog.ID_FDROID in ids && prefs.fdroidMirror != currentPrefs.fdroidMirror)
+                (StoreCatalog.ID_FDROID in ids && prefs.fdroidMirror != currentPrefs.fdroidMirror) ||
+                (StoreCatalog.ID_XIAOMI in ids && prefs.xiaomiGrayProbe != currentPrefs.xiaomiGrayProbe)
             ) {
                 scopeChanged = true
                 return@updateAndConfirm cur
@@ -231,6 +232,9 @@ class StoreUpdateChecker(
                 checkedFdroidMirror = if (scan.complete) {
                     if (StoreCatalog.ID_FDROID in storesToQuery) prefs.fdroidMirror else null
                 } else cur.storeState.checkedFdroidMirror,
+                checkedXiaomiGrayProbe = if (scan.complete) {
+                    if (StoreCatalog.ID_XIAOMI in storesToQuery) prefs.xiaomiGrayProbe else null
+                } else cur.storeState.checkedXiaomiGrayProbe,
             ))
         }
         if (scopeChanged) return null

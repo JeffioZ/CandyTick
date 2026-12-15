@@ -91,6 +91,7 @@ import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.pressable
 
 /** 浮层内容当前是否渲染在玻璃面上（由 [CandyDialog] 的玻璃分支提供），供浮层内输入框切换为 GlassTextField */
 internal val LocalGlassSheetSurface = androidx.compose.runtime.staticCompositionLocalOf { false }
@@ -120,9 +121,23 @@ internal fun isGlassSheetSurface(): Boolean =
 @Composable
 internal fun sheetCardBorderColor(): Color = MiuixTheme.colorScheme.outline
 
-/** 浮层内部分隔线色：统一走 `dividerLine` */
+/**
+ * 浮层内部分隔线色（4 态自适配：浅/深色 × 实底/液态玻璃，并兼容 Monet 动态取色）：
+ * - 浅色实底浮层内卡片为 L0 (`#F4F6F9`)，普通 `dividerLine` (`#E6EBF2`) 对比度仅 1.10:1 几乎隐身；
+ * - 液态玻璃浮层上半透明表面同样会吞掉固定实色分隔线；
+ * - 统一改用基于 `onSurface` 的半透明发丝线（浅底 10%、深底/浅玻璃 11%、深玻璃 12%），在 0.5dp 线宽下保持清晰克制。
+ */
 @Composable
-internal fun sheetDividerColor(): Color = MiuixTheme.colorScheme.dividerLine
+internal fun sheetDividerColor(): Color {
+    val scheme = MiuixTheme.colorScheme
+    val dark = LocalDarkTheme.current
+    val alpha = when {
+        isGlassSheetSurface() -> if (dark) 0.12f else 0.11f
+        dark -> 0.11f
+        else -> 0.10f
+    }
+    return scheme.onSurface.copy(alpha = alpha)
+}
 
 /**
  * 浮层内统一卡片容器（Miuix 原生 [Card]，零自绘描边）：
@@ -159,10 +174,17 @@ internal fun SheetDestructiveAction(
     tabularNumbers: Boolean = false,
 ) {
     val semantic = io.candy.tick.ui.theme.LocalCandySemanticColors.current
+    val motion = rememberMotionEnabled()
+    val pressSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     androidx.compose.foundation.layout.Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
+            .then(
+                if (motion) {
+                    Modifier.pressable(pressSrc, top.yukonga.miuix.kmp.utils.SinkFeedback())
+                } else Modifier,
+            )
             .squircleSurface(color = sheetCardColor(), cornerRadius = CandyRadius.Control)
             .squircleBorder(
                 width = CandyStroke.Hairline,
@@ -170,7 +192,7 @@ internal fun SheetDestructiveAction(
                 cornerRadius = CandyRadius.Control,
             )
             .clickable(
-                interactionSource = null,
+                interactionSource = pressSrc,
                 indication = androidx.compose.foundation.LocalIndication.current,
                 role = androidx.compose.ui.semantics.Role.Button,
                 onClick = onClick,

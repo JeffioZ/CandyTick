@@ -74,6 +74,8 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
+import top.yukonga.miuix.kmp.utils.SinkFeedback
+import top.yukonga.miuix.kmp.utils.pressable
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutBoundsHolder
 import androidx.compose.ui.layout.layoutBounds
@@ -1140,10 +1142,13 @@ fun ListScreen(
                     }
                     val pinContent = if (pinned) io.candy.tick.ui.common.sheetSelectedAccentColor() else scheme.onSurface
                     val pinBorder = if (pinned) scheme.primary.copy(alpha = 0.24f) else io.candy.tick.ui.common.sheetCardBorderColor()
+                    val pinPressSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                    val pinMotion = io.candy.tick.ui.common.rememberMotionEnabled()
                     Row(
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
+                            .then(if (pinMotion) Modifier.pressable(pinPressSrc, SinkFeedback()) else Modifier)
                             .squircleSurface(color = pinBg, cornerRadius = io.candy.tick.ui.theme.CandyRadius.Control)
                             .squircleBorder(
                                 width = io.candy.tick.ui.theme.CandyStroke.Hairline,
@@ -1151,7 +1156,7 @@ fun ListScreen(
                                 cornerRadius = io.candy.tick.ui.theme.CandyRadius.Control,
                             )
                             .clickable(
-                                interactionSource = null,
+                                interactionSource = pinPressSrc,
                                 indication = androidx.compose.foundation.LocalIndication.current,
                                 role = androidx.compose.ui.semantics.Role.Button,
                             ) {

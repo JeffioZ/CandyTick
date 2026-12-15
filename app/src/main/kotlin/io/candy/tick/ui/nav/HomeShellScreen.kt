@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -11,6 +13,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,11 +22,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -32,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
@@ -50,8 +58,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.candy.tick.CandyTickApp
 import io.candy.tick.R
@@ -63,12 +76,17 @@ import io.candy.tick.ui.inspect.InspectScreen
 import io.candy.tick.ui.list.ListScreen
 import io.candy.tick.ui.settings.SettingsScreen
 import io.candy.tick.ui.store.StoreUpdatesScreen
+import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalGlassEffectEnabled
+import io.candy.tick.ui.theme.OpticalCenterLineHeightStyle
 import io.candy.tick.ui.theme.captureGlassBackdrop
 import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
+import io.candy.tick.util.VersionCompare
+import io.candy.tick.util.installedVersionName
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import top.yukonga.miuix.kmp.basic.Badge
+import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarDefaults
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
@@ -150,6 +168,59 @@ internal fun HomeShellScreen(
             }
         }
         confirmed
+    }
+
+    // 轻量计算订阅页「未读且可更新」角标数（策略 2：进入详情阅读该版本或安装新版后即消失）
+    val reposSlice by remember(app) {
+        app.container.appStateStore.state
+            .map { it.repos to it.snapshots }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(
+        initialValue = remember(app) {
+            app.container.appStateStore.state.value.let { it.repos to it.snapshots }
+        },
+    )
+    val linkedPackages = remember(reposSlice.first) {
+        reposSlice.first.mapNotNull { it.linkedPackage }.toSet()
+    }
+    var resumeTick by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val linkedInstalledVersions by produceState<Map<String, String?>>(
+        initialValue = emptyMap(),
+        key1 = linkedPackages,
+        key2 = resumeTick,
+    ) {
+        value = if (linkedPackages.isEmpty()) {
+            emptyMap()
+        } else {
+            withContext(Dispatchers.IO) {
+                linkedPackages.associateWith { pkg -> installedVersionName(context, pkg) }
+            }
+        }
+    }
+    val repoBadgeCount = remember(reposSlice, linkedInstalledVersions) {
+        if (linkedInstalledVersions.isEmpty()) return@remember 0
+        val (repos, snapshots) = reposSlice
+        var count = 0
+        for (repo in repos) {
+            val pkg = repo.linkedPackage ?: continue
+            val localVersion = linkedInstalledVersions[pkg] ?: continue
+            val snapshot = snapshots[repo.id] ?: continue
+            val latestTag = snapshot.currentReleaseTag ?: continue
+            if (latestTag !in snapshot.activity.unreadReleaseTags) continue
+            val installedName = VersionCompare.installedName(localVersion, repo)
+            if (VersionCompare.compare(latestTag, installedName)?.let { it > 0 } == true) {
+                count++
+            }
+        }
+        count
     }
 
     val density = LocalDensity.current
@@ -263,7 +334,7 @@ internal fun HomeShellScreen(
             val railBackdrop = rememberOptionalGlassBackdrop(enabled = glassEnabled)
             if (glassEnabled && railBackdrop != null) {
                 val scheme = MiuixTheme.colorScheme
-                val destinations = rememberNavDestinations(storeEnabled, storeBadgeCount)
+                val destinations = rememberNavDestinations(storeEnabled, repoBadgeCount, storeBadgeCount)
                 val selectedIndex = destinations.indexOfFirst { it.tab == selectedTab }.coerceAtLeast(0)
                 val items = destinations.map { dest ->
                     val isSelected = selectedTab == dest.tab
@@ -272,7 +343,13 @@ internal fun HomeShellScreen(
                         label = dest.label,
                         contentDescription = dest.label,
                         badge = if (dest.badgeCount > 0) {
-                            { NavBadge(dest.badgeCount) }
+                            {
+                                NavBadge(
+                                    count = dest.badgeCount,
+                                    selected = isSelected,
+                                    a11yDescription = dest.badgeA11y,
+                                )
+                            }
                         } else null,
                     )
                 }
@@ -317,6 +394,7 @@ internal fun HomeShellScreen(
                     NativeNavigationRail(
                         selected = selectedTab,
                         showStoreTab = storeEnabled,
+                        repoBadgeCount = repoBadgeCount,
                         storeBadgeCount = storeBadgeCount,
                         onSelect = ::onTabSelected,
                     )
@@ -349,6 +427,7 @@ internal fun HomeShellScreen(
                     GlassBottomNavigationBar(
                         selected = selectedTab,
                         showStoreTab = storeEnabled,
+                        repoBadgeCount = repoBadgeCount,
                         storeBadgeCount = storeBadgeCount,
                         backdrop = navBackdrop,
                         onSelect = ::onTabSelected,
@@ -362,6 +441,7 @@ internal fun HomeShellScreen(
                     NativeBottomNavigationBar(
                         selected = selectedTab,
                         showStoreTab = storeEnabled,
+                        repoBadgeCount = repoBadgeCount,
                         storeBadgeCount = storeBadgeCount,
                         onSelect = ::onTabSelected,
                         onContentHeightChanged = { px ->
@@ -382,22 +462,26 @@ private data class NavDestination(
     val iconRes: Int,
     val selectedIconRes: Int,
     val badgeCount: Int = 0,
+    val badgeA11y: String = "",
 )
 
 @Composable
 private fun rememberNavDestinations(
     showStoreTab: Boolean,
+    repoBadgeCount: Int,
     storeBadgeCount: Int,
 ): List<NavDestination> {
     val reposLabel = stringResource(R.string.nav_tab_repos)
     val storeLabel = stringResource(R.string.nav_tab_store)
     val inspectLabel = stringResource(R.string.nav_inspect)
     val settingsLabel = stringResource(R.string.settings_title)
-    return remember(showStoreTab, storeBadgeCount, reposLabel, storeLabel, inspectLabel, settingsLabel) {
+    val reposBadgeA11y = if (repoBadgeCount > 0) pluralStringResource(R.plurals.repos_home_updatable, repoBadgeCount, repoBadgeCount) else ""
+    val storeBadgeA11y = if (storeBadgeCount > 0) pluralStringResource(R.plurals.store_home_updatable, storeBadgeCount, storeBadgeCount) else ""
+    return remember(showStoreTab, repoBadgeCount, storeBadgeCount, reposLabel, storeLabel, inspectLabel, settingsLabel, reposBadgeA11y, storeBadgeA11y) {
         buildList {
-            add(NavDestination(HomeNavTab.REPOS, reposLabel, R.drawable.ic_book_open, R.drawable.ic_book_open_fill))
+            add(NavDestination(HomeNavTab.REPOS, reposLabel, R.drawable.ic_book_open, R.drawable.ic_book_open_fill, repoBadgeCount, reposBadgeA11y))
             if (showStoreTab) {
-                add(NavDestination(HomeNavTab.STORE, storeLabel, R.drawable.ic_store, R.drawable.ic_store_fill, storeBadgeCount))
+                add(NavDestination(HomeNavTab.STORE, storeLabel, R.drawable.ic_store, R.drawable.ic_store_fill, storeBadgeCount, storeBadgeA11y))
             }
             add(NavDestination(HomeNavTab.INSPECT, inspectLabel, R.drawable.ic_inspect, R.drawable.ic_inspect_fill))
             add(NavDestination(HomeNavTab.SETTINGS, settingsLabel, R.drawable.ic_settings, R.drawable.ic_settings_fill))
@@ -405,18 +489,63 @@ private fun rememberNavDestinations(
     }
 }
 
+/**
+ * 导航栏精致数字角标（全场景通用 · 方案 B：未选实心提醒 → 选中柔和退让）：
+ * - 紧凑 15dp 胶囊 + 轻微内收偏移，确保在液态玻璃选中胶囊与实底底栏/侧栏中均严丝合缝不溢出；
+ * - 未选中态：实心主色（primary / onPrimary）无描边，轻盈醒目；
+ * - 选中态：退让为柔和浅钴蓝（primaryContainer / onPrimaryContainer）+ 0.5dp 极细主色描边，
+ *   与实心蓝图标拉开清晰明度反差，避免厚重外环。
+ */
 @Composable
-private fun NavBadge(count: Int) {
+private fun NavBadge(
+    count: Int,
+    selected: Boolean,
+    a11yDescription: String,
+) {
     if (count <= 0) return
     val scheme = MiuixTheme.colorScheme
-    val badgeA11y = pluralStringResource(R.plurals.store_home_updatable, count, count)
-    Badge(
-        containerColor = scheme.primary,
-        contentColor = scheme.onPrimary,
-        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = badgeA11y },
+    val motion = rememberMotionEnabled()
+    val colorSpec = if (motion) tween<Color>(Motion.MICRO, easing = Motion.Decelerate) else snap()
+    val bg by animateColorAsState(
+        targetValue = if (selected) scheme.primaryContainer else scheme.primary,
+        animationSpec = colorSpec,
+        label = "navBadgeBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) scheme.onPrimaryContainer else scheme.onPrimary,
+        animationSpec = colorSpec,
+        label = "navBadgeFg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) scheme.primary.copy(alpha = 0.28f) else Color.Transparent,
+        animationSpec = colorSpec,
+        label = "navBadgeBorder",
+    )
+    val label = if (count > 99) "99+" else count.toString()
+    Box(
+        modifier = Modifier
+            .offset(x = 0.5.dp, y = (-1).dp)
+            .semantics(mergeDescendants = true) {
+                if (a11yDescription.isNotEmpty()) contentDescription = a11yDescription
+            }
+            .heightIn(min = 15.dp)
+            .widthIn(min = 15.dp)
+            .clip(CircleShape)
+            .background(bg, CircleShape)
+            .border(CandyStroke.Hairline, borderColor, CircleShape)
+            .padding(horizontal = if (label.length > 1) 4.dp else 0.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = if (count > 99) "99+" else count.toString(),
+            text = label,
+            style = MiuixTheme.textStyles.footnote2.copy(
+                fontSize = 10.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+                lineHeightStyle = OpticalCenterLineHeightStyle,
+            ),
+            color = fg,
             maxLines = 1,
             softWrap = false,
         )
@@ -427,6 +556,7 @@ private fun NavBadge(count: Int) {
 private fun GlassBottomNavigationBar(
     selected: HomeNavTab,
     showStoreTab: Boolean,
+    repoBadgeCount: Int,
     storeBadgeCount: Int,
     backdrop: Backdrop,
     onSelect: (HomeNavTab) -> Unit,
@@ -434,7 +564,7 @@ private fun GlassBottomNavigationBar(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val destinations = rememberNavDestinations(showStoreTab, storeBadgeCount)
+    val destinations = rememberNavDestinations(showStoreTab, repoBadgeCount, storeBadgeCount)
     val selectedIndex = destinations.indexOfFirst { it.tab == selected }.coerceAtLeast(0)
     val items = destinations.map { dest ->
         val isSelected = selected == dest.tab
@@ -443,7 +573,13 @@ private fun GlassBottomNavigationBar(
             label = dest.label,
             contentDescription = dest.label,
             badge = if (dest.badgeCount > 0) {
-                { NavBadge(dest.badgeCount) }
+                {
+                    NavBadge(
+                        count = dest.badgeCount,
+                        selected = isSelected,
+                        a11yDescription = dest.badgeA11y,
+                    )
+                }
             } else null,
         )
     }
@@ -477,13 +613,14 @@ private fun GlassBottomNavigationBar(
 private fun NativeBottomNavigationBar(
     selected: HomeNavTab,
     showStoreTab: Boolean,
+    repoBadgeCount: Int,
     storeBadgeCount: Int,
     onSelect: (HomeNavTab) -> Unit,
     onContentHeightChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val destinations = rememberNavDestinations(showStoreTab, storeBadgeCount)
+    val destinations = rememberNavDestinations(showStoreTab, repoBadgeCount, storeBadgeCount)
     val itemColors = NavigationBarDefaults.navigationBarItemColors(
         unselectedContentColor = scheme.onSurfaceContainer,
         selectedContentColor = scheme.primaryVariant,
@@ -509,7 +646,13 @@ private fun NativeBottomNavigationBar(
                     label = dest.label,
                     colors = itemColors,
                     badge = if (dest.badgeCount > 0) {
-                        { NavBadge(dest.badgeCount) }
+                        {
+                            NavBadge(
+                                count = dest.badgeCount,
+                                selected = isSelected,
+                                a11yDescription = dest.badgeA11y,
+                            )
+                        }
                     } else null,
                 )
             }
@@ -521,11 +664,12 @@ private fun NativeBottomNavigationBar(
 private fun NativeNavigationRail(
     selected: HomeNavTab,
     showStoreTab: Boolean,
+    repoBadgeCount: Int,
     storeBadgeCount: Int,
     onSelect: (HomeNavTab) -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val destinations = rememberNavDestinations(showStoreTab, storeBadgeCount)
+    val destinations = rememberNavDestinations(showStoreTab, repoBadgeCount, storeBadgeCount)
     val selectedColors = remember(scheme) {
         scheme.copy(
             surfaceContainerHigh = Color.Transparent,
@@ -556,7 +700,13 @@ private fun NativeNavigationRail(
                         icon = ImageVector.vectorResource(if (isSelected) dest.selectedIconRes else dest.iconRes),
                         label = dest.label,
                         badge = if (dest.badgeCount > 0) {
-                            { NavBadge(dest.badgeCount) }
+                            {
+                                NavBadge(
+                                    count = dest.badgeCount,
+                                    selected = isSelected,
+                                    a11yDescription = dest.badgeA11y,
+                                )
+                            }
                         } else null,
                     )
                 }

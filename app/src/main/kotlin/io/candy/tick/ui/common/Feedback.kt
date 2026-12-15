@@ -18,6 +18,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.utils.SinkFeedback
+import top.yukonga.miuix.kmp.utils.pressable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -489,6 +491,7 @@ fun FeedbackHost() {
                                 val chipTextColor = if (current.isError) semantic.onErrorContainer else scheme.onPrimaryContainer
                                 val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                                 val indication = androidx.compose.foundation.LocalIndication.current
+                                val actionMotion = rememberMotionEnabled()
                                 Box(
                                     modifier = Modifier
                                         .clickable(interactionSource = press, indication = null, role = Role.Button) {
@@ -498,6 +501,7 @@ fun FeedbackHost() {
                                         }
                                         .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                         .padding(vertical = feedbackActionInset)
+                                        .then(if (actionMotion) Modifier.pressable(press, SinkFeedback()) else Modifier)
                                         .squircleSurface(color = chipColor, cornerRadius = 18.dp)
                                         .squircleBorder(width = CandyStroke.Hairline, color = chipBorder, cornerRadius = 18.dp)
                                         .indication(press, indication)
@@ -506,9 +510,11 @@ fun FeedbackHost() {
                                 ) {
                                     Text(
                                         text = label,
-                                        style = MiuixTheme.textStyles.body2,
+                                        style = MiuixTheme.textStyles.body2.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            lineHeightStyle = io.candy.tick.ui.theme.OpticalCenterLineHeightStyle,
+                                        ),
                                         color = chipTextColor,
-                                        fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         softWrap = false,
                                     )

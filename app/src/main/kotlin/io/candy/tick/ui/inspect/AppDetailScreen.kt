@@ -1198,11 +1198,15 @@ private fun DetailSubToolbar(
                         }
                     }
                     if (hasHorizontalOverflow) {
+                        val isDark = io.candy.tick.ui.theme.LocalDarkTheme.current
                         Box(
                             modifier = Modifier
                                 .width(1.dp)
                                 .height(16.dp)
-                                .background(scheme.dividerLine, androidx.compose.foundation.shape.RoundedCornerShape(0.5.dp)),
+                                .background(
+                                    scheme.onSurface.copy(alpha = if (isDark) 0.22f else 0.18f),
+                                    androidx.compose.foundation.shape.RoundedCornerShape(0.5.dp),
+                                ),
                         )
                     }
                 }

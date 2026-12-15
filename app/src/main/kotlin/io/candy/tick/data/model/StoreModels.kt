@@ -105,6 +105,7 @@ data class StorePreferences(
     val enabledStores: List<String> = emptyList(),
     val priorityCustomized: Boolean = false,
     val includeSystemApps: Boolean = false,
+    val xiaomiGrayProbe: Boolean = false,
     val meteredDownloadPolicy: MeteredDownloadPolicy = MeteredDownloadPolicy.OVER_200MB,
     val fdroidMirror: FdroidMirror = defaultFdroidMirror(),
     val excludedPackages: Set<String> = emptySet(),
@@ -187,6 +188,7 @@ data class StoreState(
     val checkedStores: Set<String>? = null,
     val checkedIncludeSystemApps: Boolean? = null,
     val checkedFdroidMirror: FdroidMirror? = null,
+    val checkedXiaomiGrayProbe: Boolean? = null,
 ) {
     fun signatureKey(packageName: String, storeId: String): String = "$packageName|$storeId"
 
@@ -203,6 +205,10 @@ data class StoreState(
         if (io.candy.tick.data.store.StoreCatalog.ID_FDROID in prefs.enabledStores &&
             checkedFdroidMirror != null &&
             checkedFdroidMirror != prefs.fdroidMirror
+        ) return true
+        if (io.candy.tick.data.store.StoreCatalog.ID_XIAOMI in prefs.enabledStores &&
+            prefs.xiaomiGrayProbe &&
+            checkedXiaomiGrayProbe != true
         ) return true
         return false
     }
@@ -236,6 +242,9 @@ data class StoreState(
             checkedIncludeSystemApps = previousPrefs.includeSystemApps,
             checkedFdroidMirror = if (io.candy.tick.data.store.StoreCatalog.ID_FDROID in previousPrefs.enabledStores) {
                 previousPrefs.fdroidMirror
+            } else null,
+            checkedXiaomiGrayProbe = if (io.candy.tick.data.store.StoreCatalog.ID_XIAOMI in previousPrefs.enabledStores) {
+                previousPrefs.xiaomiGrayProbe
             } else null,
         )
     }

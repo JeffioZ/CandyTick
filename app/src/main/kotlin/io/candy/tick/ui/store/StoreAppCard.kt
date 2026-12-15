@@ -70,6 +70,7 @@ import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LabelStrongStyle
 import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.theme.LocalDarkTheme
+import io.candy.tick.ui.theme.OpticalCenterLineHeightStyle
 import io.candy.tick.util.CountFormat
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -136,7 +137,9 @@ internal fun InstalledFilterBar(
     val sortFg = if (isCustomSort) scheme.onPrimaryContainer else scheme.onBackgroundVariant
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(io.candy.tick.ui.common.compactTouchHeightModifier(36.dp)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -323,7 +326,8 @@ private fun StoreCardRightPill(
     ) {
         Box(
             modifier = Modifier
-                .heightIn(min = 36.dp)
+                .then(if (motion && onClick != null) Modifier.pressable(pressSrc, SinkFeedback()) else Modifier)
+                .heightIn(min = 34.dp)
                 .squircleSurface(color = bg, cornerRadius = CandyRadius.Control)
                 .squircleBorder(width = CandyStroke.Hairline, color = border, cornerRadius = CandyRadius.Control)
                 .then(if (onClick != null) Modifier.indication(pressSrc, indication) else Modifier)
@@ -343,7 +347,10 @@ private fun StoreCardRightPill(
                 Text(
                     text = shownText,
                     style = if (interactive) {
-                        MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.SemiBold)
+                        MiuixTheme.textStyles.body2.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeightStyle = OpticalCenterLineHeightStyle,
+                        )
                     } else {
                         LabelStrongStyle
                     },
@@ -360,7 +367,6 @@ private fun StoreCardRightPill(
 internal fun StoreAppCard(
     row: StoreUpdateRowItem,
     onCardClick: () -> Unit,
-    onCardLongClick: () -> Unit,
     onQuickUpdate: () -> Unit,
     onRetry: () -> Unit,
     onInstallReady: (StoreTaskState.ReadyToInstall) -> Unit,
@@ -403,8 +409,6 @@ internal fun StoreAppCard(
     val phaseDuration = if (motion) Motion.PHASE else 0
     PressableCard(
         onClick = onCardClick,
-        onLongClick = onCardLongClick,
-        onLongClickLabel = stringResource(R.string.action_copy_item, stringResource(R.string.copy_label_package_name)),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {

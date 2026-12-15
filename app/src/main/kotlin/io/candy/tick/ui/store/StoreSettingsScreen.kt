@@ -16,15 +16,12 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,7 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -172,6 +168,7 @@ fun StoreSettingsScreen(
     val listState = rememberLazyListState()
 
     val enabledSet = remember(prefs.enabledStores) { prefs.enabledStores.toSet() }
+    val xiaomiEnabled = StoreCatalog.ID_XIAOMI in enabledSet
     val fdroidEnabled = StoreCatalog.ID_FDROID in enabledSet
     val oemStores = remember { StoreCatalog.all.filter { it.id in StoreSystemAppPolicy.OEM_STORE_IDS } }
     val otherStores = remember { StoreCatalog.all.filter { it.id !in StoreSystemAppPolicy.OEM_STORE_IDS } }
@@ -410,6 +407,30 @@ fun StoreSettingsScreen(
                                 icon = ImageVector.vectorResource(R.drawable.ic_package),
                                 onChange = ::setIncludeSystemApps,
                             )
+                            AnimatedVisibility(
+                                visible = xiaomiEnabled,
+                                enter = panelEnter,
+                                exit = panelExit,
+                            ) {
+                                Column {
+                                    RowDivider()
+                                    SwitchRow(
+                                        title = stringResource(R.string.store_xiaomi_gray_probe),
+                                        summary = stringResource(R.string.store_xiaomi_gray_probe_desc),
+                                        checked = prefs.xiaomiGrayProbe,
+                                        icon = ImageVector.vectorResource(R.drawable.ic_broadcast),
+                                        onChange = { enabled ->
+                                            updateCheckScope { st ->
+                                                st.copy(
+                                                    settings = st.settings.copy(
+                                                        storePrefs = st.settings.storePrefs.copy(xiaomiGrayProbe = enabled),
+                                                    ),
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
+                            }
                             AnimatedVisibility(
                                 visible = fdroidEnabled,
                                 enter = panelEnter,
@@ -776,19 +797,14 @@ private fun ExcludedAppRow(
     onRestore: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
     val icon = io.candy.tick.ui.common.rememberAppIcon(packageName)
-    val pillShape = RoundedCornerShape(CandyRadius.Pill)
-    val pillBaseBg = if (dark) scheme.surfaceContainerHigh else scheme.surfaceContainer
-    val press = remember { MutableInteractionSource() }
-    val indication = LocalIndication.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 62.dp)
-            .padding(start = 14.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+            .padding(start = 14.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
     ) {
         StoreAppIconSlot(icon = icon, size = 36.dp, corner = 10.dp)
         Column(
@@ -813,36 +829,11 @@ private fun ExcludedAppRow(
                 )
             }
         }
-        Box(
-            modifier = Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .clickable(
-                    interactionSource = press,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onRestore,
-                )
-                .padding(start = 4.dp, end = 8.dp),
-            contentAlignment = Alignment.CenterEnd,
-        ) {
-            Box(
-                modifier = Modifier
-                    .clip(pillShape)
-                    .background(pillBaseBg, pillShape)
-                    .border(CandyStroke.Hairline, sheetCardBorderColor(), pillShape)
-                    .indication(press, indication)
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = stringResource(R.string.store_settings_restore),
-                    style = io.candy.tick.ui.theme.LabelStrongStyle,
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        }
+        io.candy.tick.ui.common.CompactActionButton(
+            text = stringResource(R.string.store_settings_restore),
+            tone = io.candy.tick.ui.common.CompactActionTone.SECONDARY,
+            onClick = onRestore,
+        )
     }
 }
 

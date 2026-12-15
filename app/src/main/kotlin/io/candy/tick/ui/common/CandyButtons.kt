@@ -4,9 +4,12 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
 import kotlin.math.roundToInt
@@ -14,13 +17,17 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -34,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -41,13 +49,17 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.ui.theme.CandyRadius
+import io.candy.tick.ui.theme.CandyStroke
+import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.theme.LocalDarkTheme
 import io.candy.tick.ui.theme.LocalGlassEffectEnabled
+import io.candy.tick.ui.theme.OpticalCenterLineHeightStyle
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -55,6 +67,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.MiuixIndication
@@ -286,6 +299,134 @@ private fun ButtonBusyContent(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+/**
+ * 视觉紧凑占位修饰符：保留子节点完整 `48dp` 触控热区，但对外只上报紧贴可见边的布局高度
+ * （如筛选栏 `36dp`、轻文字工具栏 `26dp`），消除 `48dp` 透明热区叠加列表间距导致的过多空白；
+ * 当大字体导致内容自然高度超过 `48dp` 时自动按实际高度撑开，绝不裁切。
+ */
+internal fun Modifier.compactTouchHeight(visualMinHeight: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val minTouchPx = 48.dp.roundToPx()
+    val desiredPx = if (placeable.height <= minTouchPx) visualMinHeight.roundToPx() else placeable.height
+    val layoutHeight = desiredPx.coerceIn(constraints.minHeight, constraints.maxHeight)
+    layout(placeable.width, layoutHeight) {
+        placeable.placeRelative(0, (layoutHeight - placeable.height) / 2)
+    }
+}
+
+internal fun compactTouchHeightModifier(visualMinHeight: Dp): Modifier =
+    Modifier.compactTouchHeight(visualMinHeight)
+
+/** 紧凑操作按钮色阶：全应用共享同一 12dp Squircle 外壳、34dp 视觉高度与 SinkFeedback，仅以语义色阶区分层级。 */
+enum class CompactActionTone { PRIMARY, TONAL, SECONDARY, DESTRUCTIVE }
+
+/**
+ * 全应用统一的紧凑操作按钮（汇总栏批量操作、列表项行尾恢复/操作等）：
+ * - 形状与大按钮体系严格同源（[CandyRadius.Control] 12dp Squircle），与全圆角筛选/状态胶囊自然区分；
+ * - 外层补足 48dp 最小触控热区，内层保持 34dp 视觉高度与 14×7dp 内边距；
+ * - 支持深浅色 × 实底/液态玻璃浮层 4 态对比度自适应，并统一挂接 [SinkFeedback]。
+ */
+@Composable
+fun CompactActionButton(
+    text: String,
+    tone: CompactActionTone,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    tabularDigits: Boolean = false,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val semantic = LocalCandySemanticColors.current
+    val dark = LocalDarkTheme.current
+    val inSheet = LocalInSheetSurface.current
+    val isGlassSheet = inSheet && isGlassSheetSurface()
+    val motion = rememberMotionEnabled()
+    val colorSpec = if (motion) tween<Color>(Motion.PHASE, easing = Motion.Decelerate) else snap()
+    val targetBg = when (tone) {
+        CompactActionTone.PRIMARY -> scheme.primary
+        CompactActionTone.TONAL -> scheme.primaryContainer
+        CompactActionTone.SECONDARY -> when {
+            isGlassSheet -> sheetCardColor()
+            dark && inSheet -> scheme.onSurface.copy(alpha = 0.08f).compositeOver(scheme.surfaceContainerHighest)
+            else -> scheme.secondary
+        }
+        CompactActionTone.DESTRUCTIVE -> semantic.errorContainer
+    }
+    val targetFg = when (tone) {
+        CompactActionTone.PRIMARY -> scheme.onPrimary
+        CompactActionTone.TONAL -> scheme.onPrimaryContainer
+        CompactActionTone.SECONDARY -> scheme.onSecondary
+        CompactActionTone.DESTRUCTIVE -> semantic.error
+    }
+    val targetBorder = when (tone) {
+        CompactActionTone.PRIMARY -> Color.Transparent
+        CompactActionTone.TONAL -> scheme.primary.copy(alpha = 0.28f)
+        CompactActionTone.SECONDARY -> when {
+            isGlassSheet -> sheetCardBorderColor()
+            dark && inSheet -> scheme.onSurface.copy(alpha = 0.14f)
+            else -> scheme.outline
+        }
+        CompactActionTone.DESTRUCTIVE -> semantic.error.copy(alpha = 0.28f)
+    }
+    val bg by animateColorAsState(targetValue = targetBg, animationSpec = colorSpec, label = "compactBtnBg")
+    val fg by animateColorAsState(targetValue = targetFg, animationSpec = colorSpec, label = "compactBtnFg")
+    val border by animateColorAsState(targetValue = targetBorder, animationSpec = colorSpec, label = "compactBtnBorder")
+    val pressSrc = remember { MutableInteractionSource() }
+    val indication = if (tone == CompactActionTone.PRIMARY && dark) {
+        remember { MiuixIndication(color = Color.Black) }
+    } else {
+        LocalIndication.current
+    }
+    Box(
+        modifier = modifier
+            .widthIn(min = 48.dp)
+            .heightIn(min = 48.dp)
+            .clickable(
+                enabled = enabled,
+                interactionSource = pressSrc,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .then(if (motion && enabled) Modifier.pressable(pressSrc, SinkFeedback()) else Modifier)
+                .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.38f })
+                .heightIn(min = 34.dp)
+                .squircleSurface(color = bg, cornerRadius = CandyRadius.Control)
+                .squircleBorder(width = CandyStroke.Hairline, color = border, cornerRadius = CandyRadius.Control)
+                .indication(pressSrc, indication)
+                .animateContentSize(
+                    animationSpec = if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap(),
+                )
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            AnimatedContent(
+                targetState = text to tabularDigits,
+                contentKey = { it.first },
+                transitionSpec = { statusTextTransition(motion) },
+                contentAlignment = Alignment.Center,
+                label = "compactBtnText",
+            ) { (shownText, shownTnum) ->
+                Text(
+                    text = shownText,
+                    style = MiuixTheme.textStyles.body2.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeightStyle = OpticalCenterLineHeightStyle,
+                        fontFeatureSettings = if (shownTnum) "tnum" else null,
+                    ),
+                    color = fg,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }
