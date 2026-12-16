@@ -771,33 +771,49 @@ class DetailViewModel(
     ) {
         if (releaseTags.isEmpty() && commitShas.isEmpty()) return
         val history = _state.value
-        val id = history.repo?.id ?: return // 预览态不记录活动已读
-        val linked = history.repo.linkedPackage != null
+        val repo = history.repo ?: return // 预览态不记录活动已读
+        val id = repo.id
+        val linked = repo.linkedPackage != null
         val releaseHead = history.releases.take(RELEASES_PER_PAGE)
             .firstOrNull { if (linked) it.apkAssets.isNotEmpty() else it.tagName.isNotEmpty() }
             ?.tagName?.takeIf { it in releaseTags }
         val commitHead = history.commits.firstOrNull()?.sha?.takeIf { it in commitShas }
         val activity = history.snapshot?.activity
-        // 正常浏览看到当前列表顶部时，一并确认已加载列表中排在更下方的同批旧未读（对齐首页卡片口径）；
-        // 仅取与已加载列表的交集，避免旧缓存未刷新完时误清后台刚发现的新更新。
-        val ackReleaseTags = if (
-            clearOlderOnHead && activity != null && activity.unreadReleaseTags.isNotEmpty() &&
-            (releaseHead != null || history.releases.firstOrNull()?.tagName in releaseTags)
-        ) {
+        // 正常浏览看到当前列表顶部时，一并确认同批旧未读（对齐首页卡片口径）：
+        // 1) 已加载列表内的旧未读可直接确认；
+        // 2) 当顶部条目与快照最新游标一致时（由 Repository 在写锁内校验），连同不在当前已加载页中的
+        //    深页/强推覆盖/孤立未读一并清零，避免详情页永久滞留未读圆点；旧缓存未刷完时仍保护新到达更新。
+        val trackedReleaseTag = history.snapshot?.trackedReleaseTag(linked)
+        val onReleaseHead = clearOlderOnHead && activity != null && activity.unreadReleaseTags.isNotEmpty() &&
+            (releaseHead != null ||
+                history.releases.firstOrNull()?.tagName in releaseTags ||
+                (trackedReleaseTag != null && trackedReleaseTag in releaseTags))
+        val ackReleaseTags = if (onReleaseHead) {
             val loaded = history.releases.mapTo(HashSet(history.releases.size)) { it.tagName }
             val older = activity.unreadReleaseTags.filterTo(LinkedHashSet()) { it in loaded && it !in releaseTags }
             if (older.isEmpty()) releaseTags else older + releaseTags
         } else releaseTags
-        val ackCommitShas = if (
-            clearOlderOnHead && activity != null && activity.unreadCommitShas.isNotEmpty() &&
+        val displayedUnreadReleases = if (onReleaseHead) activity.unreadReleaseTags else emptySet()
+        val onCommitHead = clearOlderOnHead && activity != null && activity.unreadCommitShas.isNotEmpty() &&
             commitHead != null
-        ) {
+        val ackCommitShas = if (onCommitHead) {
             val loaded = history.commits.mapTo(HashSet(history.commits.size)) { it.sha }
             val older = activity.unreadCommitShas.filterTo(LinkedHashSet()) { it in loaded && it !in commitShas }
             if (older.isEmpty()) commitShas else older + commitShas
         } else commitShas
+        val displayedUnreadCommits = if (onCommitHead) activity.unreadCommitShas else emptySet()
         viewModelScope.launch {
-            repository.markActivityRead(id, ackReleaseTags, ackCommitShas, releaseHead, commitHead)
+            repository.markActivityRead(
+                id = id,
+                releaseTags = ackReleaseTags,
+                commitShas = ackCommitShas,
+                visibleReleaseHead = releaseHead,
+                visibleCommitHead = commitHead,
+                displayedUnreadReleases = displayedUnreadReleases,
+                displayedUnreadCommits = displayedUnreadCommits,
+                expectedAddedAt = repo.addedAt,
+                expectedBranch = repo.branch,
+            )
         }
     }
 

@@ -1,8 +1,10 @@
 package io.candy.tick.data
 
 import io.candy.tick.data.model.ApkAsset
+import io.candy.tick.data.model.ApkPublication
 import io.candy.tick.data.model.CommitRecord
 import io.candy.tick.data.model.ReleaseRecord
+import io.candy.tick.data.model.RepoActivity
 import io.candy.tick.data.model.SnapshotDiff
 import io.candy.tick.data.model.TrackedRepo
 import java.time.Instant
@@ -165,6 +167,83 @@ class RepoRepositoryTest {
         assertEquals(setOf("v1.2.0", "v1.1.0"), unread)
 
         repo.markCardReleaseSeen(tracked, "v1.2.0", unread)
+        assertTrue(repo.state.value.snapshots.getValue(tracked.id).activity.unreadReleaseTags.isEmpty())
+    }
+
+    @Test fun markActivityReadClearsOrphanUnreadCommitsWhenHeadMatchesSnapshot() = runBlocking {
+        val repo = repositoryWithSync(
+            fetchInfo = { RepoInfoResult.Fetched(info) },
+            fetchReleases = { SyncReleasesResult.NotModified },
+        )
+        val snapshot = info.toSnapshot().copy(
+            lastCommitSha = "57621da",
+            activity = RepoActivity(unreadCommitShas = setOf("orphan-sha-not-in-page")),
+        )
+        repo.restoreRepo(tracked, snapshot)
+
+        // 旧缓存顶部与快照最新游标不一致时，不误清后台未读
+        repo.markActivityRead(
+            id = tracked.id,
+            commitShas = setOf("old-cached-head"),
+            visibleCommitHead = "old-cached-head",
+            displayedUnreadCommits = setOf("orphan-sha-not-in-page"),
+            expectedAddedAt = tracked.addedAt,
+            expectedBranch = tracked.branch,
+        )
+        assertEquals(
+            setOf("orphan-sha-not-in-page"),
+            repo.state.value.snapshots.getValue(tracked.id).activity.unreadCommitShas,
+        )
+
+        // 看到与快照一致的最新提交顶部时，连同不在已加载页中的孤立/深页未读一并清零
+        repo.markActivityRead(
+            id = tracked.id,
+            commitShas = setOf("6e4e195", "57621da"),
+            visibleCommitHead = "57621da",
+            displayedUnreadCommits = setOf("orphan-sha-not-in-page"),
+            expectedAddedAt = tracked.addedAt,
+            expectedBranch = tracked.branch,
+        )
+        val after = repo.state.value.snapshots.getValue(tracked.id).activity
+        assertTrue(after.unreadCommitShas.isEmpty())
+        assertEquals("57621da", after.recentlyViewedCommits.lastOrNull())
+    }
+
+    @Test fun markActivityReadClearsOrphanUnreadReleasesWhenHeadMatchesSnapshot() = runBlocking {
+        val repo = repositoryWithSync(
+            fetchInfo = { RepoInfoResult.Fetched(info) },
+            fetchReleases = { SyncReleasesResult.NotModified },
+        )
+        val snapshot = info.toSnapshot().copy(
+            latestRelease = io.candy.tick.data.model.ApkPublication("v2.0.0", Instant.parse("2026-11-30T00:00:00Z")),
+            anyReleaseBaselineKnown = true,
+            activity = RepoActivity(unreadReleaseTags = setOf("v1.9.0-deleted")),
+        )
+        repo.restoreRepo(tracked, snapshot)
+
+        // 旧缓存顶部与快照最新 release 不一致时，保留未读
+        repo.markActivityRead(
+            id = tracked.id,
+            releaseTags = setOf("v1.8.0"),
+            visibleReleaseHead = "v1.8.0",
+            displayedUnreadReleases = setOf("v1.9.0-deleted"),
+            expectedAddedAt = tracked.addedAt,
+            expectedBranch = tracked.branch,
+        )
+        assertEquals(
+            setOf("v1.9.0-deleted"),
+            repo.state.value.snapshots.getValue(tracked.id).activity.unreadReleaseTags,
+        )
+
+        // 看到最新 release 顶部时，连同已删除/深页的旧未读一并清零
+        repo.markActivityRead(
+            id = tracked.id,
+            releaseTags = setOf("v2.0.0"),
+            visibleReleaseHead = "v2.0.0",
+            displayedUnreadReleases = setOf("v1.9.0-deleted"),
+            expectedAddedAt = tracked.addedAt,
+            expectedBranch = tracked.branch,
+        )
         assertTrue(repo.state.value.snapshots.getValue(tracked.id).activity.unreadReleaseTags.isEmpty())
     }
 

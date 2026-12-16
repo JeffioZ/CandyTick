@@ -267,8 +267,27 @@ class RepoRepository(
         commitShas: Set<String> = emptySet(),
         visibleReleaseHead: String? = null,
         visibleCommitHead: String? = null,
-    ) = updateActivity(id) { _, snapshot ->
-        snapshot.activity.markRead(releaseTags, commitShas, visibleReleaseHead, visibleCommitHead)
+        displayedUnreadReleases: Set<String> = emptySet(),
+        displayedUnreadCommits: Set<String> = emptySet(),
+        expectedAddedAt: Instant? = null,
+        expectedBranch: String? = null,
+    ) = updateActivity(id) { tracked, snapshot ->
+        if (expectedAddedAt != null && tracked.addedAt != expectedAddedAt) return@updateActivity snapshot.activity
+        val sameBranch = expectedAddedAt == null || tracked.branch == expectedBranch
+        val trackedReleaseTag = snapshot.trackedReleaseTag(tracked.linkedPackage != null)
+        val extraReleases = if (
+            displayedUnreadReleases.isNotEmpty() &&
+            trackedReleaseTag != null && (trackedReleaseTag in releaseTags || trackedReleaseTag == visibleReleaseHead)
+        ) displayedUnreadReleases - releaseTags else emptySet()
+        val effectiveCommits = if (sameBranch) commitShas else emptySet()
+        val effectiveCommitHead = if (sameBranch) visibleCommitHead else null
+        val extraCommits = if (
+            sameBranch && displayedUnreadCommits.isNotEmpty() &&
+            effectiveCommitHead != null && snapshot.lastCommitSha == effectiveCommitHead
+        ) displayedUnreadCommits - effectiveCommits else emptySet()
+        val allReleases = if (extraReleases.isEmpty()) releaseTags else extraReleases + releaseTags
+        val allCommits = if (extraCommits.isEmpty()) effectiveCommits else extraCommits + effectiveCommits
+        snapshot.activity.markRead(allReleases, allCommits, visibleReleaseHead, effectiveCommitHead)
     }
 
     /** The card summarizes the batch that was on screen. A newer head can arrive before this write. */
