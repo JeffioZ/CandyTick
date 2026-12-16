@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[1.0.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v1.0.0
 [0.9.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0
 [0.8.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.8.0
 [0.7.2]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.7.2
@@ -27,6 +28,42 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [1.0.0] - 2026-12-16
+
+### 新增
+
+- **应用分析与快照对比**：主导航新增「分析」页签，可查看已安装应用的原生库（ELF 详情与架构）、四大组件、DEX、权限、元数据、静态库、签名及应用特征（如 Split APKs、Kotlin / Jetpack Compose / AGP 版本、Xposed 模块、Google Play 签名、16 KB 页对齐等），并支持通过系统「打开方式」分析外部 APK。内置云端 SDK 识别规则库（支持手动与每日静默更新）以及应用快照功能，可记录并对比应用安装、更新与卸载前后的版本、SDK、体积及组件变化，支持生成差异报告、管理历史快照和 JSON 快照备份导出/导入。
+- **更多订阅导入方式**：支持导入 Obtainium 备份 JSON，也可直接粘贴每行一个 GitHub 链接或 `owner/repo` 批量导入；匿名或剩余配额偏低时会自动提示限流风险，中断后重导自动去重续传。
+- **按仓库开启预发布版追踪**：仓库详情页「更多操作」新增「包含预发布版」开关，可按单个仓库决定是否同步并提醒测试版更新；多安装包仓库下载时会自动记住上次选择的安装包。
+- **小米灰度更新探测**：在「设置 → 商店更新」中新增「探测小米灰度更新」开关，多轮探测分批推送的灰度版本。
+- **设置页重构与二级页**：主设置精简为五组单行布局，顶部按需显示新版本、令牌失效与缺权限提醒条；将低频配置归入「商店更新」「应用分析」「安装设置」「故障排查」（新增运行诊断日志导出与重载应用列表）与「关于 CandyTick」（版本号点按复制、开源协议与致谢）五个二级页。
+
+### 优化
+
+- **商店协议与拆分包安装**：加固多商店网络请求、错误恢复与重试策略，改进 Split APK 及 `.apks` / `.xapk` / `.apkm` 安装体验；在商店设置修改更新源后，改为返回商店页时再统一触发更新检查，避免设置中途频繁拉取。
+- **界面、动效与排版**：
+  - 统一全应用左对齐顶栏、顶栏图标按钮边距与液态玻璃标题防溢出，重设计底部导航数字角标（更贴合玻璃选中胶囊）并统一紧凑操作按钮样式。
+  - 统一全应用图标卡片规格与列表重排动画，补强更新日志的标题与加粗层级，优化应用详情页与设置更新浮层的冷启动展开流畅度。
+  - 调整浮层在深浅色与液态玻璃模式下的按压反馈对比度，避免按下卡片首末行时与浮层底板融底；浮层居中副标题改用标点防孤儿折行并精简文案，减少异常断词与孤字尾行。
+  - 优化 GitHub 令牌与 AI 翻译设置浮层的布局、文案与输入框清理动作，微调多处图标与中英文界面文案。
+
+### 修复
+
+- 修复查看仓库最新动态时，未加载页的旧未读记录未被同步清除的问题。
+- 修复行内代码胶囊与相邻中文标点视觉重叠的问题。
+- 修复搜索空态在软键盘弹出时底部出现双倍留白的问题。
+- 修复快照卡片版本号折行时 ABI 徽标行被裁切的问题。
+- 修复热启动仍触发开屏动画的问题，并加固冷启动退出时的状态处理。
+
+### English summary
+
+- **App Analysis & Snapshot Diff**: Added an "Inspect" tab to inspect installed apps' native libraries (ELF details & ABI), components, DEX, permissions, metadata, static libraries, signatures, and app features (Split APKs, Kotlin/Compose/AGP versions, Xposed, Play Signing, 16 KB page alignment, etc.), plus external APK inspection via system "Open with". Includes cloud SDK identification rules (manual & daily auto-update) and app snapshots to track version, SDK, size, and component changes across installs, updates, and uninstalls, with diff reports, history management, and JSON backup/restore.
+- **Obtainium & Link-List Import**: Added support for importing Obtainium JSON backups and pasting GitHub URLs / `owner/repo` lists (one per line), with rate-limit warnings and automatic deduplication on retry.
+- **Per-Repo Pre-release Tracking & Remembered Assets**: Added a per-repository "Include pre-releases" toggle in Detail → More Actions, and remembered the last selected asset for multi-APK releases.
+- **Xiaomi Gray-Release Probe**: Added an optional toggle under Store Updates settings to probe staged Xiaomi gray rollouts.
+- **Redesigned Settings & Subpages**: Reorganized Settings into 5 clean single-line groups with contextual attention banners (app update, invalid token, missing permissions) and 5 dedicated subpages (Store Updates, App Analysis, Installation, Troubleshooting with diagnostic log export & app list reload, and About CandyTick).
+- **Polish & Fixes**: Hardened store protocols and Split APK / bundle installation, deferred store update checks until returning from Store Settings, unified left-aligned top bars, compact buttons, app icon cards, and nav badges, softened glass/dark sheet press indication to prevent blending into sheet surfaces, prevented orphan/mid-word breaks in sheet subtitles, and fixed off-page unread clearing, inline code pill overlap with punctuation, IME double bottom padding in search empty states, ABI row clipping on wrapped snapshot versions, and warm-start splash replay.
 
 ## [0.9.0] - 2026-12-13
 
