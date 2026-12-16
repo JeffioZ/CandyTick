@@ -32,15 +32,44 @@
 
 > **System requirements:** Android 10 (API 29) or later. Universal ARM APK compatible with most Android phones and tablets.
 
-## 🏠 Home
+## 📱 Screenshots
 
-<p align="center"><sub>Home in light and dark modes — cards show each repository's activity status and recent updates while keeping your reading position steady across refreshes.</sub></p>
+<p align="center"><sub>All four top-level tabs — Repos, Stores, Inspect, and Settings — with light/dark themes and optional Android 13+ liquid glass (automatically adapts to your GitHub color scheme).</sub></p>
 
 <p align="center">
-  <a href="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png"><img src="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Home screen in light mode showing subscribed repositories and their activity levels" width="42%"></a>
-  &ensp;
-  <a href="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png"><img src="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="The same repository list in dark mode" width="42%"></a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/showcase-en-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/showcase-en-light.png">
+    <img alt="CandyTick overview showing Repos, Stores, Inspect, and Settings" src="docs/images/showcase-en-light.png" width="100%">
+  </picture>
 </p>
+
+<details>
+<summary>View individual light &amp; dark screenshots (8)</summary>
+
+<p align="center"><sub><strong>Light mode</strong> · Repos / Stores / Inspect / Settings</sub></p>
+<p align="center">
+  <a href="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png"><img src="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Repos tab in light mode showing subscribed GitHub repositories and activity levels" width="23%"></a>
+  &nbsp;
+  <a href="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png"><img src="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="Stores tab in light mode showing Updates, Installed, and Ignored tabs" width="23%"></a>
+  &nbsp;
+  <a href="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png"><img src="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" alt="Inspect tab in light mode listing installed apps with ABI, version, and target SDK" width="23%"></a>
+  &nbsp;
+  <a href="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/4.png"><img src="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" alt="Settings tab in light mode showing appearance, core services, and sync options" width="23%"></a>
+</p>
+
+<p align="center"><sub><strong>Dark mode</strong> · Repos / Stores / Inspect / Settings</sub></p>
+<p align="center">
+  <a href="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/5.png"><img src="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" alt="Repos tab in dark mode showing subscribed GitHub repositories and activity levels" width="23%"></a>
+  &nbsp;
+  <a href="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/6.png"><img src="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" alt="Stores tab in dark mode showing Updates, Installed, and Ignored tabs" width="23%"></a>
+  &nbsp;
+  <a href="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/7.png"><img src="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" alt="Inspect tab in dark mode listing installed apps with ABI, version, and target SDK" width="23%"></a>
+  &nbsp;
+  <a href="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/8.png"><img src="docs/fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" alt="Settings tab in dark mode showing appearance, core services, and sync options" width="23%"></a>
+</p>
+
+</details>
 
 ## ✨ At a Glance
 

@@ -32,15 +32,44 @@
 
 > **系统要求：** Android 10（API 29）及以上。通用 ARM 安装包，兼容绝大多数 Android 手机与平板。
 
-## 🏠 首页
+## 📱 界面预览
 
-<p align="center"><sub>浅色与深色模式下的首页，卡片展示订阅仓库的活跃状态与最近动态，刷新时保持当前阅读位置不跳屏。</sub></p>
+<p align="center"><sub>覆盖订阅、商店、分析与设置四大一级页面，支持浅色 / 深色主题与 Android 13+ 液态玻璃效果（预览图自动跟随当前页面深浅模式切换）。</sub></p>
 
 <p align="center">
-  <a href="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/1.png"><img src="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/1.png" alt="浅色模式下的首页，列出订阅的仓库及其活跃程度" width="42%"></a>
-  &ensp;
-  <a href="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/2.png"><img src="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/2.png" alt="深色模式下的同一份仓库列表" width="42%"></a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/showcase-zh-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/showcase-zh-light.png">
+    <img alt="CandyTick 订阅、商店、分析与设置四个一级页面预览" src="docs/images/showcase-zh-light.png" width="100%">
+  </picture>
 </p>
+
+<details>
+<summary>查看浅色 / 深色单屏全览（8 张）</summary>
+
+<p align="center"><sub><strong>浅色模式</strong> · 订阅 / 商店 / 分析 / 设置</sub></p>
+<p align="center">
+  <a href="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/1.png"><img src="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/1.png" alt="浅色模式下的订阅页，列出已订阅的 GitHub 仓库与活跃状态" width="23%"></a>
+  &nbsp;
+  <a href="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/2.png"><img src="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/2.png" alt="浅色模式下的商店更新页，展示可更新、已安装与已忽略分段" width="23%"></a>
+  &nbsp;
+  <a href="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/3.png"><img src="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/3.png" alt="浅色模式下的应用分析页，列出已安装应用的架构、版本与目标 SDK" width="23%"></a>
+  &nbsp;
+  <a href="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/4.png"><img src="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/4.png" alt="浅色模式下的设置页，包含外观、核心服务与同步选项" width="23%"></a>
+</p>
+
+<p align="center"><sub><strong>深色模式</strong> · 订阅 / 商店 / 分析 / 设置</sub></p>
+<p align="center">
+  <a href="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/5.png"><img src="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/5.png" alt="深色模式下的订阅页，列出已订阅的 GitHub 仓库与活跃状态" width="23%"></a>
+  &nbsp;
+  <a href="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/6.png"><img src="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/6.png" alt="深色模式下的商店更新页，展示可更新、已安装与已忽略分段" width="23%"></a>
+  &nbsp;
+  <a href="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/7.png"><img src="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/7.png" alt="深色模式下的应用分析页，列出已安装应用的架构、版本与目标 SDK" width="23%"></a>
+  &nbsp;
+  <a href="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/8.png"><img src="docs/fastlane/metadata/android/zh-CN/images/phoneScreenshots/8.png" alt="深色模式下的设置页，包含外观、核心服务与同步选项" width="23%"></a>
+</p>
+
+</details>
 
 ## ✨ 功能一览
 
