@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -911,7 +910,7 @@ private fun AppDetailIdentityCard(
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -977,19 +976,6 @@ private fun AppDetailIdentityCard(
                             label = stringResource(R.string.copy_label_version),
                             value = versionSummary,
                         ),
-                    )
-                }
-
-                io.candy.tick.ui.common.PressIconButton(
-                    onClick = onIconClick,
-                    contentDescription = stringResource(R.string.store_more_actions),
-                    modifier = Modifier.offset(x = 10.dp),
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_more),
-                        contentDescription = null,
-                        tint = scheme.onSurfaceContainerVariant,
-                        modifier = Modifier.size(18.dp),
                     )
                 }
             }

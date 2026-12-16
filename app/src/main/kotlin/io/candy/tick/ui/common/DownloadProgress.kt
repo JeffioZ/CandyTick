@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -73,21 +75,33 @@ internal fun DownloadProgress(
         ProgressIndicatorDefaults.progressIndicatorColors()
     }
 
+    // 超过 600ms 才展示「正在获取下载地址…」，避免快接口反复切态；
+    // 一旦展示则至少停留 450ms（即使解析刚过 600ms 旋即完成），彻底消除一闪而过
     var showResolvingHint by remember { mutableStateOf(false) }
-    LaunchedEffect(resolving) {
+    var resolvingHintShownAt by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(resolving, motion) {
         if (resolving) {
-            kotlinx.coroutines.delay(600L)
-            showResolvingHint = true
-        } else {
+            if (!showResolvingHint) {
+                kotlinx.coroutines.delay(600L)
+                showResolvingHint = true
+                resolvingHintShownAt = SystemClock.uptimeMillis()
+            }
+        } else if (showResolvingHint) {
+            if (motion) {
+                val remaining = 450L - (SystemClock.uptimeMillis() - resolvingHintShownAt)
+                if (remaining > 0L) kotlinx.coroutines.delay(remaining)
+            }
             showResolvingHint = false
         }
     }
 
     val clampedProgress = progress?.coerceIn(0f, 1f)
+    val resolvingHintActive = showResolvingHint && !verifying
     val determinate = !resolving && !verifying && clampedProgress != null
     // 解析初期（< 600ms）若已知包总大小，上下同态以 0% + 0 B / totalBytes + 0f 定长空轨起手，
     // 消除「正在下载…」文案一闪而过以及不定长蓝块硬切回空轨的跳变
-    val showDeterminateFrame = determinate || (resolving && !showResolvingHint && !verifying && totalBytes > 0L)
+    val showDeterminateFrame = (determinate && !resolvingHintActive) ||
+        (resolving && !showResolvingHint && !verifying && totalBytes > 0L)
     val barState = animateFloatAsState(
         targetValue = if (determinate) clampedProgress else 0f,
         animationSpec = if (motion) tween(Motion.PROGRESS, easing = LinearEasing) else snap(),
@@ -96,7 +110,7 @@ internal fun DownloadProgress(
 
     val phaseKey = when {
         verifying -> "verifying"
-        resolving && showResolvingHint -> "resolving"
+        resolvingHintActive -> "resolving"
         showDeterminateFrame -> "determinate"
         bytesRead > 0L -> "bytesOnly"
         else -> "starting"

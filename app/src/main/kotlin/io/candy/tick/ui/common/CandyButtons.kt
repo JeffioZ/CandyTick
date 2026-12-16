@@ -3,6 +3,9 @@ package io.candy.tick.ui.common
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -11,6 +14,10 @@ import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.runtime.LaunchedEffect
 import kotlin.math.roundToInt
 import androidx.compose.foundation.BorderStroke
@@ -586,18 +593,18 @@ fun TopBarIconButton(
 }
 
 /**
- * 图标按钮统一封装：优先委托 Miuix 原生 [IconButton]（零自绘描边 + 原生 MiuixIndication）：
- * - `outlined = true`（顶栏圆形操作按钮）：采用 40dp 圆形槽位 + 外围 4dp 留白（保持 48dp 布局槽位与相邻按钮 8dp
- *   视觉呼吸间距）；默认透明无底、按压显圆，高亮态传 `primaryContainer` 显 40dp 圆形底色；
- * - `outlined = false`（卡片/输入框内轻量图标）：48dp 透明热区；
- * - 仅在需要长按回调时退回标准 `combinedClickable` 兼容长按语义。
+ * 图标按钮统一封装：
+ * - `outlined = true`（顶栏圆形操作按钮）：委托 Miuix 原生 [IconButton]，40dp 圆形槽位 + 外围 4dp 留白
+ *   （保持 48dp 布局槽位与相邻按钮 8dp 视觉呼吸间距）；默认透明无底、按压显圆，高亮态显自定义圆底；
+ * - `outlined = false`（卡片 / 横幅 / 输入框内图标按钮）：外层保留完整透明触控热区（默认 48×48dp），
+ *   内层按 [tintInset]（默认 4dp）收出克制的圆形底色与按压反馈，避免并排按钮视觉贴死或撑爆输入框。
  */
 @Composable
 fun PressIconButton(
     onClick: () -> Unit,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    @Suppress("UNUSED_PARAMETER") tintInset: Dp = Dp.Unspecified,
+    tintInset: Dp = Dp.Unspecified,
     containerColor: Color = Color.Transparent,
     @Suppress("UNUSED_PARAMETER") border: BorderStroke? = null,
     outlined: Boolean = false,
@@ -605,6 +612,8 @@ fun PressIconButton(
     onLongClickLabel: String? = null,
     enabled: Boolean = true,
     busy: Boolean = false,
+    touchWidth: Dp = 48.dp,
+    touchHeight: Dp = 48.dp,
     content: @Composable () -> Unit,
 ) {
     val canClick = enabled && !busy
@@ -614,41 +623,87 @@ fun PressIconButton(
         containerColor == Color.Unspecified || containerColor == scheme.surfaceContainer -> Color.Transparent
         else -> containerColor
     }
-    val visualSize = if (outlined) 40.dp else 48.dp
-    if (onLongClick == null) {
-        IconButton(
-            onClick = onClick,
+    if (outlined) {
+        val visualSize = 40.dp
+        if (onLongClick == null) {
+            IconButton(
+                onClick = onClick,
+                modifier = modifier
+                    .padding(4.dp)
+                    .semantics { contentDescription?.let { this.contentDescription = it } }
+                    .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.38f }),
+                enabled = canClick,
+                minWidth = visualSize,
+                minHeight = visualSize,
+                backgroundColor = bgColor,
+            ) {
+                content()
+            }
+            return
+        }
+        Box(
             modifier = modifier
-                .then(if (outlined) Modifier.padding(4.dp) else Modifier)
+                .padding(4.dp)
+                .size(visualSize)
+                .clip(CircleShape)
+                .background(bgColor, CircleShape)
+                .combinedClickable(
+                    enabled = canClick,
+                    role = Role.Button,
+                    onLongClickLabel = onLongClickLabel,
+                    onLongClick = onLongClick,
+                    onClick = onClick,
+                )
                 .semantics { contentDescription?.let { this.contentDescription = it } }
                 .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.38f }),
-            enabled = canClick,
-            minWidth = visualSize,
-            minHeight = visualSize,
-            backgroundColor = bgColor,
+            contentAlignment = Alignment.Center,
         ) {
             content()
         }
         return
     }
+    val inset = if (tintInset != Dp.Unspecified) tintInset else 4.dp
+    val visualSize = (minOf(touchWidth, touchHeight) - inset * 2).coerceAtLeast(24.dp)
+    val pressSrc = remember { MutableInteractionSource() }
+    val indication = LocalIndication.current
+    val clickMod = if (onLongClick == null) {
+        Modifier.clickable(
+            enabled = canClick,
+            interactionSource = pressSrc,
+            indication = null,
+            role = Role.Button,
+            onClick = onClick,
+        )
+    } else {
+        Modifier.combinedClickable(
+            enabled = canClick,
+            interactionSource = pressSrc,
+            indication = null,
+            role = Role.Button,
+            onLongClickLabel = onLongClickLabel,
+            onLongClick = onLongClick,
+            onClick = onClick,
+        )
+    }
     Box(
         modifier = modifier
-            .then(if (outlined) Modifier.padding(4.dp) else Modifier)
-            .size(visualSize)
-            .clip(CircleShape)
-            .background(bgColor, CircleShape)
-            .combinedClickable(
-                enabled = canClick,
-                role = Role.Button,
-                onLongClickLabel = onLongClickLabel,
-                onLongClick = onLongClick,
-                onClick = onClick,
-            )
-            .semantics { contentDescription?.let { this.contentDescription = it } }
-            .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.38f }),
+            .widthIn(min = touchWidth)
+            .heightIn(min = touchHeight)
+            .then(clickMod)
+            .semantics { contentDescription?.let { this.contentDescription = it } },
         contentAlignment = Alignment.Center,
     ) {
-        content()
+        Box(
+            modifier = Modifier
+                .size(visualSize)
+                .clip(CircleShape)
+                .background(bgColor, CircleShape)
+                .indication(pressSrc, indication)
+                .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.38f }),
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
     }
 }
 
@@ -713,23 +768,32 @@ internal fun clearTextFieldAction(focus: FocusRequester, onClear: () -> Unit): (
     }
 }
 
-/** 输入框尾部图标按钮。48dp 热区 + end=4dp 使 24dp 图标到右缘 16dp，与 TextField 左侧 16dp 及上下留白对称。 */
+/**
+ * 输入框尾部单图标按钮：
+ * - 视觉按压圆收紧至 32dp（20dp 图标 + 6dp 四周留白），避免按下时撑满输入框高度；
+ * - 外层保持 44×48dp 触控热区并通过 [compactTouchHeight] 收紧布局占位至 36dp，不撑高紧凑搜索框；
+ * - 默认 `end = 4.dp` 使 32dp 视觉圆右缘距框边 10dp、20dp 图标右缘距框边 16dp，与左侧 16dp 文本边距严格对称。
+ */
 @Composable
 internal fun TextFieldActionButton(
     onClick: () -> Unit,
     @DrawableRes icon: Int = R.drawable.ic_close,
     @StringRes actionLabel: Int = R.string.clear_input,
     modifier: Modifier = Modifier.padding(end = 4.dp),
+    touchWidth: Dp = 44.dp,
+    tintInset: Dp = 6.dp,
 ) {
     val scheme = MiuixTheme.colorScheme
     PressIconButton(
         onClick = onClick,
         contentDescription = stringResource(actionLabel),
-        tintInset = 6.dp,
-        modifier = modifier,
+        tintInset = tintInset,
+        touchWidth = touchWidth,
+        touchHeight = 48.dp,
+        modifier = modifier.compactTouchHeight(36.dp),
         containerColor = Color.Transparent,
     ) {
-        // 图标交叉淡入（令牌显隐等条件换图）：瞬切会与按压色块的 ~100ms 保持期打架
+        // 图标交叉淡入（令牌显隐 / 清空与粘贴切换）：瞬切会与按压色块的 ~100ms 保持期打架
         androidx.compose.animation.Crossfade(
             targetState = icon,
             animationSpec = if (rememberMotionEnabled()) {
@@ -743,7 +807,57 @@ internal fun TextFieldActionButton(
                 imageVector = ImageVector.vectorResource(res),
                 contentDescription = null,
                 tint = scheme.onBackgroundVariant,
+                modifier = Modifier.size(20.dp),
             )
         }
+    }
+}
+
+/**
+ * 密码类双按钮输入框尾部容器（清空 + 显隐）：
+ * - 每枚按钮 40×48dp 热区 + 4dp 内衬 = 32dp 视觉圆（20dp 图标），两视觉圆净距 8dp 不松散不碰撞；
+ * - 容器右距 6dp 使最右按钮视觉圆距框边 10dp、图标距框边 16dp，与全站单按钮输入框右缘 1:1 齐平；
+ * - 清空按钮随输入非空平滑滑入/收起，避免显隐图标瞬间硬跳。
+ */
+@Composable
+internal fun TextFieldActionRow(
+    showClear: Boolean,
+    onClear: () -> Unit,
+    @DrawableRes trailingIcon: Int,
+    @StringRes trailingActionLabel: Int,
+    onTrailingClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val motion = rememberMotionEnabled()
+    Row(
+        modifier = modifier.padding(end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AnimatedVisibility(
+            visible = showClear,
+            enter = if (motion) {
+                fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
+                    expandHorizontally(tween(Motion.PHASE, easing = Motion.Decelerate), expandFrom = Alignment.End)
+            } else EnterTransition.None,
+            exit = if (motion) {
+                fadeOut(tween(Motion.PRESS, easing = Motion.Decelerate)) +
+                    shrinkHorizontally(tween(Motion.MICRO, easing = Motion.Decelerate), shrinkTowards = Alignment.End)
+            } else ExitTransition.None,
+        ) {
+            TextFieldActionButton(
+                onClick = onClear,
+                modifier = Modifier,
+                touchWidth = 40.dp,
+                tintInset = 4.dp,
+            )
+        }
+        TextFieldActionButton(
+            onClick = onTrailingClick,
+            icon = trailingIcon,
+            actionLabel = trailingActionLabel,
+            modifier = Modifier,
+            touchWidth = 40.dp,
+            tintInset = 4.dp,
+        )
     }
 }

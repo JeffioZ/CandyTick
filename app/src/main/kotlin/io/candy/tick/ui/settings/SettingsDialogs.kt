@@ -54,7 +54,7 @@ import io.candy.tick.ui.common.InlineErrorRow
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.SecondaryButton
-import io.candy.tick.ui.common.TextFieldActionButton
+import io.candy.tick.ui.common.TextFieldActionRow
 import io.candy.tick.ui.common.refreshRotation
 import io.candy.tick.ui.common.relTimeUntilString
 import io.candy.tick.ui.common.rememberMotionEnabled
@@ -965,21 +965,15 @@ internal fun TokenDialog(
                     },
                 ),
                 trailingIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (state.tokenInput.isNotEmpty()) {
-                            TextFieldActionButton(
-                                onClick = io.candy.tick.ui.common.clearTextFieldAction(tokenFocus) {
-                                    onTokenInput("")
-                                },
-                                modifier = Modifier,
-                            )
-                        }
-                        TextFieldActionButton(
-                            onClick = onToggleVisible,
-                            icon = if (tokenVisible) R.drawable.ic_hide else R.drawable.ic_show,
-                            actionLabel = if (tokenVisible) R.string.token_hide else R.string.token_show,
-                        )
-                    }
+                    TextFieldActionRow(
+                        showClear = state.tokenInput.isNotEmpty(),
+                        onClear = io.candy.tick.ui.common.clearTextFieldAction(tokenFocus) {
+                            onTokenInput("")
+                        },
+                        trailingIcon = if (tokenVisible) R.drawable.ic_hide else R.drawable.ic_show,
+                        trailingActionLabel = if (tokenVisible) R.string.token_hide else R.string.token_show,
+                        onTrailingClick = onToggleVisible,
+                    )
                 },
             )
             // 验证结果 / 被拒提示（平滑展开与淡入，消除弹窗高度与文案突跳）

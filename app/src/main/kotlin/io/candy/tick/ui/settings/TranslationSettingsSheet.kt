@@ -61,7 +61,7 @@ import io.candy.tick.ui.common.CandyTextField
 import io.candy.tick.ui.common.InlineErrorRow
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PrimaryButton
-import io.candy.tick.ui.common.TextFieldActionButton
+import io.candy.tick.ui.common.TextFieldActionRow
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.sheetCardBorderColor
 import io.candy.tick.ui.common.sheetCardColor
@@ -418,25 +418,19 @@ internal fun TranslationSettingsSheet(
                     onDone = { if (canVerifyAndSave) submit() },
                 ),
                 trailingIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (apiKey.isNotEmpty()) {
-                            TextFieldActionButton(
-                                onClick = io.candy.tick.ui.common.clearTextFieldAction(keyFocus) {
-                                    cancelPendingVerify()
-                                    keyEdited = true
-                                    apiKey = ""
-                                    statusFeedback = null
-                                    settled = false
-                                },
-                                modifier = Modifier,
-                            )
-                        }
-                        TextFieldActionButton(
-                            onClick = { keyVisible = !keyVisible },
-                            icon = if (keyVisible) R.drawable.ic_hide else R.drawable.ic_show,
-                            actionLabel = if (keyVisible) R.string.token_hide else R.string.token_show,
-                        )
-                    }
+                    TextFieldActionRow(
+                        showClear = apiKey.isNotEmpty(),
+                        onClear = io.candy.tick.ui.common.clearTextFieldAction(keyFocus) {
+                            cancelPendingVerify()
+                            keyEdited = true
+                            apiKey = ""
+                            statusFeedback = null
+                            settled = false
+                        },
+                        trailingIcon = if (keyVisible) R.drawable.ic_hide else R.drawable.ic_show,
+                        trailingActionLabel = if (keyVisible) R.string.token_hide else R.string.token_show,
+                        onTrailingClick = { keyVisible = !keyVisible },
+                    )
                 },
             )
 
