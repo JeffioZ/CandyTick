@@ -303,9 +303,7 @@ private fun AboutBrandHeader(
         }
         Text(
             text = stringResource(R.string.settings_about_tagline),
-            style = MiuixTheme.textStyles.footnote1.copy(
-                lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
-            ),
+            style = MiuixTheme.textStyles.footnote1,
             color = scheme.onSurfaceContainerVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             modifier = Modifier.padding(top = if (versionLine != null) 2.dp else 10.dp),

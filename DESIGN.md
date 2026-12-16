@@ -30,6 +30,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
    - 卡片统一走 `SheetCard`，开玻璃时底色为 `sheetCardColor()`（`GlassCardDefaults.color()` 的半透明填充），**不加描边**；描边只属于「按钮」（如 `SheetDestructiveAction`）与胶囊，用来界定半透明面上的可点击范围。
    - 浮层内输入框用 `GlassTextField` + 同款半透明填充（由 `LocalGlassSheetSurface` 触发），**不再叠 `Modifier.glass`**；页面浮动搜索框才叠 `Modifier.glass`。
    - 浮层内选中行、分隔线、危险操作色分别取 `sheetSelectedRowColor()`、`sheetDividerColor()`（基于 `onSurface` 的 4 态半透明发丝线：浅实底 10%、深实底/浅玻璃 11%、深玻璃 12%，避免 L0 卡片与半透明玻璃面吞掉分隔线；`12–16dp` 短竖线因视觉面积小，统一用 `1dp` 线宽 + `onSurface` 浅 18% / 深 22%）与语义 `error`，不在页面内另写。
+   - **浮层内按压态防融底：** 浅色液态玻璃浮层中 `SheetCard` 亮底仅略高于外层玻璃底板，全局默认 10% 叠黑会把按住行压穿底板导致卡片轮廓融底；深色实底浮层中 L1 卡片（`#171A20`）默认 10% 叠白则会越过 L3 浮层（`#252A34`）造成层级倒挂。`CandyDialog` 与 `CandyConfirmDialog` 统一通过 `LocalIndication` 注入 `SheetPressIndication`（浅玻璃按压 `4.5%` / 悬停聚焦 `3%`、深玻璃 `6%` / `4%`、深实底 `5%` / `3.5%`，浅实底沿用全局 `MiuixIndication`），一次性覆盖浮层内所有卡片行、次级按钮与危险操作项；主按钮仍各自保持独立 `MiuixIndication`。
    - 半透明表面上的文字对比度必须在深色、浅色与复杂背景三种情况下人工验收，不依赖默认值。
 
 ---
@@ -137,7 +138,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 1. **全量 `sp` 与弹性高度：** 严禁给文字使用 `dp`；严禁对包含文本的卡片、列表行、按钮、Tab 或提示胶囊设置固定 `height(...)`，一律使用 `heightIn(min = ...)` + 上下 `padding`。
 2. **截断与换行分流：**
    - 单行标识（顶栏标题、仓库名、包名、Tab 文字）：`maxLines = 1` + `overflow = TextOverflow.Ellipsis`。
-   - 短提示与说明（提示胶囊、空态标题/副标题、弹窗居中摘要、FAQ 问句）：启用 `LineBreak.Heading`，保证折行时两行宽度均衡、无孤儿尾词；**左对齐正文说明与错误横幅禁止使用 `LineBreak.Heading`**，避免平衡行宽把中文词组劈开。
+   - 极短居中主标题与提示胶囊（`FeedbackHost` 配套首帧宽度收缩、`StatusPage` / `ListEmptyState` 主标题）：启用 `LineBreak.Heading`，保证折行时两行宽度均衡、无孤儿尾词；**浮层居中摘要**通过 `SheetSummaryText`（`TextMeasurer` 首帧同步测量）在自然折行掉孤儿尾字时优先在语义标点处断行，既不劈开中文词组也不出现极短尾行；**空态/错误态副标题、关于页标语、左对齐正文说明、FAQ 问句与错误横幅禁止使用 `LineBreak.Heading`**。
    - 多行描述（仓库简介、Commit 摘要）：`maxLines = 2` + `TextOverflow.Ellipsis`。
 3. **操作区防挤压：** 列表行与卡片中，左侧主内容容器必须使用 `Modifier.weight(1f)`，右侧主按钮/状态徽章保留固有宽度，必要时允许主/次信息拆为双行流式排列（`FlowRow`），绝不截断「更新 / 安装 / 重试」等关键按钮文字。
 4. **验收门禁：** 每个核心页面在真机/模拟器开启 `font_scale = 1.3` 时不得出现文字重叠、裁切或按钮溢出屏幕。
@@ -243,7 +244,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 
 | 维度 | 允许且优先使用的 `miuix 0.9.5-rc06` 真实 API | 禁用 / 规避项与工程注意事项 |
 | :--- | :--- | :--- |
-| **主题入口与反馈** | `MiuixTheme(controller: ThemeController, textStyles, content)`；`ColorSchemeMode`（含 `MonetSystem/Light/Dark`）；全局 `LocalIndication` 统一使用 `MiuixIndication` | 静态 `MiuixTheme(colors = ...)` 不会自动同步 `LocalContentColor`，在 `CandyTickTheme` 中统一补齐 |
+| **主题入口与反馈** | `MiuixTheme(controller: ThemeController, textStyles, content)`；`ColorSchemeMode`（含 `MonetSystem/Light/Dark`）；全局 `LocalIndication` 统一使用 `MiuixIndication`（浮层内由 `CandyDialog` / `CandyConfirmDialog` 按表面档位覆写为 `SheetPressIndication` 防融底） | 静态 `MiuixTheme(colors = ...)` 不会自动同步 `LocalContentColor`，在 `CandyTickTheme` 中统一补齐 |
 | **页面脚手架与顶栏** | `Scaffold`、`SmallTopAppBar`、`TopAppBar`、`GlassTopAppBar`、`MiuixScrollBehavior`、`rememberTopAppBarState` | 开启玻璃时用 `GlassTopAppBar`（带渐进模糊，此时不再叠 `topEdgeFeather`）；关闭或 API < 33 回退 **L0 实底不变色 + 20dp `topEdgeFeather` 顶缘渐隐羽化** |
 | **卡片与表面** | 纯原生 `Card(colors = CardDefaults.defaultColors(...), cornerRadius = 16.dp)`、`HorizontalDivider`、`SmallTitle` | 去掉自绘卡片描边与自研 `CardPressIndication`，靠 L0/L1 实底色阶、Squircle 曲率与全局 `MiuixIndication` 建立层次；含嵌套子按钮的卡片走 Main-pass `clickable` 避免子按钮与父卡片双响 |
 | **浮层与弹窗** | `GlassBottomSheet`、`GlassDialog`（回退 `OverlayBottomSheet`）、`OverlayListPopup` | 业务浮层统一走 `CandyDialog`、短确认框统一走 `CandyConfirmDialog`，**禁止业务代码直接调用 `GlassBottomSheet` / `OverlayBottomSheet` / `OverlayDialog`**；全应用所有浮层（确认、提醒、排序/筛选、快捷操作、选择器、表单、更新详情与协议正文）统一收口到基于原生 `OverlayBottomSheet` 的 `CandyDialog`（贴底贴边、20dp 顶圆角；开玻璃时为玻璃面 + 半透明无描边 `SheetCard`，关玻璃时为 L3 实底 + 冷墨遮罩 + 原生无描边 `SheetCard`/`Card`；内容用 `BasicComponent`/`TextButton`，危险次级操作用 `SheetDestructiveAction`） |

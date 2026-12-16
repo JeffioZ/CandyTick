@@ -247,10 +247,7 @@ fun StatusPage(
                 Text(
                     text = subtitle,
                     style = (if (compact) MiuixTheme.textStyles.footnote1 else MiuixTheme.textStyles.body2)
-                        .copy(
-                            lineBreak = LineBreak.Heading,
-                            fontFeatureSettings = "tnum",
-                        ),
+                        .copy(fontFeatureSettings = "tnum"),
                     color = scheme.onBackgroundVariant,
                     textAlign = TextAlign.Center,
                     minLines = subtitleMinLines,

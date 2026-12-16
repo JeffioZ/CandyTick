@@ -347,7 +347,7 @@
     <string name="import_failed">无法识别格式，请使用备份文件或 GitHub 链接</string>
     <string name="import_from_file">本地文件</string>
     <string name="import_from_clipboard">剪贴板</string>
-    <string name="import_sheet_hint">支持 CandyTick / Obtainium 备份，或每行一个 GitHub 链接</string>
+    <string name="import_sheet_hint">支持 CandyTick / Obtainium 备份或 GitHub 链接</string>
     <string name="import_from_links">链接列表</string>
     <string name="import_links_title">粘贴仓库链接</string>
     <string name="import_links_placeholder">每行一个 GitHub 链接或 owner/repo</string>
@@ -551,7 +551,7 @@
     <string name="store_xiaomi_gray_probe_desc">多查几轮以发现分批推送，耗时略增</string>
     <string name="store_priority_title">调整更新源优先级</string>
     <string name="store_priority_summary">同版本时的更新源选用顺序</string>
-    <string name="store_priority_desc">拖动右侧把手调整顺序，松手自动生效。多来源版本相同时，优先采用靠前的来源（已单独固定来源的应用不受影响）。</string>
+    <string name="store_priority_desc">拖动把手排序，松手生效。同版本优先靠前来源，已单独固定来源的应用不受影响。</string>
     <string name="store_metered_title">流量下载提醒</string>
     <string name="store_metered_confirm_title">使用移动数据下载</string>
     <string name="store_metered_always_allow">不提醒</string>
@@ -1010,7 +1010,7 @@
     <string name="inspect_feature_xposed_decl">声明方式</string>
     <string name="inspect_feature_xposed_modern">现代 Xposed API (META-INF/xposed)</string>
     <string name="inspect_feature_xposed_classic">经典 Manifest meta-data</string>
-    <string name="inspect_feature_play_sign_summary">安装包包含 Google Play 分发签名戳，由 Play 应用签名服务托管签发</string>
+    <string name="inspect_feature_play_sign_summary">含 Google Play 托管分发签名戳</string>
     <string name="inspect_feature_play_sign_issuer">签发来源</string>
     <string name="inspect_feature_play_sign_type">签名类型</string>
     <string name="inspect_feature_pwa_summary">基于浏览器生成的渐进式 Web 应用封装包</string>
@@ -1099,7 +1099,7 @@
     <string name="settings_snap_keep_discard">丢弃</string>
     <string name="settings_snap_backup_title">快照备份</string>
     <string name="settings_snap_backup_summary">以 JSON 导出或导入历史快照</string>
-    <string name="settings_snap_backup_sheet_hint">导出或导入 CandyTick 快照备份（JSON 格式）。</string>
+    <string name="settings_snap_backup_sheet_hint">导出或导入 CandyTick JSON 快照备份</string>
     <string name="settings_snap_backup_export">导出快照备份</string>
     <string name="settings_snap_backup_import">导入快照备份</string>
     <string name="settings_snap_backup_export_ok">快照备份已导出</string>

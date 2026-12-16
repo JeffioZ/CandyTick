@@ -74,9 +74,8 @@ internal fun EmptyState(onAdd: () -> Unit, onImport: () -> Unit, modifier: Modif
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.empty_subtitle),
-                    style = MiuixTheme.textStyles.body2.copy(lineBreak = LineBreak.Heading),
+                    style = MiuixTheme.textStyles.body2,
                     color = scheme.onBackgroundVariant,
-                    // 居中换行：窄屏两行时避免「孤字挂左」的失衡断行
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(22.dp))

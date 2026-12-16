@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -11,10 +12,17 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.FocusInteraction
+import androidx.compose.foundation.interaction.HoverInteraction
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -47,9 +55,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.node.DelegatableNode
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -59,7 +71,10 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -98,6 +113,93 @@ internal val LocalGlassSheetSurface = androidx.compose.runtime.staticComposition
 
 /** 当前内容是否位于 [CandyDialog] 浮层内（含实底与玻璃两种模式），供实底输入框与控件自动适配浮层色阶 */
 internal val LocalInSheetSurface = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/**
+ * 浮层内克制按压反馈：
+ * - 浅色液态玻璃浮层中，`SheetCard` 亮白底（~245）仅比外层玻璃面（~228）高约 17 级，
+ *   全局默认 10% 黑叠色会把按下行压到 ~225，低于外层底板并导致首/末行轮廓融底；
+ * - 深色实底浮层中，L1 卡片（#171A20）比 L3 浮层（#252A34）暗 14 级，默认 10% 白叠色会越过 L3 造成层级倒挂；
+ * - 按浮层表面档位收轻叠色深度，既保留清晰即时的按压/聚焦反馈，又保持卡片轮廓与圆角完整不融底。
+ */
+private data class SheetPressIndication(
+    val color: Color,
+    val pressedAlpha: Float,
+    val hoverFocusAlpha: Float,
+) : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode =
+        SheetPressIndicationNode(interactionSource, color, pressedAlpha, hoverFocusAlpha)
+}
+
+private class SheetPressIndicationNode(
+    private val interactionSource: InteractionSource,
+    private val color: Color,
+    private val pressedAlpha: Float,
+    private val hoverFocusAlpha: Float,
+) : Modifier.Node(), DrawModifierNode {
+    private val alphaAnim = Animatable(0f)
+    private var animJob: kotlinx.coroutines.Job? = null
+
+    override fun onAttach() {
+        coroutineScope.launch {
+            var pressCount = 0
+            var hoverCount = 0
+            var focusCount = 0
+            interactionSource.interactions.collect { interaction ->
+                when (interaction) {
+                    is PressInteraction.Press -> pressCount++
+                    is PressInteraction.Release -> pressCount = (pressCount - 1).coerceAtLeast(0)
+                    is PressInteraction.Cancel -> pressCount = (pressCount - 1).coerceAtLeast(0)
+                    is HoverInteraction.Enter -> hoverCount++
+                    is HoverInteraction.Exit -> hoverCount = (hoverCount - 1).coerceAtLeast(0)
+                    is FocusInteraction.Focus -> focusCount++
+                    is FocusInteraction.Unfocus -> focusCount = (focusCount - 1).coerceAtLeast(0)
+                }
+                val target = when {
+                    pressCount > 0 -> pressedAlpha
+                    hoverCount > 0 || focusCount > 0 -> hoverFocusAlpha
+                    else -> 0f
+                }
+                val duration = if (target > alphaAnim.value) 80 else 150
+                animJob?.cancel()
+                animJob = launch {
+                    alphaAnim.animateTo(target, animationSpec = tween(durationMillis = duration)) {
+                        invalidateDraw()
+                    }
+                    invalidateDraw()
+                }
+            }
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawContent()
+        val a = alphaAnim.value
+        if (a > 0.001f) {
+            drawRect(color = color.copy(alpha = a))
+        }
+    }
+}
+
+@Composable
+private fun rememberSheetIndication(
+    isGlass: Boolean,
+    dark: Boolean,
+): androidx.compose.foundation.Indication {
+    val fallback = LocalIndication.current
+    val tint = MiuixTheme.colorScheme.onBackground
+    return when {
+        isGlass && !dark -> remember(tint) {
+            SheetPressIndication(color = tint, pressedAlpha = 0.045f, hoverFocusAlpha = 0.03f)
+        }
+        isGlass && dark -> remember(tint) {
+            SheetPressIndication(color = tint, pressedAlpha = 0.06f, hoverFocusAlpha = 0.04f)
+        }
+        dark -> remember(tint) {
+            SheetPressIndication(color = tint, pressedAlpha = 0.05f, hoverFocusAlpha = 0.035f)
+        }
+        else -> fallback
+    }
+}
 
 /**
  * 浮层内部卡片统一底色（DESIGN.md §2.2 & §6.5；开启液态玻璃时改用 [GlassCardDefaults.color] 半透明填充）：
@@ -481,6 +583,99 @@ private fun DismissKeyboardOnOverlayToggle(show: Boolean) {
 }
 
 /**
+ * 浮层居中摘要文本（首帧同步防孤儿折行）：
+ * - 单行能放下或自然折行已均衡时原样展示；
+ * - 末行过短（中文 ≤ 4 字、英文仅 1 词或末行宽不足前一行 30%）时，在不增加总行数的前提下
+ *   优先在语义标点（`，。；、:` 或英文 `, ; . `）后断行，既不劈开中文词组，也不出现丑陋的孤儿尾字。
+ */
+@Composable
+private fun SheetSummaryText(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val style = MiuixTheme.textStyles.body2
+    val textMeasurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier = modifier) {
+        val maxWidthPx = constraints.maxWidth
+        val displayText = remember(text, style, maxWidthPx) {
+            resolveBalancedSheetSummary(text, style, maxWidthPx, textMeasurer)
+        }
+        Text(
+            text = displayText,
+            style = style,
+            color = color,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+private fun resolveBalancedSheetSummary(
+    text: String,
+    style: TextStyle,
+    maxWidthPx: Int,
+    textMeasurer: androidx.compose.ui.text.TextMeasurer,
+): String {
+    if (maxWidthPx <= 0 || text.contains('\n')) return text
+    val measureConstraints = Constraints(maxWidth = maxWidthPx)
+    val base = textMeasurer.measure(text = text, style = style, constraints = measureConstraints)
+    if (base.lineCount <= 1) return text
+
+    val lastLine = base.lineCount - 1
+    val lastText = text.substring(
+        base.getLineStart(lastLine),
+        base.getLineEnd(lastLine, visibleEnd = true),
+    ).trim()
+    val lastWidth = (base.getLineRight(lastLine) - base.getLineLeft(lastLine)).coerceAtLeast(0f)
+    val prevWidth = (base.getLineRight(lastLine - 1) - base.getLineLeft(lastLine - 1)).coerceAtLeast(0f)
+    val hasCjk = text.any { it.code in 0x4E00..0x9FFF || it.code in 0x3400..0x4DBF }
+    val isOrphan = if (hasCjk) {
+        lastText.length <= 4 || (prevWidth > 0f && lastWidth / prevWidth < 0.30f)
+    } else {
+        !lastText.contains(' ') || (prevWidth > 0f && lastWidth / prevWidth < 0.30f)
+    }
+    if (!isOrphan) return text
+
+    val candidates = buildList {
+        for (i in 1 until text.length - 1) {
+            val ch = text[i]
+            val next = text[i + 1]
+            val isCjkBreak = (ch == '，' || ch == '。' || ch == '；' || ch == '、' || ch == '：') &&
+                next != '）' && next != '」' && next != '”' && next != '》'
+            val isAsciiBreak = (ch == ',' || ch == ';' || ch == '.') && next == ' '
+            if (isCjkBreak || isAsciiBreak) add(i + 1)
+        }
+    }
+    if (candidates.isEmpty()) return text
+
+    var bestText: String? = null
+    var bestRatio = 0f
+    for (breakIdx in candidates) {
+        val left = text.substring(0, breakIdx).trimEnd()
+        val right = text.substring(breakIdx).trimStart()
+        if (left.isEmpty() || right.isEmpty()) continue
+        val candidate = "$left\n$right"
+        val measured = textMeasurer.measure(text = candidate, style = style, constraints = measureConstraints)
+        if (measured.lineCount > base.lineCount) continue
+        var minW = Float.MAX_VALUE
+        var maxW = 0f
+        for (line in 0 until measured.lineCount) {
+            val w = (measured.getLineRight(line) - measured.getLineLeft(line)).coerceAtLeast(0f)
+            if (w < minW) minW = w
+            if (w > maxW) maxW = w
+        }
+        if (maxW <= 0f) continue
+        val ratio = minW / maxW
+        if (ratio > bestRatio) {
+            bestRatio = ratio
+            bestText = candidate
+        }
+    }
+    return bestText ?: text
+}
+
+/**
  * 全应用浮层统一封装（基于 miuix-ui 0.9.5-rc06 原生 `OverlayBottomSheet`）：
  * - 全应用唯一浮层载体：贴底贴边、20dp 顶圆角、支持手势下拉关闭；
  * - 统一采用 L3 实底表面（`surfaceContainerHighest`）+ 色板冷墨遮罩（`DarkWindowDimming` / `LightWindowDimming`）；
@@ -530,13 +725,9 @@ internal fun CandyDialog(
                 .padding(top = if (title == null) 12.dp else 0.dp, bottom = 16.dp),
         ) {
             if (!summary.isNullOrBlank()) {
-                Text(
+                SheetSummaryText(
                     text = summary,
-                    style = MiuixTheme.textStyles.body2.copy(
-                        lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
-                    ),
                     color = scheme.onSurfaceContainerVariant,
-                    textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp)
@@ -546,7 +737,9 @@ internal fun CandyDialog(
             content()
         }
     }
-    if (glassEnabled && rootBackdrop != null) {
+    val useGlass = glassEnabled && rootBackdrop != null
+    val sheetIndication = rememberSheetIndication(isGlass = useGlass, dark = dark)
+    if (useGlass) {
         GlassBottomSheet(
             show = show,
             onDismissRequest = onDismissRequest ?: {},
@@ -568,6 +761,7 @@ internal fun CandyDialog(
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalGlassSheetSurface provides true,
                 LocalInSheetSurface provides true,
+                LocalIndication provides sheetIndication,
             ) {
                 bodyContent()
             }
@@ -591,7 +785,10 @@ internal fun CandyDialog(
                 onDismissFinished?.invoke()
             },
         ) {
-            androidx.compose.runtime.CompositionLocalProvider(LocalInSheetSurface provides true) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalInSheetSurface provides true,
+                LocalIndication provides sheetIndication,
+            ) {
                 bodyContent()
             }
         }
@@ -624,6 +821,7 @@ internal fun CandyConfirmDialog(
     val dark = LocalDarkTheme.current
     val glassEnabled = LocalGlassEffectEnabled.current
     val backdrop = if (glassEnabled) LocalRootBackdrop.current else null
+    val sheetIndication = rememberSheetIndication(isGlass = backdrop != null, dark = dark)
     GlassDialog(
         show = show,
         onDismissRequest = onDismissRequest,
@@ -642,6 +840,7 @@ internal fun CandyConfirmDialog(
             androidx.compose.runtime.CompositionLocalProvider(
                 LocalInSheetSurface provides true,
                 LocalGlassSheetSurface provides (backdrop != null),
+                LocalIndication provides sheetIndication,
                 content = content,
             )
         },

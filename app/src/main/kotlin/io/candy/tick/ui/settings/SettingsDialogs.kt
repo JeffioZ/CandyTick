@@ -1293,9 +1293,7 @@ internal fun HelpFaqSheet(
                     ) {
                         Text(
                             text = stringResource(qRes),
-                            style = MiuixTheme.textStyles.headline2.copy(
-                                lineBreak = androidx.compose.ui.text.style.LineBreak.Heading,
-                            ),
+                            style = MiuixTheme.textStyles.headline2,
                             color = scheme.onSurface,
                             modifier = Modifier.semantics { heading() },
                         )
