@@ -8,19 +8,20 @@ android
 
 ## Users
 
-- **Primary users:** Android 进阶用户、开源软件爱好者与开发者。他们在手机或平板上长期关注多个 GitHub 开源仓库的动态与版本发布，并希望统一检查与安装本机已安装应用的更新（覆盖 GitHub Release 与多家主流应用商店）。
+- **Primary users:** Android 进阶用户、开源软件爱好者与开发者。他们在手机或平板上长期关注多个 GitHub 开源仓库的动态与版本发布，统一检查与安装本机已安装应用的更新（覆盖 GitHub Release 与多家主流应用商店），并偶尔需要分析已安装应用或外部 APK 的组件、原生库与版本变更。
 - **Core jobs:**
-  1. 无需登录即可快速订阅、整理、筛选并跟进 GitHub 仓库的 README、Releases 与 Commits。
+  1. 无需登录即可快速订阅、整理、筛选并跟进 GitHub 仓库的 README、Releases（含单仓库预发布版开关）与 Commits。
   2. 及时发现已关联仓库或本机已安装应用的新版本，校验签名并安全下载安装（含 APK 与分包归档）。
   3. 在移动端舒适阅读长文档（含子文档、锚点、表格与重度 HTML 混排）及按需调用自有密钥进行页面翻译。
+  4. 分析本机应用与外部 APK 的原生库、组件、权限、签名与技术特征，通过云端规则库识别 SDK 并以快照追踪应用更新前后的结构变化。
 
 ## Product Purpose
 
-CandyTick 是一款专注 Android 原生体验的**仓库版本追踪与多应用商店更新聚合工具**。它轻量、无需绑定账号、数据保存在本地，在同一个应用内完成「订阅追踪 → 阅读变更 → 发现更新 → 校验安装」。
+CandyTick 是一款专注 Android 原生体验的**开源仓库追踪、多商店更新与应用分析工具**。它轻量、无需绑定账号、数据保存在本地，在同一个应用内涵盖仓库追踪、文档阅读、更新安装与应用分析。
 
 ## Positioning
 
-- **轻量本地优先：** 无需注册账号，订阅列表与状态存于本机，支持 JSON 备份导出/导入；敏感凭证（GitHub Token、自有翻译 API 密钥）仅通过本机加密存储且不参与导出。
+- **轻量本地优先：** 无需注册账号，订阅列表、快照与状态存于本机，支持 JSON 备份导出/导入（订阅导入兼容 Obtainium 备份与 GitHub 链接列表）；敏感凭证（GitHub Token、自有翻译 API 密钥）仅通过本机加密存储且不参与导出。
 - **双轨更新能力：** 同时支持 GitHub 仓库（预留多托管源 `SourceProvider` 扩展）与 13 家 Android 应用商店的更新检查协议，自动比对版本与校验签名。
 - **专注阅读与效率：** 详情页使用原生 Compose Markdown 渲染器呈现 README 与发布说明，同时通过原生 Compose 列表提供高效的提交记录与商店更新操作流。
 
@@ -41,7 +42,8 @@ CandyTick 是一款专注 Android 原生体验的**仓库版本追踪与多应�
   - `RouteAdd`（首页右上角 `+` 进入的二级页：URL/仓库名/关键词搜索 + 热门发现与随机推荐）
   - `RouteDetail` / `RoutePreview`（仓库详情与未订阅预览：README / Releases / Commits 三 Tab）
   - `RouteStoreUpdates`（多应用商店本机应用更新检查、搜索、分 Tab 管理与下载安装）
-  - `RouteStoreSettings`（总开关、商店开关、优先级排序、系统应用扫描策略；六大 OEM 新装默认开启总开关与本机厂商商店，其他品牌默认关闭）
+  - `RouteInspect` / `RouteAppDetail` / `RouteSnapshotDiff`（应用分析列表与快照 Tab、单应用/外部 APK 组件与原生库详情、快照差异对比与差异报告）
+  - `RouteStoreSettings`（总开关、商店开关、小米灰度更新探测、优先级排序、系统应用扫描策略；六大 OEM 新装默认开启总开关与本机厂商商店，其他品牌默认关闭）
   - `RouteSettings`（顶部条件提醒条 + 5 组全单行：外观、核心服务、同步更新、数据管理、关于；同步频率默认每 12 小时）
   - `RouteInspectSettings` / `RouteDownloadSettings` / `RouteDiagnosticsSettings`（应用分析、安装设置、故障排查二级页）
   - `RouteOpenSourceLicenses`（一站式「关于 CandyTick」：品牌头、GitHub 仓库、GPL-3.0 协议、开源库与致谢）

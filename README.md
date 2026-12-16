@@ -10,9 +10,9 @@
   CandyTick
 </h1>
 
-<p><strong>在 Android 上订阅 GitHub 仓库，跟进提交与版本发布，为已安装的应用查找更新。</strong></p>
+<p><strong>在 Android 上订阅 GitHub 仓库、通过多家商店检查应用更新，并分析已安装应用与外部 APK。</strong></p>
 
-<p>无需登录即可订阅公开仓库，按分支浏览提交记录，<br>阅读 README 与发布说明，并在新版本发布时收到提醒。</p>
+<p>无需登录即可订阅公开仓库，按分支浏览提交记录与 README，<br>集中检查本机应用更新，并查看原生库、组件详情与快照变更。</p>
 
 <p>
   <a href="https://github.com/JeffioZ/CandyTick/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/JeffioZ/CandyTick?display_name=tag&amp;sort=semver&amp;style=flat&amp;color=2658D6"></a>
@@ -48,16 +48,18 @@
 | --- | --- |
 | 📬&nbsp;**订&#8288;阅&#8288;仓&#8288;库** | 粘贴链接、输入仓库名、按关键词搜索，或从热门发现与随机推荐添加，无需登录 GitHub 账号。 |
 | 📜&nbsp;**浏&#8288;览&#8288;动&#8288;态** | 阅读仓库 README（支持子文档与锚点跳转）、按分支查看提交记录与发布说明，`#123` 可直达 Issue；配置自有 AI 接口密钥后支持页面翻译。 |
-| 📲&nbsp;**更&#8288;新&#8288;应&#8288;用** | 通过 GitHub 发布页或多家应用商店（主流厂商、综合社区及 F-Droid / IzzyOnDroid）检查更新，自动比对版本并校验签名。支持自定义更新源优先级、筛选与忽略应用、APK / 分包安装及应用自身更新。 |
+| 📲&nbsp;**更&#8288;新&#8288;应&#8288;用** | 通过 GitHub 发布页或多家应用商店（主流厂商、综合社区及 F-Droid / IzzyOnDroid）检查更新，自动比对版本并校验签名。支持按仓库开启预发布版追踪、记住上次选择的安装包、探测小米灰度更新、自定义更新源优先级、筛选与忽略应用、APK / 分包安装及应用自身更新。 |
+| 🔍&nbsp;**应&#8288;用&#8288;分&#8288;析** | 查看已安装应用及外部 APK 的原生库（ELF 与架构）、四大组件、DEX、权限、元数据、静态库、签名与应用特征；内置云端 SDK 识别规则库，支持保存快照以对比版本、SDK、体积与组件变化，支持导出差异报告与 JSON 快照备份。 |
 | 🔔&nbsp;**更&#8288;新&#8288;提&#8288;醒** | 后台定期同步，发现新版安装包时及时通知，非安装包仓库也会在应用内标记新动态；可设为使用移动数据时暂停自动同步。 |
 | 📌&nbsp;**整&#8288;理&#8288;订&#8288;阅** | 置顶常看仓库、多关键词搜索（仓库名 / 备注 / 包名 / 简介）、五种排序方式切换，滑删后支持撤销。 |
-| 💾&nbsp;**备&#8288;份&#8288;迁&#8288;移** | 支持将订阅保存为本地 JSON 文件、复制到剪贴板或直接分享；导入时自动跳过已订阅仓库。 |
+| 💾&nbsp;**备&#8288;份&#8288;迁&#8288;移** | 支持将订阅保存为本地 JSON 文件、复制到剪贴板或直接分享；导入支持 CandyTick 与 Obtainium 备份 JSON，也可直接粘贴 GitHub 链接列表批量导入，自动跳过已订阅仓库。 |
 | 🎨&nbsp;**外&#8288;观&#8288;语&#8288;言** | 支持浅色 / 深色 / 跟随系统主题、Android 12+ 动态取色、Android 13+ 液态玻璃效果（可关闭）、可切换深浅 / 跟随系统桌面图标与中英文界面。 |
 
 ## 🔒 隐私与网络
 
 - **本地存储与 GitHub 令牌：** CandyTick 无需注册，订阅保存在手机本地。匿名调用 GitHub API 时每小时最多发起 60 次请求；在设置中添加 [GitHub 令牌](https://docs.github.com/zh/rest/using-the-rest-api/rate-limits-for-the-rest-api) 后，限额通常可提高到每小时 5,000 次。令牌仅加密保存在本机，不参与备份与导出。
 - **商店更新：** 仅在本地读取已安装应用列表，用于关联仓库与比对版本，不采集或上传无关统计数据。检查更新时会把待检查应用的包名发给你启用的在线商店，部分商店还会收到应用版本、手机型号等信息；使用 F-Droid 或 IzzyOnDroid 时，CandyTick 会下载应用目录并在本机比对版本。下载安装包时直接连接对应来源，不经过中转或托管服务器，也不修改安装包，安装前会在本地校验签名。
+- **应用分析与云端规则：** 应用解析、特征检测与快照对比全部在本机完成，不上传应用列表或快照数据。仅在你手动检查或开启「自动更新规则」时下载公开的 SDK 识别规则库，用于说明组件与原生库来源。
 - **页面翻译：** 默认关闭。只有在设置中填好自己的 OpenAI 兼容 API 密钥并手动开启翻译后，CandyTick 才会把当前页面待翻译的文本发往你指定的接口服务商。密钥仅加密保存在本机，不参与备份与导出。
 
 ## 🚀 快速上手
@@ -66,7 +68,7 @@
 2. 点首页顶栏的 **+** 按钮（或首页空态中的添加按钮），粘贴 GitHub 仓库链接、输入仓库名（如 `JeffioZ/CandyTick`）、按关键词搜索，或浏览热门发现。
 3. 确认预览中的仓库信息，点 **添加仓库**。
 
-想跟进某个应用的更新？添加它的 GitHub 仓库，CandyTick 会自动关联同名应用并在有新版时提醒你。想集中检查手机上全部已安装应用的更新，切到底部 **商店** 页即可（未显示时可在 **设置 → 商店更新** 中开启）。
+想跟进某个应用的更新？添加它的 GitHub 仓库，CandyTick 会自动关联同名应用并在有新版时提醒你。想集中检查全部已安装应用的更新，切到底部 **商店** 页即可（未显示时可在 **设置 → 商店更新** 中开启）。如果想查看应用的原生库、组件详情或记录快照变更，切到底部 **分析** 页即可，也可在文件管理器中通过「打开方式」直接分析外部 APK。
 
 ## 📚 更多
 
@@ -84,7 +86,7 @@ bash gradlew assembleDebug
 
 ## 🤝 致谢
 
-CandyTick 的界面使用 [Miuix](https://github.com/compose-miuix-ui/miuix) 和 [Phosphor 图标](https://phosphoricons.com)（完整开源协议清单可在应用内 **设置 → 关于 CandyTick** 查看）。版本比较和安装包选择参考了 [Obtainium](https://github.com/ImranR98/Obtainium)，部分应用商店的更新检查协议参考了 [Trove](https://github.com/BeiChen-CN/Trove)，相关代码均由 CandyTick 独立实现。
+CandyTick 的界面使用 [Miuix](https://github.com/compose-miuix-ui/miuix) 和 [Phosphor 图标](https://phosphoricons.com)（完整开源协议清单可在应用内 **设置 → 关于 CandyTick** 查看）。版本比较和安装包选择参考了 [Obtainium](https://github.com/ImranR98/Obtainium)，部分应用商店的更新检查协议参考了 [Trove](https://github.com/BeiChen-CN/Trove)，应用组件解析与快照对比思路参考了 [LibChecker](https://github.com/LibChecker/LibChecker) 并使用 [LibChecker-Rules](https://github.com/LibChecker/LibChecker-Rules) 作为云端识别规则库，相关代码均由 CandyTick 独立实现。
 
 ## 📄 许可证
 

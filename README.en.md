@@ -10,9 +10,9 @@
   CandyTick
 </h1>
 
-<p><strong>Subscribe to GitHub repositories on Android, browse commits and releases, and find updates for your installed apps.</strong></p>
+<p><strong>Subscribe to GitHub repositories on Android, check multi-store app updates, and inspect installed apps or external APKs.</strong></p>
 
-<p>Subscribe to public repositories without an account, browse commits by branch,<br>read READMEs and release notes, and get notified when a new version is published.</p>
+<p>Subscribe to public repositories without an account, browse commits and READMEs by branch,<br>track app updates across stores, and inspect native libraries, components, and snapshot diffs.</p>
 
 <p>
   <a href="https://github.com/JeffioZ/CandyTick/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/JeffioZ/CandyTick?display_name=tag&amp;sort=semver&amp;style=flat&amp;color=2658D6"></a>
@@ -48,16 +48,18 @@
 | --- | --- |
 | 📬&nbsp;**Subscribe** | Paste a link, type a repository name, search by keyword, or browse trending & random picks — no GitHub account needed. |
 | 📜&nbsp;**Browse&nbsp;activity** | Read repository READMEs (with sub-document & anchor navigation), commits by branch, and release notes where `#123` links straight to the issue; optional AI translation using your own API key. |
-| 📲&nbsp;**Update&nbsp;apps** | Check updates from GitHub Releases or multiple app stores (OEM, community, and F-Droid / IzzyOnDroid) with version comparison and signature checks. Supports custom source priority, app filtering and ignore lists, APK / split-bundle installs, and self-updates. |
+| 📲&nbsp;**Update&nbsp;apps** | Check updates from GitHub Releases (with per-repo pre-release tracking and remembered asset selection) or multiple app stores (OEM including optional Xiaomi gray-release probing, community, and F-Droid / IzzyOnDroid) with version comparison and signature checks. Supports custom source priority, app filtering and ignore lists, APK / split-bundle installs, and self-updates. |
+| 🔍&nbsp;**Inspect&nbsp;apps** | Inspect native libraries (ELF details & ABI), Android components, DEX, permissions, metadata, static libraries, signatures, and app features for installed apps and external APKs. Includes cloud SDK identification rules and app snapshots to diff version, SDK, size, and component changes, with diff reports and JSON snapshot backup/restore. |
 | 🔔&nbsp;**Notifications** | Background sync notifies you when new packages land and flags new releases or commits in-app, with an option to pause auto-sync on mobile data. |
 | 📌&nbsp;**Organize** | Pin favorites, multi-keyword search across names, notes, packages, and descriptions, sort five ways, and undo accidental deletions. |
-| 💾&nbsp;**Backup** | Save subscriptions to a local JSON file, copy to clipboard, or share; importing automatically skips duplicates. |
+| 💾&nbsp;**Backup** | Save subscriptions to a local JSON file, copy to clipboard, or share; imports support CandyTick and Obtainium JSON backups as well as pasted GitHub link lists with automatic deduplication. |
 | 🎨&nbsp;**Appearance** | Light, dark, or system theme, Android 12+ dynamic color, Android 13+ liquid glass effect (optional), switchable light / dark / system launcher icons, and English / Chinese UI. |
 
 ## 🔒 Privacy & Network
 
 - **Local storage & GitHub token:** CandyTick requires no account and stores your subscriptions locally on your phone. Anonymous GitHub API requests are limited to 60 per hour; adding a [GitHub token](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) in Settings typically raises that limit to 5,000 per hour. Tokens are encrypted locally and excluded from backups and exports.
 - **Store updates:** CandyTick reads your installed app list locally to match repositories and compare versions without collecting unrelated analytics. It sends the package names of checked apps to the online stores you enable, and some stores also receive details such as the installed version and phone model. For F-Droid and IzzyOnDroid, CandyTick downloads the catalog and compares versions on your phone. Packages are downloaded directly from the selected source without relay or hosting servers, left unmodified, and signature-verified locally before installation.
+- **App analysis & cloud rules:** App inspection, feature detection, and snapshot diffing all run locally on your device without uploading your app list or snapshots. Public SDK identification rules are downloaded only when you check manually or enable auto-update rules.
 - **Page translation:** Off by default. Only after you configure your own OpenAI-compatible API key in Settings and turn translation on does CandyTick send text on the current page to your chosen endpoint. API keys are encrypted locally and excluded from backups and exports.
 
 ## 🚀 Get Started
@@ -66,7 +68,7 @@
 2. Tap the **+** button in the top bar on Home (or the add button on the empty screen), then paste a GitHub repository URL, enter a name (such as `JeffioZ/CandyTick`), search by keyword, or browse Discover.
 3. Check the repository in the preview and tap **Add repository**.
 
-Want updates for a specific app? Add its GitHub repository — CandyTick links apps with matching names and lets you know when a new version lands. To check updates across all your installed apps, switch to the **Stores** tab at the bottom (or enable it under **Settings → Store updates** if hidden).
+Want updates for a specific app? Add its GitHub repository — CandyTick links apps with matching names and lets you know when a new version lands. To check updates across all your installed apps, switch to the **Stores** tab at the bottom (or enable it under **Settings → Store updates** if hidden). To inspect native libraries, components, or snapshot diffs, open the **Inspect** tab — or open any external APK with CandyTick from your file manager.
 
 ## 📚 More
 
@@ -84,7 +86,7 @@ In Windows PowerShell, run `.\gradlew.bat assembleDebug`. The APK is written to 
 
 ## 🤝 Credits
 
-CandyTick uses [Miuix](https://github.com/compose-miuix-ui/miuix) components and [Phosphor](https://phosphoricons.com) icons (full open-source license attributions are available in **Settings → About CandyTick**). [Obtainium](https://github.com/ImranR98/Obtainium) inspired how CandyTick compares versions and selects packages, and [Trove](https://github.com/BeiChen-CN/Trove) served as a reference for parts of the app store update protocols; all code is written independently in CandyTick.
+CandyTick uses [Miuix](https://github.com/compose-miuix-ui/miuix) components and [Phosphor](https://phosphoricons.com) icons (full open-source license attributions are available in **Settings → About CandyTick**). [Obtainium](https://github.com/ImranR98/Obtainium) inspired how CandyTick compares versions and selects packages, [Trove](https://github.com/BeiChen-CN/Trove) served as a reference for parts of the app store update protocols, and [LibChecker](https://github.com/LibChecker/LibChecker) inspired the app component inspection and snapshot diff design (using [LibChecker-Rules](https://github.com/LibChecker/LibChecker-Rules) for cloud SDK identification); all code is written independently in CandyTick.
 
 ## 📄 License
 
