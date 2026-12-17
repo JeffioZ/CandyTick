@@ -27,8 +27,8 @@ android {
         applicationId = "io.candy.tick"
         minSdk = 29
         targetSdk = 37
-        versionCode = 35
-        versionName = "1.0.0"
+        versionCode = 36
+        versionName = "1.1.0"
     }
 
     // 正式签名（keystore.properties 不入库，本地读取；走 providers.fileContents 保证 Configuration Cache 感知变更，

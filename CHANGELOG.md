@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[1.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v1.1.0
 [1.0.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v1.0.0
 [0.9.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0
 [0.8.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.8.0
@@ -28,6 +29,31 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [1.1.0] - 2026-12-17
+
+### 新增
+
+- **Markdown 阅读交互增强**：仓库 README、发布说明与提交正文支持划词选择；代码块新增语言栏与一键复制按钮；点击文档图片可进入全屏查看器，支持 1×–4× 缩放、亮暗画布切换、多图翻页，以及原图与动图保存和分享。
+- **已排除应用统一在「已安装」管理**：排除应用后不再从「已安装」列表消失，保留在列表中并标记「已排除」，仅跳过更新扫描；「已安装」筛选抽屉拆分为「应用类型」与「更新状态（已排除）」两组，支持在「已排除」视图单项恢复或一键全部恢复（均支持撤销），并移除「设置 → 商店更新」中重复的「已排除的应用」入口。
+- **签名不兼容来源支持重新验证**：在应用详情浮层中，对已判定签名不一致的更新源新增「重新验证」入口，点按后可清除该来源的旧判定，原地重新下载并验证。
+
+### 优化
+
+- **应用分析与快照状态衔接**：优化保存快照、加载详情与空态切换时的过渡动画，避免快返回时加载提示闪灭或进度文案跳变，并统一遵循系统关闭动画设置；保存快照失败时补充错误提示。
+- **横屏适配与界面动效**：补齐横屏全面屏安全边距，宽屏底部弹层居中限宽；同步批量更新与批量取消时的卡片动画节奏；消除进度条起步抖动与 0% 残留圆点；减少居中副标题折行时的孤字尾行。
+
+### 修复
+
+- 修复「可更新」页下载报错后点「忽略此版本」时，页签计数已减少但报错卡片仍滞留列表的问题，并阻止将签名不兼容来源误加入「已忽略」。
+- 修复在外部安装、更新或卸载应用后返回「分析」页时，本机应用列表与快照状态未及时同步的问题。
+
+### English summary
+
+- **Enhanced Markdown Reading**: Added text selection across README, release notes, and commit details, code block headers with one-tap copy, and a fullscreen image/GIF viewer with 1×–4× zoom, light/dark canvas toggle, gallery swipe, save, and share.
+- **Excluded Apps Managed in Installed Tab**: Excluded apps now remain visible in the Installed tab (marked as excluded and skipped during update checks) instead of disappearing. Split the Installed filter sheet into App type and Update status (Excluded) with single and batch restore (with undo), and removed the duplicate Excluded apps entry from Store Settings.
+- **Re-verify Signature Mismatches**: Added a "Re-verify" action in the app update sheet for sources marked as signature-incompatible, clearing the cached verdict in place so the package can be downloaded and verified again.
+- **Polish & Fixes**: Smoothed snapshot capture and empty-state transitions with proper reduce-motion support and save error feedback, completed landscape edge-to-edge insets and 640dp wide-screen sheet caps, synchronized bulk update/cancel card animations, eliminated progress bar jitter and 0% cap dots, reduced orphan line breaks in centered subtitles, fixed failed update cards lingering after ignoring a version, and fixed app/snapshot list sync when returning to the Inspect tab.
 
 ## [1.0.0] - 2026-12-16
 
