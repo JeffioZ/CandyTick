@@ -290,7 +290,7 @@ internal fun InspectScreen(
                     InspectBarIconButton(
                         iconRes = R.drawable.ic_save,
                         contentDescription = stringResource(R.string.inspect_snap_save_title),
-                        enabled = !snapState.capturing,
+                        busy = snapState.capturing,
                         onClick = onSaveSnapshotClick,
                     )
                     InspectBarIconButton(
@@ -1004,18 +1004,9 @@ private fun SnapshotTabContent(
     val showInitialSnapLoading = io.candy.tick.ui.common.rememberMinDwellBusy(
         busy = !state.hasLoadedOnce && state.loading && diffs.isEmpty(),
     )
-    var showCapturingLoading by remember { mutableStateOf(false) }
-    LaunchedEffect(state.capturing) {
-        if (state.capturing) {
-            kotlinx.coroutines.delay(SNAPSHOT_CAPTURE_GRACE_MS)
-            showCapturingLoading = true
-        } else {
-            showCapturingLoading = false
-        }
-    }
 
     when {
-        showCapturingLoading && state.snapshots.isEmpty() -> {
+        state.capturing && state.snapshots.isEmpty() -> {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1176,7 +1167,7 @@ private fun SnapshotTabContent(
                         }
                     }
 
-                    if (showCapturingLoading) {
+                    if (state.capturing) {
                         item(key = "snap_capturing") {
                             Column(
                                 modifier = Modifier

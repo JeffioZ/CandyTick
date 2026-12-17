@@ -28,7 +28,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-internal const val SNAPSHOT_CAPTURE_GRACE_MS = 180L
 private const val SNAPSHOT_CAPTURE_MIN_DWELL_MS = 420L
 
 internal data class SnapshotUiState(
@@ -626,11 +625,10 @@ internal class InspectViewModel(
                     cachedBaselineTimestamp = ts
                     cachedBaselineByPackage = captured.associateBy { it.packageName }
                     val metas = container.snapshotDatabase.listSnapshots()
-                    // 双向防闪烁：≤180ms 快返回不露 loading 直接完成；一旦越过宽限期露出 loading，至少稳稳驻留 420ms 再同步切回并弹已保存提示
+                    // 主动触发保存：0ms 即刻展示居中 loading 并锁按钮，至少稳稳驻留 420ms 再同步切回并弹已保存提示，杜绝快返闪灭
                     val elapsed = SystemClock.uptimeMillis() - startedAt
-                    val minTotal = SNAPSHOT_CAPTURE_GRACE_MS + SNAPSHOT_CAPTURE_MIN_DWELL_MS
-                    if (elapsed in SNAPSHOT_CAPTURE_GRACE_MS until minTotal) {
-                        delay(minTotal - elapsed)
+                    if (elapsed < SNAPSHOT_CAPTURE_MIN_DWELL_MS) {
+                        delay(SNAPSHOT_CAPTURE_MIN_DWELL_MS - elapsed)
                     }
                     _snapshotState.value = SnapshotUiState(
                         loading = false,

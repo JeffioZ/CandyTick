@@ -336,12 +336,14 @@ internal fun InspectBarIconButton(
     onClick: () -> Unit,
     highlighted: Boolean = false,
     enabled: Boolean = true,
+    busy: Boolean = false,
 ) {
     val scheme = MiuixTheme.colorScheme
     TopBarIconButton(
         onClick = onClick,
         contentDescription = contentDescription,
         enabled = enabled,
+        busy = busy,
     ) {
         Icon(
             imageVector = ImageVector.vectorResource(iconRes),

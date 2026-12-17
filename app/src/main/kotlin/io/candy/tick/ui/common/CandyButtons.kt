@@ -12,6 +12,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
@@ -527,8 +528,10 @@ fun TopBarIconButton(
     modifier: Modifier = Modifier,
     containerColor: Color = Color.Unspecified,
     enabled: Boolean = true,
+    busy: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val canClick = enabled && !busy
     if (LocalGlassEffectEnabled.current) {
         val motion = rememberMotionEnabled()
         val targetFill = if (containerColor != Color.Unspecified) {
@@ -541,8 +544,13 @@ fun TopBarIconButton(
             animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else snap(),
             label = "topBarGlassFill",
         )
+        val animatedAlpha by animateFloatAsState(
+            targetValue = if (enabled) 1f else 0.38f,
+            animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else snap(),
+            label = "topBarGlassEnabledAlpha",
+        )
         val outerModifier = modifier
-            .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
+            .graphicsLayer { alpha = animatedAlpha }
             .then(
                 if (enabled) {
                     Modifier
@@ -572,7 +580,7 @@ fun TopBarIconButton(
         }
         Box(modifier = outerModifier) {
             GlassIconButton(
-                onClick = { if (enabled) onClick() },
+                onClick = { if (canClick) onClick() },
                 surfaceAlpha = 1f,
                 fill = animatedFill,
                 modifier = innerModifier,
@@ -581,7 +589,7 @@ fun TopBarIconButton(
         }
     } else {
         PressIconButton(
-            onClick = onClick,
+            onClick = { if (canClick) onClick() },
             contentDescription = contentDescription,
             modifier = modifier,
             containerColor = containerColor,
@@ -625,13 +633,19 @@ fun PressIconButton(
     }
     if (outlined) {
         val visualSize = 40.dp
+        val motion = rememberMotionEnabled()
+        val animatedAlpha by animateFloatAsState(
+            targetValue = if (enabled) 1f else 0.38f,
+            animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else snap(),
+            label = "topBarOutlinedEnabledAlpha",
+        )
         if (onLongClick == null) {
             IconButton(
                 onClick = onClick,
                 modifier = modifier
                     .padding(4.dp)
                     .semantics { contentDescription?.let { this.contentDescription = it } }
-                    .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.38f }),
+                    .graphicsLayer { alpha = animatedAlpha },
                 enabled = canClick,
                 minWidth = visualSize,
                 minHeight = visualSize,
@@ -655,7 +669,7 @@ fun PressIconButton(
                     onClick = onClick,
                 )
                 .semantics { contentDescription?.let { this.contentDescription = it } }
-                .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.38f }),
+                .graphicsLayer { alpha = animatedAlpha },
             contentAlignment = Alignment.Center,
         ) {
             content()
