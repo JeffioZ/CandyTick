@@ -1,5 +1,6 @@
 package io.candy.tick.ui.inspect
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -26,6 +27,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+internal const val SNAPSHOT_CAPTURE_GRACE_MS = 180L
+private const val SNAPSHOT_CAPTURE_MIN_DWELL_MS = 420L
 
 internal data class SnapshotUiState(
     val loading: Boolean = false,
@@ -593,6 +597,7 @@ internal class InspectViewModel(
         if (_snapshotState.value.capturing) return
         viewModelScope.launch {
             snapshotMutex.withLock {
+                val startedAt = SystemClock.uptimeMillis()
                 _snapshotState.value = _snapshotState.value.copy(
                     capturing = true,
                     captureProgress = 0 to 0,
@@ -621,6 +626,12 @@ internal class InspectViewModel(
                     cachedBaselineTimestamp = ts
                     cachedBaselineByPackage = captured.associateBy { it.packageName }
                     val metas = container.snapshotDatabase.listSnapshots()
+                    // 双向防闪烁：≤180ms 快返回不露 loading 直接完成；一旦越过宽限期露出 loading，至少稳稳驻留 420ms 再同步切回并弹已保存提示
+                    val elapsed = SystemClock.uptimeMillis() - startedAt
+                    val minTotal = SNAPSHOT_CAPTURE_GRACE_MS + SNAPSHOT_CAPTURE_MIN_DWELL_MS
+                    if (elapsed in SNAPSHOT_CAPTURE_GRACE_MS until minTotal) {
+                        delay(minTotal - elapsed)
+                    }
                     _snapshotState.value = SnapshotUiState(
                         loading = false,
                         hasLoadedOnce = true,

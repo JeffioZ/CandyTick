@@ -299,13 +299,14 @@ private fun ReleaseCard(
                             release.body.isNotBlank() &&
                             translatedBody == null &&
                             !bodyTranslateFailed
+                        val showBodyTranslating = io.candy.tick.ui.common.rememberMinDwellBusy(busy = bodyTranslating)
                         val bodyAlpha = animateFloatAsState(
-                            targetValue = if (bodyTranslating) 0.50f else 1f,
+                            targetValue = if (showBodyTranslating) 0.50f else 1f,
                             animationSpec = if (motion) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
                             label = "releaseBodyAlpha",
                         )
                         AnimatedVisibility(
-                            visible = bodyTranslating,
+                            visible = showBodyTranslating,
                             enter = if (motion) {
                                 expandVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fadeIn(tween(Motion.MICRO))
                             } else androidx.compose.animation.EnterTransition.None,

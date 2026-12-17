@@ -894,8 +894,9 @@ internal fun LibDetailSheet(
                 )
             }
 
+            val showBodyLoading = io.candy.tick.ui.common.rememberMinDwellBusy(busy = loading)
             AnimatedContent(
-                targetState = loading,
+                targetState = showBodyLoading,
                 transitionSpec = {
                     if (!motionEnabled) {
                         (EnterTransition.None togetherWith ExitTransition.None).using(

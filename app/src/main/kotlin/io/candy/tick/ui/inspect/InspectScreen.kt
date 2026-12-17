@@ -1004,9 +1004,18 @@ private fun SnapshotTabContent(
     val showInitialSnapLoading = io.candy.tick.ui.common.rememberMinDwellBusy(
         busy = !state.hasLoadedOnce && state.loading && diffs.isEmpty(),
     )
+    var showCapturingLoading by remember { mutableStateOf(false) }
+    LaunchedEffect(state.capturing) {
+        if (state.capturing) {
+            kotlinx.coroutines.delay(SNAPSHOT_CAPTURE_GRACE_MS)
+            showCapturingLoading = true
+        } else {
+            showCapturingLoading = false
+        }
+    }
 
     when {
-        state.capturing && state.snapshots.isEmpty() -> {
+        showCapturingLoading && state.snapshots.isEmpty() -> {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1167,7 +1176,7 @@ private fun SnapshotTabContent(
                         }
                     }
 
-                    if (state.capturing) {
+                    if (showCapturingLoading) {
                         item(key = "snap_capturing") {
                             Column(
                                 modifier = Modifier
