@@ -625,9 +625,14 @@ internal class InspectViewModel(
                     cachedBaselineTimestamp = ts
                     cachedBaselineByPackage = captured.associateBy { it.packageName }
                     val metas = container.snapshotDatabase.listSnapshots()
-                    // 主动触发保存：0ms 即刻展示居中 loading 并锁按钮，至少稳稳驻留 420ms 再同步切回并弹已保存提示，杜绝快返闪灭
+                    // 主动触发保存：0ms 即刻展示居中 loading 并锁按钮，至少稳稳驻留 420ms 再同步切回并弹已保存提示；系统关闭动画时直接透传
+                    val motionEnabled = android.provider.Settings.Global.getFloat(
+                        container.appContext.contentResolver,
+                        android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                        1f,
+                    ) != 0f
                     val elapsed = SystemClock.uptimeMillis() - startedAt
-                    if (elapsed < SNAPSHOT_CAPTURE_MIN_DWELL_MS) {
+                    if (motionEnabled && elapsed < SNAPSHOT_CAPTURE_MIN_DWELL_MS) {
                         delay(SNAPSHOT_CAPTURE_MIN_DWELL_MS - elapsed)
                     }
                     _snapshotState.value = SnapshotUiState(

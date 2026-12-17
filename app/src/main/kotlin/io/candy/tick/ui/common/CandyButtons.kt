@@ -39,8 +39,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -532,8 +536,18 @@ fun TopBarIconButton(
     content: @Composable () -> Unit,
 ) {
     val canClick = enabled && !busy
+    val motion = rememberMotionEnabled()
+    // 忙碌态延后一个按压释放周期（80ms）再拦截触摸：完整播完第一次松手弹回与波纹，同时屏蔽后续重复点击的空波纹
+    var busyPointerLocked by remember { mutableStateOf(false) }
+    LaunchedEffect(busy, motion) {
+        if (busy) {
+            if (motion) delay(Motion.PRESS.toLong())
+            busyPointerLocked = true
+        } else {
+            busyPointerLocked = false
+        }
+    }
     if (LocalGlassEffectEnabled.current) {
-        val motion = rememberMotionEnabled()
         val targetFill = if (containerColor != Color.Unspecified) {
             containerColor
         } else {
@@ -549,18 +563,25 @@ fun TopBarIconButton(
             animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else snap(),
             label = "topBarGlassEnabledAlpha",
         )
+        val blockPointer = !enabled || busyPointerLocked
         val outerModifier = modifier
             .graphicsLayer { alpha = animatedAlpha }
             .then(
-                if (enabled) {
+                if (!blockPointer) {
                     Modifier
                 } else {
                     Modifier
-                        .semantics(mergeDescendants = true) {
-                            if (!contentDescription.isNullOrEmpty()) this.contentDescription = contentDescription
-                            role = Role.Button
-                            disabled()
-                        }
+                        .then(
+                            if (!enabled) {
+                                Modifier.semantics(mergeDescendants = true) {
+                                    if (!contentDescription.isNullOrEmpty()) this.contentDescription = contentDescription
+                                    role = Role.Button
+                                    disabled()
+                                }
+                            } else {
+                                Modifier
+                            },
+                        )
                         .pointerInput(Unit) {
                             awaitPointerEventScope {
                                 while (true) {
@@ -595,6 +616,7 @@ fun TopBarIconButton(
             containerColor = containerColor,
             outlined = true,
             enabled = enabled,
+            busy = busyPointerLocked,
             content = content,
         )
     }
