@@ -170,11 +170,14 @@ internal fun InspectScreen(
             val stillNeeds = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 needsInstalledAppsPermission(context)
             }
-            if (needsPermission && !stillNeeds) {
+            val permissionJustGranted = needsPermission && !stillNeeds
+            needsPermission = stillNeeds
+            if (permissionJustGranted) {
                 vm.refreshApps()
                 vm.loadSnapshotDiff(forceRescan = true)
+            } else if (!stillNeeds) {
+                vm.syncOnResume()
             }
-            needsPermission = stillNeeds
         }
     }
 

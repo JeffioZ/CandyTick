@@ -45,8 +45,10 @@ import kotlin.math.abs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +65,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.candy.tick.CandyTickApp
 import io.candy.tick.R
@@ -113,11 +117,17 @@ internal fun SnapshotDiffScreen(
 
     var loading by remember(snapshotTimestamp, packageName) { mutableStateOf(true) }
     var diff by remember(snapshotTimestamp, packageName) { mutableStateOf<SnapshotDiffItem?>(null) }
+    var hasLoadedOnce by remember(snapshotTimestamp, packageName) { mutableStateOf(false) }
+    var lastLoadedVersionStamp by remember(snapshotTimestamp, packageName) {
+        mutableStateOf<Pair<Long, Long>?>(null)
+    }
+    var resumeEpoch by remember(snapshotTimestamp, packageName) { mutableIntStateOf(0) }
     var activeLibDetail by remember { mutableStateOf<LibDetailTarget?>(null) }
     var collapsedSections by remember(snapshotTimestamp, packageName) { mutableStateOf(emptySet<String>()) }
+    val scope = rememberCoroutineScope()
 
     val contentChangedLabel = stringResource(R.string.inspect_snap_content_changed)
-    LaunchedEffect(snapshotTimestamp, packageName, rulesRevision, prefs.snapshotUseIecUnit, contentChangedLabel) {
+    LaunchedEffect(snapshotTimestamp, packageName, rulesRevision, prefs.snapshotUseIecUnit, contentChangedLabel, resumeEpoch) {
         if (diff == null) loading = true
         val baselineItems = container.snapshotDatabase.loadSnapshotItems(snapshotTimestamp)
         val baselineForPkg = baselineItems.firstOrNull { it.packageName == packageName }
@@ -125,6 +135,7 @@ internal fun SnapshotDiffScreen(
             packageName = packageName,
             baseline = baselineForPkg,
         )
+        lastLoadedVersionStamp = currentForPkg?.let { it.versionCode to it.lastUpdateTime }
         diff = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             SnapshotDiffer.computeDiffs(
                 baseline = listOfNotNull(baselineForPkg),
@@ -134,7 +145,19 @@ internal fun SnapshotDiffScreen(
                 contentChangedLabel = contentChangedLabel,
             ).firstOrNull()
         }
+        hasLoadedOnce = true
         loading = false
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (!hasLoadedOnce) return@LifecycleEventEffect
+        scope.launch {
+            val nowStamp = container.appInspector.loadPackageStamp(packageName)
+                ?.let { it.versionCode to it.lastUpdateTime }
+            if (nowStamp != lastLoadedVersionStamp) {
+                resumeEpoch++
+            }
+        }
     }
 
     val glassEnabled = LocalGlassEffectEnabled.current
@@ -142,7 +165,6 @@ internal fun SnapshotDiffScreen(
     val scheme = MiuixTheme.colorScheme
     val palette = rememberInspectDiffPalette()
     val listState = rememberLazyListState()
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val motionEnabled = rememberMotionEnabled()
     val isScrolled by androidx.compose.runtime.remember {
         androidx.compose.runtime.derivedStateOf { listState.isScrolledPastTop }

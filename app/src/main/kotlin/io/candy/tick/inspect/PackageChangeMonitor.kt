@@ -13,20 +13,27 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 
+enum class PackageChangeKind {
+    ADDED,
+    REPLACED,
+    REMOVED,
+    CHANGED,
+}
+
 /**
- * 监听系统应用安装、卸载、覆盖更新与启停状态变更（对齐 LibChecker LocalPackageChangeObserver）：
+ * 监听系统应用安装、卸载、覆盖更新与启停状态变更（借鉴 LibChecker LocalPackageChangeObserver）：
  * - 过滤升级中间态（EXTRA_REPLACING == true 的 ADDED/REMOVED）；
- * - 过滤非包级组件的 ACTION_PACKAGE_CHANGED；
- * - 120ms 窗口合批防抖，避免连续装卸触发多次全量刷新。
+ * - 过滤非包级组件的 ACTION_PACKAGE_CHANGED，且不覆盖同窗口内的装卸更新事件；
+ * - 120ms 窗口合批防抖，避免连续装卸触发多次刷新。
  */
 class PackageChangeMonitor(
     private val context: Context,
 ) {
-    private val _changes = MutableSharedFlow<Set<String>>(extraBufferCapacity = 8)
-    val changes: SharedFlow<Set<String>> = _changes.asSharedFlow()
+    private val _changes = MutableSharedFlow<Map<String, PackageChangeKind>>(extraBufferCapacity = 8)
+    val changes: SharedFlow<Map<String, PackageChangeKind>> = _changes.asSharedFlow()
 
     private val lock = Any()
-    private val pendingPackages = linkedSetOf<String>()
+    private val pendingPackages = linkedMapOf<String, PackageChangeKind>()
     private var scope: CoroutineScope? = null
     private var dispatchJob: Job? = null
     private var registered = false
@@ -37,21 +44,25 @@ class PackageChangeMonitor(
             val packageName = intent.data?.encodedSchemeSpecificPart.orEmpty()
             if (packageName.isBlank()) return
 
-            val accepted = when (action) {
-                Intent.ACTION_PACKAGE_ADDED,
-                Intent.ACTION_PACKAGE_REMOVED,
-                -> !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
-                Intent.ACTION_PACKAGE_REPLACED -> true
+            val kind = when (action) {
+                Intent.ACTION_PACKAGE_ADDED ->
+                    if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) null else PackageChangeKind.ADDED
+                Intent.ACTION_PACKAGE_REMOVED ->
+                    if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) null else PackageChangeKind.REMOVED
+                Intent.ACTION_PACKAGE_REPLACED -> PackageChangeKind.REPLACED
                 Intent.ACTION_PACKAGE_CHANGED -> {
                     val components = intent.getStringArrayExtra(Intent.EXTRA_CHANGED_COMPONENT_NAME_LIST)
-                    components.isNullOrEmpty() || packageName in components
+                    if (components.isNullOrEmpty() || packageName in components) PackageChangeKind.CHANGED else null
                 }
-                else -> false
-            }
-            if (!accepted) return
+                else -> null
+            } ?: return
 
             synchronized(lock) {
-                pendingPackages.add(packageName)
+                val existing = pendingPackages[packageName]
+                // 同一防抖窗口内，组件/启停变更不覆盖已排队的装卸更新事件
+                if (kind != PackageChangeKind.CHANGED || existing == null) {
+                    pendingPackages[packageName] = kind
+                }
                 if (dispatchJob?.isActive == true) return
                 val targetScope = scope ?: return
                 dispatchJob = targetScope.launch {
@@ -62,7 +73,7 @@ class PackageChangeMonitor(
                                 dispatchJob = null
                                 return@launch
                             }
-                            val copy = pendingPackages.toSet()
+                            val copy = pendingPackages.toMap()
                             pendingPackages.clear()
                             copy
                         }
@@ -84,7 +95,7 @@ class PackageChangeMonitor(
                 addAction(Intent.ACTION_PACKAGE_CHANGED)
                 addDataScheme("package")
             }
-            runCatching {
+            try {
                 ContextCompat.registerReceiver(
                     context,
                     receiver,
@@ -92,6 +103,8 @@ class PackageChangeMonitor(
                     ContextCompat.RECEIVER_NOT_EXPORTED,
                 )
                 registered = true
+            } catch (_: Exception) {
+                // Ignore receiver registration failure on restricted environments
             }
         }
     }
@@ -104,7 +117,11 @@ class PackageChangeMonitor(
             scope = null
             if (!registered) return
             registered = false
-            runCatching { context.unregisterReceiver(receiver) }
+            try {
+                context.unregisterReceiver(receiver)
+            } catch (_: Exception) {
+                // Ignore if already unregistered
+            }
         }
     }
 

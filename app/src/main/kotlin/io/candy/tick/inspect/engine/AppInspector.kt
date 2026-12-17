@@ -25,6 +25,16 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /**
+ * Lightweight fingerprint for detecting installed-package changes on resume without reading APKs.
+ */
+data class InstalledPackageStamp(
+    val versionCode: Long,
+    val lastUpdateTime: Long,
+    val isEnabled: Boolean,
+    val sourceDir: String?,
+)
+
+/**
  * Orchestrates fast installed-app indexing and full single-app / external `.apk` inspection.
  */
 class AppInspector(
@@ -61,6 +71,42 @@ class AppInspector(
 
     suspend fun clearCachedApps() = withContext(Dispatchers.IO) {
         runCatching { cacheFile.delete() }
+    }
+
+    suspend fun loadInstalledPackageStamps(): Map<String, InstalledPackageStamp> = withContext(Dispatchers.IO) {
+        val packages = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getInstalledPackages(0)
+            }
+        }.getOrDefault(emptyList())
+        buildMap(packages.size) {
+            for (pi in packages) {
+                val ai = pi.applicationInfo ?: continue
+                put(
+                    pi.packageName,
+                    InstalledPackageStamp(
+                        versionCode = pi.longVersionCode,
+                        lastUpdateTime = pi.lastUpdateTime,
+                        isEnabled = ai.enabled,
+                        sourceDir = ai.sourceDir,
+                    ),
+                )
+            }
+        }
+    }
+
+    suspend fun loadPackageStamp(packageName: String): InstalledPackageStamp? = withContext(Dispatchers.IO) {
+        val pi = componentReader.getPackageInfoSafe(packageName, 0) ?: return@withContext null
+        val ai = pi.applicationInfo ?: return@withContext null
+        InstalledPackageStamp(
+            versionCode = pi.longVersionCode,
+            lastUpdateTime = pi.lastUpdateTime,
+            isEnabled = ai.enabled,
+            sourceDir = ai.sourceDir,
+        )
     }
 
     suspend fun loadInstalledApps(

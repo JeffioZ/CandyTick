@@ -54,6 +54,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -84,6 +85,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.candy.tick.CandyTickApp
 import io.candy.tick.R
@@ -164,6 +167,11 @@ internal fun AppDetailScreen(
 
     var loading by remember(packageName, apkUri) { mutableStateOf(true) }
     var detail by remember(packageName, apkUri) { mutableStateOf<AppDetailData?>(null) }
+    var hasLoadedOnce by remember(packageName, apkUri) { mutableStateOf(false) }
+    var lastLoadedStamp by remember(packageName, apkUri) {
+        mutableStateOf<io.candy.tick.inspect.engine.InstalledPackageStamp?>(null)
+    }
+    var resumeEpoch by remember(packageName, apkUri) { mutableIntStateOf(0) }
 
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -182,14 +190,26 @@ internal fun AppDetailScreen(
 
     val rulesRevision by container.rulesDatabase.revision.collectAsStateWithLifecycle()
 
-    LaunchedEffect(packageName, apkUri, rulesRevision, prefs.snapshotUseIecUnit) {
+    LaunchedEffect(packageName, apkUri, rulesRevision, prefs.snapshotUseIecUnit, resumeEpoch) {
         if (detail == null) loading = true
         detail = if (!apkUri.isNullOrBlank()) {
             container.appInspector.inspectExternalApk(apkUri, useIec = prefs.snapshotUseIecUnit)
         } else {
+            lastLoadedStamp = container.appInspector.loadPackageStamp(packageName)
             container.appInspector.inspectInstalledApp(packageName, useIec = prefs.snapshotUseIecUnit)
         }
+        hasLoadedOnce = true
         loading = false
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (!hasLoadedOnce || !apkUri.isNullOrBlank()) return@LifecycleEventEffect
+        scope.launch {
+            val nowStamp = container.appInspector.loadPackageStamp(packageName)
+            if (nowStamp != lastLoadedStamp) {
+                resumeEpoch++
+            }
+        }
     }
 
     val glassEnabled = LocalGlassEffectEnabled.current

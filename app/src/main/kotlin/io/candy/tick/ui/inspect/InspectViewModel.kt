@@ -8,11 +8,14 @@ import io.candy.tick.inspect.AbiCode
 import io.candy.tick.inspect.AppSortMode
 import io.candy.tick.inspect.InspectAppItem
 import io.candy.tick.inspect.InspectPrefs
+import io.candy.tick.inspect.PackageChangeKind
 import io.candy.tick.inspect.SnapshotAppRecord
 import io.candy.tick.inspect.SnapshotDiffItem
 import io.candy.tick.inspect.SnapshotMeta
 import io.candy.tick.inspect.snapshot.SnapshotDiffer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -111,8 +114,12 @@ internal class InspectViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private var cachedCurrentSnapshot: List<SnapshotAppRecord>? = null
+    private var cachedBaselineTimestamp: Long? = null
+    private var cachedBaselineByPackage: Map<String, SnapshotAppRecord>? = null
     private val packageChangeMonitor = container.createPackageChangeMonitor()
     private val snapshotMutex = Mutex()
+    private var resumeSyncJob: Job? = null
+    private var pendingResumeSync = false
     private var appsRefreshing = false
     private var pendingAppsReload = false
     private var pendingAppsForceFull = false
@@ -120,6 +127,7 @@ internal class InspectViewModel(
     private var pendingSnapshotReload = false
     private var pendingBaselineTimestamp: Long? = null
     private var pendingSnapshotForceRescan = false
+    private var pendingSnapshotClearCache = false
 
     init {
         bootstrapApps()
@@ -127,9 +135,12 @@ internal class InspectViewModel(
         syncRulesInBackground()
         packageChangeMonitor.start(viewModelScope)
         viewModelScope.launch {
-            packageChangeMonitor.changes.collect {
-                refreshApps(useIncrementalCache = true, showLoadingIndicator = true)
-                loadSnapshotDiff(forceRescan = true)
+            packageChangeMonitor.changes.collect { batch ->
+                refreshApps(useIncrementalCache = true, showLoadingIndicator = false)
+                val snapshotChanges = batch.filterValues { it != PackageChangeKind.CHANGED }
+                if (snapshotChanges.isNotEmpty()) {
+                    patchSnapshotPackages(snapshotChanges)
+                }
             }
         }
         viewModelScope.launch {
@@ -139,7 +150,7 @@ internal class InspectViewModel(
                     lastSignal = signal
                     container.appInspector.clearCachedApps()
                     refreshApps(useIncrementalCache = false, showLoadingIndicator = true)
-                    loadSnapshotDiff(forceRescan = true)
+                    loadSnapshotDiff(forceRescan = true, clearCache = true)
                 }
             }
         }
@@ -180,8 +191,222 @@ internal class InspectViewModel(
     }
 
     override fun onCleared() {
+        resumeSyncJob?.cancel()
         packageChangeMonitor.stop()
         super.onCleared()
+    }
+
+    /**
+     * 回前台兜底校对：系统在后台可能冻结/丢弃动态 PACKAGE_* 广播，
+     * 通过轻量级包指纹比对当前内存态，仅在确实发生装卸/更新/启停变化时才触发局部增量刷新。
+     * 同时借鉴 LibChecker 防止国产 ROM 偶发返回残缺包列表导致误判满屏卸载。
+     */
+    fun syncOnResume() {
+        val snapStateNow = _snapshotState.value
+        if (snapStateNow.loading && !snapStateNow.hasLoadedOnce) {
+            return
+        }
+        if (snapStateNow.loading || snapStateNow.capturing) {
+            pendingResumeSync = true
+            return
+        }
+        if (resumeSyncJob?.isActive == true) return
+        resumeSyncJob = viewModelScope.launch {
+            var stamps = container.appInspector.loadInstalledPackageStamps()
+            if (stamps.isEmpty()) return@launch
+
+            val currentApps = _allApps.value
+            val cachedSnap = cachedCurrentSnapshot
+            val knownPackages = when {
+                currentApps.isNotEmpty() -> currentApps.mapTo(hashSetOf()) { it.packageName }
+                !cachedSnap.isNullOrEmpty() -> cachedSnap.mapTo(hashSetOf()) { it.packageName }
+                else -> emptySet()
+            }
+            if (knownPackages.isNotEmpty() && isSuspiciousMassRemoval(knownPackages, stamps)) {
+                delay(PACKAGE_RETRY_DELAY_MS)
+                stamps = container.appInspector.loadInstalledPackageStamps()
+                if (stamps.isEmpty() || isSuspiciousMassRemoval(knownPackages, stamps)) {
+                    return@launch
+                }
+            }
+
+            val appsChanged = currentApps.isNotEmpty() && (
+                currentApps.size != stamps.size ||
+                    currentApps.any { app ->
+                        val stamp = stamps[app.packageName] ?: return@any true
+                        stamp.versionCode != app.versionCode ||
+                            stamp.lastUpdateTime != app.lastUpdateTime ||
+                            stamp.isEnabled != app.isEnabled ||
+                            stamp.sourceDir != app.sourceDir
+                    }
+                )
+
+            val snapshotChanges = buildMap<String, PackageChangeKind> {
+                val latestSnapState = _snapshotState.value
+                val latestCachedSnap = cachedCurrentSnapshot
+                if (latestSnapState.snapshots.isNotEmpty() && latestCachedSnap != null) {
+                    val cachedByPkg = latestCachedSnap.associateBy { it.packageName }
+                    for (pkg in stamps.keys) {
+                        val prev = cachedByPkg[pkg]
+                        val stamp = stamps.getValue(pkg)
+                        if (prev == null) {
+                            put(pkg, PackageChangeKind.ADDED)
+                        } else if (stamp.versionCode != prev.versionCode || stamp.lastUpdateTime != prev.lastUpdateTime) {
+                            put(pkg, PackageChangeKind.REPLACED)
+                        }
+                    }
+                    for (pkg in cachedByPkg.keys) {
+                        if (pkg !in stamps) {
+                            put(pkg, PackageChangeKind.REMOVED)
+                        }
+                    }
+                }
+            }
+
+            if (appsChanged) {
+                refreshApps(useIncrementalCache = true, showLoadingIndicator = false)
+            }
+            if (snapshotChanges.isNotEmpty()) {
+                patchSnapshotPackages(snapshotChanges, allowTransientRetry = false)
+            }
+        }
+    }
+
+    private fun isSuspiciousMassRemoval(
+        knownPackages: Set<String>,
+        stamps: Map<String, io.candy.tick.inspect.engine.InstalledPackageStamp>,
+    ): Boolean {
+        var missing = 0
+        for (pkg in knownPackages) {
+            if (pkg !in stamps && ++missing > LARGE_REMOVAL_THRESHOLD) {
+                return stamps.size < knownPackages.size / 2
+            }
+        }
+        return false
+    }
+
+    /**
+     * 单包局部增量更新快照差异（借鉴 LibChecker SnapshotListSyncCoordinator.updatePackages）：
+     * 仅重新扫描发生装卸/更新的包并原地合并进 `diffs`，避免全量重扫与顶部 loading 闪烁。
+     */
+    private fun patchSnapshotPackages(
+        changes: Map<String, PackageChangeKind>,
+        allowTransientRetry: Boolean = true,
+    ) {
+        if (changes.isEmpty()) return
+        val initial = _snapshotState.value
+        if (initial.loading || initial.capturing) {
+            pendingResumeSync = true
+            return
+        }
+        if (initial.snapshots.isEmpty() || initial.activeTimestamp == null || cachedCurrentSnapshot == null) {
+            if (initial.snapshots.isNotEmpty()) {
+                loadSnapshotDiff(forceRescan = true)
+            }
+            return
+        }
+        viewModelScope.launch {
+            snapshotMutex.withLock {
+                val curState = _snapshotState.value
+                val activeTs = curState.activeTimestamp ?: return@withLock
+                val currentSnap = cachedCurrentSnapshot ?: return@withLock
+                if (curState.snapshots.isEmpty() || curState.capturing) return@withLock
+
+                val baselineMap = if (cachedBaselineTimestamp == activeTs && cachedBaselineByPackage != null) {
+                    cachedBaselineByPackage!!
+                } else {
+                    container.snapshotDatabase.loadSnapshotItems(activeTs)
+                        .associateBy { it.packageName }
+                        .also {
+                            cachedBaselineTimestamp = activeTs
+                            cachedBaselineByPackage = it
+                        }
+                }
+
+                val currentMap = currentSnap.associateByTo(linkedMapOf()) { it.packageName }
+                val actuallyChanged = linkedSetOf<String>()
+
+                for ((pkg, kind) in changes) {
+                    val prev = currentMap[pkg]
+                    val baseline = baselineMap[pkg]
+                    val fresh = capturePackageWithRetry(
+                        packageName = pkg,
+                        kind = kind,
+                        baseline = baseline,
+                        previousCurrent = prev,
+                        allowTransientRetry = allowTransientRetry,
+                    )
+                    val changed = when {
+                        prev == null && fresh == null -> false
+                        prev != null && fresh != null &&
+                            prev.versionCode == fresh.versionCode &&
+                            prev.lastUpdateTime == fresh.lastUpdateTime -> false
+                        else -> true
+                    }
+                    if (changed) {
+                        if (fresh == null) {
+                            currentMap.remove(pkg)
+                        } else {
+                            currentMap[pkg] = fresh
+                        }
+                        actuallyChanged += pkg
+                    }
+                }
+
+                if (actuallyChanged.isEmpty()) return@withLock
+
+                cachedCurrentSnapshot = currentMap.values.toList()
+                val subBaseline = actuallyChanged.mapNotNull { baselineMap[it] }
+                val subCurrent = actuallyChanged.mapNotNull { currentMap[it] }
+                val useIec = container.inspectPrefsStore.current.snapshotUseIecUnit
+                val contentChangedLabel = container.appContext.getString(io.candy.tick.R.string.inspect_snap_content_changed)
+                val updatedDiffs = withContext(Dispatchers.Default) {
+                    SnapshotDiffer.computeDiffs(
+                        baseline = subBaseline,
+                        current = subCurrent,
+                        ruleLookup = { name, type -> container.rulesDatabase.match(name, type) },
+                        useIec = useIec,
+                        contentChangedLabel = contentChangedLabel,
+                    )
+                }
+                val mergedDiffs = (curState.diffs.filterNot { it.packageName in actuallyChanged } + updatedDiffs)
+                    .sortedWith(compareByDescending<SnapshotDiffItem> { it.updateTime }.thenBy { it.packageName })
+
+                _snapshotState.value = curState.copy(
+                    currentAppCount = currentMap.size,
+                    diffs = mergedDiffs,
+                )
+            }
+        }
+    }
+
+    private suspend fun capturePackageWithRetry(
+        packageName: String,
+        kind: PackageChangeKind,
+        baseline: SnapshotAppRecord?,
+        previousCurrent: SnapshotAppRecord?,
+        allowTransientRetry: Boolean,
+    ): SnapshotAppRecord? {
+        val maxAttempts = if (allowTransientRetry && kind != PackageChangeKind.REMOVED) 3 else 1
+        var result: SnapshotAppRecord? = null
+        for (attempt in 0 until maxAttempts) {
+            if (attempt > 0) delay(PACKAGE_RETRY_DELAY_MS)
+            result = container.snapshotCaptureEngine.captureSinglePackage(
+                packageName = packageName,
+                baseline = baseline,
+            )
+            val settled = when (kind) {
+                PackageChangeKind.ADDED -> result != null
+                PackageChangeKind.REPLACED -> result != null && (
+                    previousCurrent == null ||
+                        result.versionCode != previousCurrent.versionCode ||
+                        result.lastUpdateTime != previousCurrent.lastUpdateTime
+                    )
+                PackageChangeKind.REMOVED, PackageChangeKind.CHANGED -> true
+            }
+            if (settled) break
+        }
+        return result
     }
 
     fun refreshApps(
@@ -252,12 +477,17 @@ internal class InspectViewModel(
         }
     }
 
-    fun loadSnapshotDiff(baselineTimestamp: Long? = null, forceRescan: Boolean = false) {
+    fun loadSnapshotDiff(
+        baselineTimestamp: Long? = null,
+        forceRescan: Boolean = false,
+        clearCache: Boolean = false,
+    ) {
         if (_snapshotState.value.loading || _snapshotState.value.capturing) {
-            if (baselineTimestamp != null || forceRescan) {
+            if (baselineTimestamp != null || forceRescan || clearCache) {
                 pendingSnapshotReload = true
                 if (baselineTimestamp != null) pendingBaselineTimestamp = baselineTimestamp
                 if (forceRescan) pendingSnapshotForceRescan = true
+                if (clearCache) pendingSnapshotClearCache = true
             }
             return
         }
@@ -265,14 +495,24 @@ internal class InspectViewModel(
             snapshotMutex.withLock {
                 var nextBaseline = baselineTimestamp
                 var nextForce = forceRescan
+                var nextClearCache = clearCache
                 do {
                     pendingSnapshotReload = false
                     pendingBaselineTimestamp = null
                     pendingSnapshotForceRescan = false
+                    pendingSnapshotClearCache = false
+                    if (nextClearCache) {
+                        cachedCurrentSnapshot = null
+                        cachedBaselineTimestamp = null
+                        cachedBaselineByPackage = null
+                    }
                     _snapshotState.value = _snapshotState.value.copy(loading = true)
                     try {
                         val metas = container.snapshotDatabase.listSnapshots()
                         if (metas.isEmpty()) {
+                            cachedCurrentSnapshot = null
+                            cachedBaselineTimestamp = null
+                            cachedBaselineByPackage = null
                             _snapshotState.value = SnapshotUiState(
                                 loading = false,
                                 hasLoadedOnce = true,
@@ -288,11 +528,16 @@ internal class InspectViewModel(
                             ?: metas.first().timestamp
 
                         val baselineItems = container.snapshotDatabase.loadSnapshotItems(chosenTs)
-                        val baselineMap = baselineItems.associateBy { it.packageName }
+                        cachedBaselineTimestamp = chosenTs
+                        cachedBaselineByPackage = baselineItems.associateBy { it.packageName }
                         val currentItems = if (!nextForce && cachedCurrentSnapshot != null) {
                             cachedCurrentSnapshot!!
                         } else {
-                            container.snapshotCaptureEngine.captureCurrentState(baselineMap).also {
+                            val reuseCache = buildMap(baselineItems.size + (cachedCurrentSnapshot?.size ?: 0)) {
+                                for (item in baselineItems) put(item.packageName, item)
+                                cachedCurrentSnapshot?.forEach { item -> put(item.packageName, item) }
+                            }
+                            container.snapshotCaptureEngine.captureCurrentState(reuseCache).also {
                                 cachedCurrentSnapshot = it
                             }
                         }
@@ -322,7 +567,12 @@ internal class InspectViewModel(
                     }
                     nextBaseline = pendingBaselineTimestamp
                     nextForce = pendingSnapshotForceRescan
+                    nextClearCache = pendingSnapshotClearCache
                 } while (pendingSnapshotReload && !_snapshotState.value.capturing)
+            }
+            if (pendingResumeSync) {
+                pendingResumeSync = false
+                syncOnResume()
             }
         }
     }
@@ -356,6 +606,8 @@ internal class InspectViewModel(
                         autoRemoveThreshold = container.inspectPrefsStore.current.snapshotAutoRemoveThreshold,
                     )
                     cachedCurrentSnapshot = captured
+                    cachedBaselineTimestamp = ts
+                    cachedBaselineByPackage = captured.associateBy { it.packageName }
                     val metas = container.snapshotDatabase.listSnapshots()
                     _snapshotState.value = SnapshotUiState(
                         loading = false,
@@ -373,6 +625,10 @@ internal class InspectViewModel(
                         _snapshotState.value = _snapshotState.value.copy(capturing = false, captureProgress = null)
                     }
                 }
+            }
+            if (pendingResumeSync) {
+                pendingResumeSync = false
+                syncOnResume()
             }
         }
     }
@@ -398,6 +654,9 @@ internal class InspectViewModel(
     }
 
     companion object {
+        private const val PACKAGE_RETRY_DELAY_MS = 120L
+        private const val LARGE_REMOVAL_THRESHOLD = 30
+
         fun factory(container: AppContainer): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T = InspectViewModel(container) as T
