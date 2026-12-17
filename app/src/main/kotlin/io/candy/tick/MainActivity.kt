@@ -225,11 +225,17 @@ class MainActivity : ComponentActivity() {
                     dynamicColor = settings.dynamicColor,
                     glassEffect = settings.glassEffect,
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        Scaffold(
-                            containerColor = Color.Transparent,
-                            contentWindowInsets = WindowInsets(0),
-                        ) {
+                    val imageViewerController = androidx.compose.runtime.remember {
+                        io.candy.tick.ui.common.MarkdownImageViewerController()
+                    }
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        io.candy.tick.ui.common.LocalMarkdownImageViewer provides imageViewerController,
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            Scaffold(
+                                containerColor = Color.Transparent,
+                                contentWindowInsets = WindowInsets(0),
+                            ) {
                             val rootBackdrop = rememberOptionalGlassBackdrop()
                             // 延迟挂载：冷启动零额外 ViewModel/Launcher 开销，首次打开后保持组合以完整承接退场动画
                             var tokenSheetMounted by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -301,8 +307,11 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        // 位于根 Scaffold 之上：浮层打开期间弹出的提示胶囊不被遮罩压住
-                        io.candy.tick.ui.common.FeedbackHost()
+                            // 全屏 Markdown 图片查看器：位于根 Scaffold 之上（可覆盖 UpdateSheet），位于 FeedbackHost 之下（保存/复制胶囊可见）
+                            io.candy.tick.ui.common.MarkdownImageViewerOverlay(imageViewerController)
+                            // 位于根 Scaffold 之上：浮层打开期间弹出的提示胶囊不被遮罩压住
+                            io.candy.tick.ui.common.FeedbackHost()
+                        }
                     }
                 }
             }

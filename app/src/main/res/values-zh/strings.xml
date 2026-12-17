@@ -1163,4 +1163,24 @@
     <string name="settings_about_section_project">项目信息</string>
     <string name="settings_github_repo_summary">github.com/JeffioZ/CandyTick</string>
     <string name="settings_open_source_license">开源协议</string>
+    <string name="markdown_copy_code">复制代码</string>
+    <string name="markdown_code_copied">已复制</string>
+    <string name="copy_label_code">代码</string>
+    <string name="copy_label_image_link">图片链接</string>
+    <string name="image_viewer_close">关闭预览</string>
+    <string name="image_viewer_save">保存到相册</string>
+    <string name="image_viewer_share">分享图片</string>
+    <string name="image_viewer_copy_link">复制图片链接</string>
+    <string name="image_viewer_open_browser">在浏览器中打开</string>
+    <string name="image_viewer_toggle_bg_light">切换为浅色背景</string>
+    <string name="image_viewer_toggle_bg_dark">切换为深色背景</string>
+    <string name="image_viewer_saved">图片已保存到相册</string>
+    <string name="image_viewer_save_failed">图片保存失败</string>
+    <string name="image_viewer_share_failed">无法分享图片</string>
+    <string name="image_viewer_load_failed">图片加载失败</string>
+    <string name="image_viewer_action_save">保存</string>
+    <string name="image_viewer_action_share">分享</string>
+    <string name="image_viewer_action_copy">复制</string>
+    <string name="image_viewer_action_open">原图</string>
+    <string name="image_viewer_reset_zoom">恢复原始大小</string>
 </resources>

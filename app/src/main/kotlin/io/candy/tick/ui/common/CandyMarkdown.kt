@@ -1,10 +1,20 @@
 package io.candy.tick.ui.common
 
 import android.util.LruCache
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,10 +26,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import android.graphics.Rect as AndroidRect
+import android.view.ActionMode
+import android.view.Menu
+import android.view.MenuItem
+import android.view.View
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuItem
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuSession
+import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
+import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -27,8 +51,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,9 +62,22 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
@@ -93,19 +132,32 @@ import com.mikepenz.markdown.model.markdownExtendedSpans
 import com.mikepenz.markdown.model.markdownPadding
 import com.mikepenz.markdown.model.parseMarkdown
 import io.candy.tick.CandyTickApp
+import io.candy.tick.R
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalDarkTheme
 import io.candy.tick.ui.theme.MonoCodeBlockStyle
+import io.candy.tick.ui.theme.MonoTokenStyle
 import io.candy.tick.util.GitHubMarkdownNormalizer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 import okio.Path.Companion.toOkioPath
 import org.intellij.markdown.MarkdownElementTypes
+import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.ASTNode
+import org.intellij.markdown.ast.findChildOfType
 import org.intellij.markdown.ast.getTextInNode
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import org.intellij.markdown.flavours.gfm.GFMTokenTypes
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val NoOpAnimateTextSize: Modifier.() -> Modifier = { this }
@@ -188,7 +240,7 @@ private val InlineSvgLogoDecoderFactory = Decoder.Factory { result, options, ima
 @Volatile
 private var markdownImageLoader: ImageLoader? = null
 
-private fun getMarkdownImageLoader(context: android.content.Context): ImageLoader =
+internal fun getMarkdownImageLoader(context: android.content.Context): ImageLoader =
     markdownImageLoader ?: synchronized(CandyImageTransformer) {
         val appContext = context.applicationContext
         markdownImageLoader ?: ImageLoader.Builder(appContext)
@@ -212,7 +264,7 @@ private fun getMarkdownImageLoader(context: android.content.Context): ImageLoade
             .also { markdownImageLoader = it }
     }
 
-private fun isLikelyBadgeSvgUrl(url: String): Boolean {
+internal fun isLikelyBadgeSvgUrl(url: String): Boolean {
     val lower = url.lowercase()
     val path = lower.substringBefore('?').substringBefore('#')
     return "img.shields.io" in lower ||
@@ -225,12 +277,12 @@ private fun isLikelyBadgeSvgUrl(url: String): Boolean {
         (path.endsWith(".svg") && ("/actions/workflows/" in path || "/badges/" in path))
 }
 
-private fun isFullWidthSvgChartUrl(url: String): Boolean {
+internal fun isFullWidthSvgChartUrl(url: String): Boolean {
     val lower = url.lowercase()
     return "star-history.com/" in lower || "hosted.weblate.org/widget" in lower
 }
 
-private fun isLikelySvgUrl(url: String): Boolean {
+internal fun isLikelySvgUrl(url: String): Boolean {
     val lower = url.lowercase()
     val path = lower.substringBefore('?').substringBefore('#')
     return path.endsWith(".svg") ||
@@ -242,19 +294,44 @@ private val widthHintRegex = Regex("""[#&]ct-w=(\d+)""")
 private val heightHintRegex = Regex("""[#&]ct-h=(\d+)""")
 private val widthPctHintRegex = Regex("""[#&]ct-wp=(\d+)""")
 
-private fun parseWidthHintDp(url: String): Float? =
+internal fun parseWidthHintDp(url: String): Float? =
     widthHintRegex.find(url)?.groupValues?.getOrNull(1)?.toFloatOrNull()?.takeIf { it in 8f..1200f }
 
-private fun parseHeightHintDp(url: String): Float? =
+internal fun parseHeightHintDp(url: String): Float? =
     heightHintRegex.find(url)?.groupValues?.getOrNull(1)?.toFloatOrNull()?.takeIf { it in 8f..1200f }
 
-private fun parseWidthPctHint(url: String): Float? =
+internal fun parseWidthPctHint(url: String): Float? =
     widthPctHintRegex.find(url)?.groupValues?.getOrNull(1)?.toFloatOrNull()?.takeIf { it in 10f..94f }
 
-private fun isAllowedImageUrl(url: String): Boolean =
+internal fun isAllowedImageUrl(url: String): Boolean =
     url.startsWith("https://", ignoreCase = true) ||
         url.startsWith("http://", ignoreCase = true) ||
         url.startsWith("data:image/", ignoreCase = true)
+
+private data class MarkdownImageTapHandler(
+    val nonImageLinkedUrls: Set<String>,
+    val onImageClick: (url: String, alt: String) -> Unit,
+)
+
+private val LocalMarkdownImageTap = androidx.compose.runtime.compositionLocalOf<MarkdownImageTapHandler?> { null }
+
+private val linkedImageRegex = Regex(
+    """\[!\[([^\]]*)]\(([^)\s]+)(?:\s+"[^"]*")?\)]\(([^)\s]+)(?:\s+"[^"]*")?\)""",
+)
+
+private fun collectNonImageLinkedUrls(markdown: String): Set<String> {
+    if ("[![" !in markdown) return emptySet()
+    val set = HashSet<String>()
+    for (m in linkedImageRegex.findAll(markdown)) {
+        val imgUrl = m.groupValues[2].trim()
+        val href = m.groupValues[3].trim()
+        if (imgUrl.isNotEmpty() && !isDirectImageLinkUrl(href)) {
+            set += imgUrl
+            set += stripCandyImageHints(imgUrl)
+        }
+    }
+    return set
+}
 
 private object CandyImageTransformer : ImageTransformer {
     @Composable
@@ -318,16 +395,32 @@ private object CandyImageTransformer : ImageTransformer {
         val painter = rememberAsyncImagePainter(model = request, imageLoader = imageLoader)
         val dm = context.resources.displayMetrics
         val cardInnerWidthDp = ((dm.widthPixels / dm.density) - 64f).coerceAtLeast(240f)
+        val tapHandler = LocalMarkdownImageTap.current
+        val clickMod = if (tapHandler != null &&
+            isPreviewableMarkdownImage(link) &&
+            link.trim() !in tapHandler.nonImageLinkedUrls &&
+            stripCandyImageHints(link).trim() !in tapHandler.nonImageLinkedUrls
+        ) {
+            Modifier.clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Image,
+            ) {
+                tapHandler.onImageClick(link, "")
+            }
+        } else {
+            Modifier
+        }
         return when {
             widthHintDp != null -> ImageData(
                 painter = painter,
-                modifier = Modifier.width(minOf(widthHintDp, cardInnerWidthDp).dp),
+                modifier = Modifier.width(minOf(widthHintDp, cardInnerWidthDp).dp).then(clickMod),
                 alignment = Alignment.Center,
                 contentScale = ContentScale.FillWidth,
             )
             heightHintDp != null -> ImageData(
                 painter = painter,
-                modifier = Modifier.height(heightHintDp.dp),
+                modifier = Modifier.height(heightHintDp.dp).then(clickMod),
                 alignment = Alignment.Center,
                 contentScale = ContentScale.FillHeight,
             )
@@ -337,7 +430,7 @@ private object CandyImageTransformer : ImageTransformer {
                 val targetW = (cardInnerWidthDp * (widthPctHint / 100f)).coerceAtLeast(24f)
                 ImageData(
                     painter = painter,
-                    modifier = Modifier.width(targetW.dp),
+                    modifier = Modifier.width(targetW.dp).then(clickMod),
                     alignment = Alignment.Center,
                     contentScale = ContentScale.FillWidth,
                 )
@@ -349,19 +442,19 @@ private object CandyImageTransformer : ImageTransformer {
             )
             isChartSvg -> ImageData(
                 painter = painter,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().then(clickMod),
                 alignment = Alignment.Center,
                 contentScale = ContentScale.FillWidth,
             )
             isSvg -> ImageData(
                 painter = painter,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().then(clickMod),
                 alignment = Alignment.Center,
                 contentScale = ContentScale.Fit,
             )
             else -> ImageData(
                 painter = painter,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().then(clickMod),
                 alignment = Alignment.Center,
                 contentScale = ContentScale.Fit,
             )
@@ -465,12 +558,32 @@ internal fun CandyMarkdown(
     centered: Boolean = false,
     enableSelection: Boolean = true,
     compact: Boolean = false,
+    galleryImages: List<MarkdownGalleryImage>? = null,
+    onImageClick: ((String, String) -> Unit)? = null,
     loadingPlaceholder: (@Composable () -> Unit)? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
     val isDark = LocalDarkTheme.current
     val paragraphStyle = MiuixTheme.textStyles.paragraph
     val currentOnLinkClick by rememberUpdatedState(onLinkClick)
+    val imageViewer = LocalMarkdownImageViewer.current
+    val focusManager = LocalFocusManager.current
+    val resolvedGallery = galleryImages ?: remember(markdown) { extractMarkdownGalleryImages(markdown) }
+    val nonImageLinkedUrls = remember(markdown) { collectNonImageLinkedUrls(markdown) }
+    val currentGallery by rememberUpdatedState(resolvedGallery)
+    val currentOnImageClick by rememberUpdatedState(onImageClick)
+
+    val triggerImagePreview: (String, String) -> Unit = remember(imageViewer, focusManager) {
+        { url, alt ->
+            focusManager.clearFocus(force = true)
+            val custom = currentOnImageClick
+            if (custom != null) {
+                custom(url, alt)
+            } else {
+                imageViewer?.open(url = url, alt = alt, gallery = currentGallery)
+            }
+        }
+    }
 
     val activeState: State? = if (preParsedState != null) {
         preParsedState
@@ -661,7 +774,20 @@ internal fun CandyMarkdown(
     val tableTextColor = scheme.onSurface
     val tableSubColor = scheme.onSurfaceVariantSummary
     val tableLinkStyles = typography.textLink
-    val components = remember(tableBorderColor, tableZebraBg, tableTextColor, tableSubColor, tableLinkStyles, compact, centered) {
+    val codeBgColor = colors.codeBackground
+    val codeAccentColor = scheme.primaryVariant
+    val components = remember(
+        tableBorderColor,
+        tableZebraBg,
+        tableTextColor,
+        tableSubColor,
+        tableLinkStyles,
+        codeBgColor,
+        codeAccentColor,
+        compact,
+        centered,
+        triggerImagePreview,
+    ) {
         val headerAlign = if (centered) Alignment.CenterHorizontally else Alignment.Start
         markdownComponents(
             heading1 = { model ->
@@ -710,6 +836,34 @@ internal fun CandyMarkdown(
                     MarkdownHeader(model.content, model.node, model.typography.h3)
                 }
             },
+            codeFence = { model ->
+                val parsed = remember(model.node, model.content) {
+                    extractFencedCodeBlock(model.content, model.node)
+                }
+                CandyCodeBlock(
+                    code = parsed.code,
+                    language = parsed.language,
+                    textStyle = model.typography.code,
+                    backgroundColor = codeBgColor,
+                    borderColor = tableBorderColor,
+                    subTextColor = tableSubColor,
+                    accentColor = codeAccentColor,
+                )
+            },
+            codeBlock = { model ->
+                val code = remember(model.node, model.content) {
+                    extractIndentedCodeBlock(model.content, model.node)
+                }
+                CandyCodeBlock(
+                    code = code,
+                    language = null,
+                    textStyle = model.typography.code,
+                    backgroundColor = codeBgColor,
+                    borderColor = tableBorderColor,
+                    subTextColor = tableSubColor,
+                    accentColor = codeAccentColor,
+                )
+            },
             table = { model ->
                 CandyMarkdownTable(
                     content = model.content,
@@ -720,23 +874,40 @@ internal fun CandyMarkdown(
                     textColor = tableTextColor,
                     subTextColor = tableSubColor,
                     linkStyles = tableLinkStyles,
+                    onImageClick = triggerImagePreview,
+                    onLinkClick = { url -> currentOnLinkClick(url) },
                 )
             },
         )
     }
 
-    val uriHandler = remember {
+    val uriHandler = remember(triggerImagePreview) {
         object : UriHandler {
             override fun openUri(uri: String) {
-                currentOnLinkClick(uri)
+                val trimmed = uri.trim()
+                if (isDirectImageLinkUrl(trimmed) && !isLikelyBadgeSvgUrl(trimmed)) {
+                    triggerImagePreview(trimmed, "")
+                } else {
+                    currentOnLinkClick(uri)
+                }
             }
         }
+    }
+
+    val imageTapHandler = remember(nonImageLinkedUrls, triggerImagePreview) {
+        MarkdownImageTapHandler(
+            nonImageLinkedUrls = nonImageLinkedUrls,
+            onImageClick = triggerImagePreview,
+        )
     }
 
     val animations = markdownAnimations(animateTextSize = NoOpAnimateTextSize)
 
     val render: @Composable () -> Unit = {
-        CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+        CompositionLocalProvider(
+            LocalUriHandler provides uriHandler,
+            LocalMarkdownImageTap provides imageTapHandler,
+        ) {
             Markdown(
                 state = activeState,
                 colors = colors,
@@ -768,9 +939,371 @@ internal fun CandyMarkdown(
     }
 
     if (enableSelection) {
-        SelectionContainer { render() }
+        val view = LocalView.current
+        var containerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+        val contextMenuToolbarProvider = remember(view) {
+            ReadOnlyTextContextMenuToolbarProvider(
+                view = view,
+                coordinatesProvider = { containerCoords },
+            )
+        }
+        CompositionLocalProvider(
+            LocalTextContextMenuToolbarProvider provides contextMenuToolbarProvider,
+        ) {
+            Box(
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    containerCoords = coords
+                },
+            ) {
+                SelectionContainer { render() }
+            }
+        }
     } else {
         render()
+    }
+}
+
+/**
+ * Compose 1.10+ `SelectionContainer` 专用原生悬浮工具条提供者：
+ * 根治点击空白处取消选区瞬间，Compose `snapshotFlow` 先一步感知 `selection == null`
+ * 并将「仅剩孤立全选 + 退化 (0,0) 边界」推给 `ActionMode.invalidate()`，导致屏幕边角闪现一下「全选」的问题。
+ * 一旦菜单项不再包含 `CopyKey`，立即 `finish()` 关闭原生 `ActionMode`，绝不刷新孤立「全选」浮条。
+ */
+private class ReadOnlyTextContextMenuToolbarProvider(
+    private val view: View,
+    private val coordinatesProvider: () -> LayoutCoordinates?,
+) : TextContextMenuProvider {
+
+    override suspend fun showTextContextMenu(dataProvider: TextContextMenuDataProvider) {
+        val initialItems = dataProvider.data().components.filterIsInstance<TextContextMenuItem>()
+        if (initialItems.none { it.key == TextContextMenuKeys.CopyKey }) return
+
+        withContext(Dispatchers.Main.immediate) {
+            val closed = Channel<Unit>(Channel.CONFLATED)
+            var currentItems: List<TextContextMenuItem> = initialItems
+            var currentBounds: AndroidRect = resolveBounds(dataProvider) ?: return@withContext
+            var actionMode: ActionMode? = null
+
+            val session = object : TextContextMenuSession {
+                override fun close() {
+                    closed.trySend(Unit)
+                }
+            }
+
+            val callback = object : ActionMode.Callback2() {
+                override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+                    populateMenu(menu, currentItems)
+                    return true
+                }
+
+                override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
+                    populateMenu(menu, currentItems)
+                    return true
+                }
+
+                override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+                    val target = currentItems.getOrNull(item.itemId) ?: return false
+                    target.onClick(session)
+                    return true
+                }
+
+                override fun onDestroyActionMode(mode: ActionMode) {
+                    if (actionMode === mode) actionMode = null
+                    closed.trySend(Unit)
+                }
+
+                override fun onGetContentRect(mode: ActionMode, view: View, outRect: AndroidRect) {
+                    outRect.set(currentBounds)
+                }
+
+                private fun populateMenu(menu: Menu, items: List<TextContextMenuItem>) {
+                    menu.clear()
+                    items.forEachIndexed { idx, item ->
+                        menu.add(Menu.NONE, idx, idx, item.label).apply {
+                            setShowAsAction(MenuItem.SHOW_AS_ACTION_IF_ROOM)
+                        }
+                    }
+                }
+            }
+
+            actionMode = view.startActionMode(callback, ActionMode.TYPE_FLOATING) ?: return@withContext
+            try {
+                coroutineScope {
+                    val watchJob = launch {
+                        snapshotFlow {
+                            val items = dataProvider.data().components.filterIsInstance<TextContextMenuItem>()
+                            val hasCopy = items.any { it.key == TextContextMenuKeys.CopyKey }
+                            val bounds = if (hasCopy) resolveBounds(dataProvider) else null
+                            Triple(hasCopy, items, bounds)
+                        }
+                            .distinctUntilChanged()
+                            .collect { (hasCopy, items, bounds) ->
+                                if (!hasCopy) {
+                                    // 选区已清空：直接关闭工具条，绝不向系统刷新孤立「全选」菜单或 (0,0) 边界
+                                    closed.trySend(Unit)
+                                    return@collect
+                                }
+                                val mode = actionMode ?: return@collect
+                                val labelsChanged = items.size != currentItems.size ||
+                                    items.indices.any { items[it].label != currentItems[it].label || items[it].key != currentItems[it].key }
+                                currentItems = items
+                                if (labelsChanged) {
+                                    mode.invalidate()
+                                }
+                                if (bounds != null && bounds != currentBounds) {
+                                    currentBounds = bounds
+                                    mode.invalidateContentRect()
+                                }
+                            }
+                    }
+                    try {
+                        closed.receive()
+                    } finally {
+                        watchJob.cancel()
+                    }
+                }
+            } finally {
+                val mode = actionMode
+                actionMode = null
+                mode?.finish()
+            }
+        }
+    }
+
+    private fun resolveBounds(dataProvider: TextContextMenuDataProvider): AndroidRect? {
+        val coords = coordinatesProvider()?.takeIf { it.isAttached } ?: return null
+        val localRect = runCatching { dataProvider.contentBounds(coords) }.getOrNull() ?: return null
+        if (localRect.width <= 0f && localRect.height <= 0f) return null
+        val rootOffset = coords.positionInRoot()
+        return AndroidRect(
+            (localRect.left + rootOffset.x).roundToInt(),
+            (localRect.top + rootOffset.y).roundToInt(),
+            (localRect.right + rootOffset.x).roundToInt(),
+            (localRect.bottom + rootOffset.y).roundToInt(),
+        )
+    }
+}
+
+private data class ParsedCodeBlock(
+    val language: String?,
+    val code: String,
+)
+
+private fun extractFencedCodeBlock(content: String, node: ASTNode): ParsedCodeBlock {
+    val lang = node.findChildOfType(MarkdownTokenTypes.FENCE_LANG)
+        ?.getTextInNode(content)
+        ?.toString()
+        ?.trim()
+        ?.substringBefore(' ')
+        ?.takeIf { it.isNotEmpty() }
+    val raw = node.getTextInNode(content).toString()
+    val lines = raw.lines()
+    val startIdx = if (lines.isNotEmpty() && (lines.first().trimStart().startsWith("```") || lines.first().trimStart().startsWith("~~~"))) 1 else 0
+    val endIdx = if (lines.size > startIdx && (lines.last().trimStart().startsWith("```") || lines.last().trimStart().startsWith("~~~"))) {
+        lines.lastIndex
+    } else {
+        lines.size
+    }
+    val code = lines.subList(startIdx, endIdx).joinToString("\n").trimEnd('\n', '\r')
+    return ParsedCodeBlock(language = lang, code = code)
+}
+
+private fun extractIndentedCodeBlock(content: String, node: ASTNode): String =
+    node.getTextInNode(content)
+        .toString()
+        .lines()
+        .joinToString("\n") { line ->
+            when {
+                line.startsWith("    ") -> line.drop(4)
+                line.startsWith("\t") -> line.drop(1)
+                else -> line
+            }
+        }
+        .trimEnd('\n', '\r')
+
+/**
+ * 统一代码块容器：
+ * - 带语言标识时顶部显示轻量等宽语言名 + 48dp 热区一键复制按钮；
+ * - 无语言标识时右上角悬浮轻量复制按钮，避免多占一整行空白头栏；
+ * - 操作栏与图标均包入 `DisableSelection`，不干扰代码正文局部自由选中与横向滚动。
+ */
+@Composable
+private fun CandyCodeBlock(
+    code: String,
+    language: String?,
+    textStyle: TextStyle,
+    backgroundColor: Color,
+    borderColor: Color,
+    subTextColor: Color,
+    accentColor: Color,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val codeLabel = stringResource(R.string.copy_label_code)
+    val copyDesc = stringResource(R.string.markdown_copy_code)
+    var copiedRecently by remember(code) { mutableStateOf(false) }
+    var copyResetJob by remember(code) { mutableStateOf<Job?>(null) }
+
+    val onCopy: () -> Unit = {
+        copyTextWithFeedback(context, codeLabel, code)
+        copiedRecently = true
+        copyResetJob?.cancel()
+        copyResetJob = scope.launch {
+            delay(1600L)
+            copiedRecently = false
+        }
+    }
+
+    val shape = RoundedCornerShape(CandyRadius.Compact)
+    if (!language.isNullOrBlank()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(backgroundColor)
+                .border(CandyStroke.Hairline, borderColor, shape),
+        ) {
+            DisableSelection {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = language,
+                        style = MonoTokenStyle,
+                        color = subTextColor,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    CodeCopyIconButton(
+                        copied = copiedRecently,
+                        contentDescription = copyDesc,
+                        tint = if (copiedRecently) accentColor else subTextColor,
+                        onClick = onCopy,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(CandyStroke.Hairline)
+                        .background(borderColor),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                BasicText(text = code, style = textStyle)
+            }
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(backgroundColor)
+                .border(CandyStroke.Hairline, borderColor, shape),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 44.dp),
+            ) {
+                BasicText(text = code, style = textStyle)
+            }
+            DisableSelection {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 2.dp, end = 2.dp),
+                ) {
+                    CodeCopyIconButton(
+                        copied = copiedRecently,
+                        contentDescription = copyDesc,
+                        tint = if (copiedRecently) accentColor else subTextColor,
+                        floatingBackdrop = backgroundColor.copy(alpha = 0.94f),
+                        floatingBorder = borderColor,
+                        onClick = onCopy,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CodeCopyIconButton(
+    copied: Boolean,
+    contentDescription: String,
+    tint: Color,
+    floatingBackdrop: Color? = null,
+    floatingBorder: Color? = null,
+    onClick: () -> Unit,
+) {
+    val motion = rememberMotionEnabled()
+    val animatedTint by animateColorAsState(
+        targetValue = tint,
+        animationSpec = if (motion) tween(Motion.MICRO, easing = Motion.Decelerate) else snap(),
+        label = "codeCopyTint",
+    )
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .semantics {
+                this.contentDescription = contentDescription
+                this.role = Role.Button
+            }
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = if (floatingBackdrop != null) {
+                Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(floatingBackdrop)
+                    .then(
+                        if (floatingBorder != null) {
+                            Modifier.border(CandyStroke.Hairline, floatingBorder, CircleShape)
+                        } else {
+                            Modifier
+                        },
+                    )
+            } else {
+                Modifier
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            AnimatedContent(
+                targetState = copied,
+                transitionSpec = {
+                    if (motion) {
+                        (fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
+                            scaleIn(initialScale = 0.85f, animationSpec = tween(Motion.MICRO, easing = Motion.Decelerate))) togetherWith
+                            fadeOut(tween(Motion.PRESS, easing = Motion.Decelerate))
+                    } else {
+                        androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                    }
+                },
+                label = "codeCopyIcon",
+            ) { isCopied ->
+                Icon(
+                    imageVector = ImageVector.vectorResource(
+                        if (isCopied) R.drawable.ic_check_circle else R.drawable.ic_clipboard,
+                    ),
+                    contentDescription = null,
+                    tint = animatedTint,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
     }
 }
 
@@ -790,6 +1323,8 @@ private fun CandyMarkdownTable(
     textColor: Color,
     subTextColor: Color,
     linkStyles: TextLinkStyles,
+    onImageClick: (url: String, alt: String) -> Unit,
+    onLinkClick: (String) -> Unit,
 ) {
     val headerNode = remember(tableNode) {
         tableNode.children.firstOrNull { it.type == GFMElementTypes.HEADER }
@@ -867,6 +1402,8 @@ private fun CandyMarkdownTable(
                         textColor = textColor,
                         subTextColor = subTextColor,
                         linkStyles = linkStyles,
+                        onImageClick = onImageClick,
+                        onLinkClick = onLinkClick,
                     )
                 }
                 bodyRows.forEachIndexed { rowIdx, cells ->
@@ -889,6 +1426,8 @@ private fun CandyMarkdownTable(
                         textColor = textColor,
                         subTextColor = subTextColor,
                         linkStyles = linkStyles,
+                        onImageClick = onImageClick,
+                        onLinkClick = onLinkClick,
                     )
                 }
             }
@@ -908,6 +1447,8 @@ private fun CandyTableRow(
     textColor: Color,
     subTextColor: Color,
     linkStyles: TextLinkStyles,
+    onImageClick: (url: String, alt: String) -> Unit,
+    onLinkClick: (String) -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -956,6 +1497,8 @@ private fun CandyTableRow(
                                 textColor = textColor,
                                 subTextColor = subTextColor,
                                 linkStyles = linkStyles,
+                                onImageClick = onImageClick,
+                                onLinkClick = onLinkClick,
                             )
                         }
                         '\u0002' in rawText -> {
@@ -1052,8 +1595,14 @@ private fun buildRichTableCellText(
     }
 }
 
-private val cellImageRegex = Regex("""\[?!\[([^\]]*)]\(([^)\s]+)\)(?:\]\([^)\s]+\))?""")
+private val cellImageRegex = Regex("""\[?!\[([^\]]*)]\(([^)\s]+)(?:\s+"[^"]*")?\)(?:\]\(([^)\s]+)(?:\s+"[^"]*")?\))?""")
 private val cellInlineTokenRegex = Regex("""\*\*(.+?)\*\*|\[([^\]]+)]\(([^)\s]+)\)""")
+
+private data class CellImageSpec(
+    val alt: String,
+    val url: String,
+    val href: String?,
+)
 
 @Composable
 private fun CandyImageTableCell(
@@ -1062,10 +1611,16 @@ private fun CandyImageTableCell(
     textColor: Color,
     subTextColor: Color,
     linkStyles: TextLinkStyles,
+    onImageClick: (url: String, alt: String) -> Unit,
+    onLinkClick: (String) -> Unit,
 ) {
     val images = remember(rawText) {
         cellImageRegex.findAll(rawText).map { m ->
-            m.groupValues[1] to m.groupValues[2]
+            CellImageSpec(
+                alt = m.groupValues[1],
+                url = m.groupValues[2],
+                href = m.groupValues[3].takeIf { it.isNotBlank() },
+            )
         }.toList()
     }
     val captionRaw = remember(rawText) {
@@ -1080,16 +1635,36 @@ private fun CandyImageTableCell(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        images.forEach { (alt, url) ->
-            val imgData = CandyImageTransformer.transform(url)
-            Image(
-                painter = imgData.painter,
-                contentDescription = alt.takeIf { it.isNotBlank() },
-                contentScale = ContentScale.FillWidth,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(4.dp)),
-            )
+        images.forEach { spec ->
+            val imgData = CandyImageTransformer.transform(spec.url)
+            val previewable = isPreviewableMarkdownImage(spec.url, spec.href)
+            val clickMod = when {
+                previewable -> {
+                    val targetUrl = spec.href?.takeIf(::isDirectImageLinkUrl) ?: spec.url
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        role = Role.Image,
+                    ) {
+                        onImageClick(targetUrl, spec.alt)
+                    }
+                }
+                !spec.href.isNullOrBlank() -> {
+                    Modifier.clickable(role = Role.Button) { onLinkClick(spec.href) }
+                }
+                else -> Modifier
+            }
+            DisableSelection {
+                Image(
+                    painter = imgData.painter,
+                    contentDescription = spec.alt.takeIf { it.isNotBlank() },
+                    contentScale = ContentScale.FillWidth,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(4.dp))
+                        .then(clickMod),
+                )
+            }
         }
         if (captionRaw.isNotEmpty()) {
             val annotated = remember(captionRaw, textColor, subTextColor, linkStyles) {

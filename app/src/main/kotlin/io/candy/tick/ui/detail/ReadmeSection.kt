@@ -64,8 +64,10 @@ import androidx.compose.ui.graphics.lerp
 import io.candy.tick.ui.common.CandyMarkdown
 import io.candy.tick.ui.common.CompactTextAction
 import io.candy.tick.ui.common.ErrorBannerActionPill
+import io.candy.tick.ui.common.MarkdownGalleryImage
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.StatusPage
+import io.candy.tick.ui.common.extractMarkdownGalleryImages
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.rememberSkeletonPulseState
 import io.candy.tick.ui.common.skeletonBaseColor
@@ -113,6 +115,7 @@ private val readmeChunksCache = LruCache<ReadmeChunksCacheKey, List<ParsedReadme
 
 internal data class ReadmeRenderState(
     val chunks: List<ParsedReadmeChunk>?,
+    val galleryImages: List<MarkdownGalleryImage>,
     val tailReady: Boolean,
     val translateProgress: Pair<Int, Int>?,
     val docScope: String,
@@ -236,6 +239,20 @@ internal fun rememberReadmeRenderState(
     }
 
     val visibleChunks = if (allowRender) chunks else null
+    val galleryImages = remember(visibleChunks) {
+        if (visibleChunks.isNullOrEmpty()) {
+            emptyList()
+        } else {
+            val seen = LinkedHashSet<String>()
+            val collected = ArrayList<MarkdownGalleryImage>()
+            for (chunk in visibleChunks) {
+                for (img in extractMarkdownGalleryImages(chunk.markdown)) {
+                    if (seen.add(img.url)) collected += img
+                }
+            }
+            collected
+        }
+    }
     // 两帧分批挂载：仅首次进入该文档时第 1 帧先挂 Hero 块、下一帧放行后续块；
     // 不以 allowRender 为 key，避免切页再切回已加载 README 时 tailReady 归零导致单帧高度骤缩跳顶
     var tailReady by remember(docScope) { mutableStateOf(false) }
@@ -248,6 +265,7 @@ internal fun rememberReadmeRenderState(
 
     return ReadmeRenderState(
         chunks = visibleChunks,
+        galleryImages = galleryImages,
         tailReady = tailReady,
         translateProgress = translateProgress,
         docScope = docScope,
@@ -428,6 +446,7 @@ internal fun LazyListScope.readmeSection(
                             ReadmeChunkBody(
                                 chunk = chunks[0],
                                 cacheScope = "${renderState.docScope}#0",
+                                galleryImages = renderState.galleryImages,
                                 onLinkClick = { url ->
                                     currentLinkClick(
                                         ReadmeLinkResolver.resolve(
@@ -475,6 +494,7 @@ internal fun LazyListScope.readmeSection(
                             ReadmeChunkBody(
                                 chunk = chunk,
                                 cacheScope = "${renderState.docScope}#${idx + 1}",
+                                galleryImages = renderState.galleryImages,
                                 onLinkClick = { url ->
                                     currentLinkClick(
                                         ReadmeLinkResolver.resolve(
@@ -506,6 +526,7 @@ internal fun LazyListScope.readmeSection(
 private fun ReadmeChunkBody(
     chunk: ParsedReadmeChunk,
     cacheScope: String,
+    galleryImages: List<MarkdownGalleryImage>,
     onLinkClick: (String) -> Unit,
 ) {
     val summary = chunk.summaryTitle
@@ -517,7 +538,8 @@ private fun ReadmeChunkBody(
             alreadyNormalized = true,
             preParsedState = chunk.state,
             centered = chunk.centered,
-            enableSelection = false,
+            enableSelection = true,
+            galleryImages = galleryImages,
             onLinkClick = onLinkClick,
         )
         return
@@ -569,7 +591,8 @@ private fun ReadmeChunkBody(
                     alreadyNormalized = true,
                     preParsedState = chunk.state,
                     centered = false,
-                    enableSelection = false,
+                    enableSelection = true,
+                    galleryImages = galleryImages,
                     onLinkClick = onLinkClick,
                 )
             }

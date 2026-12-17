@@ -1197,4 +1197,24 @@
     <string name="settings_about_section_project">Project</string>
     <string name="settings_github_repo_summary">github.com/JeffioZ/CandyTick</string>
     <string name="settings_open_source_license">License</string>
+    <string name="markdown_copy_code">Copy code</string>
+    <string name="markdown_code_copied">Copied</string>
+    <string name="copy_label_code">code</string>
+    <string name="copy_label_image_link">image link</string>
+    <string name="image_viewer_close">Close viewer</string>
+    <string name="image_viewer_save">Save to gallery</string>
+    <string name="image_viewer_share">Share image</string>
+    <string name="image_viewer_copy_link">Copy image link</string>
+    <string name="image_viewer_open_browser">Open in browser</string>
+    <string name="image_viewer_toggle_bg_light">Switch to light background</string>
+    <string name="image_viewer_toggle_bg_dark">Switch to dark background</string>
+    <string name="image_viewer_saved">Saved to gallery</string>
+    <string name="image_viewer_save_failed">Couldn’t save image</string>
+    <string name="image_viewer_share_failed">Couldn’t share image</string>
+    <string name="image_viewer_load_failed">Couldn’t load image</string>
+    <string name="image_viewer_action_save">Save</string>
+    <string name="image_viewer_action_share">Share</string>
+    <string name="image_viewer_action_copy">Copy</string>
+    <string name="image_viewer_action_open">Open</string>
+    <string name="image_viewer_reset_zoom">Reset zoom</string>
 </resources>
