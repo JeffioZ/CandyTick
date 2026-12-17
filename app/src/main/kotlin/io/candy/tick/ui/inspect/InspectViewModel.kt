@@ -89,6 +89,9 @@ internal class InspectViewModel(
     private val _snapshotState = MutableStateFlow(SnapshotUiState())
     val snapshotState: StateFlow<SnapshotUiState> = _snapshotState.asStateFlow()
 
+    private val _snapshotPatching = MutableStateFlow(false)
+    val snapshotPatching: StateFlow<Boolean> = _snapshotPatching.asStateFlow()
+
     private val _snapshotSearchQuery = MutableStateFlow("")
     val snapshotSearchQuery: StateFlow<String> = _snapshotSearchQuery.asStateFlow()
 
@@ -312,70 +315,79 @@ internal class InspectViewModel(
                 val currentSnap = cachedCurrentSnapshot ?: return@withLock
                 if (curState.snapshots.isEmpty() || curState.capturing) return@withLock
 
-                val baselineMap = if (cachedBaselineTimestamp == activeTs && cachedBaselineByPackage != null) {
-                    cachedBaselineByPackage!!
-                } else {
-                    container.snapshotDatabase.loadSnapshotItems(activeTs)
-                        .associateBy { it.packageName }
-                        .also {
-                            cachedBaselineTimestamp = activeTs
-                            cachedBaselineByPackage = it
-                        }
+                val indicatorJob = launch {
+                    delay(PATCH_INDICATOR_DELAY_MS)
+                    _snapshotPatching.value = true
                 }
-
-                val currentMap = currentSnap.associateByTo(linkedMapOf()) { it.packageName }
-                val actuallyChanged = linkedSetOf<String>()
-
-                for ((pkg, kind) in changes) {
-                    val prev = currentMap[pkg]
-                    val baseline = baselineMap[pkg]
-                    val fresh = capturePackageWithRetry(
-                        packageName = pkg,
-                        kind = kind,
-                        baseline = baseline,
-                        previousCurrent = prev,
-                        allowTransientRetry = allowTransientRetry,
-                    )
-                    val changed = when {
-                        prev == null && fresh == null -> false
-                        prev != null && fresh != null &&
-                            prev.versionCode == fresh.versionCode &&
-                            prev.lastUpdateTime == fresh.lastUpdateTime -> false
-                        else -> true
+                try {
+                    val baselineMap = if (cachedBaselineTimestamp == activeTs && cachedBaselineByPackage != null) {
+                        cachedBaselineByPackage!!
+                    } else {
+                        container.snapshotDatabase.loadSnapshotItems(activeTs)
+                            .associateBy { it.packageName }
+                            .also {
+                                cachedBaselineTimestamp = activeTs
+                                cachedBaselineByPackage = it
+                            }
                     }
-                    if (changed) {
-                        if (fresh == null) {
-                            currentMap.remove(pkg)
-                        } else {
-                            currentMap[pkg] = fresh
+
+                    val currentMap = currentSnap.associateByTo(linkedMapOf()) { it.packageName }
+                    val actuallyChanged = linkedSetOf<String>()
+
+                    for ((pkg, kind) in changes) {
+                        val prev = currentMap[pkg]
+                        val baseline = baselineMap[pkg]
+                        val fresh = capturePackageWithRetry(
+                            packageName = pkg,
+                            kind = kind,
+                            baseline = baseline,
+                            previousCurrent = prev,
+                            allowTransientRetry = allowTransientRetry,
+                        )
+                        val changed = when {
+                            prev == null && fresh == null -> false
+                            prev != null && fresh != null &&
+                                prev.versionCode == fresh.versionCode &&
+                                prev.lastUpdateTime == fresh.lastUpdateTime -> false
+                            else -> true
                         }
-                        actuallyChanged += pkg
+                        if (changed) {
+                            if (fresh == null) {
+                                currentMap.remove(pkg)
+                            } else {
+                                currentMap[pkg] = fresh
+                            }
+                            actuallyChanged += pkg
+                        }
                     }
-                }
 
-                if (actuallyChanged.isEmpty()) return@withLock
+                    if (actuallyChanged.isEmpty()) return@withLock
 
-                cachedCurrentSnapshot = currentMap.values.toList()
-                val subBaseline = actuallyChanged.mapNotNull { baselineMap[it] }
-                val subCurrent = actuallyChanged.mapNotNull { currentMap[it] }
-                val useIec = container.inspectPrefsStore.current.snapshotUseIecUnit
-                val contentChangedLabel = container.appContext.getString(io.candy.tick.R.string.inspect_snap_content_changed)
-                val updatedDiffs = withContext(Dispatchers.Default) {
-                    SnapshotDiffer.computeDiffs(
-                        baseline = subBaseline,
-                        current = subCurrent,
-                        ruleLookup = { name, type -> container.rulesDatabase.match(name, type) },
-                        useIec = useIec,
-                        contentChangedLabel = contentChangedLabel,
+                    cachedCurrentSnapshot = currentMap.values.toList()
+                    val subBaseline = actuallyChanged.mapNotNull { baselineMap[it] }
+                    val subCurrent = actuallyChanged.mapNotNull { currentMap[it] }
+                    val useIec = container.inspectPrefsStore.current.snapshotUseIecUnit
+                    val contentChangedLabel = container.appContext.getString(io.candy.tick.R.string.inspect_snap_content_changed)
+                    val updatedDiffs = withContext(Dispatchers.Default) {
+                        SnapshotDiffer.computeDiffs(
+                            baseline = subBaseline,
+                            current = subCurrent,
+                            ruleLookup = { name, type -> container.rulesDatabase.match(name, type) },
+                            useIec = useIec,
+                            contentChangedLabel = contentChangedLabel,
+                        )
+                    }
+                    val mergedDiffs = (curState.diffs.filterNot { it.packageName in actuallyChanged } + updatedDiffs)
+                        .sortedWith(compareByDescending<SnapshotDiffItem> { it.updateTime }.thenBy { it.packageName })
+
+                    _snapshotState.value = curState.copy(
+                        currentAppCount = currentMap.size,
+                        diffs = mergedDiffs,
                     )
+                } finally {
+                    indicatorJob.cancel()
+                    _snapshotPatching.value = false
                 }
-                val mergedDiffs = (curState.diffs.filterNot { it.packageName in actuallyChanged } + updatedDiffs)
-                    .sortedWith(compareByDescending<SnapshotDiffItem> { it.updateTime }.thenBy { it.packageName })
-
-                _snapshotState.value = curState.copy(
-                    currentAppCount = currentMap.size,
-                    diffs = mergedDiffs,
-                )
             }
         }
     }
@@ -655,6 +667,7 @@ internal class InspectViewModel(
 
     companion object {
         private const val PACKAGE_RETRY_DELAY_MS = 120L
+        private const val PATCH_INDICATOR_DELAY_MS = 180L
         private const val LARGE_REMOVAL_THRESHOLD = 30
 
         fun factory(container: AppContainer): ViewModelProvider.Factory = object : ViewModelProvider.Factory {

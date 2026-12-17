@@ -155,6 +155,7 @@ internal fun InspectScreen(
     val appsQuery by vm.appsSearchQuery.collectAsStateWithLifecycle()
 
     val snapState by vm.snapshotState.collectAsStateWithLifecycle()
+    val snapPatching by vm.snapshotPatching.collectAsStateWithLifecycle()
     val diffs by vm.filteredDiffs.collectAsStateWithLifecycle()
     val snapQuery by vm.snapshotSearchQuery.collectAsStateWithLifecycle()
 
@@ -262,7 +263,7 @@ internal fun InspectScreen(
 
     val isSubTabRefreshing = when (activeSubTab) {
         InspectSubTab.APPS -> appsLoading && apps.isNotEmpty()
-        InspectSubTab.SNAPSHOT -> snapState.loading && !snapState.capturing && snapState.hasLoadedOnce && snapState.snapshots.isNotEmpty()
+        InspectSubTab.SNAPSHOT -> (snapState.loading || snapPatching) && !snapState.capturing && snapState.hasLoadedOnce && snapState.snapshots.isNotEmpty()
     }
     val showTopBarLoading = io.candy.tick.ui.common.rememberMinDwellBusy(busy = isSubTabRefreshing)
 
@@ -1211,7 +1212,12 @@ private fun SnapshotTabContent(
                                 compact = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .fillParentMaxHeight(0.58f),
+                                    .fillParentMaxHeight(0.58f)
+                                    .animateItem(
+                                        fadeInSpec = if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else null,
+                                        placementSpec = null,
+                                        fadeOutSpec = if (motionEnabled) tween(Motion.PRESS) else null,
+                                    ),
                             )
                         }
                     } else if (diffs.isEmpty()) {
@@ -1223,7 +1229,12 @@ private fun SnapshotTabContent(
                                 compact = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .fillParentMaxHeight(0.58f),
+                                    .fillParentMaxHeight(0.58f)
+                                    .animateItem(
+                                        fadeInSpec = if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else null,
+                                        placementSpec = null,
+                                        fadeOutSpec = if (motionEnabled) tween(Motion.PRESS) else null,
+                                    ),
                             )
                         }
                     } else {
