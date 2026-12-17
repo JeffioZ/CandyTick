@@ -501,10 +501,56 @@ class StoreDownloadHost(
         return job.start()
     }
 
-    fun updateAll(targets: List<Pair<LocalInstalledApp, StoreReleaseInfo>>, meteredConfirmed: Boolean = false): Int =
-        targets.count { (app, release) ->
-            startUpdate(app, release, meteredConfirmed, recommendedOnly = true)
+    @Synchronized
+    fun updateAll(targets: List<Pair<LocalInstalledApp, StoreReleaseInfo>>, meteredConfirmed: Boolean = false): Int {
+        if (targets.isEmpty()) return 0
+        val batchStates = LinkedHashMap<String, StoreTaskState>(targets.size)
+        val jobsToStart = ArrayList<Job>(targets.size)
+        var started = 0
+        for ((app, release) in targets) {
+            val pkg = app.packageName
+            if (!safeName(pkg) || pkg in busyPackages() || pkg in batchStates) continue
+            val target = installTarget(pkg, release.versionCode, recommendedOnly = true)
+            if (!currentTarget(pkg, release.storeId, release.versionCode, release.checksum, target, app)) continue
+            val retained = stateStore.state.value.storeState.downloaded[pkg]
+            if (retained?.store?.let { it.sourceId == release.storeId && it.versionCode == release.versionCode && release.matchesArtifactChecksum(it.checksum) } == true &&
+                filesIntact(filesFor(pkg, retained), requireNotNull(retained.store))) {
+                val details = requireNotNull(retained.store)
+                if (details.sessionId != null) {
+                    if (enqueue(pkg, retained)) started++
+                    continue
+                }
+                if (canAutoInstall(details) && enqueue(pkg, retained, target)) {
+                    started++
+                } else {
+                    batchStates[pkg] = ready(retained)
+                }
+                continue
+            }
+            if (StoreCatalog.checksFor(stateStore.state.value.storeState, app)[release.storeId]?.confirms(release) != true) continue
+            val source = sources[release.storeId] ?: continue
+            val gen = genSeq.incrementAndGet()
+            jobGens[pkg] = gen
+            batchStates[pkg] = StoreTaskState.Downloading(release.storeId, release.versionName, 0L, release.sizeBytes, null, resolving = true)
+            val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                downloadSemaphore.withPermit { runSingle(app, release, source, gen, meteredConfirmed, target) }
+            }
+            jobs[pkg] = job
+            job.invokeOnCompletion {
+                jobs.remove(pkg, job)
+                jobGens.remove(pkg, gen)
+            }
+            jobsToStart += job
         }
+        // 单次原子提交全部状态，保证多张卡片在同一帧齐步展开，消除逐个发射导致的起跑参差
+        if (batchStates.isNotEmpty()) {
+            _states.update { it + batchStates }
+        }
+        for (job in jobsToStart) {
+            if (job.start()) started++
+        }
+        return started
+    }
 
     @Synchronized
     fun installReady(packageName: String, expected: StoreTaskState.ReadyToInstall, requestPermission: Boolean = true): Boolean {
@@ -548,6 +594,22 @@ class StoreDownloadHost(
         job.cancel()
         _states.update { it - packageName }
         return true
+    }
+
+    @Synchronized
+    fun cancelAll(packages: List<String>): Int {
+        if (packages.isEmpty()) return 0
+        val cancelled = ArrayList<String>(packages.size)
+        for (pkg in packages) {
+            val job = jobs.remove(pkg) ?: continue
+            jobGens.remove(pkg)
+            job.cancel()
+            cancelled += pkg
+        }
+        if (cancelled.isNotEmpty()) {
+            _states.update { it - cancelled.toSet() }
+        }
+        return cancelled.size
     }
 
     fun clearFailure(packageName: String) {

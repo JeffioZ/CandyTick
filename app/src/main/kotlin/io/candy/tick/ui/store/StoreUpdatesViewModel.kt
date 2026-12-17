@@ -453,7 +453,7 @@ class StoreUpdatesViewModel(
     }
 
     fun cancelAllDownloads(packages: List<String>): Int =
-        packages.count { downloadHost.cancel(it) }
+        downloadHost.cancelAll(packages)
 
     fun excludePackage(packageName: String) {
         updatePreference(packageName) { it.copy(excludedPackages = it.excludedPackages + packageName) }

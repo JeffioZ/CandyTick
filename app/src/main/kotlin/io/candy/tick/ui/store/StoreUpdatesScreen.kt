@@ -761,6 +761,22 @@ fun StoreUpdatesScreen(
                             val skeletonPulse = if (initialScanPending && showInitialSkeleton) {
                                 rememberSkeletonPulseState(motionEnabled)
                             } else null
+                            // 仅在列表成员增删或顺序重排时启用 placementSpec 弹簧补位；
+                            // 成员与顺序未变（如单卡/全部更新、全部取消导致卡片内部高度展收）时关闭 placementSpec，
+                            // 让下方卡片紧贴上方卡片的 220ms/180ms 动画，消除 400ms 二次滞后导致的快慢不一
+                            val pageItemKeys = remember(pageItems) { pageItems.map { it.local.packageName } }
+                            var prevPageItemKeys by remember(pageTab) { mutableStateOf(pageItemKeys) }
+                            var allowPlacementAnim by remember(pageTab) { mutableStateOf(false) }
+                            if (pageItemKeys != prevPageItemKeys) {
+                                prevPageItemKeys = pageItemKeys
+                                allowPlacementAnim = true
+                            }
+                            LaunchedEffect(pageTab, pageItemKeys) {
+                                if (allowPlacementAnim) {
+                                    kotlinx.coroutines.delay(480L)
+                                    allowPlacementAnim = false
+                                }
+                            }
                             io.candy.tick.ui.common.DismissKeyboardOnDrag(
                                 interactionSource = pageListState.interactionSource,
                                 enabled = showSearch,
@@ -1085,7 +1101,7 @@ fun StoreUpdatesScreen(
                                                 Modifier.animateItem(
                                                     fadeInSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
                                                     fadeOutSpec = if (isBatchReplace) null else tween(Motion.PRESS),
-                                                    placementSpec = if (isBatchReplace) null else Motion.reorderSpringSpec(),
+                                                    placementSpec = if (isBatchReplace || !allowPlacementAnim) null else Motion.reorderSpringSpec(),
                                                 )
                                             } else {
                                                 // 列表项增删遵循 DESIGN.md §5.2/§5.3.4：150ms 柔和退场 + 全站统一无回弹临界阻尼弹簧补位；
@@ -1093,7 +1109,7 @@ fun StoreUpdatesScreen(
                                                 Modifier.animateItem(
                                                     fadeInSpec = tween(Motion.PHASE, delayMillis = Motion.MICRO, easing = Motion.Decelerate),
                                                     fadeOutSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
-                                                    placementSpec = Motion.reorderSpringSpec(),
+                                                    placementSpec = if (allowPlacementAnim) Motion.reorderSpringSpec() else null,
                                                 )
                                             },
                                         )
