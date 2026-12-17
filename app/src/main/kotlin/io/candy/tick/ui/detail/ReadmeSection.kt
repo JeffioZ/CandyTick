@@ -664,9 +664,11 @@ private fun ReadmeCardBanners(
                         )
                     }
                 }
+                val fgAlpha = (smoothProgress.value / 0.005f).coerceIn(0f, 1f)
                 LinearProgressIndicator(
                     progress = { smoothProgress.value },
                     colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                        foregroundColor = scheme.primary.copy(alpha = fgAlpha),
                         backgroundColor = scheme.outline,
                     ),
                     modifier = Modifier

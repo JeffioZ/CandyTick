@@ -373,6 +373,8 @@ private fun DiscoverCategoryPage(
 
                             AnimatedContent(
                                 targetState = Triple(showRandomSkeleton, shuffleGeneration, pageState.randomPicks),
+                                contentKey = { Triple(it.first, it.second, it.third.isEmpty()) },
+                                contentAlignment = Alignment.CenterStart,
                                 transitionSpec = {
                                     val spec = when {
                                         !motion -> EnterTransition.None togetherWith ExitTransition.None

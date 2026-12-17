@@ -305,8 +305,16 @@ private fun StoreCardRightPill(
         LocalIndication.current
     }
     val isInteractive = onClick != null
-    val horizontalPad = if (isInteractive) 14.dp else 12.dp
-    val verticalPad = if (isInteractive) 7.dp else 6.dp
+    val horizontalPad by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (isInteractive) 14.dp else 12.dp,
+        animationSpec = if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap(),
+        label = "storeCardPillHPad",
+    )
+    val verticalPad by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (isInteractive) 7.dp else 6.dp,
+        animationSpec = if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap(),
+        label = "storeCardPillVPad",
+    )
     Box(
         modifier = Modifier
             .widthIn(min = 48.dp)
@@ -351,7 +359,10 @@ private fun StoreCardRightPill(
                             lineHeightStyle = OpticalCenterLineHeightStyle,
                         )
                     } else {
-                        LabelStrongStyle
+                        LabelStrongStyle.copy(
+                            lineHeight = MiuixTheme.textStyles.body2.lineHeight,
+                            lineHeightStyle = OpticalCenterLineHeightStyle,
+                        )
                     },
                     color = fg,
                     maxLines = 1,

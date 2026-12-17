@@ -181,7 +181,15 @@ internal fun LinkedVersionSummary(remoteTag: String, local: String?, comparison:
         VersionRow(releaseLabel, remoteTag, labelWidth)
         AnimatedContent(
             targetState = local to comparison,
-            transitionSpec = { statusTextTransition(motion) },
+            contentAlignment = Alignment.CenterStart,
+            transitionSpec = {
+                statusTextTransition(
+                    motion = motion,
+                    sizeTransform = androidx.compose.animation.SizeTransform(clip = false) { _, _ ->
+                        if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
+                    },
+                )
+            },
             label = "linkedVersion",
         ) { (version, order) ->
             if (version != null) {

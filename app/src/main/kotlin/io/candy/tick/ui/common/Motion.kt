@@ -16,7 +16,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.Alignment
@@ -90,13 +89,9 @@ internal fun <S> AnimatedContentTransitionScope<S>.downloadActionTransition(
             SizeTransform(clip = clip) { _, _ -> snap() },
         )
     }
-    val exitDuration = 110
-    val enterDelay = 100
-    val enterDuration = Motion.PANEL
-    val sizeDuration = maxOf(duration, Motion.NAV)
-    val enter = fadeIn(tween(enterDuration, delayMillis = enterDelay, easing = Motion.Decelerate)) +
-        scaleIn(tween(enterDuration, delayMillis = enterDelay, easing = Motion.Decelerate), initialScale = 0.97f)
-    val exit = fadeOut(tween(exitDuration))
+    val enter = fadeIn(tween(Motion.PHASE, easing = Motion.Decelerate))
+    val exit = fadeOut(tween(Motion.PRESS, easing = Motion.Decelerate))
+    val sizeDuration = maxOf(duration, Motion.PANEL)
     return (enter togetherWith exit).using(
         SizeTransform(clip = clip) { _, _ -> tween(sizeDuration, easing = Motion.Decelerate) },
     )
@@ -125,9 +120,9 @@ internal fun <S> AnimatedContentTransitionScope<S>.revealActionTransition(
 }
 
 /**
- * 同位状态文案错峰切换（Fade-through）：
- * 旧文案先以 PRESS(80ms) 快退，新文案错峰 PRESS/2(40ms) 后以 MICRO(150ms, Decelerate) 淡入，
- * 避免新旧汉字在同位重叠产生重影，且默认不触发容器尺寸抖动；关闭系统动画时立即硬切。
+ * 同位状态文案无空窗交叉淡化：
+ * 旧文案以 PRESS(80ms) 快退，新文案 0ms 同步以 PHASE(180ms, Decelerate) 淡入，
+ * 消除空窗闪暗帧并避免长时间重影；关闭系统动画时立即硬切。
  */
 internal fun <S> AnimatedContentTransitionScope<S>.statusTextTransition(
     motion: Boolean,
@@ -139,8 +134,8 @@ internal fun <S> AnimatedContentTransitionScope<S>.statusTextTransition(
         )
     }
     return (
-        fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2, easing = Motion.Decelerate)) togetherWith
-            fadeOut(tween(Motion.PRESS))
+        fadeIn(tween(Motion.PHASE, easing = Motion.Decelerate)) togetherWith
+            fadeOut(tween(Motion.PRESS, easing = Motion.Decelerate))
         ).using(sizeTransform)
 }
 

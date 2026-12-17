@@ -436,8 +436,11 @@ internal fun AppDetailScreen(
                             }
                             DetailTab.SIGNATURES -> data.signatures.size
                         }
+                        val showDexLoading = io.candy.tick.ui.common.rememberMinDwellBusy(
+                            busy = currentTab == DetailTab.DEX && (dexLoading || dexLibs == null),
+                        )
                         val showSubToolbar = currentTab != DetailTab.SIGNATURES &&
-                            !(currentTab == DetailTab.DEX && (dexLoading || dexLibs == null)) &&
+                            !(currentTab == DetailTab.DEX && (showDexLoading || dexLibs == null)) &&
                             (currentTabCount > 0 || (currentTab == DetailTab.NATIVE && nativeDirs.size > 1))
                         val isNativeTab = currentTab == DetailTab.NATIVE
                         val currentSortAscending = if (isNativeTab) nativeSortAscending else nameSortAscending
@@ -661,29 +664,40 @@ internal fun AppDetailScreen(
                                 }
                                 DetailTab.DEX -> {
                                     val loadedDex = dexLibs
-                                    val showDexLoading = io.candy.tick.ui.common.rememberMinDwellBusy(
-                                        busy = dexLoading || loadedDex == null,
-                                    )
-                                    if (showDexLoading || loadedDex == null) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .navigationBarsPadding()
-                                                .padding(bottom = 32.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            LoadingDots()
-                                        }
-                                    } else {
-                                        SortTransitionListHost(
-                                            sortKey = nameSortAscending,
-                                            itemCount = loadedDex.size,
-                                            motionEnabled = motionEnabled,
-                                            defaultListState = tabListState,
-                                            onActiveListStateChanged = { tabListStates[page] = it },
-                                        ) { activeAsc, activeState ->
-                                            DexGroupedCardList(
-                                                items = loadedDex,
+                                    AnimatedContent(
+                                        targetState = (showDexLoading || loadedDex == null) to loadedDex,
+                                        contentKey = { it.first },
+                                        transitionSpec = {
+                                            if (motionEnabled) {
+                                                fadeIn(tween(Motion.PHASE, easing = Motion.Decelerate)) togetherWith
+                                                    fadeOut(tween(Motion.PRESS, easing = Motion.Decelerate))
+                                            } else {
+                                                EnterTransition.None togetherWith ExitTransition.None
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxSize(),
+                                        label = "dexTabContent",
+                                    ) { (isLoading, dexItems) ->
+                                        if (isLoading || dexItems == null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .navigationBarsPadding()
+                                                    .padding(bottom = 32.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                LoadingDots()
+                                            }
+                                        } else {
+                                            SortTransitionListHost(
+                                                sortKey = nameSortAscending,
+                                                itemCount = dexItems.size,
+                                                motionEnabled = motionEnabled,
+                                                defaultListState = tabListState,
+                                                onActiveListStateChanged = { tabListStates[page] = it },
+                                            ) { activeAsc, activeState ->
+                                                DexGroupedCardList(
+                                                    items = dexItems,
                                                 query = q,
                                                 ascending = activeAsc,
                                                 tabLabel = tabTitle,
@@ -691,14 +705,15 @@ internal fun AppDetailScreen(
                                                 prefs = prefs,
                                                 listState = activeState,
                                                 navBarBottom = navBarBottom,
-                                                onItemClick = { item ->
-                                                    activeLibDetail = LibDetailTarget(
-                                                        name = item.name,
-                                                        ruleType = RuleType.DEX,
-                                                        rule = item.rule,
-                                                    )
-                                                },
-                                            )
+                                                    onItemClick = { item ->
+                                                        activeLibDetail = LibDetailTarget(
+                                                            name = item.name,
+                                                            ruleType = RuleType.DEX,
+                                                            rule = item.rule,
+                                                        )
+                                                    },
+                                                )
+                                            }
                                         }
                                     }
                                 }

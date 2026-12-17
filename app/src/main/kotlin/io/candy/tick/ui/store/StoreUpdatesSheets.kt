@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -314,48 +315,96 @@ private fun StoreScanProgressBar(
     progress: StoreCheckProgress?,
     motion: Boolean,
     modifier: Modifier = Modifier,
+    animateHeight: Boolean = false,
     label: String = "storeScanProgress",
 ) {
     val activeProgress = progress?.takeIf { checking && it.total > 0 }
     val currentProgressRatio = activeProgress?.let { (it.completed.toFloat() / it.total).coerceIn(0f, 1f) }
     var lastProgressRatio by remember { mutableFloatStateOf(0f) }
     var hadDeterminateInRun by remember { mutableStateOf(false) }
+    LaunchedEffect(checking) {
+        if (checking && activeProgress == null) {
+            hadDeterminateInRun = false
+            lastProgressRatio = 0f
+        }
+    }
     androidx.compose.runtime.SideEffect {
         if (currentProgressRatio != null) {
             lastProgressRatio = currentProgressRatio
             hadDeterminateInRun = true
-        } else if (checking && progress == null) {
-            hadDeterminateInRun = false
         }
     }
-    val displayProgressRatio = currentProgressRatio ?: lastProgressRatio
+    val showDeterminate = activeProgress != null || hadDeterminateInRun
+    val displayProgressRatio = if (showDeterminate) (currentProgressRatio ?: lastProgressRatio) else 0f
+    val ratio by animateFloatAsState(
+        targetValue = displayProgressRatio,
+        animationSpec = if (motion) tween(Motion.PROGRESS, easing = LinearEasing) else snap(),
+        label = label,
+    )
+    val showIndeterminate = !showDeterminate && motion
+    val indeterminateAlpha by animateFloatAsState(
+        targetValue = if (showIndeterminate) 1f else 0f,
+        animationSpec = if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap(),
+        label = "${label}IndeterminateAlpha",
+    )
+    val determinateAlpha by animateFloatAsState(
+        targetValue = if (showDeterminate || !motion) 1f else 0f,
+        animationSpec = if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap(),
+        label = "${label}DeterminateAlpha",
+    )
+    val trackOnlyBarColors = top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults.progressIndicatorColors(
+        foregroundColor = Color.Transparent,
+    )
+    val transparentTrackBarColors = top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults.progressIndicatorColors(
+        backgroundColor = Color.Transparent,
+    )
     androidx.compose.animation.AnimatedVisibility(
         visible = checking,
-        enter = if (motion) fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) else EnterTransition.None,
-        exit = if (motion) fadeOut(tween(Motion.PRESS)) else ExitTransition.None,
+        enter = if (motion) {
+            val fade = fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate))
+            if (animateHeight) androidx.compose.animation.expandVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fade else fade
+        } else EnterTransition.None,
+        exit = if (motion) {
+            val fade = fadeOut(tween(Motion.PRESS, easing = Motion.Decelerate))
+            if (animateHeight) androidx.compose.animation.shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) + fade else fade
+        } else ExitTransition.None,
         modifier = modifier,
         label = "${label}Visibility",
     ) {
-        if (activeProgress != null || hadDeterminateInRun) {
-            val ratio = animateFloatAsState(
-                targetValue = displayProgressRatio,
-                animationSpec = if (motion) tween(Motion.PROGRESS, easing = LinearEasing) else snap(),
-                label = label,
-            )
-            LinearProgressIndicator(
-                progress = { ratio.value },
-                modifier = Modifier.fillMaxWidth().height(2.dp),
-            )
-        } else if (!motion) {
+        Box(modifier = Modifier.fillMaxWidth()) {
             LinearProgressIndicator(
                 progress = { 0f },
-                modifier = Modifier.fillMaxWidth().height(2.dp),
+                colors = trackOnlyBarColors,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .clearAndSetSemantics {},
             )
-        } else {
-            LinearProgressIndicator(
-                progress = null,
-                modifier = Modifier.fillMaxWidth().height(2.dp),
-            )
+            if (determinateAlpha > 0.001f) {
+                LinearProgressIndicator(
+                    progress = { ratio },
+                    colors = transparentTrackBarColors,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .then(if (!showDeterminate && motion) Modifier.clearAndSetSemantics {} else Modifier)
+                        .graphicsLayer {
+                            val capVisibility = (ratio / 0.005f).coerceIn(0f, 1f)
+                            alpha = determinateAlpha * capVisibility
+                        },
+                )
+            }
+            if (indeterminateAlpha > 0.001f) {
+                LinearProgressIndicator(
+                    progress = null,
+                    colors = transparentTrackBarColors,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .then(if (!showIndeterminate) Modifier.clearAndSetSemantics {} else Modifier)
+                        .graphicsLayer { alpha = indeterminateAlpha },
+                )
+            }
         }
     }
 }
@@ -539,7 +588,15 @@ internal fun StoreCheckDetailsSheet(
                                 AnimatedContent(
                                     targetState = statusPhase to statusSubtitle,
                                     contentKey = { it.first },
-                                    transitionSpec = { statusTextTransition(motion) },
+                                    contentAlignment = Alignment.CenterStart,
+                                    transitionSpec = {
+                                        statusTextTransition(
+                                            motion = motion,
+                                            sizeTransform = androidx.compose.animation.SizeTransform(clip = false) { _, _ ->
+                                                if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap()
+                                            },
+                                        )
+                                    },
                                     label = "storeCheckStatusSubtitle",
                                 ) { (_, shownSubtitle) ->
                                     Text(
@@ -576,6 +633,7 @@ internal fun StoreCheckDetailsSheet(
                         checking = checking,
                         progress = liveProgress,
                         motion = motion,
+                        animateHeight = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 14.dp, end = 14.dp, bottom = 3.dp),

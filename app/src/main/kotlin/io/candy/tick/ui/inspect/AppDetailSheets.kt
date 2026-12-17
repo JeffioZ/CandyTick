@@ -558,13 +558,15 @@ internal fun FeatureDetailSheet(
     onOpenAppDetail: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
+    var displayedBadge by remember { mutableStateOf(badge) }
+    if (badge != null) displayedBadge = badge
     CandyDialog(
         show = badge != null,
-        title = badge?.title,
-        summary = badge?.summary,
+        title = displayedBadge?.title,
+        summary = displayedBadge?.summary,
         onDismissRequest = onDismiss,
     ) {
-        val item = badge ?: return@CandyDialog
+        val item = displayedBadge ?: return@CandyDialog
         val scheme = MiuixTheme.colorScheme
         val context = LocalContext.current
         val haptics = LocalHapticFeedback.current
@@ -1225,9 +1227,11 @@ internal fun PermissionDetailSheet(
     permission: PermissionItem?,
     onDismiss: () -> Unit,
 ) {
+    var displayedPermission by remember { mutableStateOf(permission) }
+    if (permission != null) displayedPermission = permission
     val context = LocalContext.current
-    val sysMeta = remember(permission?.name) {
-        val name = permission?.name ?: return@remember null to null
+    val sysMeta = remember(displayedPermission?.name) {
+        val name = displayedPermission?.name ?: return@remember null to null
         runCatching {
             val pm = context.packageManager
             val info = pm.getPermissionInfo(name, 0)
@@ -1241,7 +1245,7 @@ internal fun PermissionDetailSheet(
         title = stringResource(R.string.inspect_permission_detail_title),
         onDismissRequest = onDismiss,
     ) {
-        val item = permission ?: return@CandyDialog
+        val item = displayedPermission ?: return@CandyDialog
         SheetCard {
             LibDetailRow(stringResource(R.string.inspect_permission_name), item.name)
             val (sysLabel, sysDesc) = sysMeta

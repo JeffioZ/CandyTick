@@ -265,10 +265,21 @@ fun AddScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = CandySpacing.ScreenHorizontal)
-                            .padding(top = 0.dp, bottom = if (showDiscoverTabs) 8.dp else CandySpacing.Md)
+                            .padding(
+                                top = 0.dp,
+                                bottom = androidx.compose.animation.core.animateDpAsState(
+                                    targetValue = if (showDiscoverTabs) 8.dp else CandySpacing.Md,
+                                    animationSpec = if (animateScroll) tween(Motion.PANEL, easing = Motion.Decelerate) else androidx.compose.animation.core.snap(),
+                                    label = "addSearchBottomPad",
+                                ).value,
+                            )
                             .focusRequester(inputFocus),
                     )
-                    if (showDiscoverTabs) {
+                    io.candy.tick.ui.common.CandyExpandableVisibility(
+                        visible = showDiscoverTabs,
+                        motionEnabled = animateScroll,
+                        label = "discoverHeaderBar",
+                    ) {
                         DiscoverHeaderBar(
                             selected = discoverCategories[discoverTabJump.selectedPage],
                             backdrop = topBackdrop,

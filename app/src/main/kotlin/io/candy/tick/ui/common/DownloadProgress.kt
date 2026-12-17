@@ -30,8 +30,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.ui.theme.LabelStrongStyle
 import io.candy.tick.ui.theme.LocalDarkTheme
+import io.candy.tick.ui.theme.OpticalCenterLineHeightStyle
 import io.candy.tick.util.CountFormat
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
@@ -69,20 +72,14 @@ internal fun DownloadProgress(
     val resolvedTrackColor = trackColor ?: if (onSheet) {
         if (LocalDarkTheme.current) scheme.surfaceContainer else scheme.surfaceContainerHigh
     } else null
-    val barColors = if (resolvedTrackColor != null) {
-        ProgressIndicatorDefaults.progressIndicatorColors(backgroundColor = resolvedTrackColor)
-    } else {
-        ProgressIndicatorDefaults.progressIndicatorColors()
-    }
 
-    // 超过 600ms 才展示「正在获取下载地址…」，避免快接口反复切态；
-    // 一旦展示则至少停留 450ms（即使解析刚过 600ms 旋即完成），彻底消除一闪而过
-    var showResolvingHint by remember { mutableStateOf(false) }
-    var resolvingHintShownAt by remember { mutableLongStateOf(0L) }
+    // 进入解析态时首帧即展示「正在获取下载地址…」，并至少停留 450ms（覆盖卡片展开动效），
+    // 保证单向流转（获取地址 → 真实进度），消除先 0% 再 600ms 后反悔切回解析态的跳变与快接口闪灭
+    var showResolvingHint by remember { mutableStateOf(resolving) }
+    var resolvingHintShownAt by remember { mutableLongStateOf(if (resolving) SystemClock.uptimeMillis() else 0L) }
     LaunchedEffect(resolving, motion) {
         if (resolving) {
             if (!showResolvingHint) {
-                kotlinx.coroutines.delay(600L)
                 showResolvingHint = true
                 resolvingHintShownAt = SystemClock.uptimeMillis()
             }
@@ -98,14 +95,54 @@ internal fun DownloadProgress(
     val clampedProgress = progress?.coerceIn(0f, 1f)
     val resolvingHintActive = showResolvingHint && !verifying
     val determinate = !resolving && !verifying && clampedProgress != null
-    // 解析初期（< 600ms）若已知包总大小，上下同态以 0% + 0 B / totalBytes + 0f 定长空轨起手，
-    // 消除「正在下载…」文案一闪而过以及不定长蓝块硬切回空轨的跳变
-    val showDeterminateFrame = (determinate && !resolvingHintActive) ||
-        (resolving && !showResolvingHint && !verifying && totalBytes > 0L)
+    val showDeterminateFrame = determinate && !resolvingHintActive
+    // 保持最近一次真实定长进度：进入 verifying 淡出定长层时不倒缩回 0，解析中则保持 0f 待切入后平滑起跑
+    val barTarget = when {
+        showDeterminateFrame -> clampedProgress
+        verifying -> clampedProgress ?: 1f
+        else -> 0f
+    }
     val barState = animateFloatAsState(
-        targetValue = if (determinate) clampedProgress else 0f,
+        targetValue = barTarget,
         animationSpec = if (motion) tween(Motion.PROGRESS, easing = LinearEasing) else snap(),
         label = "downloadProgress",
+    )
+    val showIndeterminate = !showDeterminateFrame && motion
+    val indeterminateAlpha by animateFloatAsState(
+        targetValue = if (showIndeterminate) 1f else 0f,
+        animationSpec = if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap(),
+        label = "downloadIndeterminateAlpha",
+    )
+    val determinateAlpha by animateFloatAsState(
+        targetValue = if (showDeterminateFrame || !motion) 1f else 0f,
+        animationSpec = if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap(),
+        label = "downloadDeterminateAlpha",
+    )
+    val trackOnlyBarColors = if (resolvedTrackColor != null) {
+        ProgressIndicatorDefaults.progressIndicatorColors(
+            foregroundColor = Color.Transparent,
+            backgroundColor = resolvedTrackColor,
+        )
+    } else {
+        ProgressIndicatorDefaults.progressIndicatorColors(
+            foregroundColor = Color.Transparent,
+        )
+    }
+    val transparentTrackBarColors = ProgressIndicatorDefaults.progressIndicatorColors(
+        backgroundColor = Color.Transparent,
+    )
+
+    // 左侧主状态位（百分比 / 获取地址 / 准备中 / 校验中）统一使用 13sp Medium + onSurfaceContainer，
+    // 右侧体积保持 12sp 浅灰次级样式，切态时字号/字重/颜色/行高完全一致，消除视觉跳变
+    val headerLineHeight = LabelStrongStyle.lineHeight
+    val primaryStatusStyle = LabelStrongStyle.copy(
+        fontFeatureSettings = "tnum",
+        lineHeightStyle = OpticalCenterLineHeightStyle,
+    )
+    val metaStyle = MiuixTheme.textStyles.footnote2.copy(
+        lineHeight = headerLineHeight,
+        fontFeatureSettings = "tnum",
+        lineHeightStyle = OpticalCenterLineHeightStyle,
     )
 
     val phaseKey = when {
@@ -130,6 +167,7 @@ internal fun DownloadProgress(
         ) {
             AnimatedContent(
                 targetState = phaseKey,
+                contentAlignment = Alignment.CenterStart,
                 transitionSpec = { statusTextTransition(motion) },
                 modifier = Modifier.fillMaxWidth(),
                 label = "downloadProgressHeader",
@@ -153,7 +191,7 @@ internal fun DownloadProgress(
                         ) {
                             Text(
                                 text = percentText,
-                                style = LabelStrongStyle.copy(fontFeatureSettings = "tnum"),
+                                style = primaryStatusStyle,
                                 color = scheme.onSurfaceContainer,
                                 maxLines = 1,
                                 softWrap = false,
@@ -161,7 +199,7 @@ internal fun DownloadProgress(
                             if (bytesText != null) {
                                 Text(
                                     text = bytesText,
-                                    style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+                                    style = metaStyle,
                                     color = scheme.onBackgroundVariant,
                                     maxLines = 1,
                                     softWrap = false,
@@ -175,56 +213,72 @@ internal fun DownloadProgress(
 
                     "verifying" -> Text(
                         text = stringResource(R.string.download_verifying),
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = scheme.onBackgroundVariant,
+                        style = primaryStatusStyle,
+                        color = scheme.onSurfaceContainer,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
 
                     "resolving" -> Text(
                         text = stringResource(R.string.store_resolving_download),
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = scheme.onBackgroundVariant,
+                        style = primaryStatusStyle,
+                        color = scheme.onSurfaceContainer,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
 
                     "bytesOnly" -> Text(
                         text = stringResource(R.string.download_progress_bytes_only, CountFormat.formatBytes(bytesRead)),
-                        style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
-                        color = scheme.onBackgroundVariant,
+                        style = primaryStatusStyle,
+                        color = scheme.onSurfaceContainer,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
 
                     else -> Text(
                         text = stringResource(R.string.download_in_progress),
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = scheme.onBackgroundVariant,
+                        style = primaryStatusStyle,
+                        color = scheme.onSurfaceContainer,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
 
-            if (showDeterminateFrame) {
-                LinearProgressIndicator(
-                    progress = { barState.value },
-                    colors = barColors,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else if (!motion) {
+            // 固定实底空轨（前景透明，避免 Miuix 0f 左端圆头残留蓝点）+ 定长/不定长前景交叉淡化；
+            // 仅当前活跃前景层保留无障碍进度语义，避免底层空轨或淡出层干扰读屏
+            Box(modifier = Modifier.fillMaxWidth()) {
                 LinearProgressIndicator(
                     progress = { 0f },
-                    colors = barColors,
-                    modifier = Modifier.fillMaxWidth(),
+                    colors = trackOnlyBarColors,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clearAndSetSemantics {},
                 )
-            } else {
-                LinearProgressIndicator(
-                    progress = null,
-                    colors = barColors,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (determinateAlpha > 0.001f) {
+                    LinearProgressIndicator(
+                        progress = { barState.value },
+                        colors = transparentTrackBarColors,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (!showDeterminateFrame && motion) Modifier.clearAndSetSemantics {} else Modifier)
+                            .graphicsLayer {
+                                // Miuix 0f 端帽会绘制左端圆点：0% 时完全隐去前景，>0% 在 0.5% 内平滑浮现
+                                val capVisibility = (barState.value / 0.005f).coerceIn(0f, 1f)
+                                alpha = determinateAlpha * capVisibility
+                            },
+                    )
+                }
+                if (indeterminateAlpha > 0.001f) {
+                    LinearProgressIndicator(
+                        progress = null,
+                        colors = transparentTrackBarColors,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (!showIndeterminate) Modifier.clearAndSetSemantics {} else Modifier)
+                            .graphicsLayer { alpha = indeterminateAlpha },
+                    )
+                }
             }
         }
 

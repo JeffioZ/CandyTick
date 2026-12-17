@@ -65,18 +65,32 @@ private val DetailTab.placeholderHeight
         DetailTab.RELEASES -> 88.dp
     }
 
-/** A quick response skips the skeleton. Completing the request immediately disposes its timer. */
+/**
+ * 首屏骨架防闪烁门控：
+ * - 快请求在 [graceMillis] 内返回时直接跳过骨架；
+ * - 超过宽限真正露出骨架后，至少停留 [minDwellMillis] 再切正文，避免 1–3 帧闪灭。
+ */
 @Composable
 internal fun firstPagePlaceholderReady(
     pending: Boolean,
     graceMillis: Long = FIRST_PAGE_GRACE_MILLIS,
+    minDwellMillis: Long = 360L,
 ): Boolean {
-    if (!pending) return false
-    val ready by produceState(false, graceMillis) {
-        delay(graceMillis)
-        value = true
+    val motionEnabled = io.candy.tick.ui.common.rememberMotionEnabled()
+    val pastGrace by produceState(false, pending, graceMillis) {
+        if (!pending) {
+            value = false
+        } else {
+            delay(graceMillis)
+            value = true
+        }
     }
-    return ready
+    if (minDwellMillis <= 0L || !motionEnabled) return pastGrace
+    val dwelling = io.candy.tick.ui.common.rememberMinDwellBusy(
+        busy = pastGrace,
+        minDwellMs = minDwellMillis,
+    )
+    return pastGrace || dwelling
 }
 
 /**
@@ -90,14 +104,11 @@ internal fun rememberReadmePlaceholderVisible(
     motionEnabled: Boolean,
     graceMillis: Long = 260L,
     minDwellMillis: Long = 320L,
-): Boolean {
-    val pastGrace = firstPagePlaceholderReady(pending, graceMillis)
-    val dwelling = io.candy.tick.ui.common.rememberMinDwellBusy(
-        busy = pastGrace,
-        minDwellMs = if (motionEnabled) minDwellMillis else 0L,
-    )
-    return pastGrace || dwelling
-}
+): Boolean = firstPagePlaceholderReady(
+    pending = pending,
+    graceMillis = graceMillis,
+    minDwellMillis = if (motionEnabled) minDwellMillis else 0L,
+)
 
 /** Measure the free space after the tabs (or the notification lookup message). Using the actual
  * viewport accounts for wrapping headers and insets. Keep one card reachable below a tall header. */

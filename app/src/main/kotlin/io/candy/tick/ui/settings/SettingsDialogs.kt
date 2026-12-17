@@ -739,6 +739,14 @@ fun GlobalImportSheet(
         if (shownProgress != null) {
             val (done, total) = shownProgress
             val fraction = if (total > 0) (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+            val importMotion = io.candy.tick.ui.common.rememberMotionEnabled()
+            val animatedFraction by animateFloatAsState(
+                targetValue = fraction,
+                animationSpec = if (importMotion) {
+                    tween(Motion.PROGRESS, easing = androidx.compose.animation.core.LinearEasing)
+                } else androidx.compose.animation.core.snap(),
+                label = "importProgressBar",
+            )
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -748,8 +756,12 @@ fun GlobalImportSheet(
                     style = MiuixTheme.textStyles.body2.copy(fontFeatureSettings = "tnum"),
                     color = MiuixTheme.colorScheme.onSurfaceContainerVariant,
                 )
+                val importBarFgAlpha = (animatedFraction / 0.005f).coerceIn(0f, 1f)
                 top.yukonga.miuix.kmp.basic.LinearProgressIndicator(
-                    progress = fraction,
+                    progress = { animatedFraction.coerceIn(0f, 1f) },
+                    colors = top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults.progressIndicatorColors(
+                        foregroundColor = MiuixTheme.colorScheme.primary.copy(alpha = importBarFgAlpha),
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 SecondaryButton(
@@ -1106,6 +1118,7 @@ private fun TokenRateLimitCard(
                 .padding(start = 14.dp, end = 0.dp, top = 0.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
+        val spinning = io.candy.tick.ui.common.rememberMinDwellBusy(loading)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1147,7 +1160,6 @@ private fun TokenRateLimitCard(
                         )
                     }
                 }
-                val spinning = io.candy.tick.ui.common.rememberMinDwellBusy(loading)
                 // 48dp 触控热区保留，按压反馈只画 32dp 圆形淡底（原生 IconButton 的按压矩形铺满 48dp，视觉过大）
                 val refreshPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 val refreshPressed by refreshPress.collectIsPressedAsState()
@@ -1187,9 +1199,11 @@ private fun TokenRateLimitCard(
             }
         }
 
-        // 仅在「无数据 ↔ 有数据」之间做相变，点刷新时不重建进度条，消除闪烁；右侧 14dp 与左侧对称
+        // 仅在「无数据 ↔ 有数据」之间做相变，绑定 rateLimit 作为 targetState 避免退场帧闪空；右侧 14dp 与左侧对称
         AnimatedContent(
-            targetState = rateLimit != null,
+            targetState = rateLimit,
+            contentKey = { it != null },
+            contentAlignment = Alignment.CenterStart,
             modifier = Modifier.padding(end = 14.dp),
             transitionSpec = {
                 statusTextTransition(
@@ -1200,9 +1214,8 @@ private fun TokenRateLimitCard(
                 )
             },
             label = "tokenRateLimitBody",
-        ) { hasData ->
-            val info = rateLimit
-            if (hasData && info != null) {
+        ) { info ->
+            if (info != null) {
                 val targetFraction = if (info.limit > 0) {
                     (info.remaining.toFloat() / info.limit.toFloat()).coerceIn(0f, 1f)
                 } else 0f
@@ -1223,13 +1236,14 @@ private fun TokenRateLimitCard(
                     label = "rateLimitBarColor",
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // 原生 lambda 版 LinearProgressIndicator（绘制期读值零重组）+ 6dp 清晰高度
+                    // 原生 lambda 版 LinearProgressIndicator（绘制期读值零重组）+ 6dp 清晰高度；0 额度时隐去左端圆帽
+                    val quotaFgAlpha = (animatedFraction.value / 0.005f).coerceIn(0f, 1f)
                     top.yukonga.miuix.kmp.basic.LinearProgressIndicator(
                         progress = { animatedFraction.value.coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth(),
                         height = 6.dp,
                         colors = top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults.progressIndicatorColors(
-                            foregroundColor = barColor,
+                            foregroundColor = barColor.copy(alpha = quotaFgAlpha),
                             backgroundColor = scheme.onSurfaceContainer.copy(alpha = 0.16f),
                         ),
                     )
@@ -1247,7 +1261,7 @@ private fun TokenRateLimitCard(
             } else {
                 Text(
                     text = stringResource(
-                        if (loading) R.string.token_quota_loading else R.string.token_quota_unavailable,
+                        if (spinning) R.string.token_quota_loading else R.string.token_quota_unavailable,
                     ),
                     style = MiuixTheme.textStyles.footnote2,
                     color = scheme.onBackgroundVariant,

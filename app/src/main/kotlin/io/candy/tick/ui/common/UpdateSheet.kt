@@ -558,14 +558,24 @@ fun UpdateSheet(
 
                             phase is SelfUpdater.State.Downloaded -> {
                                 val checked = lastCheck?.takeIf { it.first == phase }?.second
-                                if (checked is SelfUpdater.State.Failed) {
-                                    InlineErrorRow(
-                                        message = stringResource(
-                                            if (checked.reason == SelfUpdater.Reason.RATE_LIMITED) R.string.err_rate_limited_plain
-                                            else R.string.settings_update_failed,
-                                        ),
-                                        onRetry = null,
-                                    )
+                                val currentFailed = checked as? SelfUpdater.State.Failed
+                                var lastFailed by remember(phase) { mutableStateOf(currentFailed) }
+                                if (currentFailed != null) lastFailed = currentFailed
+                                CandyExpandableVisibility(
+                                    visible = currentFailed != null,
+                                    motionEnabled = motionEnabled,
+                                    label = "updateSheetRecheckError",
+                                ) {
+                                    val failed = lastFailed
+                                    if (failed != null) {
+                                        InlineErrorRow(
+                                            message = stringResource(
+                                                if (failed.reason == SelfUpdater.Reason.RATE_LIMITED) R.string.err_rate_limited_plain
+                                                else R.string.settings_update_failed,
+                                            ),
+                                            onRetry = null,
+                                        )
+                                    }
                                 }
                                 PrimaryButton(
                                     text = stringResource(R.string.settings_install_update),
@@ -744,6 +754,7 @@ private fun UpdateVersionBanner(
     ) {
         AnimatedContent(
             targetState = data.tag,
+            contentAlignment = Alignment.CenterStart,
             transitionSpec = { statusTextTransition(motionEnabled) },
             modifier = Modifier.weight(1f),
             label = "updateBannerTag",
@@ -763,7 +774,14 @@ private fun UpdateVersionBanner(
         AnimatedContent(
             targetState = data.meta,
             contentAlignment = Alignment.CenterEnd,
-            transitionSpec = { statusTextTransition(motionEnabled) },
+            transitionSpec = {
+                statusTextTransition(
+                    motion = motionEnabled,
+                    sizeTransform = SizeTransform(clip = false) { _, _ ->
+                        if (motionEnabled) tween(Motion.PHASE, easing = Motion.Decelerate) else androidx.compose.animation.core.snap()
+                    },
+                )
+            },
             label = "updateBannerMeta",
         ) { meta ->
             if (meta.isNotEmpty()) {

@@ -634,9 +634,15 @@ private fun ExpandedDetails(
                 announce = false,
             )
             showInitialLoading -> androidx.compose.foundation.layout.Box(
-                modifier = Modifier.height(16.dp), // 与替换后的提交行等高，加载→内容不跳
                 contentAlignment = Alignment.CenterStart,
             ) {
+                // 与提交行同源 footnote1 隐形占位：任意系统字体缩放下严格等高，加载→内容零跳动
+                Text(
+                    text = " ",
+                    style = MiuixTheme.textStyles.footnote1,
+                    maxLines = 1,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
                 io.candy.tick.ui.common.LoadingDots(contentDescription = null)
             }
             else -> {

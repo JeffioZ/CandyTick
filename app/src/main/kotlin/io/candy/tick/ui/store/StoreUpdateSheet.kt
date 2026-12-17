@@ -720,10 +720,19 @@ internal fun StoreUpdateSheet(
             } == true
             val sizeForConsent = selected.exactSizeBytes?.takeIf { it > 0 && !changedDownloadSize }
             val needsMeteredConsent = ready == null && shouldPromptMetered(sizeForConsent ?: 0L)
-            if (ready?.is32BitWarning == true) {
+            val sheetMotion = rememberMotionEnabled()
+            io.candy.tick.ui.common.CandyExpandableVisibility(
+                visible = ready?.is32BitWarning == true,
+                motionEnabled = sheetMotion,
+                label = "storeSheet32BitWarning",
+            ) {
                 Text(text = stringResource(R.string.store_32bit_warning), style = MiuixTheme.textStyles.footnote1, color = semantic.warning)
             }
-            if (askMeteredConfirm && !needsReview) {
+            io.candy.tick.ui.common.CandyExpandableVisibility(
+                visible = askMeteredConfirm && !needsReview,
+                motionEnabled = sheetMotion,
+                label = "storeSheetMeteredConfirm",
+            ) {
                 val confirmText = if (sizeForConsent != null && sizeText.isNotBlank()) {
                     stringResource(R.string.store_metered_confirm, sizeText)
                 } else {
@@ -774,7 +783,6 @@ internal fun StoreUpdateSheet(
                 activeDownload != null || activeVerifying != null -> "progress"
                 else -> "button"
             }
-            val sheetMotion = rememberMotionEnabled()
             Column(modifier = Modifier.fillMaxWidth()) {
                 AnimatedContent(
                     targetState = Triple(sheetActionPhase, activeDownload, activeVerifying),

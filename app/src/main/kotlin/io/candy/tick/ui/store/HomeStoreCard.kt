@@ -159,6 +159,7 @@ internal fun HomeStoreCard(
                     AnimatedContent(
                         targetState = Triple(shownCheck, shownStatus, shownEmphasis),
                         contentKey = { (isChecking, text, _) -> isChecking to text },
+                        contentAlignment = Alignment.CenterStart,
                         transitionSpec = { statusTextTransition(motionEnabled) },
                         modifier = Modifier.fillMaxWidth(),
                         label = "homeStoreCardStatus",
