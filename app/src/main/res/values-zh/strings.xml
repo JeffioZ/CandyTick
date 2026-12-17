@@ -642,7 +642,7 @@
     <string name="store_sig_different_short">签名不一致，无法覆盖更新</string>
     <string name="store_sig_verify_after_download">下载后自动核对安装包</string>
     <string name="store_reverify_signature">重新验证</string>
-    <string name="store_reverify_signature_toast">可重新下载并校验</string>
+    <string name="store_reverify_signature_toast">可重新下载并验证</string>
     <string name="store_download_and_install">下载并安装</string>
     <string name="store_download_and_install_size">下载并安装 · %1$s</string>
     <string name="store_skip_version">忽略此版本</string>

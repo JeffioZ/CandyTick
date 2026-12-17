@@ -105,10 +105,10 @@ data class StoreUpdatesUiState(
     val includeSystemApps: Boolean = false,
     val installedSortMode: io.candy.tick.data.model.InstalledAppSortMode = io.candy.tick.data.model.InstalledAppSortMode.NAME,
     val installedSortAscending: Boolean = true,
+    val excludedCount: Int = 0,
 ) {
     val availableCount: Int get() = updatable.count { it.hasAvailableUpdate }
     val pendingCandidateCount: Int get() = updatable.count { it.hasPendingCandidate }
-    val excludedCount: Int get() = allInstalled.count { it.isExcluded }
     val scannedAppCount: Int get() = (allInstalled.size - excludedCount).coerceAtLeast(0)
 }
 
@@ -337,6 +337,7 @@ class StoreUpdatesViewModel(
             includeSystemApps = prefs.includeSystemApps,
             installedSortMode = prefs.installedSortMode,
             installedSortAscending = prefs.installedSortAscending,
+            excludedCount = rows.count { it.isExcluded },
         )
     }
 
@@ -409,7 +410,7 @@ class StoreUpdatesViewModel(
     }
 
     fun setSkippedVersion(packageName: String, versionCode: Long?, expected: Long? = null) {
-        if (versionCode != null) downloadHost.clearFailure(packageName)
+        if (versionCode != null && expected == null) downloadHost.clearFailure(packageName)
         updatePreference(packageName) { prefs ->
             val skipped = prefs.skippedVersions
             if (expected != null && skipped[packageName] != expected) prefs

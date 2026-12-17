@@ -1012,8 +1012,15 @@ fun StoreUpdatesScreen(
                                         val emptyMod = if (!motionEnabled) {
                                             jumpMod
                                         } else if (pageTab == StoreFilterTab.ALL_INSTALLED) {
+                                            val waitForRestoreExit = installedFilter == AllInstalledFilter.EXCLUDED &&
+                                                !suppressInstalledBatchAnim &&
+                                                query.isBlank()
                                             jumpMod.animateItem(
-                                                fadeInSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
+                                                fadeInSpec = tween(
+                                                    durationMillis = Motion.MICRO,
+                                                    delayMillis = if (waitForRestoreExit) Motion.PRESS else 0,
+                                                    easing = Motion.Decelerate,
+                                                ),
                                                 fadeOutSpec = null,
                                                 placementSpec = null,
                                             )
