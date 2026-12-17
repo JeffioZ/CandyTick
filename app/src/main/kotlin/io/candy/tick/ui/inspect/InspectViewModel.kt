@@ -592,7 +592,11 @@ internal class InspectViewModel(
         }
     }
 
-    fun captureAndSaveSnapshot(keepPrevious: Boolean, onDone: (Int) -> Unit = {}) {
+    fun captureAndSaveSnapshot(
+        keepPrevious: Boolean,
+        onDone: (Int) -> Unit = {},
+        onError: () -> Unit = {},
+    ) {
         if (_snapshotState.value.capturing) return
         viewModelScope.launch {
             snapshotMutex.withLock {
@@ -646,6 +650,11 @@ internal class InspectViewModel(
                         diffs = emptyList(),
                     )
                     onDone(captured.size)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    _snapshotState.value = _snapshotState.value.copy(capturing = false, captureProgress = null)
+                    onError()
                 } finally {
                     if (_snapshotState.value.capturing) {
                         _snapshotState.value = _snapshotState.value.copy(capturing = false, captureProgress = null)

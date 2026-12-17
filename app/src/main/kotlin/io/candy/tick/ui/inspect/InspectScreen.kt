@@ -64,7 +64,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -234,23 +238,24 @@ internal fun InspectScreen(
     val scheme = MiuixTheme.colorScheme
     val dark = LocalDarkTheme.current
 
+    val snapSaveFailedMsg = stringResource(R.string.inspect_snap_save_failed)
+    val runCaptureSnapshot: (Boolean) -> Unit = { keepPrevious ->
+        vm.captureAndSaveSnapshot(
+            keepPrevious = keepPrevious,
+            onDone = { count ->
+                Feedback.show(resources.getString(R.string.inspect_snap_saved_toast, count))
+            },
+            onError = {
+                Feedback.show(snapSaveFailedMsg, isError = true)
+            },
+        )
+    }
+
     val onSaveSnapshotClick: () -> Unit = {
         when {
-            snapState.snapshots.isEmpty() -> {
-                vm.captureAndSaveSnapshot(keepPrevious = true) { count ->
-                    Feedback.show(resources.getString(R.string.inspect_snap_saved_toast, count))
-                }
-            }
-            prefs.snapshotKeepMode == SnapshotKeepMode.KEEP -> {
-                vm.captureAndSaveSnapshot(keepPrevious = true) { count ->
-                    Feedback.show(resources.getString(R.string.inspect_snap_saved_toast, count))
-                }
-            }
-            prefs.snapshotKeepMode == SnapshotKeepMode.DISCARD -> {
-                vm.captureAndSaveSnapshot(keepPrevious = false) { count ->
-                    Feedback.show(resources.getString(R.string.inspect_snap_saved_toast, count))
-                }
-            }
+            snapState.snapshots.isEmpty() -> runCaptureSnapshot(true)
+            prefs.snapshotKeepMode == SnapshotKeepMode.KEEP -> runCaptureSnapshot(true)
+            prefs.snapshotKeepMode == SnapshotKeepMode.DISCARD -> runCaptureSnapshot(false)
             else -> showSnapSaveAskSheet = true
         }
     }
@@ -617,16 +622,8 @@ internal fun InspectScreen(
     )
     SaveSnapshotAskSheet(
         show = showSnapSaveAskSheet,
-        onKeepPrevious = {
-            vm.captureAndSaveSnapshot(keepPrevious = true) { count ->
-                Feedback.show(resources.getString(R.string.inspect_snap_saved_toast, count))
-            }
-        },
-        onDiscardPrevious = {
-            vm.captureAndSaveSnapshot(keepPrevious = false) { count ->
-                Feedback.show(resources.getString(R.string.inspect_snap_saved_toast, count))
-            }
-        },
+        onKeepPrevious = { runCaptureSnapshot(true) },
+        onDiscardPrevious = { runCaptureSnapshot(false) },
         onDismiss = { showSnapSaveAskSheet = false },
     )
 }
@@ -1005,52 +1002,49 @@ private fun SnapshotTabContent(
         busy = !state.hasLoadedOnce && state.loading && diffs.isEmpty(),
     )
 
-    when {
-        state.capturing && state.snapshots.isEmpty() -> {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = topPadding, bottom = bottomPadding),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                LoadingDots()
-                Spacer(Modifier.height(14.dp))
-                val progress = state.captureProgress
-                Text(
-                    text = if (progress != null && progress.second > 0) {
-                        stringResource(R.string.inspect_snap_capturing_progress, progress.first, progress.second)
-                    } else {
-                        stringResource(R.string.inspect_snap_capturing)
-                    },
-                    style = MiuixTheme.textStyles.body2.copy(fontFeatureSettings = "tnum"),
-                    color = scheme.onSurfaceContainerVariant,
+    if (state.snapshots.isEmpty()) {
+        val emptyPhase = when {
+            state.capturing -> 0
+            showInitialSnapLoading -> 1
+            else -> 2
+        }
+        androidx.compose.animation.AnimatedContent(
+            targetState = emptyPhase,
+            transitionSpec = {
+                if (motionEnabled) {
+                    fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith
+                        fadeOut(tween(Motion.PRESS, easing = Motion.Decelerate))
+                } else {
+                    EnterTransition.None togetherWith ExitTransition.None
+                }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = topPadding, bottom = bottomPadding),
+            label = "snapshotEmptyPhase",
+        ) { phase ->
+            when (phase) {
+                0 -> SnapshotCapturingView(
+                    progress = state.captureProgress,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                1 -> Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LoadingDots()
+                }
+                else -> StatusPage(
+                    icon = ImageVector.vectorResource(R.drawable.ic_save),
+                    title = stringResource(R.string.inspect_snap_empty_title),
+                    subtitle = stringResource(R.string.inspect_snap_empty_summary),
+                    actionLabel = stringResource(R.string.inspect_snap_take_initial),
+                    onAction = onTakeInitialSnapshot,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }
-        showInitialSnapLoading && state.snapshots.isEmpty() -> {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = topPadding, bottom = bottomPadding),
-                contentAlignment = Alignment.Center,
-            ) {
-                LoadingDots()
-            }
-        }
-        state.snapshots.isEmpty() -> {
-            StatusPage(
-                icon = ImageVector.vectorResource(R.drawable.ic_save),
-                title = stringResource(R.string.inspect_snap_empty_title),
-                subtitle = stringResource(R.string.inspect_snap_empty_summary),
-                actionLabel = stringResource(R.string.inspect_snap_take_initial),
-                onAction = onTakeInitialSnapshot,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = topPadding, bottom = bottomPadding),
-            )
-        }
-        else -> {
+    } else {
             val activeMeta = state.snapshots.firstOrNull { it.timestamp == state.activeTimestamp }
                 ?: state.snapshots.first()
             LazyColumn(
@@ -1167,75 +1161,59 @@ private fun SnapshotTabContent(
                         }
                     }
 
-                    if (state.capturing) {
-                        item(key = "snap_capturing") {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .fillParentMaxHeight(0.58f),
-                                verticalArrangement = Arrangement.Center,
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                LoadingDots()
-                                Spacer(Modifier.height(14.dp))
-                                val progress = state.captureProgress
-                                Text(
-                                    text = if (progress != null && progress.second > 0) {
-                                        stringResource(R.string.inspect_snap_capturing_progress, progress.first, progress.second)
+                    val listStatusSlot = when {
+                        state.capturing -> 0
+                        showInitialSnapLoading -> 1
+                        diffs.isEmpty() && isSearching -> 2
+                        diffs.isEmpty() -> 3
+                        else -> -1
+                    }
+                    if (listStatusSlot >= 0) {
+                        item(key = "snap_status_slot") {
+                            androidx.compose.animation.AnimatedContent(
+                                targetState = listStatusSlot,
+                                transitionSpec = {
+                                    if (motionEnabled) {
+                                        fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith
+                                            fadeOut(tween(Motion.PRESS, easing = Motion.Decelerate))
                                     } else {
-                                        stringResource(R.string.inspect_snap_capturing)
-                                    },
-                                    style = MiuixTheme.textStyles.body2.copy(fontFeatureSettings = "tnum"),
-                                    color = scheme.onSurfaceContainerVariant,
-                                )
-                            }
-                        }
-                    } else if (showInitialSnapLoading) {
-                        item(key = "snap_loading") {
-                            Box(
+                                        EnterTransition.None togetherWith ExitTransition.None
+                                    }
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .fillParentMaxHeight(0.58f),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                LoadingDots()
+                                label = "snapshotListStatusSlot",
+                            ) { slot ->
+                                when (slot) {
+                                    0 -> SnapshotCapturingView(
+                                        progress = state.captureProgress,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    1 -> Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        LoadingDots()
+                                    }
+                                    2 -> StatusPage(
+                                        icon = ImageVector.vectorResource(R.drawable.ic_search),
+                                        title = stringResource(R.string.inspect_search_empty_title),
+                                        subtitle = stringResource(R.string.inspect_search_empty_summary),
+                                        actionLabel = stringResource(R.string.inspect_search_clear_action),
+                                        onAction = onClearSearch,
+                                        compact = true,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    else -> StatusPage(
+                                        icon = ImageVector.vectorResource(R.drawable.ic_check_circle),
+                                        title = stringResource(R.string.inspect_snap_no_changes),
+                                        subtitle = stringResource(R.string.inspect_snap_no_changes_sub),
+                                        compact = true,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
                             }
-                        }
-                    } else if (diffs.isEmpty() && isSearching) {
-                        item(key = "snap_search_empty") {
-                            StatusPage(
-                                icon = ImageVector.vectorResource(R.drawable.ic_search),
-                                title = stringResource(R.string.inspect_search_empty_title),
-                                subtitle = stringResource(R.string.inspect_search_empty_summary),
-                                actionLabel = stringResource(R.string.inspect_search_clear_action),
-                                onAction = onClearSearch,
-                                compact = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .fillParentMaxHeight(0.58f)
-                                    .animateItem(
-                                        fadeInSpec = if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else null,
-                                        placementSpec = null,
-                                        fadeOutSpec = if (motionEnabled) tween(Motion.PRESS) else null,
-                                    ),
-                            )
-                        }
-                    } else if (diffs.isEmpty()) {
-                        item(key = "snap_no_diff") {
-                            StatusPage(
-                                icon = ImageVector.vectorResource(R.drawable.ic_check_circle),
-                                title = stringResource(R.string.inspect_snap_no_changes),
-                                subtitle = stringResource(R.string.inspect_snap_no_changes_sub),
-                                compact = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .fillParentMaxHeight(0.58f)
-                                    .animateItem(
-                                        fadeInSpec = if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else null,
-                                        placementSpec = null,
-                                        fadeOutSpec = if (motionEnabled) tween(Motion.PRESS) else null,
-                                    ),
-                            )
                         }
                     } else {
                         items(diffs, key = { it.packageName }) { diff ->
@@ -1252,7 +1230,6 @@ private fun SnapshotTabContent(
                         }
                     }
             }
-        }
     }
 }
 
@@ -1656,5 +1633,32 @@ internal fun SnapshotDiffCardBody(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SnapshotCapturingView(
+    progress: Pair<Int, Int>?,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MiuixTheme.colorScheme
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        LoadingDots()
+        Spacer(Modifier.height(14.dp))
+        val text = if (progress != null && progress.second > 0 && progress.first in 1 until progress.second) {
+            stringResource(R.string.inspect_snap_capturing_progress, progress.first, progress.second)
+        } else {
+            stringResource(R.string.inspect_snap_capturing)
+        }
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.body2.copy(fontFeatureSettings = "tnum"),
+            color = scheme.onSurfaceContainerVariant,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
     }
 }
