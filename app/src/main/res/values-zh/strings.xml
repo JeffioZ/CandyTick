@@ -1035,7 +1035,6 @@
     <string name="inspect_snap_empty_summary">保存当前快照后，后续应用更新、安装或卸载带来的组件与原生库变化会在这里对比显示</string>
     <string name="inspect_snap_take_initial">保存当前快照</string>
     <string name="inspect_snap_capturing">正在保存当前快照…</string>
-    <string name="inspect_snap_capturing_progress">正在保存当前快照（%1$d / %2$d）…</string>
     <string name="inspect_snap_saved_toast">快照已保存（%1$d 个应用）</string>
     <string name="inspect_snap_save_failed">保存快照失败，请重试</string>
     <string name="inspect_snap_current_ts">当前快照时间戳</string>

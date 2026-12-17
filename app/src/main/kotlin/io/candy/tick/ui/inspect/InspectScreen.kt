@@ -1642,6 +1642,18 @@ private fun SnapshotCapturingView(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val motion = rememberMotionEnabled()
+    // 快返增量保存（<300ms）全程只稳稳展示主文案，绝不跳字；慢扫（>300ms）下方柔和淡入等宽计数并单向演进至满值
+    var allowProgressCount by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(300L)
+        allowProgressCount = true
+    }
+    var hasShownCount by remember { mutableStateOf(false) }
+    val validCount = progress != null && progress.second > 0 && progress.first > 0
+    val showCount = validCount && (hasShownCount || (allowProgressCount && progress.first < progress.second))
+    if (showCount) hasShownCount = true
+
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.Center,
@@ -1649,16 +1661,28 @@ private fun SnapshotCapturingView(
     ) {
         LoadingDots()
         Spacer(Modifier.height(14.dp))
-        val text = if (progress != null && progress.second > 0 && progress.first in 1 until progress.second) {
-            stringResource(R.string.inspect_snap_capturing_progress, progress.first, progress.second)
-        } else {
-            stringResource(R.string.inspect_snap_capturing)
-        }
         Text(
-            text = text,
-            style = MiuixTheme.textStyles.body2.copy(fontFeatureSettings = "tnum"),
+            text = stringResource(R.string.inspect_snap_capturing),
+            style = MiuixTheme.textStyles.body2,
             color = scheme.onSurfaceContainerVariant,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showCount,
+            enter = if (motion) {
+                expandVertically(tween(Motion.PHASE, easing = Motion.Decelerate)) +
+                    fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate))
+            } else EnterTransition.None,
+            exit = ExitTransition.None,
+        ) {
+            val done = progress?.first ?: 0
+            val total = progress?.second ?: 0
+            Text(
+                text = "$done / $total",
+                style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
+                color = scheme.onBackgroundVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
     }
 }

@@ -84,7 +84,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
    - **默认开启静态 Mineral Cobalt 色板**，当用户在设置中开启「动态取色（跟随壁纸）」且系统为 Android 12+ 时，切换至 `Monet*` 模式；Android 10–11 自动回退静态色板。
    - **动态取色约束：** 无论是否启用动态取色，**表面阶梯必须保持实底与低饱和度**，**四大语义色（Success / Warning / Error / Info）保持固定高辨识度不随壁纸漂移**，避免绿色壁纸下分不清成功与普通按钮、红色壁纸下分不清错误与主按钮。
 3. **53 槽全量映射：** 静态主题通过 `lightColorScheme(...)` / `darkColorScheme(...)` 全量覆盖 `miuix-ui` `Colors` 的全部 53 个槽位，严禁残留库默认蓝色。
-4. **README 主题联动：** 原生 Compose Markdown 渲染器直接读取当前生效的 `MiuixTheme.colorScheme`（正文取 `onSurface`、次字取 `onSurfaceVariantSummary`、链接取 `primaryVariant`、背景取 `surfaceContainer`、代码块底取 `surfaceContainerHigh`、边框取 `dividerLine`），确保浅/深色与动态取色切换时 README 与原生卡片无缝一致。
+4. **README 与 Markdown 交互联动：** 原生 Compose Markdown 渲染器直接读取当前生效的 `MiuixTheme.colorScheme`（正文取 `onSurface`、次字取 `onSurfaceVariantSummary`、链接取 `primaryVariant`、背景取 `surfaceContainer`、代码块底取 `surfaceContainerHigh`、边框取 `dividerLine`），确保浅/深色与动态取色切换时 README 与原生卡片无缝一致；全站 Markdown 支持文本选择（通过 `ReadOnlyTextContextMenuToolbarProvider` 消除取消选区时的孤立「全选」闪现）、代码块语言头栏与一键复制（无语言块悬浮圆底隔离横滚文字），以及全屏截图/图片画廊查看器（1x–4x 缩放、暗/亮画布切换与系统栏图标联动、原图/动图保存与分享）。
 
 ### 2.5 状态栏、导航栏与窗口底色（Edge-to-Edge）
 - **窗口配置：** `enableEdgeToEdge()` + `WindowCompat.setDecorFitsSystemWindows(window, false)` + `window.isNavigationBarContrastEnforced = false`（消除三键导航栏灰色半透纱罩）。
@@ -138,7 +138,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 1. **全量 `sp` 与弹性高度：** 严禁给文字使用 `dp`；严禁对包含文本的卡片、列表行、按钮、Tab 或提示胶囊设置固定 `height(...)`，一律使用 `heightIn(min = ...)` + 上下 `padding`。
 2. **截断与换行分流：**
    - 单行标识（顶栏标题、仓库名、包名、Tab 文字）：`maxLines = 1` + `overflow = TextOverflow.Ellipsis`。
-   - 极短居中主标题与提示胶囊（`FeedbackHost` 配套首帧宽度收缩、`StatusPage` / `ListEmptyState` 主标题）：启用 `LineBreak.Heading`，保证折行时两行宽度均衡、无孤儿尾词；**浮层居中摘要**通过 `SheetSummaryText`（`TextMeasurer` 首帧同步测量）在自然折行掉孤儿尾字时优先在语义标点处断行，既不劈开中文词组也不出现极短尾行；**空态/错误态副标题、关于页标语、左对齐正文说明、FAQ 问句与错误横幅禁止使用 `LineBreak.Heading`**。
+   - 极短居中主标题与提示胶囊（`FeedbackHost` 配套首帧宽度收缩、`StatusPage` / `ListEmptyState` 主标题）：启用 `LineBreak.Heading`，保证折行时两行宽度均衡、无孤儿尾词；**居中多行说明与副标题**（浮层摘要 `SheetSummaryText`、`StatusPage` 副标题与首页空态副标题）统一通过 `BalancedCenteredText`（`TextMeasurer` 首帧同步测量）在自然折行掉孤儿尾字时优先在语义标点（含 `·`）处断行，既不劈开中文词组也不出现极短尾行；**左对齐正文说明、关于页标语、FAQ 问句与错误横幅禁止使用 `LineBreak.Heading` 或强制标点断行**。
    - 多行描述（仓库简介、Commit 摘要）：`maxLines = 2` + `TextOverflow.Ellipsis`。
 3. **操作区防挤压：** 列表行与卡片中，左侧主内容容器必须使用 `Modifier.weight(1f)`，右侧主按钮/状态徽章保留固有宽度，必要时允许主/次信息拆为双行流式排列（`FlowRow`），绝不截断「更新 / 安装 / 重试」等关键按钮文字。
 4. **验收门禁：** 每个核心页面在真机/模拟器开启 `font_scale = 1.3` 时不得出现文字重叠、裁切或按钮溢出屏幕。
@@ -148,8 +148,8 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 ## 4. Loading 与状态反馈规范（Loading & States）
 
 ### 4.1 双向防闪烁原则（宽限期 + 最小驻留）
-- **进场宽限：** 本地缓存命中或快速网络响应（`< 100ms`）时，**禁止先闪一下骨架屏或转圈再出内容**；仅当加载持续超过 `100ms` 且当前无可用缓存数据时，才淡入加载占位态。
-- **最小驻留与单向演进：** 一旦露出骨架屏、解析态（如「正在获取下载地址…」）或按钮忙碌态，至少驻留 `360–450ms` 再切入目标态，杜绝快返回时的 1–3 帧闪灭；多阶段流转坚持**单向演进**（如 `获取地址 → 真实进度 → 校验中`），禁止先以伪造 `0%` 起手再延迟反悔切回准备态。
+- **被动加载用进场宽限：** 页面首次加载、切页或缓存命中/快速网络响应（`< 100ms`）时，**禁止先闪一下骨架屏或转圈再出内容**；仅当加载持续超过 `100ms` 且当前无可用缓存数据时，才淡入加载占位态。
+- **主动动作 0ms 即显 + 最小驻留 + 单向演进：** 用户主动点击触发的保存、校验、刷新动作（如保存快照、按钮提交）应 **0ms 即刻露出忙碌态**，一旦露出至少驻留 `380–420ms`（系统关闭动画时零延迟透传），杜绝快返回时的 1–3 帧闪灭；主文案保持静止，细粒度进度计数延迟 `300ms` 后作为次级等宽副行柔和淡入并**单向演进**（已露出则持续到完成，绝不中途跳回缩窄）；顶栏动作钮在主体已有居中 loading 时采用 `busy` 态（延后 `80ms` 按压释放周期再锁触摸，不闪灰、不腰斩松手动画、同时防重入）。
 
 ### 4.2 四类状态分层规范
 

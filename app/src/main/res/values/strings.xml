@@ -1069,7 +1069,6 @@
     <string name="inspect_snap_empty_summary">Save a snapshot to track newly installed apps, updated native libraries, and component changes</string>
     <string name="inspect_snap_take_initial">Save current snapshot</string>
     <string name="inspect_snap_capturing">Saving snapshot…</string>
-    <string name="inspect_snap_capturing_progress">Saving snapshot (%1$d / %2$d)…</string>
     <string name="inspect_snap_saved_toast">Snapshot saved (%1$d apps)</string>
     <string name="inspect_snap_save_failed">Couldn’t save snapshot. Try again.</string>
     <string name="inspect_snap_current_ts">Current snapshot timestamp</string>
