@@ -324,6 +324,7 @@ fun StoreUpdatesScreen(
     val userAppCount = remember(state.allInstalled) { state.allInstalled.count { !it.local.isSystemApp } }
     val systemAppCount = remember(state.allInstalled) { state.allInstalled.count { it.local.isSystemApp } }
     val headlessAppCount = remember(state.allInstalled) { state.allInstalled.count { !it.local.hasLauncher } }
+    val excludedAppCount = state.excludedCount
     LaunchedEffect(headlessAppCount) {
         if (installedFilter == AllInstalledFilter.HEADLESS && headlessAppCount == 0) {
             installedFilter = AllInstalledFilter.ALL
@@ -351,6 +352,7 @@ fun StoreUpdatesScreen(
             AllInstalledFilter.USER -> state.allInstalled.filter { !it.local.isSystemApp }
             AllInstalledFilter.SYSTEM -> state.allInstalled.filter { it.local.isSystemApp }
             AllInstalledFilter.HEADLESS -> state.allInstalled.filter { !it.local.hasLauncher }
+            AllInstalledFilter.EXCLUDED -> state.allInstalled.filter { it.isExcluded }
         }
         val term = query.trim()
         val matched = if (term.isEmpty()) scoped
@@ -953,6 +955,7 @@ fun StoreUpdatesScreen(
                                                 AllInstalledFilter.USER -> userAppCount
                                                 AllInstalledFilter.SYSTEM -> systemAppCount
                                                 AllInstalledFilter.HEADLESS -> headlessAppCount
+                                                AllInstalledFilter.EXCLUDED -> excludedAppCount
                                             }
                                             InstalledFilterBar(
                                                 selected = installedFilter,
@@ -961,6 +964,22 @@ fun StoreUpdatesScreen(
                                                 sortAscending = state.installedSortAscending,
                                                 onOpenFilter = { showFilterSheet = true },
                                                 onOpenSort = { showSortSheet = true },
+                                                showRestoreAll = installedFilter == AllInstalledFilter.EXCLUDED && query.isBlank() && excludedAppCount >= 2,
+                                                onRestoreAll = {
+                                                    val pkgs = state.allInstalled.filter { it.isExcluded }.map { it.local.packageName }
+                                                    val restored = vm.unexcludeAll(pkgs)
+                                                    if (restored.isNotEmpty()) {
+                                                        Feedback.show(
+                                                            text = resources.getQuantityString(
+                                                                R.plurals.store_settings_restored_all_toast,
+                                                                restored.size,
+                                                                restored.size,
+                                                            ),
+                                                            actionLabel = resources.getString(R.string.undo),
+                                                            onAction = { vm.restoreExcludedPackages(restored) },
+                                                        )
+                                                    }
+                                                },
                                             )
                                         }
                                     }
@@ -1048,6 +1067,21 @@ fun StoreUpdatesScreen(
                                                         subtitle = stringResource(R.string.store_system_apps_off_desc),
                                                         actionLabel = stringResource(R.string.store_open_settings),
                                                         onAction = onOpenStoreSettings,
+                                                        modifier = emptyMod.fillMaxWidth().heightIn(min = installedEmptyMinHeight),
+                                                    )
+                                                } else if (
+                                                    installedFilter == AllInstalledFilter.EXCLUDED &&
+                                                    query.isBlank()
+                                                ) {
+                                                    StatusPage(
+                                                        icon = ImageVector.vectorResource(R.drawable.ic_hide),
+                                                        title = stringResource(R.string.store_settings_excluded_empty),
+                                                        subtitle = stringResource(R.string.store_excluded_empty_desc),
+                                                        secondaryActionLabel = stringResource(R.string.store_filter_view_all),
+                                                        onSecondaryAction = {
+                                                            suppressInstalledBatchAnim = true
+                                                            installedFilter = AllInstalledFilter.ALL
+                                                        },
                                                         modifier = emptyMod.fillMaxWidth().heightIn(min = installedEmptyMinHeight),
                                                     )
                                                 } else if (query.isNotBlank()) {
@@ -1166,6 +1200,17 @@ fun StoreUpdatesScreen(
                                             onUnskip = { vm.setSkippedVersion(row.local.packageName, null) },
                                             modifier = itemAnimMod,
                                             sortMeta = cardSortMeta,
+                                            showRestoreExcludedAction = pageTab == StoreFilterTab.ALL_INSTALLED &&
+                                                installedFilter == AllInstalledFilter.EXCLUDED,
+                                            onUnexclude = {
+                                                val pkg = row.local.packageName
+                                                vm.unexcludePackage(pkg)
+                                                Feedback.show(
+                                                    text = resources.getString(R.string.store_unexcluded_toast),
+                                                    actionLabel = resources.getString(R.string.undo),
+                                                    onAction = { vm.excludePackage(pkg) },
+                                                )
+                                            },
                                         )
                                     }
                                 }
@@ -1196,7 +1241,8 @@ fun StoreUpdatesScreen(
                             StoreFilterTab.UPDATABLE -> activeEmptyErrorKind != "permission"
                             StoreFilterTab.ALL_INSTALLED ->
                                 !(appListPermissionDenied && pageItems.isEmpty()) &&
-                                    !(installedFilter == AllInstalledFilter.SYSTEM && !state.includeSystemApps && query.isBlank())
+                                    !(installedFilter == AllInstalledFilter.SYSTEM && !state.includeSystemApps && query.isBlank()) &&
+                                    !(installedFilter == AllInstalledFilter.EXCLUDED && pageItems.isEmpty() && query.isBlank())
                             StoreFilterTab.SKIPPED -> state.skipped.isNotEmpty()
                         }
                         // 延后切换外层下拉容器：避免 1→0 / 0→N 当帧立刻把 LazyColumn 从 CandyPullToRefresh
@@ -1471,6 +1517,20 @@ fun StoreUpdatesScreen(
             pendingExcludePkg = pkg
             sheetPackage = null
         },
+        onUnexcludeApp = {
+            val pkg = sheetItem?.local?.packageName ?: return@StoreUpdateSheet
+            vm.unexcludePackage(pkg)
+            Feedback.show(
+                text = resources.getString(R.string.store_unexcluded_toast),
+                actionLabel = resources.getString(R.string.undo),
+                onAction = { vm.excludePackage(pkg) },
+            )
+        },
+        onClearSignature = { storeId ->
+            val pkg = sheetItem?.local?.packageName ?: return@StoreUpdateSheet
+            vm.clearSignatureVerdict(pkg, storeId)
+            Feedback.show(resources.getString(R.string.store_reverify_signature_toast))
+        },
     )
 
     StoreCheckDetailsSheet(
@@ -1524,6 +1584,7 @@ fun StoreUpdatesScreen(
         userCount = userAppCount,
         systemCount = systemAppCount,
         headlessCount = headlessAppCount,
+        excludedCount = excludedAppCount,
         showHeadless = state.includeSystemApps && headlessAppCount > 0,
         onSelect = { filter ->
             if (installedFilter != filter) {

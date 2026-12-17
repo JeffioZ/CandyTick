@@ -3,38 +3,26 @@ package io.candy.tick.ui.store
 import io.candy.tick.util.runQuietly
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,41 +31,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.candy.tick.CandyTickApp
 import io.candy.tick.R
 import io.candy.tick.data.model.AppState
 import io.candy.tick.data.model.FdroidMirror
-import io.candy.tick.data.model.withStorePreferenceFor
 import io.candy.tick.data.store.PERM_GET_INSTALLED_APPS
 import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.data.store.StoreDescriptor
 import io.candy.tick.data.store.StoreQuerySpeed
 import io.candy.tick.data.store.StoreSystemAppPolicy
 import io.candy.tick.data.store.needsInstalledAppsPermission
-import io.candy.tick.ui.common.CandyDialog
-import io.candy.tick.ui.common.Feedback
-import io.candy.tick.ui.common.SecondaryButton
 import io.candy.tick.ui.common.SecondaryScrollToTopBar
-import io.candy.tick.ui.common.longPressCopy
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
-import io.candy.tick.ui.common.sheetCardBorderColor
-import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.topEdgeFeather
 import io.candy.tick.ui.common.isScrolledPastTop
@@ -88,7 +61,6 @@ import io.candy.tick.ui.settings.SettingRow
 import io.candy.tick.ui.settings.SettingsGroup
 import io.candy.tick.ui.settings.SwitchRow
 import io.candy.tick.ui.theme.CandyCard
-import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandySpacing
 import io.candy.tick.ui.theme.captureGlassBackdrop
 import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
@@ -97,9 +69,7 @@ import io.candy.tick.ui.theme.LocalCandySemanticColors
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import io.candy.tick.util.openAppSettings
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -113,7 +83,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
  * 「设置 › 商店更新」子页：
  * - 复用主设置页统一视觉体系（SettingsGroup + 语义色图标芯片 + 缩进分隔线）；
  * - 商店来源拆为「手机厂商商店」与「其他应用商店」两张紧凑卡片，隐私说明收敛为右上「数据说明」弹层；
- * - 「来源优先级」下沉为带实时顺序预览的正式设置行；「已排除的应用」提供精致空态与全部恢复。
+ * - 「来源优先级」下沉为带实时顺序预览的正式设置行；已排除应用的管理收敛至「商店 › 已安装 › 筛选」。
  */
 @Composable
 fun StoreSettingsScreen(
@@ -121,7 +91,6 @@ fun StoreSettingsScreen(
     onOpenStoreUpdates: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val resources = LocalResources.current
     val appContainer = remember(context) { (context.applicationContext as CandyTickApp).container }
     val stateStore = appContainer.appStateStore
     val installedCache = appContainer.installedAppCache
@@ -160,7 +129,6 @@ fun StoreSettingsScreen(
         }
     }
 
-    var showExcludedSheet by remember { mutableStateOf(false) }
     var showPrioritySheet by remember { mutableStateOf(false) }
     var showPrivacySheet by remember { mutableStateOf(false) }
 
@@ -462,18 +430,6 @@ fun StoreSettingsScreen(
                                     )
                                 }
                             }
-                            RowDivider()
-                            SettingRow(
-                                title = stringResource(R.string.store_settings_excluded_apps),
-                                summary = stringResource(R.string.store_settings_excluded_apps_desc),
-                                value = if (prefs.excludedPackages.isEmpty()) {
-                                    stringResource(R.string.store_settings_none)
-                                } else {
-                                    stringResource(R.string.store_settings_excluded_short, prefs.excludedPackages.size)
-                                },
-                                icon = ImageVector.vectorResource(R.drawable.ic_hide),
-                                onClick = { showExcludedSheet = true },
-                            )
                         }
                     }
                 }
@@ -530,241 +486,6 @@ fun StoreSettingsScreen(
             role = top.yukonga.miuix.kmp.glass.GlassDialogButtonRole.Primary,
         )
     }
-
-    LaunchedEffect(showExcludedSheet) {
-        if (showExcludedSheet) appContainer.storeUpdateChecker.reconcileTrackedPackages()
-    }
-    var excludedLabels by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    LaunchedEffect(prefs.excludedPackages, showExcludedSheet) {
-        if (!showExcludedSheet) return@LaunchedEffect
-        val missing = prefs.excludedPackages.filter { it !in excludedLabels }
-        if (missing.isEmpty()) return@LaunchedEffect
-        val loaded = withContext(Dispatchers.IO) {
-            missing.associateWith { pkg -> io.candy.tick.util.labelOf(context, pkg) ?: pkg }
-        }
-        excludedLabels = excludedLabels + loaded
-    }
-
-    // 退场动画期间保留最后一次排除列表快照，避免点击「全部恢复」后滑出瞬间闪现空态
-    var cachedExcluded by remember { mutableStateOf(prefs.excludedPackages) }
-    androidx.compose.runtime.SideEffect {
-        if (showExcludedSheet) cachedExcluded = prefs.excludedPackages
-    }
-    val shownExcluded = if (showExcludedSheet) prefs.excludedPackages else cachedExcluded
-    val sortedExcluded = remember(shownExcluded, excludedLabels) {
-        shownExcluded.sortedBy { excludedLabels[it] ?: it }
-    }
-    // 列表删行（N→N-1, N≥2）时保留刚移除的项 180ms 走淡出收拢动效；1→0 直接由外层 AnimatedContent 原地交叉融合
-    var renderedExcluded by remember { mutableStateOf(sortedExcluded) }
-    LaunchedEffect(sortedExcluded, showExcludedSheet, motionEnabled) {
-        if (!showExcludedSheet || !motionEnabled || sortedExcluded.isEmpty()) {
-            renderedExcluded = sortedExcluded
-            return@LaunchedEffect
-        }
-        val currentSet = sortedExcluded.toSet()
-        val hasRemoved = renderedExcluded.any { it !in currentSet }
-        if (!hasRemoved) {
-            renderedExcluded = sortedExcluded
-        } else {
-            // 保留已移除项的当前位置参与退场，同时合入可能新增的项
-            val merged = buildList {
-                renderedExcluded.forEach { add(it) }
-                sortedExcluded.forEach { if (it !in this) add(it) }
-            }
-            renderedExcluded = merged
-            kotlinx.coroutines.delay(310L)
-            renderedExcluded = sortedExcluded
-        }
-    }
-
-    val dismissExcludedAll = io.candy.tick.ui.common.rememberDelayedDismiss(
-        show = showExcludedSheet,
-        delayMillis = 100L,
-    ) {
-        showExcludedSheet = false
-    }
-    CandyDialog(
-        show = showExcludedSheet,
-        title = stringResource(R.string.store_settings_excluded_apps),
-        onDismissRequest = { showExcludedSheet = false },
-    ) {
-        val rowExit = if (motionEnabled) {
-            fadeOut(tween(105, easing = io.candy.tick.ui.common.Motion.Decelerate)) +
-                shrinkVertically(
-                    animationSpec = tween(180, delayMillis = 90, easing = io.candy.tick.ui.common.Motion.Decelerate),
-                    shrinkTowards = Alignment.Top,
-                )
-        } else ExitTransition.None
-        val buttonEnter = if (motionEnabled) {
-            expandVertically(tween(io.candy.tick.ui.common.Motion.PANEL, easing = io.candy.tick.ui.common.Motion.Decelerate)) +
-                fadeIn(tween(io.candy.tick.ui.common.Motion.MICRO))
-        } else EnterTransition.None
-        val buttonExit = if (motionEnabled) {
-            fadeOut(tween(105, easing = io.candy.tick.ui.common.Motion.Decelerate)) +
-                shrinkVertically(
-                    animationSpec = tween(180, delayMillis = 90, easing = io.candy.tick.ui.common.Motion.Decelerate),
-                    shrinkTowards = Alignment.Top,
-                )
-        } else ExitTransition.None
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.65f),
-        ) {
-            // 列表态与空态共用同一张外层内嵌卡（单行 62dp 与空态 62dp 等高）；外框不叠 animateContentSize，避免与行内 shrinkVertically 打架
-            io.candy.tick.ui.common.SheetCard(
-                modifier = Modifier.weight(1f, fill = false),
-            ) {
-                AnimatedContent(
-                    targetState = shownExcluded.isEmpty(),
-                    transitionSpec = {
-                        if (motionEnabled) {
-                            // Material Fade-Through：80ms 淡出接 140ms 淡入，零文字重影且外框全程等高稳态
-                            (fadeIn(tween(140, delayMillis = 80, easing = io.candy.tick.ui.common.Motion.Decelerate)) togetherWith
-                                fadeOut(tween(80, easing = io.candy.tick.ui.common.Motion.Decelerate)))
-                                .using(
-                                    SizeTransform(clip = true) { _, _ ->
-                                        tween(io.candy.tick.ui.common.Motion.PANEL, easing = io.candy.tick.ui.common.Motion.Decelerate)
-                                    },
-                                )
-                        } else {
-                            (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                        }
-                    },
-                    label = "excludedSheetState",
-                ) { isEmpty ->
-                    if (isEmpty) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 62.dp)
-                                    .padding(horizontal = 14.dp, vertical = 11.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_hide),
-                                    contentDescription = null,
-                                    tint = scheme.onSurfaceContainerVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.store_settings_excluded_empty),
-                                        style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
-                                        color = scheme.onSurfaceContainer,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.store_settings_excluded_empty_desc),
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = scheme.onSurfaceContainerVariant,
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        val activeSet = shownExcluded
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
-                        ) {
-                            val listItems = if (renderedExcluded.isEmpty()) sortedExcluded else renderedExcluded
-                            val lastActivePkg = listItems.lastOrNull { it in activeSet }
-                            listItems.forEach { pkg ->
-                                androidx.compose.runtime.key(pkg) {
-                                    val isVisible = pkg in activeSet
-                                    AnimatedVisibility(
-                                        visible = isVisible,
-                                        enter = EnterTransition.None,
-                                        exit = rowExit,
-                                    ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
-                                        ) {
-                                            ExcludedAppRow(
-                                                packageName = pkg,
-                                                displayName = excludedLabels[pkg] ?: pkg,
-                                                onRestore = {
-                                                    scope.launch {
-                                                        stateStore.update { st ->
-                                                            st.withStorePreferenceFor(pkg) { p -> p.copy(excludedPackages = p.excludedPackages - pkg) }
-                                                        }
-                                                    }
-                                                },
-                                            )
-                                            if (pkg != lastActivePkg && lastActivePkg != null) {
-                                                top.yukonga.miuix.kmp.basic.HorizontalDivider(
-                                                    modifier = Modifier.padding(horizontal = 14.dp),
-                                                    thickness = CandyStroke.Hairline,
-                                                    color = sheetDividerColor(),
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            AnimatedVisibility(
-                visible = shownExcluded.size >= 2,
-                enter = buttonEnter,
-                exit = buttonExit,
-            ) {
-                SecondaryButton(
-                    text = stringResource(R.string.store_settings_restore_all),
-                    onClick = {
-                        val previous = prefs.excludedPackages
-                        dismissExcludedAll {
-                            // 锁住退场快照后再清数据，避免确认拍期间列表突变或闪空态；
-                            // 挂在 appScope 上，避免退场窗口内或撤销前返回上一页导致协程取消
-                            cachedExcluded = previous
-                            val toastText = resources.getQuantityString(R.plurals.store_settings_restored_all_toast, previous.size, previous.size)
-                            val undoLabel = resources.getString(R.string.undo)
-                            appContainer.appScope.launch {
-                                if (motionEnabled) kotlinx.coroutines.delay(180L)
-                                stateStore.update { st ->
-                                    previous.fold(st) { acc, pkg ->
-                                        acc.withStorePreferenceFor(pkg) { p -> p.copy(excludedPackages = p.excludedPackages - pkg) }
-                                    }
-                                }
-                                Feedback.show(
-                                    text = toastText,
-                                    actionLabel = undoLabel,
-                                    onAction = {
-                                        appContainer.appScope.launch {
-                                            stateStore.update { st ->
-                                                previous.fold(st) { acc, pkg ->
-                                                    acc.withStorePreferenceFor(pkg) { p -> p.copy(excludedPackages = p.excludedPackages + pkg) }
-                                                }
-                                            }
-                                        }
-                                    },
-                                    retainOnConfigurationChange = true,
-                                )
-                            }
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
-                )
-            }
-        }
-    }
 }
 
 @Composable
@@ -787,56 +508,6 @@ private fun StoreListCard(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun ExcludedAppRow(
-    packageName: String,
-    displayName: String,
-    onRestore: () -> Unit,
-) {
-    val scheme = MiuixTheme.colorScheme
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 62.dp)
-            .padding(start = 14.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
-    ) {
-        io.candy.tick.ui.common.AppIconSlot(
-            packageName = packageName,
-            size = io.candy.tick.ui.common.AppIconSpec.CompactSize,
-            corner = io.candy.tick.ui.common.AppIconSpec.CompactCorner,
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = displayName,
-                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
-                color = scheme.onSurfaceContainer,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (displayName != packageName) {
-                Text(
-                    text = packageName,
-                    style = io.candy.tick.ui.theme.MonoTokenStyle,
-                    color = scheme.onSurfaceContainerVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.longPressCopy(stringResource(R.string.copy_label_package_name), packageName),
-                )
-            }
-        }
-        io.candy.tick.ui.common.CompactActionButton(
-            text = stringResource(R.string.store_settings_restore),
-            tone = io.candy.tick.ui.common.CompactActionTone.SECONDARY,
-            onClick = onRestore,
-        )
     }
 }
 

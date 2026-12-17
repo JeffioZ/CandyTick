@@ -488,12 +488,17 @@ internal fun StoreCheckDetailsSheet(
     }
     val statusSubtitle = when {
         checking -> storeCheckProgressLabel(liveProgress)
-        state.lastCheckedAt != null && state.allInstalled.isNotEmpty() -> pluralStringResource(
-            R.plurals.store_last_full_check_scanned,
-            state.allInstalled.size,
-            relTimeString(state.lastCheckedAt),
-            state.allInstalled.size,
-        )
+        state.lastCheckedAt != null && state.scannedAppCount > 0 -> {
+            val base = pluralStringResource(
+                R.plurals.store_last_full_check_scanned,
+                state.scannedAppCount,
+                relTimeString(state.lastCheckedAt),
+                state.scannedAppCount,
+            )
+            if (state.excludedCount > 0) {
+                base + stringResource(R.string.store_last_full_check_excluded_suffix, state.excludedCount)
+            } else base
+        }
         state.lastCheckedAt != null -> stringResource(R.string.store_last_full_check, relTimeString(state.lastCheckedAt))
         else -> stringResource(R.string.store_check_start_hint)
     }
@@ -897,7 +902,7 @@ internal fun StoreInstalledSortSheet(
     )
 }
 
-/** 商店「已安装」筛选弹层：与 CandySortSheet 同构（L3 贴底抽屉 + 无描边分组卡片 + 选中态底色/色相副标题 + 右侧对齐数量胶囊与对勾，点击不自动关闭）。 */
+/** 商店「已安装」筛选弹层：按「应用类型」与「更新状态」分组呈现，与 CandySortSheet 同构，点击不自动关闭。 */
 @Composable
 internal fun StoreInstalledFilterSheet(
     show: Boolean,
@@ -906,6 +911,7 @@ internal fun StoreInstalledFilterSheet(
     userCount: Int,
     systemCount: Int,
     headlessCount: Int,
+    excludedCount: Int,
     showHeadless: Boolean,
     onSelect: (AllInstalledFilter) -> Unit,
     onDismiss: () -> Unit,
@@ -915,7 +921,7 @@ internal fun StoreInstalledFilterSheet(
     LaunchedEffect(show) {
         if (show) scroll.scrollTo(0)
     }
-    val entries = buildList {
+    val typeEntries = buildList {
         add(Triple(AllInstalledFilter.ALL, R.string.store_filter_all to R.string.store_filter_all_desc, allCount))
         add(Triple(AllInstalledFilter.USER, R.string.store_filter_user to R.string.store_filter_user_desc, userCount))
         add(Triple(AllInstalledFilter.SYSTEM, R.string.store_filter_system to R.string.store_filter_system_desc, systemCount))
@@ -923,136 +929,178 @@ internal fun StoreInstalledFilterSheet(
             add(Triple(AllInstalledFilter.HEADLESS, R.string.store_filter_headless to R.string.store_filter_headless_desc, headlessCount))
         }
     }
+    val statusEntries = listOf(
+        Triple(AllInstalledFilter.EXCLUDED, R.string.store_filter_excluded to R.string.store_filter_excluded_desc, excludedCount),
+    )
     CandyDialog(
         show = show,
         title = stringResource(R.string.store_filter_title),
         onDismissRequest = onDismiss,
     ) {
         val scheme = MiuixTheme.colorScheme
-        val dark = LocalDarkTheme.current
-        val cardBg = sheetCardColor()
-        val selectedFill = sheetSelectedRowColor()
-        val selectedAccent = sheetSelectedAccentColor()
-        val dividerColor = sheetDividerColor()
-        // 选中态胶囊底色与按压态退场方向保持单调一致（浅色抬亮至纯白 surface、深色沉降至 cardBg），
-        // 避免与 MiuixIndication 松手淡出叠加产生「先亮再暗」的二次明度回弹闪烁
-        val selectedRowOpaque = selectedFill.compositeOver(cardBg)
-        val selectedBadgeFill = if (dark) cardBg else scheme.surface
-        val selectedSummaryColor = scheme.onPrimaryContainer.copy(alpha = 0.78f).compositeOver(selectedRowOpaque)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.65f)
                 .verticalScroll(scroll),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            io.candy.tick.ui.common.SheetCard {
-                entries.forEachIndexed { index, (filter, resPair, count) ->
-                    val isCurrent = filter == selected
-                    val rowBg by animateColorAsState(
-                        targetValue = if (isCurrent) selectedFill else selectedFill.copy(alpha = 0f),
-                        animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
-                        label = "storeFilterRowBg",
-                    )
-                    val titleColor by animateColorAsState(
-                        targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
-                        animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
-                        label = "storeFilterTitleColor",
-                    )
-                    val summaryColor by animateColorAsState(
-                        targetValue = if (isCurrent) selectedSummaryColor else scheme.onSurfaceVariantSummary,
-                        animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
-                        label = "storeFilterSummaryColor",
-                    )
-                    val badgeBg by animateColorAsState(
-                        targetValue = if (isCurrent) selectedBadgeFill else scheme.surfaceContainerHigh,
-                        animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
-                        label = "storeFilterBadgeBg",
-                    )
-                    val badgeFg by animateColorAsState(
-                        targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
-                        animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
-                        label = "storeFilterBadgeFg",
-                    )
-                    BasicComponent(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .background(rowBg)
-                            .semantics(mergeDescendants = true) {
-                                this.selected = isCurrent
-                            },
-                        title = stringResource(resPair.first),
-                        titleColor = BasicComponentDefaults.titleColor(color = titleColor),
-                        summary = stringResource(resPair.second),
-                        summaryColor = BasicComponentDefaults.summaryColor(color = summaryColor),
-                        endActions = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.store_filter_group_type),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = scheme.onSurfaceContainerVariant,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+                StoreFilterOptionGroup(
+                    entries = typeEntries,
+                    selected = selected,
+                    motionEnabled = motionEnabled,
+                    onSelect = onSelect,
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.store_filter_group_status),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = scheme.onSurfaceContainerVariant,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+                StoreFilterOptionGroup(
+                    entries = statusEntries,
+                    selected = selected,
+                    motionEnabled = motionEnabled,
+                    onSelect = onSelect,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StoreFilterOptionGroup(
+    entries: List<Triple<AllInstalledFilter, Pair<Int, Int>, Int>>,
+    selected: AllInstalledFilter,
+    motionEnabled: Boolean,
+    onSelect: (AllInstalledFilter) -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val dark = LocalDarkTheme.current
+    val cardBg = sheetCardColor()
+    val selectedFill = sheetSelectedRowColor()
+    val selectedAccent = sheetSelectedAccentColor()
+    val dividerColor = sheetDividerColor()
+    // 选中态胶囊底色与按压态退场方向保持单调一致（浅色抬亮至纯白 surface、深色沉降至 cardBg），
+    // 避免与 MiuixIndication 松手淡出叠加产生「先亮再暗」的二次明度回弹闪烁
+    val selectedRowOpaque = selectedFill.compositeOver(cardBg)
+    val selectedBadgeFill = if (dark) cardBg else scheme.surface
+    val selectedSummaryColor = scheme.onPrimaryContainer.copy(alpha = 0.78f).compositeOver(selectedRowOpaque)
+    io.candy.tick.ui.common.SheetCard {
+        entries.forEachIndexed { index, (filter, resPair, count) ->
+            val isCurrent = filter == selected
+            val rowBg by animateColorAsState(
+                targetValue = if (isCurrent) selectedFill else selectedFill.copy(alpha = 0f),
+                animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
+                label = "storeFilterRowBg",
+            )
+            val titleColor by animateColorAsState(
+                targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
+                animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
+                label = "storeFilterTitleColor",
+            )
+            val summaryColor by animateColorAsState(
+                targetValue = if (isCurrent) selectedSummaryColor else scheme.onSurfaceVariantSummary,
+                animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
+                label = "storeFilterSummaryColor",
+            )
+            val badgeBg by animateColorAsState(
+                targetValue = if (isCurrent) selectedBadgeFill else scheme.surfaceContainerHigh,
+                animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
+                label = "storeFilterBadgeBg",
+            )
+            val badgeFg by animateColorAsState(
+                targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
+                animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
+                label = "storeFilterBadgeFg",
+            )
+            BasicComponent(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .background(rowBg)
+                    .semantics(mergeDescendants = true) {
+                        this.selected = isCurrent
+                    },
+                title = stringResource(resPair.first),
+                titleColor = BasicComponentDefaults.titleColor(color = titleColor),
+                summary = stringResource(resPair.second),
+                summaryColor = BasicComponentDefaults.summaryColor(color = summaryColor),
+                endActions = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (count > 0) {
+                            val isGlassSheet = io.candy.tick.ui.common.isGlassSheetSurface()
+                            val glassBorderColor = io.candy.tick.ui.common.sheetCardBorderColor()
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(badgeBg)
+                                    .then(
+                                        if (!isCurrent && isGlassSheet) {
+                                            Modifier.border(CandyStroke.Hairline, glassBorderColor, CircleShape)
+                                        } else Modifier,
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                if (count > 0) {
-                                    val isGlassSheet = io.candy.tick.ui.common.isGlassSheetSurface()
-                                    val glassBorderColor = io.candy.tick.ui.common.sheetCardBorderColor()
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(badgeBg)
-                                            .then(
-                                                if (!isCurrent && isGlassSheet) {
-                                                    Modifier.border(CandyStroke.Hairline, glassBorderColor, CircleShape)
-                                                } else Modifier,
-                                            )
-                                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = count.toString(),
-                                            style = BadgeNumericStyle,
-                                            color = badgeFg,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    }
-                                }
-                                Box(
-                                    modifier = Modifier.size(20.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    androidx.compose.animation.AnimatedVisibility(
-                                        visible = isCurrent,
-                                        enter = if (motionEnabled) {
-                                            fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
-                                                scaleIn(
-                                                    tween(Motion.MICRO, easing = Motion.Decelerate),
-                                                    initialScale = 0.85f,
-                                                )
-                                        } else EnterTransition.None,
-                                        exit = if (motionEnabled) {
-                                            fadeOut(tween(Motion.PRESS)) +
-                                                scaleOut(tween(Motion.PRESS), targetScale = 0.85f)
-                                        } else ExitTransition.None,
-                                    ) {
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
-                                            contentDescription = null,
-                                            tint = selectedAccent,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = count.toString(),
+                                    style = BadgeNumericStyle,
+                                    color = badgeFg,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
                             }
-                        },
-                        onClick = { onSelect(filter) },
-                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    )
-                    if (index < entries.lastIndex) {
-                        top.yukonga.miuix.kmp.basic.HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            thickness = CandyStroke.Hairline,
-                            color = dividerColor,
-                        )
+                        }
+                        Box(
+                            modifier = Modifier.size(20.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = isCurrent,
+                                enter = if (motionEnabled) {
+                                    fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
+                                        scaleIn(
+                                            tween(Motion.MICRO, easing = Motion.Decelerate),
+                                            initialScale = 0.85f,
+                                        )
+                                } else EnterTransition.None,
+                                exit = if (motionEnabled) {
+                                    fadeOut(tween(Motion.PRESS)) +
+                                        scaleOut(tween(Motion.PRESS), targetScale = 0.85f)
+                                } else ExitTransition.None,
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
+                                    contentDescription = null,
+                                    tint = selectedAccent,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
                     }
-                }
+                },
+                onClick = { onSelect(filter) },
+                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            )
+            if (index < entries.lastIndex) {
+                top.yukonga.miuix.kmp.basic.HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    thickness = CandyStroke.Hairline,
+                    color = dividerColor,
+                )
             }
         }
     }

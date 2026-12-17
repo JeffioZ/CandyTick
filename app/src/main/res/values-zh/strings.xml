@@ -565,16 +565,12 @@
     <string name="store_settings_master_toggle">开启商店更新</string>
     <string name="store_settings_master_toggle_desc">关闭后隐藏「商店」并停止检查</string>
     <string name="store_settings_master_toggle_desc_off">开启后可从多家商店检查应用更新</string>
-    <string name="store_settings_excluded_apps">已排除的应用</string>
-    <string name="store_settings_excluded_apps_desc">不参与商店更新检查</string>
-    <string name="store_settings_excluded_short">%1$d 个</string>
-    <string name="store_settings_none">无</string>
     <string name="store_settings_excluded_empty">暂无已排除的应用</string>
-    <string name="store_settings_excluded_empty_desc">在应用详情中点「排除此应用」</string>
+    <string name="store_excluded_empty_desc">在应用详情中排除的应用会显示在这里</string>
     <string name="store_settings_restore">恢复</string>
     <string name="store_settings_restore_all">全部恢复</string>
     <plurals name="store_settings_restored_all_toast">
-        <item quantity="other">已恢复 %1$d 个应用</item>
+        <item quantity="other">已恢复 %1$d 个应用的更新检查</item>
     </plurals>
     <string name="store_fdroid_mirror_title">F-Droid 镜像源</string>
     <string name="store_fdroid_mirror_tuna_short">清华镜像</string>
@@ -645,13 +641,19 @@
     <string name="store_sig_compatible">签名匹配</string>
     <string name="store_sig_different_short">签名不一致，无法覆盖更新</string>
     <string name="store_sig_verify_after_download">下载后自动核对安装包</string>
+    <string name="store_reverify_signature">重新验证</string>
+    <string name="store_reverify_signature_toast">可重新下载并校验</string>
     <string name="store_download_and_install">下载并安装</string>
     <string name="store_download_and_install_size">下载并安装 · %1$s</string>
     <string name="store_skip_version">忽略此版本</string>
     <string name="store_unskip_version">取消忽略</string>
     <string name="store_exclude_app">排除此应用</string>
     <string name="store_skipped_toast">已忽略此版本</string>
-    <string name="store_excluded_toast">已排除此应用</string>
+    <string name="store_excluded_toast">已排除，可在「已安装」筛选中恢复</string>
+    <string name="store_excluded_status">已排除</string>
+    <string name="store_excluded_hint">已排除，不参与更新检查</string>
+    <string name="store_unexclude_action">恢复更新检查</string>
+    <string name="store_unexcluded_toast">已恢复更新检查</string>
     <string name="store_metered_confirm">当前正在使用移动数据，该安装包约 %1$s，是否继续下载？</string>
     <string name="store_metered_confirm_unknown">当前正在使用移动数据，下载将消耗流量，是否继续？</string>
     <string name="store_metered_confirm_all">当前正在使用移动数据，所选更新共约 %1$s，是否继续下载？</string>
@@ -710,6 +712,7 @@
     <plurals name="store_last_full_check_scanned">
         <item quantity="other">上次检查 %1$s · 已扫描 %2$d 个应用</item>
     </plurals>
+    <string name="store_last_full_check_excluded_suffix">（已排除 %1$d 个）</string>
     <string name="store_check_enabled_sources_title">已启用更新源</string>
     <string name="store_check_manage_sources">管理更新源</string>
     <string name="store_check_action_recheck">重新检查</string>
@@ -756,6 +759,7 @@
     <string name="store_filter_user">用户应用</string>
     <string name="store_filter_system">系统应用</string>
     <string name="store_filter_headless">后台组件</string>
+    <string name="store_filter_excluded">已排除</string>
     <string name="store_system_apps_off_title">未开启检查系统应用</string>
     <string name="store_system_apps_off_desc">在设置中开启「检查系统应用」后可查看系统应用</string>
     <string name="store_open_settings">前往设置</string>
@@ -833,10 +837,14 @@
     <string name="store_sort_meta_updated">更新于 %1$s</string>
     <string name="store_sort_meta_installed">安装于 %1$s</string>
     <string name="store_filter_title">筛选应用</string>
-    <string name="store_filter_all_desc">所有已扫描的应用</string>
+    <string name="store_filter_group_type">应用类型</string>
+    <string name="store_filter_group_status">更新状态</string>
+    <string name="store_filter_all_desc">全部已安装的应用</string>
     <string name="store_filter_user_desc">自行安装的第三方应用</string>
     <string name="store_filter_system_desc">系统预装应用与组件</string>
     <string name="store_filter_headless_desc">无桌面图标的后台服务与组件</string>
+    <string name="store_filter_excluded_desc">不参与更新检查的应用</string>
+    <string name="store_filter_view_all">查看全部应用</string>
     <string name="add_parse_error_title">无法识别仓库地址</string>
     <string name="add_parse_error_examples">支持输入 owner/repo、完整 GitHub 仓库链接，或直接搜索关键词</string>
     <string name="add_searching">正在搜索仓库…</string>

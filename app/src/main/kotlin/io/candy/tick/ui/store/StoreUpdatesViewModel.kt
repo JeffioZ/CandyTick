@@ -52,18 +52,24 @@ data class StoreUpdateRowItem(
     val task: StoreTaskState?,
     val sourceChecks: Map<String, StoreSourceCheck?> = emptyMap(),
     val downloadedBytes: Long = 0L,
+    val isExcluded: Boolean = false,
 ) {
     fun isVersionSkipped(versionCode: Long): Boolean = skippedThrough?.let { versionCode <= it } == true
-    val hasActiveSkip: Boolean get() = skippedThrough != null && skippedThrough > local.versionCode
-    val hasNewerThanSkipped: Boolean get() = best != null && skippedThrough != null && best.versionCode > skippedThrough
+    val hasActiveSkip: Boolean get() = !isExcluded && skippedThrough != null && skippedThrough > local.versionCode
+    val hasNewerThanSkipped: Boolean get() = !isExcluded && best != null && skippedThrough != null && best.versionCode > skippedThrough
     val isSkipped: Boolean get() = hasActiveSkip && !hasNewerThanSkipped
     fun isConfirmed(release: StoreReleaseInfo): Boolean = sourceChecks[release.storeId]?.confirms(release) == true
-    val hasPendingCandidate: Boolean get() = best?.let { !isConfirmed(it) } == true && !isSkipped
-    val hasAvailableUpdate: Boolean get() = best?.let(::isConfirmed) == true && !isSkipped
+    val hasPendingCandidate: Boolean get() = !isExcluded && best?.let { !isConfirmed(it) } == true && !isSkipped
+    val hasAvailableUpdate: Boolean get() = !isExcluded && best?.let(::isConfirmed) == true && !isSkipped
 
     // A manually selected alternative stays installable in its own source sheet.
     val recommendedTask: StoreTaskState?
-        get() = if (task is StoreTaskState.ReadyToInstall && (isSkipped || !task.matches(best))) null else task
+        get() = when {
+            isExcluded -> null
+            task is StoreTaskState.ReadyToInstall && (isSkipped || !task.matches(best)) -> null
+            task is StoreTaskState.Failed && isSkipped -> null
+            else -> task
+        }
 
     val displayedRelease: StoreReleaseInfo?
         get() {
@@ -102,6 +108,8 @@ data class StoreUpdatesUiState(
 ) {
     val availableCount: Int get() = updatable.count { it.hasAvailableUpdate }
     val pendingCandidateCount: Int get() = updatable.count { it.hasPendingCandidate }
+    val excludedCount: Int get() = allInstalled.count { it.isExcluded }
+    val scannedAppCount: Int get() = (allInstalled.size - excludedCount).coerceAtLeast(0)
 }
 
 internal data class StoreBatchPlan(
@@ -272,8 +280,9 @@ class StoreUpdatesViewModel(
         val updates = storeState.updates
         val sigs = storeState.signatures
         val oem = StoreSystemAppPolicy.deviceOemStoreId()
-        val rows = installed?.apps.orEmpty().filter { it.packageName !in prefs.excludedPackages && (prefs.includeSystemApps || !it.isSystemApp) }.map { local ->
-            val rawUpd = updates[local.packageName]
+        val rows = installed?.apps.orEmpty().filter { prefs.includeSystemApps || !it.isSystemApp }.map { local ->
+            val excluded = local.packageName in prefs.excludedPackages
+            val rawUpd = if (excluded) null else updates[local.packageName]
             val filteredCandidates = rawUpd?.let { StoreCatalog.eligibleCandidates(it, prefs, local) }.orEmpty()
             val upd = if (rawUpd != null && filteredCandidates.isNotEmpty()) {
                 rawUpd.copy(candidates = filteredCandidates)
@@ -283,20 +292,22 @@ class StoreUpdatesViewModel(
                     ?: StoreCatalog.actionableCandidate(it, prefs, sigs, local)
                     ?: StoreCatalog.actionableCandidate(it, prefs, sigs, local, includeSkipped = true)
             }
-            val results = StoreCatalog.checksFor(storeState, local)
+            val results = if (excluded) emptyMap() else StoreCatalog.checksFor(storeState, local)
             StoreUpdateRowItem(
                 local = local,
                 update = upd,
                 best = best,
-                skippedThrough = prefs.skippedVersions[local.packageName],
-                task = tasks[local.packageName]?.takeUnless { task ->
+                skippedThrough = if (excluded) null else prefs.skippedVersions[local.packageName],
+                task = if (excluded) null else tasks[local.packageName]?.takeUnless { task ->
                     task is StoreTaskState.Failed && filteredCandidates.none {
                         it.storeId == task.storeId && it.versionCode == task.versionCode
                     }
                 },
-                sourceChecks = prefs.enabledStores.filter { StoreSystemAppPolicy.isStoreEligibleForApp(local, it, oem) }
+                sourceChecks = if (excluded) emptyMap() else prefs.enabledStores
+                    .filter { StoreSystemAppPolicy.isStoreEligibleForApp(local, it, oem) }
                     .associateWith { results[it] },
                 downloadedBytes = storeState.downloaded[local.packageName]?.store?.verifiedLengths?.sum() ?: 0L,
+                isExcluded = excluded,
             )
         }
         val clearableDownloads = storeState.downloaded.entries.filter { (pkg, _) ->
@@ -306,10 +317,10 @@ class StoreUpdatesViewModel(
         return StoreUpdatesUiState(
             enabledStores = prefs.enabledStores,
             // 进行中或失败的任务保留在「可更新」页，避免签名不兼容自动过滤后卡片静默消失、用户看不到红字原因
-            updatable = rows.filter { (it.best != null && !it.isSkipped) || it.recommendedTask != null }
+            updatable = rows.filter { !it.isExcluded && ((it.best != null && !it.isSkipped) || it.recommendedTask != null) }
                 .sortedBy { it.hasPendingCandidate && it.recommendedTask == null },
             allInstalled = rows,
-            skipped = rows.filter { it.isSkipped },
+            skipped = rows.filter { !it.isExcluded && it.isSkipped },
             lastCheckedAt = storeState.lastCheckedAt,
             refreshing = refreshing,
             installedLoaded = installed != null,
@@ -398,6 +409,7 @@ class StoreUpdatesViewModel(
     }
 
     fun setSkippedVersion(packageName: String, versionCode: Long?, expected: Long? = null) {
+        if (versionCode != null) downloadHost.clearFailure(packageName)
         updatePreference(packageName) { prefs ->
             val skipped = prefs.skippedVersions
             if (expected != null && skipped[packageName] != expected) prefs
@@ -407,6 +419,7 @@ class StoreUpdatesViewModel(
 
     fun skipAllUpdatable(targets: List<Pair<String, Long>>): Map<String, Long?> {
         if (targets.isEmpty()) return emptyMap()
+        targets.forEach { (pkg, _) -> downloadHost.clearFailure(pkg) }
         val currentSkipped = stateStore.state.value.settings.storePrefs.skippedVersions
         val previous = targets.associate { (pkg, _) -> pkg to currentSkipped[pkg] }
         viewModelScope.launch {
@@ -456,6 +469,8 @@ class StoreUpdatesViewModel(
         downloadHost.cancelAll(packages)
 
     fun excludePackage(packageName: String) {
+        downloadHost.cancel(packageName)
+        downloadHost.clearFailure(packageName)
         updatePreference(packageName) { it.copy(excludedPackages = it.excludedPackages + packageName) }
     }
 
@@ -463,10 +478,51 @@ class StoreUpdatesViewModel(
         updatePreference(packageName) { it.copy(excludedPackages = it.excludedPackages - packageName) }
     }
 
+    fun unexcludeAll(packages: List<String>): Set<String> {
+        if (packages.isEmpty()) return emptySet()
+        val currentExcluded = stateStore.state.value.settings.storePrefs.excludedPackages
+        val targetSet = packages.filterTo(LinkedHashSet()) { it in currentExcluded }
+        if (targetSet.isEmpty()) return emptySet()
+        viewModelScope.launch {
+            stateStore.update { st ->
+                targetSet.fold(st) { acc, pkg ->
+                    acc.withStorePreferenceFor(pkg, observed = true) { prefs ->
+                        prefs.copy(excludedPackages = prefs.excludedPackages - pkg)
+                    }
+                }
+            }
+        }
+        return targetSet
+    }
+
+    fun restoreExcludedPackages(packages: Set<String>) {
+        if (packages.isEmpty()) return
+        viewModelScope.launch {
+            stateStore.update { st ->
+                packages.fold(st) { acc, pkg ->
+                    acc.withStorePreferenceFor(pkg, observed = true) { prefs ->
+                        prefs.copy(excludedPackages = prefs.excludedPackages + pkg)
+                    }
+                }
+            }
+        }
+    }
+
     fun pinSource(packageName: String, storeId: String?) {
         updatePreference(packageName) { prefs ->
             val pins = if (storeId == null) prefs.pinnedSources - packageName else prefs.pinnedSources + (packageName to storeId)
             prefs.copy(pinnedSources = pins)
+        }
+    }
+
+    fun clearSignatureVerdict(packageName: String, storeId: String) {
+        downloadHost.clearFailure(packageName)
+        viewModelScope.launch {
+            stateStore.update { st ->
+                val key = st.storeState.signatureKey(packageName, storeId)
+                if (key !in st.storeState.signatures) st
+                else st.copy(storeState = st.storeState.copy(signatures = st.storeState.signatures - key))
+            }
         }
     }
 

@@ -589,17 +589,13 @@
     <string name="store_settings_master_toggle">Enable store updates</string>
     <string name="store_settings_master_toggle_desc">Hides the Stores tab and pauses checks when off</string>
     <string name="store_settings_master_toggle_desc_off">Enable to check installed apps across app stores</string>
-    <string name="store_settings_excluded_apps">Excluded apps</string>
-    <string name="store_settings_excluded_apps_desc">Skipped during update checks</string>
-    <string name="store_settings_excluded_short">%1$d</string>
-    <string name="store_settings_none">None</string>
     <string name="store_settings_excluded_empty">No excluded apps</string>
-    <string name="store_settings_excluded_empty_desc">Exclude apps from update details</string>
+    <string name="store_excluded_empty_desc">Apps you exclude from update details will appear here</string>
     <string name="store_settings_restore">Restore</string>
     <string name="store_settings_restore_all">Restore all</string>
     <plurals name="store_settings_restored_all_toast">
-        <item quantity="one">Restored %1$d app</item>
-        <item quantity="other">Restored %1$d apps</item>
+        <item quantity="one">Resumed updates for %1$d app</item>
+        <item quantity="other">Resumed updates for %1$d apps</item>
     </plurals>
     <string name="store_fdroid_mirror_title">F-Droid mirror</string>
     <string name="store_fdroid_mirror_tuna_short">Tsinghua mirror</string>
@@ -672,13 +668,19 @@
     <string name="store_sig_compatible">Signature matches</string>
     <string name="store_sig_different_short">Signature mismatch · Can’t update</string>
     <string name="store_sig_verify_after_download">Package verified after download</string>
+    <string name="store_reverify_signature">Re-verify</string>
+    <string name="store_reverify_signature_toast">Ready to download and verify again</string>
     <string name="store_download_and_install">Download &amp; install</string>
     <string name="store_download_and_install_size">Download &amp; install · %1$s</string>
     <string name="store_skip_version">Ignore this version</string>
     <string name="store_unskip_version">Stop ignoring</string>
     <string name="store_exclude_app">Exclude this app</string>
     <string name="store_skipped_toast">Ignored this version</string>
-    <string name="store_excluded_toast">App excluded</string>
+    <string name="store_excluded_toast">Excluded · Manage from Installed filter</string>
+    <string name="store_excluded_status">Excluded</string>
+    <string name="store_excluded_hint">Excluded from update checks</string>
+    <string name="store_unexclude_action">Resume update checks</string>
+    <string name="store_unexcluded_toast">Update checks resumed</string>
     <string name="store_metered_confirm">Continue downloading (%1$s) on mobile data?</string>
     <string name="store_metered_confirm_unknown">You’re on mobile data. Continue downloading?</string>
     <string name="store_metered_confirm_all">The selected updates will use about %1$s of mobile data. Continue?</string>
@@ -740,6 +742,7 @@
         <item quantity="one">Checked %1$s · %2$d app scanned</item>
         <item quantity="other">Checked %1$s · %2$d apps scanned</item>
     </plurals>
+    <string name="store_last_full_check_excluded_suffix"> (%1$d excluded)</string>
     <string name="store_check_enabled_sources_title">Enabled sources</string>
     <string name="store_check_manage_sources">Manage sources</string>
     <string name="store_check_action_recheck">Check again</string>
@@ -790,6 +793,7 @@
     <string name="store_filter_user">User apps</string>
     <string name="store_filter_system">System apps</string>
     <string name="store_filter_headless">Background</string>
+    <string name="store_filter_excluded">Excluded</string>
     <string name="store_system_apps_off_title">System app checks are off</string>
     <string name="store_system_apps_off_desc">Enable “Check system apps” in Settings to browse system apps</string>
     <string name="store_open_settings">Open settings</string>
@@ -867,10 +871,14 @@
     <string name="store_sort_meta_updated">Updated %1$s</string>
     <string name="store_sort_meta_installed">Installed %1$s</string>
     <string name="store_filter_title">Filter apps</string>
-    <string name="store_filter_all_desc">All scanned apps</string>
+    <string name="store_filter_group_type">App type</string>
+    <string name="store_filter_group_status">Update status</string>
+    <string name="store_filter_all_desc">All installed apps</string>
     <string name="store_filter_user_desc">Apps you installed</string>
     <string name="store_filter_system_desc">Preinstalled system apps</string>
     <string name="store_filter_headless_desc">Background services without a launcher icon</string>
+    <string name="store_filter_excluded_desc">Apps skipped during update checks</string>
+    <string name="store_filter_view_all">View all apps</string>
     <string name="add_parse_error_title">Unrecognized repository address</string>
     <string name="add_parse_error_examples">Enter owner/repo, a full GitHub repository URL, or search by keyword</string>
     <string name="add_searching">Searching repositories…</string>

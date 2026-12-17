@@ -255,6 +255,7 @@ private fun StoreInstalledAppActions(
     onDeleteDownloaded: () -> Unit,
     onOpenSystemInfo: () -> Unit,
     onExcludeApp: () -> Unit,
+    onUnexcludeApp: () -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
     val canDeleteDownloaded = item.downloadedBytes > 0L && item.task !is StoreTaskState.Downloading &&
@@ -295,7 +296,13 @@ private fun StoreInstalledAppActions(
                             .longPressCopy(stringResource(R.string.copy_label_version), item.local.versionName),
                     )
                 }
-                if (item.isSkipped && item.skippedThrough != null) {
+                if (item.isExcluded) {
+                    Text(
+                        text = stringResource(R.string.store_excluded_hint),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = scheme.onSurfaceContainerVariant,
+                    )
+                } else if (item.isSkipped && item.skippedThrough != null) {
                     Text(
                         text = stringResource(R.string.store_skipped_hint),
                         style = MiuixTheme.textStyles.footnote1,
@@ -305,21 +312,31 @@ private fun StoreInstalledAppActions(
             }
         }
         Column(modifier = Modifier.fillMaxWidth()) {
-            if (item.isSkipped) {
-                PrimaryButton(
-                    text = stringResource(R.string.store_unskip_version),
-                    onClick = onUnskipVersion,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                PrimaryButton(
-                    text = stringResource(R.string.store_action_check_single),
-                    busyText = if (checkingThisApp) stringResource(R.string.store_checking_empty_title) else null,
-                    leadingIcon = R.drawable.ic_refresh,
-                    onClick = onCheckSingle,
-                    enabled = !singleChecking && item.sourceChecks.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            when {
+                item.isExcluded -> {
+                    PrimaryButton(
+                        text = stringResource(R.string.store_unexclude_action),
+                        onClick = onUnexcludeApp,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                item.isSkipped -> {
+                    PrimaryButton(
+                        text = stringResource(R.string.store_unskip_version),
+                        onClick = onUnskipVersion,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                else -> {
+                    PrimaryButton(
+                        text = stringResource(R.string.store_action_check_single),
+                        busyText = if (checkingThisApp) stringResource(R.string.store_checking_empty_title) else null,
+                        leadingIcon = R.drawable.ic_refresh,
+                        onClick = onCheckSingle,
+                        enabled = !singleChecking && item.sourceChecks.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
             AnimatedDeleteDownloadedApkRow(
                 visible = canDeleteDownloaded,
@@ -328,11 +345,13 @@ private fun StoreInstalledAppActions(
             )
         }
         StoreSheetLinkRow(
-            actions = listOf(
-                stringResource(R.string.store_open_in_store) to onOpenInSystemMarket,
-                stringResource(R.string.store_open_app_info) to onOpenSystemInfo,
-                stringResource(R.string.store_exclude_app) to onExcludeApp,
-            ),
+            actions = buildList {
+                add(stringResource(R.string.store_open_in_store) to onOpenInSystemMarket)
+                add(stringResource(R.string.store_open_app_info) to onOpenSystemInfo)
+                if (!item.isExcluded) {
+                    add(stringResource(R.string.store_exclude_app) to onExcludeApp)
+                }
+            },
         )
     }
 }
@@ -412,6 +431,8 @@ internal fun StoreUpdateSheet(
     onOpenInMarket: (String) -> Unit,
     onOpenInSystemMarket: () -> Unit = {},
     onExcludeApp: () -> Unit,
+    onUnexcludeApp: () -> Unit = {},
+    onClearSignature: (String) -> Unit = {},
 ) {
     // 退场动画期间保留最后一次展示的应用与图标，防止下滑瞬间内容变空
     var cachedItem by remember { mutableStateOf(item) }
@@ -451,6 +472,10 @@ internal fun StoreUpdateSheet(
                 onDeleteDownloaded = onDeleteDownloaded,
                 onOpenSystemInfo = onOpenSystemInfo,
                 onExcludeApp = onExcludeApp,
+                onUnexcludeApp = {
+                    onUnexcludeApp()
+                    onDismiss()
+                },
             )
             return@CandyDialog
         }
@@ -869,7 +894,13 @@ internal fun StoreUpdateSheet(
                         onDismiss()
                     })
                 }
-                add(skipLabel to skipAction)
+                if (isIncompatible && !selectedIsSkipped) {
+                    add(stringResource(R.string.store_reverify_signature) to {
+                        onClearSignature(selected.storeId)
+                    })
+                } else {
+                    add(skipLabel to skipAction)
+                }
                 add(stringResource(R.string.store_exclude_app) to excludeAction)
             }
             StoreSheetLinkRow(actions = bottomActions)
