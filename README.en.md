@@ -76,7 +76,7 @@
 | Capability | Details |
 | --- | --- |
 | 📬&nbsp;**Subscribe** | Paste a link, type a repository name, search by keyword, or browse trending & random picks — no GitHub account needed. |
-| 📜&nbsp;**Browse&nbsp;activity** | Read repository READMEs (with sub-document & anchor navigation), commits by branch, and release notes where `#123` links straight to the issue; optional AI translation using your own API key. |
+| 📜&nbsp;**Browse&nbsp;activity** | Read repository READMEs (with sub-document & anchor navigation), commits by branch, and release notes where `#123` links straight to the issue; supports text selection, one-tap code copy, fullscreen image viewing & saving, and optional AI translation using your own API key. |
 | 📲&nbsp;**Update&nbsp;apps** | Check updates from GitHub Releases (with per-repo pre-release tracking and remembered asset selection) or multiple app stores (OEM including optional Xiaomi gray-release probing, community, and F-Droid / IzzyOnDroid) with version comparison and signature checks. Supports custom source priority, app filtering and ignore lists, APK / split-bundle installs, and self-updates. |
 | 🔍&nbsp;**Inspect&nbsp;apps** | Inspect native libraries (ELF details & ABI), Android components, DEX, permissions, metadata, static libraries, signatures, and app features for installed apps and external APKs. Includes cloud SDK identification rules and app snapshots to diff version, SDK, size, and component changes, with diff reports and JSON snapshot backup/restore. |
 | 🔔&nbsp;**Notifications** | Background sync notifies you when new packages land and flags new releases or commits in-app, with an option to pause auto-sync on mobile data. |
