@@ -72,11 +72,10 @@ internal fun EmptyState(onAdd: () -> Unit, onImport: () -> Unit, modifier: Modif
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(6.dp))
-                Text(
+                io.candy.tick.ui.common.BalancedCenteredText(
                     text = stringResource(R.string.empty_subtitle),
                     style = MiuixTheme.textStyles.body2,
                     color = scheme.onBackgroundVariant,
-                    textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(22.dp))
                 PrimaryButton(

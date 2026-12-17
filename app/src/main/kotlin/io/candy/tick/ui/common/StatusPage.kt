@@ -244,12 +244,11 @@ fun StatusPage(
                 textAlign = TextAlign.Center,
             )
             if (subtitle != null) {
-                Text(
+                BalancedCenteredText(
                     text = subtitle,
                     style = (if (compact) MiuixTheme.textStyles.footnote1 else MiuixTheme.textStyles.body2)
                         .copy(fontFeatureSettings = "tnum"),
                     color = scheme.onBackgroundVariant,
-                    textAlign = TextAlign.Center,
                     minLines = subtitleMinLines,
                     modifier = Modifier.widthIn(max = 300.dp),
                 )

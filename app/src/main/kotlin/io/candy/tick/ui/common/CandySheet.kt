@@ -588,35 +588,56 @@ private fun DismissKeyboardOnOverlayToggle(show: Boolean) {
 }
 
 /**
- * 浮层居中摘要文本（首帧同步防孤儿折行）：
+ * 居中多行说明文本（首帧同步防孤儿折行）：
  * - 单行能放下或自然折行已均衡时原样展示；
  * - 末行过短（中文 ≤ 4 字、英文仅 1 词或末行宽不足前一行 30%）时，在不增加总行数的前提下
- *   优先在语义标点（`，。；、:` 或英文 `, ; . `）后断行，既不劈开中文词组，也不出现丑陋的孤儿尾字。
+ *   优先在语义标点（`，。；、：`、` · ` 或英文 `, ; . `）后断行，既不劈开中文词组，也不出现孤儿尾字。
  */
 @Composable
-private fun SheetSummaryText(
+internal fun BalancedCenteredText(
     text: String,
+    style: TextStyle,
     color: Color,
     modifier: Modifier = Modifier,
+    minLines: Int = 1,
+    fillWidth: Boolean = false,
 ) {
-    val style = MiuixTheme.textStyles.body2
     val textMeasurer = rememberTextMeasurer()
-    BoxWithConstraints(modifier = modifier) {
+    BoxWithConstraints(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
         val maxWidthPx = constraints.maxWidth
         val displayText = remember(text, style, maxWidthPx) {
-            resolveBalancedSheetSummary(text, style, maxWidthPx, textMeasurer)
+            resolveBalancedCenteredText(text, style, maxWidthPx, textMeasurer)
         }
         Text(
             text = displayText,
             style = style,
             color = color,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
+            minLines = minLines,
+            modifier = if (fillWidth) Modifier.fillMaxWidth() else Modifier,
         )
     }
 }
 
-private fun resolveBalancedSheetSummary(
+@Composable
+private fun SheetSummaryText(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    BalancedCenteredText(
+        text = text,
+        style = MiuixTheme.textStyles.body2,
+        color = color,
+        modifier = modifier,
+        fillWidth = true,
+    )
+}
+
+private fun resolveBalancedCenteredText(
     text: String,
     style: TextStyle,
     maxWidthPx: Int,
@@ -646,7 +667,7 @@ private fun resolveBalancedSheetSummary(
         for (i in 1 until text.length - 1) {
             val ch = text[i]
             val next = text[i + 1]
-            val isCjkBreak = (ch == '，' || ch == '。' || ch == '；' || ch == '、' || ch == '：') &&
+            val isCjkBreak = (ch == '，' || ch == '。' || ch == '；' || ch == '、' || ch == '：' || ch == '·') &&
                 next != '）' && next != '」' && next != '”' && next != '》'
             val isAsciiBreak = (ch == ',' || ch == ';' || ch == '.') && next == ' '
             if (isCjkBreak || isAsciiBreak) add(i + 1)
