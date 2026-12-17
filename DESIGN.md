@@ -226,9 +226,9 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
 - **单点消费原则：** 避免双层叠加 `statusBarsPadding()` 或 `navigationBarsPadding()` 导致大黑边/大白边。
   - **顶部：** 由每页 `SmallTopAppBar` / `TopAppBar` 统一消费 `WindowInsets.statusBars` 与顶部 `displayCutout`；列表内容通过 `Scaffold` 的 `contentPadding` 起始，不出现顶栏下方裸露硬切边。
   - **底部（列表/滚动页）：** 内容列表 `LazyColumn` 的 `contentPadding` 底部叠加 `WindowInsets.navigationBars` + `16dp` 呼吸留白，使最后一张卡片可完整滚到系统手势条上方。
-  - **底部弹层（`CandySheet`）：** 内部容器显式叠加 `WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)` 与 `imePadding()`（含输入框的弹层如 Token / 翻译设置 / 重命名），确保确认按钮不被手势条或软键盘遮挡。
+  - **底部弹层（`CandySheet`）：** 弹层底板通底铺满，内部容器显式叠加水平 `displayCutout.union(navigationBars)`、底部 `navigationBars` 与 `imePadding()`（含输入框的弹层如 Token / 翻译设置 / 重命名），并在宽屏下居中限宽 `640dp` 对齐主内容列，确保确认按钮不被手势条、挖孔或软键盘遮挡。
   - **软键盘避让：** `MainActivity` 维持 `android:windowSoftInputMode="adjustResize"`；搜索页/添加页/表单页在输入区或滚动容器上应用 `Modifier.imePadding()`。
-  - **横屏/大屏：** 两侧消费 `displayCutout` 水平安全边距，同时 `AppNavHost` 保持 `widthIn(max = 640.dp)` 居中列。
+  - **横屏/大屏：** `AppNavHost` 消费两侧 `displayCutout.union(navigationBars)` 水平安全边距，同时二级页保持 `widthIn(max = 640.dp)` 居中列；`themes.xml` 声明 `windowLayoutInDisplayCutoutMode="shortEdges"` 保证冷启动首帧无缝铺满挖孔区。
 
 ### 6.4 触控热区、间距网格与圆角体系
 - **间距基准：** 严格使用 `4dp` 基准网格（页面左右边距 `16dp`、卡片间距 `10dp–12dp`、仓库/商店/添加预览卡片内边距统一 `horizontal = 16dp, top/vertical = 12dp`、区块间距 `20dp–24dp`）；首页与详情页统一采用 `48dp`（圆角 `12dp`）仓库头像，`RepoIdentityHeader` 右侧列统一 `spacedBy(6.dp)`，全站微状态胶囊统一 `vertical = 2dp`（`20dp` 等高体系）；四套视觉选择器弹层采用 `14dp` 内圆角 + `5dp` 边距 = `19dp` 外圆角同心几何。

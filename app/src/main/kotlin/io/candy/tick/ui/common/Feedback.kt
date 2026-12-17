@@ -291,10 +291,12 @@ fun FeedbackHost() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
             .windowInsetsPadding(
-                WindowInsets.navigationBars
-                    .add(WindowInsets(bottom = (64.dp - shadowBleedBottom) + animatedExtraBottom))
+                WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                    .union(
+                        WindowInsets.navigationBars
+                            .add(WindowInsets(bottom = (64.dp - shadowBleedBottom) + animatedExtraBottom)),
+                    )
                     .union(WindowInsets.ime),
             ),
         contentAlignment = Alignment.BottomCenter,

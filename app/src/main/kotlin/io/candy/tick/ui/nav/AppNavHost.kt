@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
@@ -200,10 +202,12 @@ fun AppNavHost(
             backStack = backStack,
             onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
             transition = if (motionEnabled) NavTransitions.MiuixDefault else NavTransitions.None,
-            // 横屏消费两侧 displayCutout 安全区；640dp 内容列限宽下沉至各页内部，使平板侧栏贴屏左缘
+            // 横屏消费两侧 displayCutout 与三键 navigationBars 安全区；640dp 内容列限宽下沉至各页内部，使平板侧栏贴屏左缘
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+                .windowInsetsPadding(
+                    WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal),
+                ),
         ) {
             entry<RouteHome> {
                 OpaquePage(constrainWidth = false) {

@@ -22,12 +22,14 @@ import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -35,6 +37,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -49,6 +53,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -716,25 +721,40 @@ internal fun CandyDialog(
     val rootBackdrop = LocalRootBackdrop.current
     val dim = if (dark) DarkWindowDimming else LightWindowDimming
     val bodyContent: @Composable () -> Unit = {
-        Column(
+        // 底板通底铺满，内部内容统一避让横屏挖孔/三键栏、底部手势条与软键盘，并在宽屏下居中限宽 640dp 对齐主内容列
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-                .imePadding()
-                .padding(horizontal = contentHorizontalPadding)
-                .padding(top = if (title == null) 12.dp else 0.dp, bottom = 16.dp),
-        ) {
-            if (!summary.isNullOrBlank()) {
-                SheetSummaryText(
-                    text = summary,
-                    color = scheme.onSurfaceContainerVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp)
-                        .padding(bottom = 14.dp),
+                .windowInsetsPadding(
+                    WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                        .union(
+                            WindowInsets.navigationBars.only(
+                                WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
+                            ),
+                        ),
                 )
+                .imePadding(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = contentHorizontalPadding)
+                    .padding(top = if (title == null) 12.dp else 0.dp, bottom = 16.dp),
+            ) {
+                if (!summary.isNullOrBlank()) {
+                    SheetSummaryText(
+                        text = summary,
+                        color = scheme.onSurfaceContainerVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp)
+                            .padding(bottom = 14.dp),
+                    )
+                }
+                content()
             }
-            content()
         }
     }
     val useGlass = glassEnabled && rootBackdrop != null
