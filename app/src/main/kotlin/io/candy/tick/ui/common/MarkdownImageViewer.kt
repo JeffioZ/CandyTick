@@ -83,6 +83,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -389,6 +390,9 @@ private fun MarkdownImageViewerContent(
 
     val currentImage = images.getOrNull(pagerState.currentPage) ?: images.first()
     val imageLinkLabel = stringResource(R.string.copy_label_image_link)
+    val savedMsg = stringResource(R.string.image_viewer_saved)
+    val saveFailedMsg = stringResource(R.string.image_viewer_save_failed)
+    val shareFailedMsg = stringResource(R.string.image_viewer_share_failed)
 
     // 拦截底层点击穿透
     Box(
@@ -578,12 +582,9 @@ private fun MarkdownImageViewerContent(
                                 val ok = saveMarkdownImageToGallery(context, currentImage.url)
                                 saving = false
                                 if (ok) {
-                                    Feedback.show(context.getString(R.string.image_viewer_saved))
+                                    Feedback.show(savedMsg)
                                 } else {
-                                    Feedback.show(
-                                        context.getString(R.string.image_viewer_save_failed),
-                                        isError = true,
-                                    )
+                                    Feedback.show(saveFailedMsg, isError = true)
                                 }
                             }
                         },
@@ -601,10 +602,7 @@ private fun MarkdownImageViewerContent(
                                 val ok = shareMarkdownImage(context, currentImage.url)
                                 sharing = false
                                 if (!ok) {
-                                    Feedback.show(
-                                        context.getString(R.string.image_viewer_share_failed),
-                                        isError = true,
-                                    )
+                                    Feedback.show(shareFailedMsg, isError = true)
                                 }
                             }
                         },
@@ -645,14 +643,15 @@ private fun ZoomableImagePage(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val motion = rememberMotionEnabled()
     val imageLoader = remember(context) { getMarkdownImageLoader(context) }
 
     var retryNonce by remember(image.url) { mutableIntStateOf(0) }
-    val request = remember(context, image.url, retryNonce, motion) {
-        val dm = context.resources.displayMetrics
+    val request = remember(context, resources, image.url, retryNonce, motion) {
+        val dm = resources.displayMetrics
         val hiResMaxPx = maxOf(dm.widthPixels * 2, 2048).coerceAtMost(3840)
         val isSvg = isLikelySvgUrl(image.url)
         ImageRequest.Builder(context)
