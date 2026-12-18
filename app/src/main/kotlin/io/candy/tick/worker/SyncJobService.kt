@@ -168,7 +168,7 @@ class SyncJobService : JobService() {
                     val subscribed = current.repos.firstOrNull { it.id == tracked.id && it.addedAt == tracked.addedAt }
                     if (latestTag != null && outcome.changed && subscribed != null &&
                         current.snapshots[tracked.id]?.activity?.unreadReleaseTags?.contains(latestTag) == true &&
-                        !alreadyUpToDate(subscribed, latestTag)
+                        !alreadyUpToDate(subscribed, current.snapshots[tracked.id]?.currentComparableVersion ?: latestTag)
                     ) {
                         newReleaseRepos.add(tracked.id)
                         // 未关联本地 App 的仓库仅保留应用内红点，不推送系统更新通知

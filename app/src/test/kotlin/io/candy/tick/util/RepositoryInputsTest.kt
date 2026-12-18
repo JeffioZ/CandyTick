@@ -41,6 +41,46 @@ class RepositoryInputsTest {
         assertFalse(VersionCompare.installedIsUpToDate("1.0", null))
     }
 
+    @Test fun comparesGitDescribeVersionsAndExtractsRollingReleaseVersion() {
+        assertTrue(VersionCompare.compare("0.10-126-g376a4c9", "0.10")!! > 0)
+        assertTrue(VersionCompare.compare("v0.10", "0.10-126-g376a4c9")!! < 0)
+        assertTrue(VersionCompare.compare("0.10-126-g376a4c9", "0.10-100-gabcdef0")!! > 0)
+        assertTrue(VersionCompare.compare("0.11", "0.10-126-g376a4c9")!! > 0)
+        assertEquals(0, VersionCompare.compare("0.10-126-g376a4c9", "0.10-126-g376a4c9"))
+        assertEquals(0, VersionCompare.compare("0.10-126-g376a4c9", "0.10-126-g376a4c9-release"))
+        // 同提交数不同 hash：仍不可比
+        assertNull(VersionCompare.compare("0.10-126-g376a4c9", "0.10-126-gabcdef0"))
+        // 带预发布基线的 git describe
+        assertTrue(VersionCompare.compare("1.0-beta.1-12-g376a4c9", "1.0-beta.1")!! > 0)
+        assertTrue(VersionCompare.compare("1.0", "1.0-beta.1-12-g376a4c9")!! > 0)
+
+        // 滚动 tag 判定与保守版本提取
+        assertTrue(VersionCompare.isRollingTag("beta", prerelease = true))
+        assertTrue(VersionCompare.isRollingTag("nightly", prerelease = false))
+        assertFalse(VersionCompare.isRollingTag("v0.10", prerelease = false))
+        assertFalse(VersionCompare.isRollingTag("initial-release", prerelease = false))
+
+        assertEquals(
+            "0.10-126-g376a4c9",
+            VersionCompare.resolveComparableVersion("beta", "iDroid beta 0.10-126-g376a4c9"),
+        )
+        assertEquals(
+            "0.10-126-g376a4c9",
+            VersionCompare.resolveComparableVersion("beta", "iDroid Beta", listOf("iDroid-0.10-126-g376a4c9-arm64-v8a.apk")),
+        )
+        assertEquals(
+            "0.10-126-g376a4c9",
+            VersionCompare.resolveComparableVersion("beta", "iDroid Beta", listOf("iDroid_0.10-126-g376a4c9_arm64-v8a.apk")),
+        )
+        assertEquals(
+            "1.2.3",
+            VersionCompare.resolveComparableVersion("nightly", null, listOf("app_v1.2.3_universal.apk")),
+        )
+        assertNull(VersionCompare.resolveComparableVersion("v0.10", "iDroid 0.10"))
+        assertNull(VersionCompare.resolveComparableVersion("nightly", "Nightly 2026-12-18 (Fix #1234)"))
+        assertNull(VersionCompare.resolveComparableVersion("beta", "Android 16 support"))
+    }
+
     @Test fun prefersExactDeviceArchitectureWithoutPartialAliasMatches() {
         val files = listOf("wallet-arm64.apk", "client-x86_64.apk", "client-x86.apk", "client-universal.apks")
             .map { ApkAsset(it, "") }

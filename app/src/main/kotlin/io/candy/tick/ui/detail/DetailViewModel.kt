@@ -1131,7 +1131,7 @@ class DetailViewModel(
                 val nextSnapshot = if (it.isPreview && page == 1 && !data.isNullOrEmpty() && it.snapshot != null) {
                     val latest = data.firstOrNull { r -> r.tagName.isNotEmpty() }
                     if (latest != null) {
-                        it.snapshot.copy(latestRelease = ApkPublication(latest.tagName, latest.publishedAt))
+                        it.snapshot.copy(latestRelease = latest.toPublication())
                     } else it.snapshot
                 } else it.snapshot
                 it.copy(

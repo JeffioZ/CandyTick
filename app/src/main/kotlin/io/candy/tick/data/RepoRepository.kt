@@ -452,7 +452,7 @@ class RepoRepository(
         val page = result as? SyncReleasesResult.Page
         val rawReleases = page?.releases.orEmpty().filter {
             it.tagName.isNotEmpty() && (tracked.includePrerelease || !it.prerelease)
-        }
+        }.promoteUpdatedRollingReleases()
         // 并行发布线（如 beta 预发布 + 稳定版热修）在 GitHub /releases 中不严格按 published_at 倒序，
         // 未关联仓库追踪「最新发布动态」必须按 publishedAt 倒序，避免后发的正式版排在 beta 后被漏判
         val allReleases = rawReleases.sortedByPublishedAtDesc()
@@ -480,8 +480,8 @@ class RepoRepository(
             val completePage = acceptApkPage && page.releases.size < RELEASES_PER_PAGE
             val clearWithdrawn = withdrawn && !apkMoved
             val publication = when {
-                acceptApkPage && latest != null -> ApkPublication(
-                    latest.tagName, latest.publishedAt ?: old.latestApk?.takeIf { it.tag == latest.tagName }?.publishedAt,
+                acceptApkPage && latest != null -> latest.toPublication(
+                    old.latestApk?.takeIf { it.tag == latest.tagName }?.publishedAt,
                 )
                 completePage || clearWithdrawn -> null
                 else -> old.latestApk
@@ -491,7 +491,7 @@ class RepoRepository(
             val anyCompletePage = acceptAnyPage && page.releases.size < RELEASES_PER_PAGE
             val anyPublication = if (acceptAnyPage) {
                 latestAny?.let {
-                    ApkPublication(it.tagName, it.publishedAt ?: old.latestRelease?.takeIf { cur -> cur.tag == it.tagName }?.publishedAt)
+                    it.toPublication(old.latestRelease?.takeIf { cur -> cur.tag == it.tagName }?.publishedAt)
                 }
             } else old.latestRelease
             val tag = publication?.tag ?: old.latestReleaseTag.takeUnless { completePage || clearWithdrawn }
@@ -873,6 +873,7 @@ class RepoRepository(
         page: Int,
         providerName: String = PROVIDER_GITHUB,
     ): List<ReleaseRecord> = provider(providerName).releases(owner, repo, page, perPage = RELEASES_PER_PAGE)
+        .let { if (page == 1) it.promoteUpdatedRollingReleases() else it }
 
     suspend fun previewReleaseByTag(
         owner: String,
@@ -1200,7 +1201,7 @@ class RepoRepository(
                         old.releasePageEtag != baseline.releasePageEtag || old.apkSearchNextPage != searchPage
                     ) return@update state
                     val usePage = known == null || onPage || withdrawn || newer
-                    val publication = if (usePage) apk?.let { ApkPublication(it.tagName, it.publishedAt) } else old.latestApk
+                    val publication = if (usePage) apk?.toPublication() else old.latestApk
                     val movedBack = SnapshotDiff.releaseMovedBack(old.latestApk, publication)
                     val linked = currentTracked.linkedPackage != null
                     val activity = when {
@@ -1231,9 +1232,9 @@ class RepoRepository(
         val result = source.releasesForSync(t.owner, t.repo, etag = null)
         if (result is SyncReleasesResult.Page) {
             if (baseline != null) recordReleasePage(t, baseline, result, forNotification = false)
-            return result.releases
+            return result.releases.promoteUpdatedRollingReleases()
         }
-        return source.releases(t.owner, t.repo, page, perPage = RELEASES_PER_PAGE)
+        return source.releases(t.owner, t.repo, page, perPage = RELEASES_PER_PAGE).promoteUpdatedRollingReleases()
     }
 
     suspend fun releaseByTag(repoId: Long, tag: String): ReleaseRecord? {
@@ -1244,17 +1245,35 @@ class RepoRepository(
 }
 
 /**
- * 按 `publishedAt` 倒序重排（同时间或缺失时间保持原列表相对顺序）：
- * GitHub `/releases` 在并行维护 beta / stable 多分支时，新发布的稳定版可能排在旧 beta 之后。
+ * 按有效发布时间倒序重排（同时间或缺失时间保持原列表相对顺序）：
+ * GitHub `/releases` 在并行维护 beta / stable 多分支时，新发布的稳定版可能排在旧 beta 之后；
+ * 滚动覆盖型 tag（如 beta / nightly）采用其资产真实更新时间。
  */
 internal fun List<ReleaseRecord>.sortedByPublishedAtDesc(): List<ReleaseRecord> =
-    if (size <= 1 || none { it.publishedAt != null }) this
+    if (size <= 1 || none { it.effectiveTime != null }) this
     else withIndex()
         .sortedWith(
-            compareByDescending<IndexedValue<ReleaseRecord>> { it.value.publishedAt ?: Instant.MIN }
+            compareByDescending<IndexedValue<ReleaseRecord>> { it.value.effectiveTime ?: Instant.MIN }
                 .thenBy { it.index },
         )
         .map { it.value }
+
+/**
+ * 仅对滚动覆盖型 tag 且资产显著更新的条目按真实更新时间插入到合适位置；
+ * 普通正式版保持原始相对顺序，避免旧正式版补传附件被误顶到首位。
+ */
+internal fun List<ReleaseRecord>.promoteUpdatedRollingReleases(): List<ReleaseRecord> {
+    if (size <= 1 || none { it.isRollingTag && it.hasUpdatedAssets }) return this
+    val (rolling, regular) = partition { it.isRollingTag && it.hasUpdatedAssets }
+    val sortedRolling = rolling.sortedByDescending { it.effectiveTime ?: Instant.MIN }
+    val result = regular.toMutableList()
+    for (item in sortedRolling) {
+        val t = item.effectiveTime ?: continue
+        val insertIdx = result.indexOfFirst { r -> t > (r.effectiveTime ?: Instant.MIN) }
+        if (insertIdx >= 0) result.add(insertIdx, item) else result.add(item)
+    }
+    return result
+}
 
 /** 空仓库后的第一页全部为新增；找不到上次的锚点时，仅能确定最新一项发生了变化。 */
 private fun List<String>.newerThan(previous: String?): List<String> {

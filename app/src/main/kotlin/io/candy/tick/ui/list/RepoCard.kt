@@ -100,11 +100,17 @@ internal fun RepoCard(
     val snapshot = item.snapshot
     val linked = item.repo.linkedPackage != null
     val trackedTag = snapshot?.trackedReleaseTag(linked)
+    val trackedComparable = snapshot?.trackedComparableVersion(linked)
     // A successful sync can confirm that the last tracked release has been removed.
     val releaseTag = if (snapshot?.trackedReleaseBaselineKnown(linked) == true) {
         trackedTag
     } else {
         trackedTag ?: extras?.latestRelease?.tagName
+    }
+    val releaseDisplayVersion = if (snapshot?.trackedReleaseBaselineKnown(linked) == true) {
+        trackedComparable
+    } else {
+        trackedComparable ?: extras?.latestRelease?.comparableVersion
     }
     val unreadRelease = !snapshot?.activity?.unreadReleaseTags.isNullOrEmpty()
     val unreadCommit = !snapshot?.activity?.unreadCommitShas.isNullOrEmpty()
@@ -533,6 +539,7 @@ internal fun RepoCard(
                             item = item,
                             extras = extras,
                             releaseTag = releaseTag,
+                            releaseDisplayVersion = releaseDisplayVersion,
                             onRetry = onRetryExtras?.let { retry ->
                                 {
                                     retryingFromError = true
@@ -558,6 +565,7 @@ private fun ExpandedDetails(
     item: ListViewModel.RepoListItem,
     extras: ListViewModel.CardExtras?,
     releaseTag: String?,
+    releaseDisplayVersion: String?,
     onRetry: (() -> Unit)?,
     readViewport: CardReadViewport?,
     onReleaseSeen: (String, Set<String>) -> Unit,
@@ -685,10 +693,11 @@ private fun ExpandedDetails(
                         val isUnreadRow = activity != null && releaseTag in activity.unreadReleaseTags
                         val observe = activity != null && (batch.isNotEmpty() || isUnreadRow ||
                             releaseTag !in activity.recentlyViewedReleases)
+                        val displayedRelease = releaseDisplayVersion ?: releaseTag
                         VersionStatusLine(
-                            remoteTag = releaseTag,
+                            remoteTag = displayedRelease,
                             installed = item.installedVersion,
-                            comparison = item.comparisonFor(releaseTag),
+                            comparison = item.comparisonFor(releaseTag, displayedRelease),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .whenRowSeen(readViewport, observe, isUnreadRow, batch) { onReleaseSeen(releaseTag, it) },

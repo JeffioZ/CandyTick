@@ -39,6 +39,21 @@ object VersionCompare {
     private val PRERELEASE_STAGE = Regex("(?:alpha|beta|rc|pre|preview|dev|nightly|snapshot)\\d*", RegexOption.IGNORE_CASE)
     private val WHITESPACE = Regex("\\s+")
     private val COMMIT_HASH = Regex("[0-9a-fA-F]{7,64}")
+    private val GIT_DESCRIBE = Regex("^(.+)-(\\d+)-g([0-9a-fA-F]{7,40})$")
+    private val ROLLING_TAG_NAMES = setOf(
+        "beta", "nightly", "canary", "latest", "continuous", "dev", "edge",
+        "preview", "snapshot", "prerelease", "alpha", "rolling", "nightly-build",
+        "latest-build", "tip",
+    )
+    private val PACKAGE_EXT_SUFFIX = Regex("\\.(?:apk|apks|xapk|apkm)$", RegexOption.IGNORE_CASE)
+    private val ASSET_TRAILING_QUALIFIER = Regex(
+        "[-_](?:arm64-v8a|armeabi-v7a|armeabi|x86_64|x86|mips64|mips|universal|noarch|release|debug|signed|unsigned|foss|gms|nogms)$",
+        RegexOption.IGNORE_CASE,
+    )
+    // 仅保守提取带点号的版本段（如 0.10、v2.3.4-rc.1、0.10-126-g376a4c9），支持下划线分隔，排除 #123 / Android 16 / YYYY-MM-DD
+    private val EXTRACTED_VERSION = Regex(
+        "(?<![#A-Za-z0-9.])v?(\\d+\\.\\d+(?:\\.\\d+)*(?:-[0-9A-Za-z]+(?:[._-][0-9A-Za-z]+)*)?)(?![A-Za-z0-9.])",
+    )
 
     /** 版本摘要只去掉数字前的一个 v/V，保留渠道和构建号。 */
     fun displayVersion(raw: String): String {
@@ -73,8 +88,59 @@ object VersionCompare {
         .substringBefore('+')
 
     /** 判断版本号是否包含预发布后缀（如 `-alpha.1` / `-beta.2` / `-rc.5`）。 */
-    fun isPrerelease(version: String): Boolean =
-        parse(normalize(version), dropPackaging = false)?.second?.isNotEmpty() == true
+    fun isPrerelease(version: String): Boolean {
+        val normalized = normalize(version)
+        val base = splitGitDescribe(normalized)?.base ?: normalized
+        return parse(base, dropPackaging = false)?.second?.isNotEmpty() == true
+    }
+
+    /** 是否属于可按数字主版本解析的常规版本号（含 git describe）。 */
+    fun isComparableFormat(raw: String): Boolean {
+        val normalized = normalize(raw)
+        if (normalized.isEmpty()) return false
+        val base = splitGitDescribe(normalized)?.base ?: normalized
+        return parse(base, dropPackaging = false) != null
+    }
+
+    /** 滚动覆盖型 tag（如 beta / nightly / canary / latest，或任意非数字预发布 tag）。 */
+    fun isRollingTag(tagName: String, prerelease: Boolean = false): Boolean {
+        val trimmed = tagName.trim()
+        if (trimmed.isEmpty() || isComparableFormat(trimmed)) return false
+        return prerelease || trimmed.lowercase() in ROLLING_TAG_NAMES
+    }
+
+    /**
+     * 当 tag 本身不是数字版本号（如 `beta` / `nightly`）时，保守地从 release 标题或 APK 文件名中提取真实版本号。
+     * tag 本身已是数字版本时直接返回 null，不产生冗余值。
+     */
+    fun resolveComparableVersion(
+        tagName: String,
+        releaseName: String?,
+        assetNames: List<String> = emptyList(),
+    ): String? {
+        if (isComparableFormat(tagName)) return null
+        releaseName?.let(::extractVersionFromText)?.let { return it }
+        for (asset in assetNames) {
+            val cleaned = stripAssetDecorations(asset)
+            extractVersionFromText(cleaned)?.let { return it }
+        }
+        return null
+    }
+
+    private fun stripAssetDecorations(assetName: String): String {
+        var s = PACKAGE_EXT_SUFFIX.replace(assetName.trim(), "")
+        while (true) {
+            val next = ASSET_TRAILING_QUALIFIER.replace(s, "")
+            if (next == s) break
+            s = next
+        }
+        return s
+    }
+
+    private fun extractVersionFromText(text: String): String? {
+        val candidate = EXTRACTED_VERSION.find(text)?.groupValues?.getOrNull(1) ?: return null
+        return candidate.takeIf(::isComparableFormat)
+    }
 
     /**
      * 比较 remote（release tag）与 local（OS 报告的 versionName）。
@@ -83,10 +149,32 @@ object VersionCompare {
     fun compare(remote: String, local: String): Int? {
         if (matchesTag(remote, local)) return 0
         val normalizedRemote = normalize(remote)
-        val normalizedLocal = normalize(local)
+        val normalizedLocal = stripTrailingPackagingWords(normalize(local))
+        if (normalizedRemote == normalizedLocal) return 0
+        val remoteDescribe = splitGitDescribe(normalizedRemote)
+        val localDescribe = splitGitDescribe(normalizedLocal)
+        if (remoteDescribe != null || localDescribe != null) {
+            val baseCmp = compareCore(
+                remoteDescribe?.base ?: normalizedRemote,
+                localDescribe?.base ?: normalizedLocal,
+            ) ?: return null
+            if (baseCmp != 0) return baseCmp
+            val rCommits = remoteDescribe?.commits ?: "0"
+            val lCommits = localDescribe?.commits ?: "0"
+            val commitCmp = compareNumericStrings(rCommits, lCommits)
+            if (commitCmp != 0) return commitCmp
+            if (remoteDescribe != null && localDescribe != null && remoteDescribe.hash != localDescribe.hash) {
+                return null
+            }
+            return 0
+        }
+        return compareCore(normalizedRemote, normalizedLocal)
+    }
+
+    private fun compareCore(normalizedRemote: String, normalizedLocal: String): Int? {
+        if (normalizedRemote == normalizedLocal) return 0
         val r = parse(normalizedRemote, dropPackaging = false) ?: return null
         val l = parse(normalizedLocal, dropPackaging = true) ?: return null
-        if (normalizedRemote == normalizedLocal) return 0
         if (differentCommitHashes(r.first, l.first)) return null
         val mainCmp = compareLists(r.first, l.first, padZero = true)
         if (mainCmp != 0) return mainCmp
@@ -99,6 +187,36 @@ object VersionCompare {
             l.second.isEmpty() -> -1
             else -> compareLists(r.second, l.second, padZero = false)
         }
+    }
+
+    private data class GitDescribe(val base: String, val commits: String, val hash: String)
+
+    private fun splitGitDescribe(normalized: String): GitDescribe? {
+        val m = GIT_DESCRIBE.matchEntire(normalized) ?: return null
+        val base = m.groupValues[1]
+        if (parse(base, dropPackaging = false) == null) return null
+        val commits = m.groupValues[2].trimStart('0').ifEmpty { "0" }
+        val hash = m.groupValues[3].lowercase()
+        return GitDescribe(base, commits, hash)
+    }
+
+    private fun stripTrailingPackagingWords(version: String): String {
+        val parts = if (version.any { it.isWhitespace() }) version.split(WHITESPACE) else emptyList()
+        var token = if (parts.size > 1 && parts.drop(1).all { it.lowercase() in PACKAGING_WORDS }) parts.first() else version
+        while (true) {
+            val dash = token.lastIndexOf('-')
+            if (dash <= 0) break
+            val tail = token.substring(dash + 1).lowercase()
+            if (tail in PACKAGING_WORDS) token = token.substring(0, dash) else break
+        }
+        return token
+    }
+
+    private fun compareNumericStrings(a: String, b: String): Int {
+        val an = a.trimStart('0')
+        val bn = b.trimStart('0')
+        val length = an.length.compareTo(bn.length)
+        return if (length == 0) an.compareTo(bn) else length
     }
 
     /**

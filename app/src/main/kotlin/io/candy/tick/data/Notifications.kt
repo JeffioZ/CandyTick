@@ -359,9 +359,13 @@ object Notifications {
             // since the foreground may already have seen a newer, as-yet unannounced release.
             val tag = entry.notification.extras.getString(EXTRA_NAV_RELEASE_TAG)
                 ?: repo?.let { state.snapshots[it.id]?.latestReleaseTag }
+            val snapshot = repo?.let { state.snapshots[it.id] }
+            val comparableVersion = if (tag != null && tag == snapshot?.currentReleaseTag) {
+                snapshot.currentComparableVersion ?: tag
+            } else tag
             val local = repo?.let { installedVersionName(context, it) }
             // 与 SyncJobService 推送通知同一规则（不可比视为已追平）：过期通知撤下，不再半边口径
-            val installed = tag != null && VersionCompare.installedIsUpToDate(tag, local)
+            val installed = comparableVersion != null && VersionCompare.installedIsUpToDate(comparableVersion, local)
             val noPublishedApk = repo?.let { state.snapshots[it.id] }?.let {
                 it.releaseBaselineKnown && it.currentReleaseTag == null
             } == true
@@ -377,7 +381,11 @@ object Notifications {
             val repo = byTag[posted.repoId.toString()] ?: continue
             if (repo.linkedPackage == null) continue
             val local = installedVersionName(context, repo)
-            if (VersionCompare.installedIsUpToDate(posted.tag, local)) continue
+            val postedSnapshot = state.snapshots[repo.id]
+            val postedComparable = if (posted.tag == postedSnapshot?.currentReleaseTag) {
+                postedSnapshot.currentComparableVersion ?: posted.tag
+            } else posted.tag
+            if (VersionCompare.installedIsUpToDate(postedComparable, local)) continue
             remainingByRepo[posted.repoId] = formatPreviewLine(posted.repoName, posted.tag)
         }
         val remaining = remainingByRepo.size + unlinkedRemaining

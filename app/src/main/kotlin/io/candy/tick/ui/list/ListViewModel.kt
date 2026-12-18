@@ -85,13 +85,13 @@ class ListViewModel(
         val installedVersion: String? = null,
     ) {
         private val linked get() = repo.linkedPackage != null
-        private val releaseComparison = snapshot?.currentReleaseTag?.let { tag ->
-            installedVersion?.let { VersionCompare.compare(tag, it) }
+        private val releaseComparison = snapshot?.currentComparableVersion?.let { comparable ->
+            installedVersion?.let { VersionCompare.compare(comparable, it) }
         }
         val updateAvailable get() = releaseComparison != null && releaseComparison > 0
-        fun comparisonFor(tag: String): Int? = when {
+        fun comparisonFor(tag: String, comparable: String = tag): Int? = when {
             tag == snapshot?.currentReleaseTag -> releaseComparison
-            linked -> installedVersion?.let { VersionCompare.compare(tag, it) }
+            linked -> installedVersion?.let { VersionCompare.compare(comparable, it) }
             else -> null
         }
         val status: RepoStatus get() = snapshot?.statusAt() ?: RepoStatus.UNKNOWN

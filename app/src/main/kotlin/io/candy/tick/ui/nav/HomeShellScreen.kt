@@ -218,8 +218,9 @@ internal fun HomeShellScreen(
             val snapshot = snapshots[repo.id] ?: continue
             val latestTag = snapshot.currentReleaseTag ?: continue
             if (latestTag !in snapshot.activity.unreadReleaseTags) continue
+            val comparableVersion = snapshot.currentComparableVersion ?: latestTag
             val installedName = VersionCompare.installedName(localVersion, repo)
-            if (VersionCompare.compare(latestTag, installedName)?.let { it > 0 } == true) {
+            if (VersionCompare.compare(comparableVersion, installedName)?.let { it > 0 } == true) {
                 count++
             }
         }

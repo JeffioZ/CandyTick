@@ -873,6 +873,7 @@ class GitHubApi(
                     name = a.name,
                     url = if (useApiAssetUrl) a.url ?: a.browser_download_url else a.browser_download_url,
                     size = a.size,
+                    updatedAt = parseInstant(a.updated_at),
                 )
             },
             otherAssets = remainingAssets
@@ -882,6 +883,7 @@ class GitHubApi(
                         name = a.name,
                         url = a.browser_download_url,
                         size = a.size,
+                        updatedAt = parseInstant(a.updated_at),
                     )
                 },
         )
@@ -1150,6 +1152,7 @@ private data class GhAsset(
     val url: String? = null,
     val browser_download_url: String = "",
     val size: Long = 0,
+    val updated_at: String? = null,
 )
 
 @Serializable

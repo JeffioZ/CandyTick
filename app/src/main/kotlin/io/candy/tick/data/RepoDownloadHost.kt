@@ -221,7 +221,14 @@ class RepoDownloadHost(
                             repository.state.value.repos.find { it.id == repoId }?.linkedPackage != pkg)) {
                         throw WrongTarget()
                     }
-                    val record = DownloadedApk(dest.name, release.tagName, pkg, asset.name)
+                    val record = DownloadedApk(
+                        fileName = dest.name,
+                        version = release.tagName,
+                        packageName = pkg,
+                        assetName = asset.name,
+                        assetUpdatedAt = asset.updatedAt,
+                        assetSize = asset.size.takeIf { it > 0L },
+                    )
                     val old = repository.replaceDownloadedApk(subscription, record, requireLinkedPackage = fromHeader) { jobGens[repoId] == gen }
                     old?.let { File(dir, it.fileName).delete() }
                     if (jobGens[repoId] != gen) return@launch

@@ -262,7 +262,10 @@ private fun ReleaseCard(
                 release = release,
                 translatedName = translatedName,
                 isLatest = isLatest,
-                current = localVersion != null && VersionCompare.matchesTag(release.tagName, localVersion),
+                current = localVersion != null && (
+                    VersionCompare.matchesTag(release.tagName, localVersion) ||
+                        release.resolvedVersion?.let { VersionCompare.matchesTag(it, localVersion) } == true
+                    ),
                 onOpenOnGitHub = {
                     onRead()
                     uriHandler.openUri("$htmlBase/releases/tag/${Uri.encode(release.tagName)}")
@@ -489,7 +492,7 @@ private fun ReleaseDownloadActionArea(
 ) {
     val scheme = MiuixTheme.colorScheme
     val mine = releaseTransfer != null && releaseTransfer.assetName == selected?.name
-    val downloaded = saved?.takeIf { it.displayAssetName == selected?.name }
+    val downloaded = saved?.takeIf { selected != null && it.matchesAsset(selected) }
     val actionPhase = when {
         releaseTransfer is RepoDownloadState.Active && !releaseTransfer.fromHeader -> "progress"
         mine && releaseTransfer is RepoDownloadState.Failed -> "failed"
@@ -622,7 +625,11 @@ private fun ReleaseHeader(
         it.isNotEmpty() && !VersionCompare.displayVersion(it).equals(VersionCompare.displayVersion(release.tagName), ignoreCase = true)
     }
     val customName = if (rawName != null) translatedName ?: rawName else null
-    val published = release.publishedAt?.let { relTimeString(it) }
+    val published = if (release.isRollingTag && release.hasUpdatedAssets) {
+        release.assetsUpdatedAt?.let { stringResource(R.string.store_sort_meta_updated, relTimeString(it)) }
+    } else {
+        release.publishedAt?.let { relTimeString(it) }
+    }
     val versionLabel = stringResource(R.string.copy_label_version)
 
     val latestLabel = stringResource(R.string.release_badge_latest)

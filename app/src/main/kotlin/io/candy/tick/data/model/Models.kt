@@ -60,8 +60,18 @@ data class DownloadedApk(
     val packageName: String? = null, // APK 包名（装后广播按此精确匹配清理；旧记录 null 兼容）
     val assetName: String? = null,
     val store: StoreApkDetails? = null,
+    val assetUpdatedAt: Instant? = null,
+    val assetSize: Long? = null,
 ) {
     val displayAssetName: String get() = assetName ?: fileName
+
+    /** 校验本地已下载包是否仍对应远端当前资产（防滚动 tag 覆盖后误装旧包）。 */
+    fun matchesAsset(asset: ApkAsset): Boolean {
+        if (displayAssetName != asset.name) return false
+        if (assetUpdatedAt != null && asset.updatedAt != null && asset.updatedAt > assetUpdatedAt) return false
+        if (assetSize != null && asset.size > 0L && assetSize != asset.size) return false
+        return true
+    }
 }
 
 /** Only created after the base APK and every expected split have passed verification. */
@@ -138,7 +148,14 @@ data class RepoActivity(
 }
 
 @Serializable
-data class ApkPublication(val tag: String, val publishedAt: Instant?)
+data class ApkPublication(
+    val tag: String,
+    val publishedAt: Instant?,
+    val resolvedVersion: String? = null,
+) {
+    /** 版本比较与展示优先使用从滚动 tag 标题/文件名提取出的真实版本号；原始 tag 仍作唯一身份与外链锚点。 */
+    val comparableVersion: String get() = resolvedVersion ?: tag
+}
 
 /** 仓库快照。发布时间来自 GitHub，不随查看、刷新或确认通知而改变。 */
 @Serializable
@@ -183,6 +200,9 @@ data class RepoSnapshot(
     /** 最新含 APK 的可安装发布标签，仅用于更新比较、下载与系统通知。 */
     val currentReleaseTag: String? get() = latestApk?.tag ?: latestReleaseTag
 
+    /** 最新含 APK 发布的可比较版本号（滚动 tag 如 beta 优先使用提取出的真实版本号）。 */
+    val currentComparableVersion: String? get() = latestApk?.comparableVersion ?: latestReleaseTag
+
     /** 首页活动时间与展开卡使用的最新发布：已关联本机应用只看 APK，未关联看任意 Release。 */
     fun trackedRelease(linked: Boolean): ApkPublication? = when {
         linked -> latestApk
@@ -194,6 +214,12 @@ data class RepoSnapshot(
         linked -> currentReleaseTag
         anyReleaseBaselineKnown -> latestRelease?.tag
         else -> latestRelease?.tag ?: currentReleaseTag
+    }
+
+    fun trackedComparableVersion(linked: Boolean): String? = when {
+        linked -> currentComparableVersion
+        anyReleaseBaselineKnown -> latestRelease?.comparableVersion
+        else -> latestRelease?.comparableVersion ?: currentComparableVersion
     }
 
     fun trackedReleaseBaselineKnown(linked: Boolean): Boolean =
@@ -225,13 +251,47 @@ data class ReleaseRecord(
     val draft: Boolean = false,
     // 非 Android 安装包资产（仅用于卡片内次级折叠展示与外链打开，不参与更新判定或自动下载）
     val otherAssets: List<ApkAsset> = emptyList(),
-)
+) {
+    /** 安装包（或次级资产）最近一次上传/覆盖时间。 */
+    val assetsUpdatedAt: Instant?
+        get() = apkAssets.mapNotNull { it.updatedAt }.maxOrNull()
+            ?: otherAssets.mapNotNull { it.updatedAt }.maxOrNull()
+
+    /** 是否属于非数字滚动 tag（如 beta / nightly / canary / latest）。 */
+    val isRollingTag: Boolean
+        get() = io.candy.tick.util.VersionCompare.isRollingTag(tagName, prerelease)
+
+    /** 资产更新时间显著晚于首次发布时间（超过 6 小时，排除正常发版 CI 几分钟的上传延迟）。 */
+    val hasUpdatedAssets: Boolean
+        get() {
+            val updated = assetsUpdatedAt ?: return false
+            return publishedAt == null || updated > publishedAt.plusSeconds(6L * 3600L)
+        }
+
+    /** 用于滚动发布展示与排序的有效时间：仅滚动 tag 且资产显著更新时采用资产更新时间。 */
+    val effectiveTime: Instant?
+        get() = if (isRollingTag && hasUpdatedAssets) assetsUpdatedAt else publishedAt
+
+    /** 滚动 tag 时从标题/APK 文件名保守提取出的可比较版本号；常规数字 tag 为 null。 */
+    val resolvedVersion: String?
+        get() = io.candy.tick.util.VersionCompare.resolveComparableVersion(tagName, name, apkAssets.map { it.name })
+
+    val comparableVersion: String
+        get() = resolvedVersion ?: tagName
+
+    fun toPublication(fallbackPublishedAt: Instant? = null): ApkPublication = ApkPublication(
+        tag = tagName,
+        publishedAt = effectiveTime ?: fallbackPublishedAt,
+        resolvedVersion = resolvedVersion,
+    )
+}
 
 @Serializable
 data class ApkAsset(
     val name: String,
     val url: String,
     val size: Long = 0,
+    val updatedAt: Instant? = null,
 )
 
 @Serializable

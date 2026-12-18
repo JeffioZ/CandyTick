@@ -292,18 +292,36 @@ internal fun HeaderCard(
             // ── 融合行动区（L2 实底胶囊承载版本状态 + 更新主动作 + 本地应用关联，消除双分割线堆叠）──
             val isLinked = isTracked && headerApp.link?.let { !it.suggested } == true
             val apkTag = snapshot?.currentReleaseTag
+            val apkComparable = snapshot?.currentComparableVersion
             val tag = snapshot?.trackedReleaseTag(isLinked)
+            val displayVersion = snapshot?.trackedComparableVersion(isLinked)
             val displayedVersion = headerApp.version.takeIf { isLinked }
-            val version = remember(tag, displayedVersion, isLinked, apkTag) {
-                tag?.let { remote ->
-                    val order = if (isLinked && apkTag != null && remote == apkTag) {
-                        displayedVersion?.let { VersionCompare.compare(remote, it) }
+            val version = remember(tag, displayVersion, displayedVersion, isLinked, apkTag, apkComparable) {
+                tag?.let { remoteTag ->
+                    val comparable = displayVersion ?: remoteTag
+                    val order = if (isLinked && apkTag != null && remoteTag == apkTag) {
+                        displayedVersion?.let { VersionCompare.compare(apkComparable ?: remoteTag, it) }
                     } else null
-                    HeaderVersion(remote, displayedVersion, order)
+                    HeaderVersion(comparable, displayedVersion, order)
                 }
             }
             val hasUpdate = isTracked && isLinked && apkTag != null && version?.comparison?.let { it > 0 } == true
-            val downloadedMatches = isTracked && apkTag != null && repo.downloadedApk?.version == apkTag
+            val apkRelease = remember(state.releases, apkTag) {
+                apkTag?.let { t -> state.releases.firstOrNull { it.tagName == t } }
+            }
+            val pickedAsset = remember(apkRelease, repo?.preferredAssetPattern) {
+                apkRelease?.let {
+                    io.candy.tick.util.ApkPicker.pickWithPreference(
+                        it.apkAssets,
+                        android.os.Build.SUPPORTED_ABIS.toList(),
+                        repo?.preferredAssetPattern,
+                    ).asset
+                }
+            }
+            val downloadedMatches = isTracked && apkTag != null &&
+                repo.downloadedApk?.let { saved ->
+                    saved.version == apkTag && (pickedAsset == null || saved.matchesAsset(pickedAsset))
+                } == true
             val updatePhase = when {
                 apkTag != null && state.download is RepoDownloadState.Active &&
                     state.download.fromHeader && state.download.releaseKey == apkTag -> "progress"

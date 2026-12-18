@@ -2,6 +2,7 @@ package io.candy.tick.data
 
 import io.candy.tick.data.model.ApkAsset
 import io.candy.tick.data.model.ApkPublication
+import io.candy.tick.data.model.DownloadedApk
 import io.candy.tick.data.model.CommitRecord
 import io.candy.tick.data.model.ReleaseRecord
 import io.candy.tick.data.model.RepoActivity
@@ -370,6 +371,62 @@ class RepoRepositoryTest {
         assertEquals("v2.19.16", updated.latestRelease?.tag)
         assertEquals(setOf("v2.19.16"), updated.activity.unreadReleaseTags)
         assertTrue(SnapshotDiff.hasNewActivity(baseline, updated, linked = false))
+    }
+
+    @Test fun promotesRollingReleaseByAssetUpdateTimeWithoutPromotingOldStable() = runBlocking {
+        // 复现 tiann/iDroid：beta 首次创建于 12-14，但 APK 附件于 12-18 原地更新；
+        // v0.10 于 12-17 发布；旧正式版 v0.8 虽在 12-18 补传了校验文件，但不是滚动 tag，不得被顶到前面。
+        val tDec18 = Instant.parse("2026-12-18T04:04:20Z")
+        val tDec17 = Instant.parse("2026-12-17T10:34:25Z")
+        val tDec14 = Instant.parse("2026-12-14T09:48:17Z")
+        val tDec13 = Instant.parse("2026-12-13T10:00:00Z")
+        val stable = ReleaseRecord(
+            tagName = "v0.10",
+            name = "iDroid 0.10",
+            publishedAt = tDec17,
+            apkAssets = listOf(ApkAsset("iDroid-v0.10.apk", "https://example/0.10.apk", 100L, updatedAt = tDec17)),
+            prerelease = false,
+        )
+        val rollingBeta = ReleaseRecord(
+            tagName = "beta",
+            name = "iDroid beta 0.10-126-g376a4c9",
+            publishedAt = tDec14,
+            apkAssets = listOf(ApkAsset("iDroid-beta.apk", "https://example/beta.apk", 120L, updatedAt = tDec18)),
+            prerelease = true,
+        )
+        val oldStableWithLateAsset = ReleaseRecord(
+            tagName = "v0.8",
+            name = "iDroid 0.8",
+            publishedAt = tDec13,
+            apkAssets = listOf(ApkAsset("iDroid-v0.8.apk", "https://example/0.8.apk", 90L, updatedAt = tDec18)),
+            prerelease = false,
+        )
+
+        val ordered = listOf(stable, rollingBeta, oldStableWithLateAsset).promoteUpdatedRollingReleases()
+        assertEquals(listOf("beta", "v0.10", "v0.8"), ordered.map { it.tagName })
+
+        val repo = repositoryWithSync(
+            fetchInfo = { RepoInfoResult.Fetched(info) },
+            fetchReleases = { SyncReleasesResult.Page(listOf(stable, rollingBeta, oldStableWithLateAsset), etag = "e1") },
+        )
+        repo.restoreRepo(tracked.copy(linkedPackage = "run.idroid.app"), info.toSnapshot())
+        repo.syncLatestReleaseTag(tracked.id)
+        val snap = repo.state.value.snapshots.getValue(tracked.id)
+        assertEquals("beta", snap.latestApk?.tag)
+        assertEquals("0.10-126-g376a4c9", snap.latestApk?.resolvedVersion)
+        assertEquals(tDec18, snap.latestApk?.publishedAt)
+
+        // 滚动 tag 的已下载缓存：资产更新后 matchesAsset 必须返回 false
+        val savedOldBeta = DownloadedApk(
+            fileName = "iDroid-beta.apk",
+            version = "beta",
+            assetName = "iDroid-beta.apk",
+            assetUpdatedAt = tDec14,
+            assetSize = 110L,
+        )
+        assertFalse(savedOldBeta.matchesAsset(rollingBeta.apkAssets.first()))
+        val savedCurrentBeta = savedOldBeta.copy(assetUpdatedAt = tDec18, assetSize = 120L)
+        assertTrue(savedCurrentBeta.matchesAsset(rollingBeta.apkAssets.first()))
     }
 
     private fun repository(fetch: suspend () -> RepoInfoResult): RepoRepository =
