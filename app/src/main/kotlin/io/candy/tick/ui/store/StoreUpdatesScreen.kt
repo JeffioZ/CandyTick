@@ -173,11 +173,14 @@ fun StoreUpdatesScreen(
             StoreFilterTab.entries,
         )
     }
+    val initialStoreTabOrderNames = remember(app) {
+        app.container.appStateStore.state.value.settings.tabOrder.store
+    }
     val storeTabOrderNames by remember(app) {
         app.container.appStateStore.state
             .map { it.settings.tabOrder.store }
             .distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = app.container.appStateStore.state.value.settings.tabOrder.store)
+    }.collectAsStateWithLifecycle(initialValue = initialStoreTabOrderNames)
     val orderedTabs = remember(storeTabOrderNames) {
         io.candy.tick.data.model.TabOrderPreferences.resolveOrder(storeTabOrderNames, StoreFilterTab.entries)
     }

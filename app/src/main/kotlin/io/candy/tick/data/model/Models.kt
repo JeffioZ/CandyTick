@@ -454,7 +454,7 @@ data class Settings(
         if (autoInstallDownload != defaults.autoInstallDownload) count++
         if (sortMode != defaults.sortMode) count++
         if (tabOrder.customizedGroupCount > 0) count++
-        if (githubAccel != defaults.githubAccel) count++
+        if (githubAccel.copy(builtInRevision = 0) != defaults.githubAccel.copy(builtInRevision = 0)) count++
         val sp = storePrefs
         val dsp = defaults.storePrefs
         if (sp.meteredDownloadPolicy != dsp.meteredDownloadPolicy) count++

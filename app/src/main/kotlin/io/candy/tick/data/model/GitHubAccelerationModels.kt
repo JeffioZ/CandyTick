@@ -40,6 +40,7 @@ data class GitHubAccelerationPreferences(
     val fixedNodeId: String? = null,
     val subscriptionUrl: String = "",
     val nodes: List<AccelNode> = defaultBuiltInAccelNodes(),
+    val builtInRevision: Int = 0,
 ) {
     /** 预置节点是否与出厂默认状态完全一致（用于「恢复默认节点」防空弹确认框）。 */
     fun isBuiltInAtDefault(): Boolean {
@@ -48,33 +49,87 @@ data class GitHubAccelerationPreferences(
         return defaults.all { def ->
             val cur = currentById[def.id]
             cur != null && cur.url == def.url && cur.enabled == def.enabled && cur.source == AccelNodeSource.BUILT_IN
+        } && nodes.count { it.source == AccelNodeSource.BUILT_IN } == defaults.size
+    }
+
+    /** 是否需要自动将旧版预置节点迁移到当前最新内置列表。 */
+    fun needsBuiltInMigration(): Boolean = builtInRevision < CURRENT_BUILTIN_ACCEL_REVISION
+
+    /**
+     * 平滑升级旧版内置节点列表：
+     * - 保留用户自定义与远程订阅节点；
+     * - 保留同域名（含旧 *.gh-proxy.com → *.gh-proxy.org 升级）已配置过的开关状态；
+     * - 自动清理失效的 fixedNodeId。
+     */
+    fun withMigratedBuiltInNodes(): GitHubAccelerationPreferences {
+        if (!needsBuiltInMigration()) return this
+        if (isBuiltInAtDefault()) return copy(builtInRevision = CURRENT_BUILTIN_ACCEL_REVISION)
+        val oldBuiltInEnabledByUrl = nodes
+            .filter { it.source == AccelNodeSource.BUILT_IN }
+            .associate { it.url to it.enabled }
+        val nonBuiltIn = nodes.filter { it.source != AccelNodeSource.BUILT_IN }
+        val freshBuiltIn = defaultBuiltInAccelNodes().map { def ->
+            val preservedEnabled = oldBuiltInEnabledByUrl[def.url]
+                ?: oldBuiltInEnabledByUrl[def.url.replace(".gh-proxy.org/", ".gh-proxy.com/")]
+                ?: true
+            def.copy(enabled = preservedEnabled)
         }
+        val oldFixedUrl = fixedNodeId?.let { id -> nodes.find { it.id == id }?.url }
+        val builtInUrls = freshBuiltIn.map { it.url }.toSet()
+        val dedupedNonBuiltIn = nonBuiltIn.filterNot { it.url in builtInUrls }
+        val nextNodes = dedupedNonBuiltIn + freshBuiltIn
+        val nextFixed = remapFixedNodeId(oldFixedUrl, nextNodes)
+        return copy(
+            nodes = nextNodes,
+            fixedNodeId = nextFixed,
+            builtInRevision = CURRENT_BUILTIN_ACCEL_REVISION,
+        )
     }
 
     /** 保留用户手动添加的自定义与订阅节点，仅重置预置节点及其启用状态。 */
     fun withRestoredBuiltInNodes(): GitHubAccelerationPreferences {
+        val oldFixedUrl = fixedNodeId?.let { id -> nodes.find { it.id == id }?.url }
         val nonBuiltIn = nodes.filter { it.source != AccelNodeSource.BUILT_IN }
         val restoredBuiltIn = defaultBuiltInAccelNodes()
         val builtInUrls = restoredBuiltIn.map { it.url }.toSet()
         val dedupedNonBuiltIn = nonBuiltIn.filterNot { it.url in builtInUrls }
-        return copy(nodes = dedupedNonBuiltIn + restoredBuiltIn)
+        val nextNodes = dedupedNonBuiltIn + restoredBuiltIn
+        return copy(
+            nodes = nextNodes,
+            fixedNodeId = remapFixedNodeId(oldFixedUrl, nextNodes),
+            builtInRevision = CURRENT_BUILTIN_ACCEL_REVISION,
+        )
+    }
+
+    private fun remapFixedNodeId(oldFixedUrl: String?, nextNodes: List<AccelNode>): String? {
+        if (fixedNodeId == null) return null
+        if (oldFixedUrl != null) {
+            val upgradedUrl = oldFixedUrl.replace(".gh-proxy.com/", ".gh-proxy.org/")
+            val matched = nextNodes.find { it.url == oldFixedUrl }
+                ?: nextNodes.find { it.url == upgradedUrl }
+            if (matched != null) return matched.id
+        }
+        return nextNodes.firstOrNull { it.enabled }?.id ?: nextNodes.firstOrNull()?.id
     }
 }
 
+const val CURRENT_BUILTIN_ACCEL_REVISION = 2
+
 /**
- * 精选内置公益加速节点（实测筛选，剔除已失效、返回 HTML 广告页及长期 403/525 的节点）：
- * - 优先收录社区长期维护、口碑稳定的 gh-proxy 主/分线路与开发者公益站；
+ * 精选内置公益加速节点（实测筛选，剔除已失效、返回 HTML 广告页及长期 403/429 的节点）：
+ * - 直接指向 *.gh-proxy.org 省去一次 302 跳转，并补充社区稳定节点 tvv.tw / gh.nxnow.top；
  * - 全部仅用于公开安装包与静态资源，安装前仍由本机校验签名。
  */
 private val BUILT_IN_ACCEL_URLS = listOf(
+    "https://edgeone.gh-proxy.org/",
+    "https://hk.gh-proxy.org/",
+    "https://cdn.gh-proxy.org/",
     "https://gh-proxy.com/",
-    "https://hk.gh-proxy.com/",
-    "https://cdn.gh-proxy.com/",
-    "https://edgeone.gh-proxy.com/",
     "https://gh-proxy.org/",
-    "https://ghproxy.vip/",
     "https://gh.monlor.com/",
-    "https://ghfile.geekertao.top/",
+    "https://tvv.tw/",
+    "https://ghproxy.vip/",
+    "https://gh.nxnow.top/",
 )
 
 fun defaultBuiltInAccelNodes(): List<AccelNode> = BUILT_IN_ACCEL_URLS.mapIndexed { idx, url ->

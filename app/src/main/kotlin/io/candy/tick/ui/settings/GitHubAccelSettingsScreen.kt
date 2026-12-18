@@ -165,10 +165,18 @@ fun GitHubAccelSettingsScreen(
     val fastest = remember(prefs, runtime) { engine.fastestAvailableNode(prefs, runtime) }
     val subNodesCount = remember(prefs.nodes) { prefs.nodes.count { it.source == AccelNodeSource.SUBSCRIPTION } }
 
-    // 测速结束时播报轻提示
+    // 进入页面或开启总开关时，若尚未测速或超过 15 分钟 TTL 则静默自动补测（不弹 Toast）
+    LaunchedEffect(prefs.enabled) {
+        if (prefs.enabled) {
+            engine.triggerAutoTestIfStale()
+        }
+    }
+
+    // 仅在用户主动点击「测速」完成后播报轻提示
+    var announceTestDone by remember { mutableStateOf(false) }
     var prevTesting by remember { mutableStateOf(runtime.testing) }
     LaunchedEffect(runtime.testing) {
-        if (prevTesting && !runtime.testing && runtime.testDone >= runtime.testTotal && runtime.testTotal > 0) {
+        if (prevTesting && !runtime.testing && announceTestDone && runtime.testDone >= runtime.testTotal && runtime.testTotal > 0) {
             val okCount = prefs.nodes.count { node ->
                 (prefs.routingMode == AccelRoutingMode.FIXED_NODE || node.enabled) &&
                     runtime.effectiveProbe(node.id).status == AccelProbeStatus.AVAILABLE
@@ -177,6 +185,9 @@ fun GitHubAccelSettingsScreen(
                 if (okCount > 0) resources.getString(R.string.accel_test_done_available, okCount)
                 else resources.getString(R.string.accel_test_done_none),
             )
+            announceTestDone = false
+        } else if (!runtime.testing) {
+            announceTestDone = false
         }
         prevTesting = runtime.testing
     }
@@ -221,8 +232,8 @@ fun GitHubAccelSettingsScreen(
                     onChange = { nextEnabled ->
                         if (nextEnabled) {
                             updateAccel { it.copy(enabled = true) }
-                            engine.triggerAutoTestIfFirstEnable()
                         } else {
+                            announceTestDone = false
                             engine.stopSpeedTest()
                             updateAccel { it.copy(enabled = false) }
                         }
@@ -332,7 +343,13 @@ fun GitHubAccelSettingsScreen(
                             }
                             CompactTextAction(
                                 onClick = {
-                                    if (runtime.testing) engine.stopSpeedTest() else engine.startSpeedTest()
+                                    if (runtime.testing) {
+                                        announceTestDone = false
+                                        engine.stopSpeedTest()
+                                    } else {
+                                        announceTestDone = true
+                                        engine.startSpeedTest()
+                                    }
                                 },
                                 alignment = Alignment.CenterEnd,
                                 spacing = 4.dp,

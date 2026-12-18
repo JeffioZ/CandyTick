@@ -278,6 +278,14 @@ class AppStateStore internal constructor(
         }
         val migrateSeenVersions = !state.storeState.seenUpdateVersionsMigrated
         if (migrateSeenVersions) state = state.copy(storeState = state.storeState.migrateSeenUpdateVersions())
+        val migrateBuiltInAccel = state.settings.githubAccel.needsBuiltInMigration()
+        if (migrateBuiltInAccel) {
+            state = state.copy(
+                settings = state.settings.copy(
+                    githubAccel = state.settings.githubAccel.withMigratedBuiltInNodes(),
+                ),
+            )
+        }
         val legacy = state.settings.githubToken
         val tokenRead = readTokenFile()
         savedToken = tokenRead.token
@@ -289,7 +297,7 @@ class AppStateStore internal constructor(
         val published = !fromRestore && localFile.isFile && file.isFile && state.backupFileStamp == file.stamp() &&
             !temporaryFile(file).exists()
         savedProjection = if (published) restored.portable() else null
-        if (hadSource && (!published || needsMigration || needsTokenEncryption || migrateLocalPrefs || migrateSeenVersions || corruptReset || restoreId != null)) {
+        if (hadSource && (!published || needsMigration || needsTokenEncryption || migrateLocalPrefs || migrateSeenVersions || migrateBuiltInAccel || corruptReset || restoreId != null)) {
             val recovered = fromRestore && restored.appliedRestoreId == restoreId && restored.repos.isNotEmpty()
             if (deferStartupPersist) {
                 pendingStartupPersist = true

@@ -194,11 +194,14 @@ internal fun InspectScreen(
             InspectSubTab.entries,
         )
     }
+    val initialInspectTabOrderNames = remember(container) {
+        container.appStateStore.state.value.settings.tabOrder.inspect
+    }
     val inspectTabOrderNames by remember(container) {
         container.appStateStore.state
             .map { it.settings.tabOrder.inspect }
             .distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = container.appStateStore.state.value.settings.tabOrder.inspect)
+    }.collectAsStateWithLifecycle(initialValue = initialInspectTabOrderNames)
     val orderedSubTabs = remember(inspectTabOrderNames) {
         io.candy.tick.data.model.TabOrderPreferences.resolveOrder(inspectTabOrderNames, InspectSubTab.entries)
     }

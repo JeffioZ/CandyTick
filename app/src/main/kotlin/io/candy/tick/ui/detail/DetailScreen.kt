@@ -127,11 +127,14 @@ fun DetailScreen(
             DetailViewModel.DetailTab.entries,
         )
     }
+    val initialDetailTabOrderNames = remember(app) {
+        app.container.appStateStore.state.value.settings.tabOrder.detail
+    }
     val detailTabOrderNames by remember(app) {
         app.container.appStateStore.state
             .map { it.settings.tabOrder.detail }
             .distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = app.container.appStateStore.state.value.settings.tabOrder.detail)
+    }.collectAsStateWithLifecycle(initialValue = initialDetailTabOrderNames)
     val orderedDetailTabs = remember(detailTabOrderNames) {
         io.candy.tick.data.model.TabOrderPreferences.resolveOrder(detailTabOrderNames, DetailViewModel.DetailTab.entries)
     }

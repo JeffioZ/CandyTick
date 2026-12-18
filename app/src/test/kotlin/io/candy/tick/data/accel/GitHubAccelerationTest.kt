@@ -9,7 +9,9 @@ import io.candy.tick.data.model.defaultBuiltInAccelNodes
 import io.candy.tick.data.model.normalizeAccelNodeUrl
 import io.candy.tick.data.model.parseAccelNodeInputs
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,7 +37,7 @@ class GitHubAccelerationTest {
         assertFalse(prefs.enabled)
         assertEquals(AccelScope.ALL, prefs.scope)
         assertTrue(prefs.fallbackToDirect)
-        assertEquals(8, prefs.nodes.size)
+        assertEquals(9, prefs.nodes.size)
         assertTrue(prefs.nodes.all { it.enabled && it.source == AccelNodeSource.BUILT_IN })
         assertTrue(prefs.isBuiltInAtDefault())
     }
@@ -122,7 +124,7 @@ class GitHubAccelerationTest {
         val restored = mutated.withRestoredBuiltInNodes()
         assertTrue(restored.isBuiltInAtDefault())
         assertTrue(restored.nodes.any { it.id == "c1" })
-        assertEquals(9, restored.nodes.size)
+        assertEquals(10, restored.nodes.size)
     }
 
     @Test
@@ -155,6 +157,7 @@ class GitHubAccelerationTest {
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             baseClient = OkHttpClient(),
             clockMs = { now },
+            autoProbeOnRequest = false,
         )
 
         engine.setProbeResultForTest("n1", AccelProbeResult(AccelProbeStatus.AVAILABLE, latencyMs = 320, testedAtMs = now))
@@ -196,6 +199,7 @@ class GitHubAccelerationTest {
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             baseClient = OkHttpClient(),
             clockMs = { now },
+            autoProbeOnRequest = false,
         )
         val requestedUrls = mutableListOf<String>()
         var responder: (Request) -> Response = { req -> mockResponse(req, 200, "ok", "text/plain") }
@@ -264,6 +268,92 @@ class GitHubAccelerationTest {
         assertArrayEquals(data, GitHubAccelerationEngine.readBoundedBytes(ByteArrayInputStream(data), 1024))
         assertNull(GitHubAccelerationEngine.readBoundedBytes(ByteArrayInputStream(data), 512))
         assertEquals(128, GitHubAccelerationEngine.readPrefixBytes(ByteArrayInputStream(data), 128).size)
+    }
+
+    @Test
+    fun readProbePayloadDecompressesGzipResponse() {
+        val plain = "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\n"
+        val gzBuf = ByteArrayOutputStream()
+        GZIPOutputStream(gzBuf).use { it.write(plain.toByteArray(Charsets.UTF_8)) }
+        val decoded = GitHubAccelerationEngine.readProbePayload(
+            input = ByteArrayInputStream(gzBuf.toByteArray()),
+            gzipEncoded = true,
+            maxBytes = 4096,
+        ).toString(Charsets.UTF_8)
+        assertTrue(decoded.contains("GNU GENERAL PUBLIC LICENSE"))
+
+        // Corrupted/fake gzip payload returns empty array so probe classifies it as BLOCKED rather than TIMEOUT
+        val bogus = GitHubAccelerationEngine.readProbePayload(
+            input = ByteArrayInputStream("not-really-gzip".toByteArray(Charsets.UTF_8)),
+            gzipEncoded = true,
+            maxBytes = 4096,
+        )
+        assertEquals(0, bogus.size)
+    }
+
+    @Test
+    fun migrateBuiltInNodesPreservesCustomAndToggleState() {
+        val legacy = GitHubAccelerationPreferences(
+            builtInRevision = 0,
+            fixedNodeId = "builtin_6",
+            nodes = listOf(
+                AccelNode("custom_1", "https://my.proxy.example/", AccelNodeSource.CUSTOM, enabled = true),
+                AccelNode("builtin_old_dead", "https://slink.ltd/", AccelNodeSource.BUILT_IN, enabled = true),
+                AccelNode("builtin_hk_old", "https://hk.gh-proxy.com/", AccelNodeSource.BUILT_IN, enabled = false),
+                AccelNode("builtin_6", "https://ghproxy.vip/", AccelNodeSource.BUILT_IN, enabled = true),
+            ),
+        )
+        assertTrue(legacy.needsBuiltInMigration())
+        val migrated = legacy.withMigratedBuiltInNodes()
+        assertFalse(migrated.needsBuiltInMigration())
+        assertTrue(migrated.nodes.any { it.id == "custom_1" })
+        assertFalse(migrated.nodes.any { it.url == "https://slink.ltd/" })
+        // hk.gh-proxy.com -> hk.gh-proxy.org preserves disabled state
+        val hk = migrated.nodes.first { it.url == "https://hk.gh-proxy.org/" }
+        assertFalse(hk.enabled)
+        // fixedNodeId remaps by URL instead of drifting onto the new node at old index builtin_6
+        val remappedFixed = migrated.nodes.first { it.id == migrated.fixedNodeId }
+        assertEquals("https://ghproxy.vip/", remappedFixed.url)
+
+        // Removed fixed node falls back to an available node
+        val removedFixed = legacy.copy(fixedNodeId = "builtin_old_dead").withMigratedBuiltInNodes()
+        assertTrue(removedFixed.nodes.any { it.id == removedFixed.fixedNodeId })
+    }
+
+    @Test
+    fun requestAutoProbeSkipsFixedNodeMode() {
+        val prefs = GitHubAccelerationPreferences(
+            enabled = true,
+            routingMode = AccelRoutingMode.FIXED_NODE,
+            fixedNodeId = "builtin_1",
+        )
+        val engine = GitHubAccelerationEngine(
+            prefsProvider = { prefs },
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            baseClient = OkHttpClient(),
+            clockMs = { 1_000L },
+            autoProbeOnRequest = true,
+        )
+        engine.triggerAutoTestOnRequest()
+        assertFalse(engine.runtime.value.hasEverTested)
+        assertFalse(engine.runtime.value.testing)
+    }
+
+    @Test
+    fun probeTtlExpiresAfterFifteenMinutes() {
+        var now = 1_000L
+        val prefs = GitHubAccelerationPreferences(enabled = true)
+        val engine = GitHubAccelerationEngine(
+            prefsProvider = { prefs },
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+            baseClient = OkHttpClient(),
+            clockMs = { now },
+            autoProbeOnRequest = false,
+        )
+        assertTrue(engine.isProbeStale(nowMs = now))
+        val fresh = AccelRuntimeState(hasEverTested = true, lastTestStartedAtMs = now)
+        assertFalse(engine.isProbeStale(fresh, nowMs = now + GitHubAccelerationEngine.PROBE_TTL_MS - 1))
+        assertTrue(engine.isProbeStale(fresh, nowMs = now + GitHubAccelerationEngine.PROBE_TTL_MS))
     }
 
     private fun mockResponse(request: Request, code: Int, body: String, contentType: String): Response =

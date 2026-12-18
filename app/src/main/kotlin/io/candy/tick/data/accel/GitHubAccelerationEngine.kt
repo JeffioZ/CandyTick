@@ -10,10 +10,13 @@ import io.candy.tick.data.model.GitHubAccelerationPreferences
 import io.candy.tick.data.model.normalizeAccelNodeUrl
 import io.candy.tick.data.model.parseAccelJsonUrls
 import java.io.ByteArrayOutputStream
+import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.zip.GZIPInputStream
+import java.util.zip.ZipException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,11 +27,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
@@ -55,6 +60,7 @@ data class AccelRuntimeState(
     val testDone: Int = 0,
     val testTotal: Int = 0,
     val hasEverTested: Boolean = false,
+    val lastTestStartedAtMs: Long = 0L,
     val directProbe: AccelProbeResult = AccelProbeResult(),
     val nodeProbes: Map<String, AccelProbeResult> = emptyMap(),
     val cooldownUntilMs: Map<String, Long> = emptyMap(),
@@ -72,7 +78,7 @@ data class AccelRuntimeState(
  * GitHub 公开静态资源与安装包加速引擎（App 级单例）：
  * - 严格白名单：仅代理 `github.com`（/releases/download/、/raw/、/archive/）与 `raw.githubusercontent.com`；
  * - 严禁代理 `api.github.com`、任何携带 `Authorization` 头的请求、302 签名域及应用商店链接；
- * - 使用 `GET + Range: bytes=0-511` 真实探针防假 80ms 与异常 HTML 页；
+ * - 使用真实 GET 前缀探针（自动透明解压 gzip 并限读前 4 KB）防假 80ms 与异常 HTML 页；
  * - 运行时下载/加载失败自动顺延并触发 10 分钟临时冷却。
  */
 class GitHubAccelerationEngine internal constructor(
@@ -80,6 +86,7 @@ class GitHubAccelerationEngine internal constructor(
     private val scope: CoroutineScope,
     baseClient: OkHttpClient,
     private val clockMs: () -> Long = SystemClock::elapsedRealtime,
+    private val autoProbeOnRequest: Boolean = true,
 ) {
     constructor(
         stateStore: AppStateStore,
@@ -107,6 +114,8 @@ class GitHubAccelerationEngine internal constructor(
 
     private val _runtime = MutableStateFlow(AccelRuntimeState())
     val runtime: StateFlow<AccelRuntimeState> = _runtime.asStateFlow()
+
+    private val speedTestLock = Any()
 
     @Volatile
     private var speedTestJob: Job? = null
@@ -195,24 +204,69 @@ class GitHubAccelerationEngine internal constructor(
         }
     }
 
-    /** 首次开启总开关且从未测速过时，自动触发一次并发测速。 */
-    fun triggerAutoTestIfFirstEnable() {
-        val rt = _runtime.value
-        if (!rt.hasEverTested && !rt.testing) {
-            startSpeedTest()
+    /** 当前测速结果是否缺失或已超过 TTL（15 分钟）。 */
+    internal fun isProbeStale(
+        rt: AccelRuntimeState = _runtime.value,
+        nowMs: Long = clockMs(),
+    ): Boolean = !rt.hasEverTested || (nowMs - rt.lastTestStartedAtMs) >= PROBE_TTL_MS
+
+    /**
+     * 未测速或超过 15 分钟 TTL 时，线程安全地静默发起一次并发测速；
+     * 刷新时不清空旧测速结果，确保已有可用节点时下载零等待。
+     */
+    fun triggerAutoTestIfStale(onlyIfAutoMode: Boolean = false) {
+        if (onlyIfAutoMode && currentPrefs().routingMode != AccelRoutingMode.AUTO_FASTEST) return
+        synchronized(speedTestLock) {
+            val rt = _runtime.value
+            if (!rt.testing && isProbeStale(rt, clockMs())) {
+                startSpeedTestLocked()
+            }
+        }
+    }
+
+    /** 图片/规则库等请求期后台静默预热：仅在自动选择模式下触发，不阻塞当次请求。 */
+    fun triggerAutoTestOnRequest() {
+        if (!autoProbeOnRequest) return
+        triggerAutoTestIfStale(onlyIfAutoMode = true)
+    }
+
+    /**
+     * APK 下载前预热与首包限时竞速：
+     * - 仅在自动选择模式下生效；
+     * - 若已有可用测速结果，0 ms 立即返回（超过 15 分钟则在后台静默刷新）；
+     * - 若冷启动首包尚无任何可用结果，最多等待 1.2s，一旦冒出首个可用节点或测速结束立即开下。
+     */
+    suspend fun ensureReadyForDownload(maxWaitMs: Long = FIRST_DOWNLOAD_WAIT_MS) {
+        if (!autoProbeOnRequest) return
+        val prefs = currentPrefs()
+        if (!prefs.enabled || prefs.routingMode != AccelRoutingMode.AUTO_FASTEST) return
+        triggerAutoTestIfStale(onlyIfAutoMode = true)
+        if (fastestAvailableNode(prefs) != null) return
+        withTimeoutOrNull(maxWaitMs) {
+            _runtime.first { rt ->
+                fastestAvailableNode(prefs, rt) != null || !rt.testing
+            }
         }
     }
 
     fun startSpeedTest() {
-        if (_runtime.value.testing) return
+        synchronized(speedTestLock) {
+            if (_runtime.value.testing) return
+            startSpeedTestLocked()
+        }
+    }
+
+    private fun startSpeedTestLocked() {
         val nodes = currentPrefs().nodes
         val total = nodes.size + 1
+        val startedAt = clockMs()
         _runtime.update {
             it.copy(
                 testing = true,
                 testDone = 0,
                 testTotal = total,
                 hasEverTested = true,
+                lastTestStartedAtMs = startedAt,
                 cooldownUntilMs = emptyMap(),
             )
         }
@@ -254,14 +308,18 @@ class GitHubAccelerationEngine internal constructor(
         }
         speedTestJob = job
         job.invokeOnCompletion {
-            if (speedTestJob === job) speedTestJob = null
+            synchronized(speedTestLock) {
+                if (speedTestJob === job) speedTestJob = null
+            }
         }
     }
 
     fun stopSpeedTest() {
-        speedTestJob?.cancel()
-        speedTestJob = null
-        _runtime.update { it.copy(testing = false) }
+        synchronized(speedTestLock) {
+            speedTestJob?.cancel()
+            speedTestJob = null
+            _runtime.update { it.copy(testing = false) }
+        }
     }
 
     suspend fun testSingleNode(nodeId: String): AccelProbeResult = withContext(Dispatchers.IO) {
@@ -369,6 +427,7 @@ class GitHubAccelerationEngine internal constructor(
         if (candidates.isEmpty()) {
             return@Interceptor chain.proceed(original)
         }
+        triggerAutoTestOnRequest()
         val originalUrlStr = original.url.toString()
         var lastException: IOException? = null
         var lastBadResponse: Response? = null
@@ -405,9 +464,9 @@ class GitHubAccelerationEngine internal constructor(
 
     private fun probeUrl(url: String): AccelProbeResult {
         val parsed = url.toHttpUrlOrNull() ?: return AccelProbeResult(AccelProbeStatus.BLOCKED)
+        // 不发送 Range 头：OkHttp 遇到 Range 会跳过 gzip 透明解压，而 Cloudflare/gh-proxy 回源常返回 gzip 压缩流
         val req = Request.Builder()
             .url(parsed)
-            .header("Range", "bytes=0-511")
             .header("Cache-Control", "no-cache")
             .get()
             .build()
@@ -422,7 +481,8 @@ class GitHubAccelerationEngine internal constructor(
                 if (resp.code != 200 && resp.code != 206) {
                     return AccelProbeResult(AccelProbeStatus.TIMEOUT, null, clockMs())
                 }
-                val bytes = readPrefixBytes(resp.body.byteStream(), PROBE_MAX_READ_BYTES)
+                val isGzip = resp.header("Content-Encoding").equals("gzip", ignoreCase = true)
+                val bytes = readProbePayload(resp.body.byteStream(), isGzip, PROBE_MAX_READ_BYTES)
                 if (bytes.isEmpty() || !bytes.toString(Charsets.UTF_8).contains(PROBE_EXPECTED_MARKER)) {
                     return AccelProbeResult(AccelProbeStatus.BLOCKED, null, clockMs())
                 }
@@ -440,6 +500,8 @@ class GitHubAccelerationEngine internal constructor(
         private const val PROBE_EXPECTED_MARKER = "GNU GENERAL PUBLIC LICENSE"
         private const val PROBE_TIMEOUT_MS = 5_000L
         private const val PROBE_CONCURRENCY = 4
+        internal const val PROBE_TTL_MS = 15L * 60 * 1000
+        private const val FIRST_DOWNLOAD_WAIT_MS = 1_200L
         private const val COOLDOWN_MS = 10L * 60 * 1000
         private const val MAX_SUBSCRIPTION_BYTES = 512 * 1024
         private const val PROBE_MAX_READ_BYTES = 4096
@@ -460,18 +522,30 @@ class GitHubAccelerationEngine internal constructor(
             return out.toByteArray()
         }
 
-        /** 读取至多 maxBytes 前缀字节（用于探针校验，防止忽略 Range 的大文件 OOM）。 */
+        /** 读取至多 maxBytes 前缀字节（用于探针校验，防止大文件 OOM；遇截断 EOF 时保留已读前缀）。 */
         internal fun readPrefixBytes(input: InputStream, maxBytes: Int): ByteArray {
             val out = ByteArrayOutputStream(minOf(maxBytes, 4096))
             val buf = ByteArray(1024)
             var remaining = maxBytes
-            while (remaining > 0) {
-                val n = input.read(buf, 0, minOf(buf.size, remaining))
-                if (n < 0) break
-                out.write(buf, 0, n)
-                remaining -= n
+            try {
+                while (remaining > 0) {
+                    val n = input.read(buf, 0, minOf(buf.size, remaining))
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    remaining -= n
+                }
+            } catch (_: EOFException) {
+                // 截断流已吐出前缀明文，直接返回已读取部分
             }
             return out.toByteArray()
+        }
+
+        /** 读取探针响应前缀：若服务端仍保留 Content-Encoding: gzip 未解压，则透明用 GZIPInputStream 兜底解压。 */
+        internal fun readProbePayload(input: InputStream, gzipEncoded: Boolean, maxBytes: Int): ByteArray = try {
+            val stream = if (gzipEncoded) GZIPInputStream(input) else input
+            readPrefixBytes(stream, maxBytes)
+        } catch (_: ZipException) {
+            ByteArray(0)
         }
 
         /**

@@ -567,6 +567,7 @@ class GitHubApi(
                     io.candy.tick.data.accel.GitHubAccelerationEngine.isAcceleratableUrl(accelTargetEndpoint, hasAuthHeader = false)
                 ) {
                     val prefs = engine.currentPrefs()
+                    engine.ensureReadyForDownload()
                     val candidates = engine.candidateNodesForRequest(prefs)
                     var lastError: Exception? = null
                     for (node in candidates) {
