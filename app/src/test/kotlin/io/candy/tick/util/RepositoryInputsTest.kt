@@ -79,6 +79,20 @@ class RepositoryInputsTest {
         assertNull(VersionCompare.resolveComparableVersion("v0.10", "iDroid 0.10"))
         assertNull(VersionCompare.resolveComparableVersion("nightly", "Nightly 2026-12-18 (Fix #1234)"))
         assertNull(VersionCompare.resolveComparableVersion("beta", "Android 16 support"))
+
+        // 同基线不同 Git 哈希提取（供 Compare API 裁决）
+        assertEquals("4c51e23" to "7e5b766", VersionCompare.comparableCommitHashes("26.12.4c51e23", "26.12.7e5b766"))
+        assertEquals("376a4c9" to "abcdef0", VersionCompare.comparableCommitHashes("0.10-126-g376a4c9", "0.10-126-gabcdef0"))
+        assertNull(VersionCompare.comparableCommitHashes("26.12.4c51e23", "26.09"))
+        assertNull(VersionCompare.comparableCommitHashes("26.12.4c51e23", "26.12.4c51e23"))
+        assertNull(VersionCompare.comparableCommitHashes("26.12.20261218", "26.12.20261217"))
+        assertNull(VersionCompare.comparableCommitHashes("latest", "1.0"))
+
+        // 列表「已安装」匹配：远端 tag 无 +build 时兼容本机 +build 元数据；远端自带 +build 时仍严格区分
+        assertTrue(VersionCompare.matchesTag("v1.4.0", "1.4.0+816b4a3"))
+        assertTrue(VersionCompare.matchesTag("v1.4.0+816b4a3", "1.4.0+816b4a3"))
+        assertFalse(VersionCompare.matchesTag("v1.4.0+aaa", "1.4.0+bbb"))
+        assertFalse(VersionCompare.matchesTag("v1.4.0", "1.4.0-beta.2"))
     }
 
     @Test fun prefersExactDeviceArchitectureWithoutPartialAliasMatches() {

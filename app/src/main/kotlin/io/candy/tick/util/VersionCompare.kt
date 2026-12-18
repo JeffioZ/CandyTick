@@ -39,6 +39,7 @@ object VersionCompare {
     private val PRERELEASE_STAGE = Regex("(?:alpha|beta|rc|pre|preview|dev|nightly|snapshot)\\d*", RegexOption.IGNORE_CASE)
     private val WHITESPACE = Regex("\\s+")
     private val COMMIT_HASH = Regex("[0-9a-fA-F]{7,64}")
+    private val GIT_SHA = Regex("^[0-9a-f]{7,40}$")
     private val GIT_DESCRIBE = Regex("^(.+)-(\\d+)-g([0-9a-fA-F]{7,40})$")
     private val ROLLING_TAG_NAMES = setOf(
         "beta", "nightly", "canary", "latest", "continuous", "dev", "edge",
@@ -76,10 +77,13 @@ object VersionCompare {
         return if (displayVersion(version).firstOrNull()?.isDigit() == true) version else name
     }
 
-    /** 版本历史标注具体的安装版本，须保留构建和渠道标识。 */
+    /** 版本历史标注具体的安装版本：保留渠道标识；当远端 tag 不含 `+build` 时兼容本机 SemVer `+build` 元数据（如 `1.4.0` 匹配 `1.4.0+816b4a3`）。 */
     fun matchesTag(remote: String, local: String): Boolean {
         val tag = displayVersion(remote)
-        return tag.isNotEmpty() && tag == displayVersion(local)
+        if (tag.isEmpty()) return false
+        val installed = displayVersion(local)
+        if (tag == installed) return true
+        return '+' !in tag && tag == installed.substringBefore('+')
     }
 
     /** 排序前归一化：下划线 → 连字符；v/V 前缀；丢弃 +build（SemVer：build 不参与排序） */
@@ -217,6 +221,39 @@ object VersionCompare {
         val bn = b.trimStart('0')
         val length = an.length.compareTo(bn.length)
         return if (length == 0) an.compareTo(bn) else length
+    }
+
+    /**
+     * 当 [compare] 因「同基线不同 Git 哈希」返回 null 时，提取 `(remoteHash, localHash)` 供远端 Compare API 裁决。
+     * 仅在常规比较返回 null 且两侧确为同基线不同 commit hash 时返回非空，其余一律返回 null（零误触发）。
+     */
+    fun comparableCommitHashes(remote: String, local: String): Pair<String, String>? {
+        if (compare(remote, local) != null) return null
+        val normalizedRemote = normalize(remote)
+        val normalizedLocal = stripTrailingPackagingWords(normalize(local))
+        val remoteDescribe = splitGitDescribe(normalizedRemote)
+        val localDescribe = splitGitDescribe(normalizedLocal)
+        if (remoteDescribe != null && localDescribe != null) {
+            val baseCmp = compareCore(remoteDescribe.base, localDescribe.base)
+            if (baseCmp == 0 &&
+                compareNumericStrings(remoteDescribe.commits, localDescribe.commits) == 0 &&
+                remoteDescribe.hash != localDescribe.hash &&
+                GIT_SHA.matches(remoteDescribe.hash) &&
+                GIT_SHA.matches(localDescribe.hash)
+            ) {
+                return remoteDescribe.hash to localDescribe.hash
+            }
+            return null
+        }
+        if (remoteDescribe != null || localDescribe != null) return null
+        val r = parse(normalizedRemote, dropPackaging = false) ?: return null
+        val l = parse(normalizedLocal, dropPackaging = true) ?: return null
+        if (!differentCommitHashes(r.first, l.first)) return null
+        val rHash = r.first.lastOrNull()?.lowercase() ?: return null
+        val lHash = l.first.lastOrNull()?.lowercase() ?: return null
+        if (rHash == lHash || !GIT_SHA.matches(rHash) || !GIT_SHA.matches(lHash)) return null
+        if (r.second != l.second) return null
+        return rHash to lHash
     }
 
     /**

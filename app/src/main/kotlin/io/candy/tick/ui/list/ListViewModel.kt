@@ -86,12 +86,13 @@ class ListViewModel(
     ) {
         private val linked get() = repo.linkedPackage != null
         private val releaseComparison = snapshot?.currentComparableVersion?.let { comparable ->
-            installedVersion?.let { VersionCompare.compare(comparable, it) }
+            snapshot.compareWithInstalled(comparable, installedVersion)
         }
         val updateAvailable get() = releaseComparison != null && releaseComparison > 0
         fun comparisonFor(tag: String, comparable: String = tag): Int? = when {
             tag == snapshot?.currentReleaseTag -> releaseComparison
-            linked -> installedVersion?.let { VersionCompare.compare(comparable, it) }
+            linked -> snapshot?.compareWithInstalled(comparable, installedVersion)
+                ?: installedVersion?.let { VersionCompare.compare(comparable, it) }
             else -> null
         }
         val status: RepoStatus get() = snapshot?.statusAt() ?: RepoStatus.UNKNOWN
@@ -252,6 +253,26 @@ class ListViewModel(
                     !tracked.autoNote && (tracked.noteName == null || tracked.noteName == label) ->
                         repository.refreshAppLabel(tracked, label)
                     // 其余 = 异机导入的旧自动值或标签不可得：不动
+                }
+            }
+        }
+        // 同基线不同 Git 哈希（如 26.12.4c51e23 vs 26.12.7e5b766）按需向 GitHub Compare 裁决并写入快照缓存
+        viewModelScope.launch {
+            combine(repository.state, installedVersions) { s, versions ->
+                s.repos.mapNotNull { repo ->
+                    val pkg = repo.linkedPackage ?: return@mapNotNull null
+                    val rawLocal = versions[pkg] ?: return@mapNotNull null
+                    val local = VersionCompare.installedName(rawLocal, repo)
+                    val snap = s.snapshots[repo.id] ?: return@mapNotNull null
+                    val remote = snap.currentComparableVersion ?: return@mapNotNull null
+                    if (VersionCompare.comparableCommitHashes(remote, local) == null) return@mapNotNull null
+                    val cached = snap.commitVersionOrder
+                    if (cached != null && cached.remote == remote && cached.local == local) return@mapNotNull null
+                    Triple(repo.id, remote, local)
+                }
+            }.distinctUntilChanged().collect { pending ->
+                for ((id, remote, local) in pending) {
+                    launch { repository.resolveCommitVersionOrder(id, remote, local) }
                 }
             }
         }

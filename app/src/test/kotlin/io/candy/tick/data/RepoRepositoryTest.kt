@@ -429,12 +429,68 @@ class RepoRepositoryTest {
         assertTrue(savedCurrentBeta.matchesAsset(rollingBeta.apkAssets.first()))
     }
 
+    @Test fun resolvesAndCachesSameBaseCommitHashOrderViaCompareApi() = runBlocking {
+        // 复现 wxxsfxyzm/InstallerX-Revived：远端 26.12.4c51e23 vs 本机 26.12.7e5b766（本机较新）
+        var compareCalls = 0
+        var nextResult: CommitCompareResult = CommitCompareResult.Ordered(-1)
+        val repo = repositoryWithSync(
+            fetchInfo = { RepoInfoResult.Fetched(info) },
+            fetchReleases = { SyncReleasesResult.Page(emptyList(), null) },
+            compareCommits = { baseSha, headSha ->
+                compareCalls++
+                assertEquals("7e5b766", baseSha)
+                assertEquals("4c51e23", headSha)
+                nextResult
+            },
+        )
+        repo.restoreRepo(tracked.copy(linkedPackage = "com.rosan.installer.x"), info.toSnapshot())
+
+        // 常规可比版本不触发任何 Compare 请求
+        assertNull(repo.resolveCommitVersionOrder(tracked.id, "26.12.4c51e23", "26.09"))
+        assertEquals(0, compareCalls)
+
+        // 首次触发并缓存「本机版本较新 (-1)」
+        assertEquals(-1, repo.resolveCommitVersionOrder(tracked.id, "26.12.4c51e23", "26.12.7e5b766"))
+        assertEquals(1, compareCalls)
+        val snap = repo.state.value.snapshots.getValue(tracked.id)
+        assertEquals(-1, snap.compareWithInstalled("26.12.4c51e23", "26.12.7e5b766"))
+        assertTrue(snap.installedIsUpToDate("26.12.4c51e23", "26.12.7e5b766"))
+
+        // 再次调用命中缓存，不再请求
+        assertEquals(-1, repo.resolveCommitVersionOrder(tracked.id, "26.12.4c51e23", "26.12.7e5b766"))
+        assertEquals(1, compareCalls)
+
+        // 同步仓库 info 后仍保留已缓存的 commitVersionOrder
+        repo.refreshRepo(tracked.id)
+        assertEquals(-1, repo.state.value.snapshots.getValue(tracked.id).compareWithInstalled("26.12.4c51e23", "26.12.7e5b766"))
+
+        // 失败（网络/限流）不缓存；Incomparable（404/diverged）缓存 null 不再重复查
+        nextResult = CommitCompareResult.Failed
+        val repo2 = repositoryWithSync(
+            fetchInfo = { RepoInfoResult.Fetched(info) },
+            fetchReleases = { SyncReleasesResult.Page(emptyList(), null) },
+            compareCommits = { _, _ ->
+                compareCalls++
+                nextResult
+            },
+        )
+        repo2.restoreRepo(tracked, info.toSnapshot())
+        assertNull(repo2.resolveCommitVersionOrder(tracked.id, "26.12.4c51e23", "26.12.7e5b766"))
+        assertEquals(2, compareCalls)
+        nextResult = CommitCompareResult.Incomparable
+        assertNull(repo2.resolveCommitVersionOrder(tracked.id, "26.12.4c51e23", "26.12.7e5b766"))
+        assertEquals(3, compareCalls)
+        assertNull(repo2.resolveCommitVersionOrder(tracked.id, "26.12.4c51e23", "26.12.7e5b766"))
+        assertEquals(3, compareCalls)
+    }
+
     private fun repository(fetch: suspend () -> RepoInfoResult): RepoRepository =
         repositoryWithSync(fetchInfo = fetch, fetchReleases = { SyncReleasesResult.Page(emptyList(), null) })
 
     private fun repositoryWithSync(
         fetchInfo: suspend () -> RepoInfoResult,
         fetchReleases: suspend (String?) -> SyncReleasesResult,
+        compareCommits: suspend (String, String) -> CommitCompareResult = { _, _ -> CommitCompareResult.Failed },
     ): RepoRepository {
         val files = temporary.newFolder()
         val store = AppStateStore(files, temporary.newFolder())
@@ -443,6 +499,8 @@ class RepoRepositoryTest {
             override suspend fun commits(owner: String, repo: String, page: Int, sha: String?) = emptyList<CommitRecord>()
             override suspend fun releases(owner: String, repo: String, page: Int, perPage: Int) = emptyList<ReleaseRecord>()
             override suspend fun releasesForSync(owner: String, repo: String, etag: String?) = fetchReleases(etag)
+            override suspend fun compareCommits(owner: String, repo: String, baseSha: String, headSha: String) =
+                compareCommits(baseSha, headSha)
         }
         return RepoRepository(store, mapOf(PROVIDER_GITHUB to provider), files)
     }

@@ -49,6 +49,10 @@ interface SourceProvider {
         perPage: Int = 20,
     ): RepoSearchPage = RepoSearchPage()
 
+    /** 比较同仓库两个 commit 的祖先先后关系（headSha 相对 baseSha）；无对应能力的源返回 Failed。 */
+    suspend fun compareCommits(owner: String, repo: String, baseSha: String, headSha: String): CommitCompareResult =
+        CommitCompareResult.Failed
+
     /** 仓库默认 README（返回原始 Markdown + 真实路径；支持 ETag 条件请求） */
     suspend fun readme(
         owner: String,
@@ -119,6 +123,13 @@ sealed interface SyncReleasesResult {
 sealed interface SyncCommitTipResult {
     data class Tip(val sha: String, val etag: String?, val date: Instant? = null) : SyncCommitTipResult
     data object NotModified : SyncCommitTipResult
+}
+
+/** 上游 commit 比较结果：Ordered / Incomparable 可持久化缓存；Failed（网络/限流）不缓存以便后续重试。 */
+sealed interface CommitCompareResult {
+    data class Ordered(val order: Int) : CommitCompareResult
+    data object Incomparable : CommitCompareResult
+    data object Failed : CommitCompareResult
 }
 
 /** 仓库 README / Markdown 原文文档 */
@@ -219,4 +230,7 @@ class GitHubProvider(private val api: GitHubApi) : SourceProvider {
 
     override suspend fun markdownFile(owner: String, repo: String, path: String, ref: String?, etag: String?) =
         api.markdownFile(owner, repo, path, ref, etag)
+
+    override suspend fun compareCommits(owner: String, repo: String, baseSha: String, headSha: String) =
+        api.compareCommits(owner, repo, baseSha, headSha)
 }

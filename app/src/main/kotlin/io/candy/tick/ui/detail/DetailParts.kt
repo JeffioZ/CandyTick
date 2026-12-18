@@ -296,11 +296,14 @@ internal fun HeaderCard(
             val tag = snapshot?.trackedReleaseTag(isLinked)
             val displayVersion = snapshot?.trackedComparableVersion(isLinked)
             val displayedVersion = headerApp.version.takeIf { isLinked }
-            val version = remember(tag, displayVersion, displayedVersion, isLinked, apkTag, apkComparable) {
+            val version = remember(tag, displayVersion, displayedVersion, isLinked, apkTag, apkComparable, snapshot?.commitVersionOrder) {
                 tag?.let { remoteTag ->
                     val comparable = displayVersion ?: remoteTag
                     val order = if (isLinked && apkTag != null && remoteTag == apkTag) {
-                        displayedVersion?.let { VersionCompare.compare(apkComparable ?: remoteTag, it) }
+                        val target = apkComparable ?: remoteTag
+                        displayedVersion?.let {
+                            snapshot.compareWithInstalled(target, it)
+                        }
                     } else null
                     HeaderVersion(comparable, displayedVersion, order)
                 }

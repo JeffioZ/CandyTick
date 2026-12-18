@@ -168,7 +168,7 @@ class SyncJobService : JobService() {
                     val subscribed = current.repos.firstOrNull { it.id == tracked.id && it.addedAt == tracked.addedAt }
                     if (latestTag != null && outcome.changed && subscribed != null &&
                         current.snapshots[tracked.id]?.activity?.unreadReleaseTags?.contains(latestTag) == true &&
-                        !alreadyUpToDate(subscribed, current.snapshots[tracked.id]?.currentComparableVersion ?: latestTag)
+                        !alreadyUpToDate(container, subscribed, latestTag)
                     ) {
                         newReleaseRepos.add(tracked.id)
                         // 未关联本地 App 的仓库仅保留应用内红点，不推送系统更新通知
@@ -266,10 +266,23 @@ class SyncJobService : JobService() {
     }
 
     /** 本机已装版本已追平该 tag：不推送可能误报的「发现新版」通知。规则见 [io.candy.tick.util.VersionCompare.installedIsUpToDate]。 */
-    private fun alreadyUpToDate(tracked: io.candy.tick.data.model.TrackedRepo, tag: String): Boolean =
-        io.candy.tick.util.VersionCompare.installedIsUpToDate(
-            tag, io.candy.tick.util.installedVersionName(applicationContext, tracked),
-        )
+    private suspend fun alreadyUpToDate(
+        container: io.candy.tick.di.AppContainer,
+        tracked: io.candy.tick.data.model.TrackedRepo,
+        tag: String,
+    ): Boolean {
+        val local = io.candy.tick.util.installedVersionName(applicationContext, tracked) ?: return false
+        val currentSnap = container.appStateStore.state.value.snapshots[tracked.id]
+        val comparable = if (tag == currentSnap?.currentReleaseTag) {
+            currentSnap.currentComparableVersion ?: tag
+        } else tag
+        if (io.candy.tick.util.VersionCompare.comparableCommitHashes(comparable, local) != null) {
+            container.repoRepository.resolveCommitVersionOrder(tracked.id, comparable, local)
+        }
+        val resolvedSnap = container.appStateStore.state.value.snapshots[tracked.id]
+        return resolvedSnap?.installedIsUpToDate(comparable, local)
+            ?: io.candy.tick.util.VersionCompare.installedIsUpToDate(comparable, local)
+    }
 
     private fun errorSeverity(error: SourceError): Int = when (error) {
         is SourceError.NotFound, is SourceError.TokenRejected -> 2

@@ -157,6 +157,17 @@ data class ApkPublication(
     val comparableVersion: String get() = resolvedVersion ?: tag
 }
 
+/**
+ * 同基线不同 Git 哈希（如 `26.12.4c51e23` vs `26.12.7e5b766`）经上游 Compare API 裁决后的缓存结果。
+ * order: 1 = remote 更新；-1 = local 更新；0 = 相同；null = 已确认不可比（404 / diverged，避免重复请求）。
+ */
+@Serializable
+data class CommitVersionOrder(
+    val remote: String,
+    val local: String,
+    val order: Int? = null,
+)
+
 /** 仓库快照。发布时间来自 GitHub，不随查看、刷新或确认通知而改变。 */
 @Serializable
 data class RepoSnapshot(
@@ -196,12 +207,28 @@ data class RepoSnapshot(
     val license: String? = null,
     val ownerAvatar: String? = null,
     val htmlUrl: String = "",
+    val commitVersionOrder: CommitVersionOrder? = null,
 ) {
     /** 最新含 APK 的可安装发布标签，仅用于更新比较、下载与系统通知。 */
     val currentReleaseTag: String? get() = latestApk?.tag ?: latestReleaseTag
 
     /** 最新含 APK 发布的可比较版本号（滚动 tag 如 beta 优先使用提取出的真实版本号）。 */
     val currentComparableVersion: String? get() = latestApk?.comparableVersion ?: latestReleaseTag
+
+    /** 比较远端版本与本机已装版本：优先纯本地规则，命中同基线不同 commit hash 时回退已缓存的 Compare 裁决。 */
+    fun compareWithInstalled(remote: String, local: String?): Int? {
+        if (local == null) return null
+        io.candy.tick.util.VersionCompare.compare(remote, local)?.let { return it }
+        val cached = commitVersionOrder
+        if (cached != null && cached.remote == remote && cached.local == local) return cached.order
+        return null
+    }
+
+    /** 与 [compareWithInstalled] 同口径的追平判定（不可比仍视为已追平，不误报更新）。 */
+    fun installedIsUpToDate(remote: String, local: String?): Boolean {
+        if (local == null) return false
+        return compareWithInstalled(remote, local)?.let { it <= 0 } ?: true
+    }
 
     /** 首页活动时间与展开卡使用的最新发布：已关联本机应用只看 APK，未关联看任意 Release。 */
     fun trackedRelease(linked: Boolean): ApkPublication? = when {

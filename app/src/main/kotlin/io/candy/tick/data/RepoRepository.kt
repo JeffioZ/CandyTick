@@ -984,6 +984,7 @@ class RepoRepository(
                                 releaseBaselineKnown = cur?.releaseBaselineKnown ?: false,
                                 anyReleaseBaselineKnown = cur?.anyReleaseBaselineKnown ?: false,
                                 activity = cur?.activity ?: RepoActivity(),
+                                commitVersionOrder = cur?.commitVersionOrder,
                                 // defaultBranch 取新 info（上游可能改默认分支）
                             )),
                         )
@@ -1240,6 +1241,51 @@ class RepoRepository(
     suspend fun releaseByTag(repoId: Long, tag: String): ReleaseRecord? {
         val t = trackedOrNull(repoId) ?: return null
         return provider(t.provider).releaseByTag(t.owner, t.repo, tag)
+    }
+
+    private val commitCompareInFlight =
+        java.util.concurrent.ConcurrentHashMap<Triple<Long, String, String>, kotlinx.coroutines.CompletableDeferred<Int?>>()
+
+    /**
+     * 对「同基线不同 Git 哈希」的版本对按需调用上游 Compare API 裁决并写入快照缓存。
+     * 常规可比版本直接返回 null；同一 `(repoId, remote, local)` 命中缓存或并发去重后最多发 1 次请求。
+     */
+    suspend fun resolveCommitVersionOrder(repoId: Long, remote: String, local: String): Int? {
+        val hashes = io.candy.tick.util.VersionCompare.comparableCommitHashes(remote, local) ?: return null
+        val snapshot = store.state.value.snapshots[repoId] ?: return null
+        val cached = snapshot.commitVersionOrder
+        if (cached != null && cached.remote == remote && cached.local == local) return cached.order
+        val t = trackedOrNull(repoId) ?: return null
+        val key = Triple(repoId, remote, local)
+        val created = kotlinx.coroutines.CompletableDeferred<Int?>()
+        val existing = commitCompareInFlight.putIfAbsent(key, created)
+        if (existing != null) return existing.await()
+        return try {
+            val result = provider(t.provider).compareCommits(
+                owner = t.owner,
+                repo = t.repo,
+                baseSha = hashes.second,
+                headSha = hashes.first,
+            )
+            val order: Int? = when (result) {
+                is CommitCompareResult.Ordered -> result.order
+                CommitCompareResult.Incomparable -> null
+                CommitCompareResult.Failed -> return null
+            }
+            store.update { s ->
+                val cur = s.snapshots[repoId] ?: return@update s
+                if (s.repos.none { it.id == repoId && it.addedAt == t.addedAt }) return@update s
+                val entry = io.candy.tick.data.model.CommitVersionOrder(remote, local, order)
+                if (cur.commitVersionOrder == entry) s
+                else s.copy(snapshots = s.snapshots + (repoId to cur.copy(commitVersionOrder = entry)))
+            }
+            order
+        } finally {
+            created.complete(store.state.value.snapshots[repoId]?.commitVersionOrder?.takeIf {
+                it.remote == remote && it.local == local
+            }?.order)
+            commitCompareInFlight.remove(key, created)
+        }
     }
 
 }

@@ -323,6 +323,23 @@ class DetailViewModel(
 
     init {
         viewModelScope.launch {
+            _state.map { s ->
+                val repo = s.repo
+                val remote = s.snapshot?.currentComparableVersion
+                if (repo != null && repo.linkedPackage != null && remote != null) {
+                    Triple(repo, remote, s.installEpoch)
+                } else null
+            }.distinctUntilChanged().collect { triple ->
+                val (repo, remote, _) = triple ?: return@collect
+                val local = withContext(Dispatchers.IO) {
+                    io.candy.tick.util.installedVersionName(appContext, repo)
+                } ?: return@collect
+                if (io.candy.tick.util.VersionCompare.comparableCommitHashes(remote, local) != null) {
+                    repository.resolveCommitVersionOrder(repo.id, remote, local)
+                }
+            }
+        }
+        viewModelScope.launch {
             resolvedRepoId.filterNotNull().distinctUntilChanged().flatMapLatest { id ->
                 repository.state.map { s -> id to s }
             }.collect { (id, s) ->

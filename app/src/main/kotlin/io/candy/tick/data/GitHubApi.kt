@@ -188,6 +188,37 @@ class GitHubApi(
             }
         }
 
+    /**
+     * 比较同仓库两个 commit 的先后关系（headSha 相对 baseSha）。
+     * 匿名额度余量过低（<= 5）时跳过，避免把最后几次额度耗在辅助比对上。
+     */
+    suspend fun compareCommits(owner: String, repo: String, baseSha: String, headSha: String): CommitCompareResult =
+        withContext(Dispatchers.IO) {
+            if (!hasToken && rateLimit.value?.remaining?.let { it <= 5 } == true) {
+                return@withContext CommitCompareResult.Failed
+            }
+            try {
+                val url = apiUrl("repos", owner, repo, "compare", "$baseSha...$headSha")
+                    .newBuilder()
+                    .addQueryParameter("per_page", "1")
+                    .build()
+                readAuthenticated(request(url, etag = null)) {
+                    if (it.code == 404 || it.code == 422) return@readAuthenticated CommitCompareResult.Incomparable
+                    checkHttp(it)
+                    when (json.decodeFromString<GhCompare>(it.body.string()).status) {
+                        "ahead" -> CommitCompareResult.Ordered(1)
+                        "behind" -> CommitCompareResult.Ordered(-1)
+                        "identical" -> CommitCompareResult.Ordered(0)
+                        else -> CommitCompareResult.Incomparable
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                CommitCompareResult.Failed
+            }
+        }
+
     sealed interface SelfReleasesResult {
         data object NotModified : SelfReleasesResult
         data class Page(val releases: List<ReleaseRecord>, val etag: String?) : SelfReleasesResult
@@ -1161,6 +1192,9 @@ private data class GhSearch(
     val incomplete_results: Boolean = true,
     val items: List<GhRepo> = emptyList(),
 )
+
+@Serializable
+private data class GhCompare(val status: String = "")
 
 @Serializable
 private data class GhUser(val login: String = "")
