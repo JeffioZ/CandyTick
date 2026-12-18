@@ -121,8 +121,22 @@ fun DetailScreen(
     // 版本更新日志与提交正文的展开集合（页面级持有：滚出屏/跨页签保持，标题「已在顶部再点一下」可全收起）
     var expandedNotes by rememberSaveable(stateKey) { mutableStateOf(setOf<String>()) }
     var expandedCommits by rememberSaveable(stateKey) { mutableStateOf(setOf<String>()) }
+    val initialDetailTabs = remember(app) {
+        io.candy.tick.data.model.TabOrderPreferences.resolveOrder(
+            app.container.appStateStore.state.value.settings.tabOrder.detail,
+            DetailViewModel.DetailTab.entries,
+        )
+    }
+    val detailTabOrderNames by remember(app) {
+        app.container.appStateStore.state
+            .map { it.settings.tabOrder.detail }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = app.container.appStateStore.state.value.settings.tabOrder.detail)
+    val orderedDetailTabs = remember(detailTabOrderNames) {
+        io.candy.tick.data.model.TabOrderPreferences.resolveOrder(detailTabOrderNames, DetailViewModel.DetailTab.entries)
+    }
     var savedTab by rememberSaveable(stateKey, releaseRequestId) {
-        mutableStateOf(if (releaseRequestId == null) DetailViewModel.DetailTab.README else DetailViewModel.DetailTab.RELEASES)
+        mutableStateOf(if (releaseRequestId == null) initialDetailTabs.first() else DetailViewModel.DetailTab.RELEASES)
     }
     val vm: DetailViewModel = viewModel(key = stateKey) {
         DetailViewModel(
@@ -218,11 +232,7 @@ fun DetailScreen(
     val readmeTab = tab == DetailViewModel.DetailTab.README
     val commitsTab = tab == DetailViewModel.DetailTab.COMMITS
     val releasesTab = tab == DetailViewModel.DetailTab.RELEASES
-    val targetPosition = when (tab) {
-        DetailViewModel.DetailTab.README -> 0f
-        DetailViewModel.DetailTab.RELEASES -> 1f
-        DetailViewModel.DetailTab.COMMITS -> 2f
-    }
+    val targetPosition = orderedDetailTabs.indexOf(tab).coerceAtLeast(0).toFloat()
     val tabPosition = animateFloatAsState(
         targetPosition, tween(if (motion) Motion.PANEL else 0, easing = Motion.Decelerate), label = "detailTab",
     )
@@ -1163,6 +1173,7 @@ fun DetailScreen(
                         ) {
                             DetailTabs(
                                 selected = tab,
+                                orderedTabs = orderedDetailTabs,
                                 unreadRelease = unreadRelease,
                                 unreadCommit = unreadCommit,
                                 unreadReleaseProgress = unreadReleaseProgress,
@@ -1421,6 +1432,7 @@ fun DetailScreen(
         ) {
             DetailTabs(
                 selected = tab,
+                orderedTabs = orderedDetailTabs,
                 backdrop = topBackdrop,
                 isContentScrolled = tabsStuck,
                 unreadRelease = unreadRelease,

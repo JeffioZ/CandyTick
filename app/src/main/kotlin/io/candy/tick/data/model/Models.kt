@@ -329,6 +329,65 @@ data class TranslationConfig(
     val totalTokens: Long = 0L,
 )
 
+/**
+ * 页面与页签顺序偏好（空列表 = 默认顺序；每组第一项即进入该页面时的默认落点）。
+ */
+@Serializable
+data class TabOrderPreferences(
+    val bottomNav: List<String> = emptyList(),
+    val detail: List<String> = emptyList(),
+    val store: List<String> = emptyList(),
+    val inspect: List<String> = emptyList(),
+) {
+    fun normalizedBottomNav(): List<String> = normalize(bottomNav, DEFAULT_BOTTOM_NAV)
+    fun normalizedDetail(): List<String> = normalize(detail, DEFAULT_DETAIL)
+    fun normalizedStore(): List<String> = normalize(store, DEFAULT_STORE)
+    fun normalizedInspect(): List<String> = normalize(inspect, DEFAULT_INSPECT)
+
+    val isBottomNavCustomized: Boolean get() = normalizedBottomNav() != DEFAULT_BOTTOM_NAV
+    val isDetailCustomized: Boolean get() = normalizedDetail() != DEFAULT_DETAIL
+    val isStoreCustomized: Boolean get() = normalizedStore() != DEFAULT_STORE
+    val isInspectCustomized: Boolean get() = normalizedInspect() != DEFAULT_INSPECT
+
+    val customizedGroupCount: Int
+        get() = (if (isBottomNavCustomized) 1 else 0) +
+            (if (isDetailCustomized) 1 else 0) +
+            (if (isStoreCustomized) 1 else 0) +
+            (if (isInspectCustomized) 1 else 0)
+
+    companion object {
+        val DEFAULT_BOTTOM_NAV = listOf("REPOS", "STORE", "INSPECT", "SETTINGS")
+        val DEFAULT_DETAIL = listOf("README", "RELEASES", "COMMITS")
+        val DEFAULT_STORE = listOf("UPDATABLE", "ALL_INSTALLED", "SKIPPED")
+        val DEFAULT_INSPECT = listOf("APPS", "SNAPSHOT")
+
+        fun normalize(saved: List<String>, defaults: List<String>): List<String> {
+            if (saved.isEmpty()) return defaults
+            val allowed = defaults.toSet()
+            val seen = HashSet<String>(defaults.size)
+            val result = ArrayList<String>(defaults.size)
+            for (id in saved) {
+                if (id in allowed && seen.add(id)) result.add(id)
+            }
+            for (id in defaults) {
+                if (seen.add(id)) result.add(id)
+            }
+            return result
+        }
+
+        fun <T : Enum<T>> resolveOrder(saved: List<String>, entries: List<T>): List<T> {
+            val byName = entries.associateBy { it.name }
+            val names = normalize(saved, entries.map { it.name })
+            return names.mapNotNull { byName[it] }
+        }
+
+        fun compact(order: List<String>, defaults: List<String>): List<String> {
+            val normalized = normalize(order, defaults)
+            return if (normalized == defaults) emptyList() else normalized
+        }
+    }
+}
+
 @Serializable
 data class Settings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -347,6 +406,7 @@ data class Settings(
     val sortMode: String = "LAST_PUSH", // 首页排序（持久化，重启保留）
     val storePrefs: StorePreferences = StorePreferences(),
     val translationConfig: TranslationConfig = TranslationConfig(),
+    val tabOrder: TabOrderPreferences = TabOrderPreferences(),
 ) {
     val canAutoDownloadUpdate: Boolean get() = selfUpdateCheck && selfUpdateAutoDownload
 
@@ -391,6 +451,7 @@ data class Settings(
         if (selfUpdateAutoDownload != defaults.selfUpdateAutoDownload) count++
         if (autoInstallDownload != defaults.autoInstallDownload) count++
         if (sortMode != defaults.sortMode) count++
+        if (tabOrder.customizedGroupCount > 0) count++
         val sp = storePrefs
         val dsp = defaults.storePrefs
         if (sp.meteredDownloadPolicy != dsp.meteredDownloadPolicy) count++

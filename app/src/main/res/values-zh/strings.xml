@@ -1191,4 +1191,14 @@
     <string name="image_viewer_action_copy">复制</string>
     <string name="image_viewer_action_open">原图</string>
     <string name="image_viewer_reset_zoom">恢复原始大小</string>
+    <string name="settings_tab_order">页签顺序</string>
+    <string name="tab_order_intro">拖动调整顺序，排在第一的默认显示。</string>
+    <string name="tab_order_group_bottom_nav">底部导航</string>
+    <string name="tab_order_group_detail">仓库详情</string>
+    <string name="tab_order_group_store">商店更新</string>
+    <string name="tab_order_group_inspect">应用分析</string>
+    <string name="tab_order_default_badge">默认</string>
+    <string name="tab_order_off_badge">已关闭</string>
+    <string name="tab_order_reset_group">恢复默认</string>
+    <string name="tab_order_reset_toast">已恢复默认顺序</string>
 </resources>

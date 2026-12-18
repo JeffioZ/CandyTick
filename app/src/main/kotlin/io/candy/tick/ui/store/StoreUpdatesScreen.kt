@@ -132,6 +132,8 @@ import io.candy.tick.ui.common.scrollToTop
 import io.candy.tick.ui.common.topEdgeFeather
 import io.candy.tick.ui.common.isScrolledPastTop
 import io.candy.tick.ui.common.topFeatherProgress
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -147,6 +149,7 @@ fun StoreUpdatesScreen(
     onOpenStoreSettings: () -> Unit,
     isTopRoute: Boolean = true,
     reselectSignal: Int = 0,
+    jumpToUpdatableSignal: Int = 0,
     extraBottomPadding: Dp = 0.dp,
 ) {
     val context = LocalContext.current
@@ -164,7 +167,21 @@ fun StoreUpdatesScreen(
     val state by vm.uiState.collectAsStateWithLifecycle()
     val checkRunning by vm.checking.collectAsStateWithLifecycle()
     val checking = state.refreshing || checkRunning
-    var activeTab by rememberSaveable { mutableStateOf(StoreFilterTab.UPDATABLE) }
+    val initialStoreTabs = remember(app) {
+        io.candy.tick.data.model.TabOrderPreferences.resolveOrder(
+            app.container.appStateStore.state.value.settings.tabOrder.store,
+            StoreFilterTab.entries,
+        )
+    }
+    val storeTabOrderNames by remember(app) {
+        app.container.appStateStore.state
+            .map { it.settings.tabOrder.store }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = app.container.appStateStore.state.value.settings.tabOrder.store)
+    val orderedTabs = remember(storeTabOrderNames) {
+        io.candy.tick.data.model.TabOrderPreferences.resolveOrder(storeTabOrderNames, StoreFilterTab.entries)
+    }
+    var activeTab by rememberSaveable { mutableStateOf(initialStoreTabs.first()) }
     var installedFilter by rememberSaveable { mutableStateOf(AllInstalledFilter.ALL) }
     var suppressInstalledBatchAnim by remember { mutableStateOf(false) }
     LaunchedEffect(installedFilter) {
@@ -258,17 +275,39 @@ fun StoreUpdatesScreen(
 
     val scheme = MiuixTheme.colorScheme
     val pagerState = rememberPagerState(
-        initialPage = StoreFilterTab.entries.indexOf(activeTab).coerceAtLeast(0),
-        pageCount = { StoreFilterTab.entries.size },
+        initialPage = orderedTabs.indexOf(activeTab).coerceAtLeast(0),
+        pageCount = { orderedTabs.size },
     )
-    LaunchedEffect(pagerState.settledPage) {
-        activeTab = StoreFilterTab.entries[pagerState.settledPage]
+    LaunchedEffect(orderedTabs) {
+        val targetIdx = orderedTabs.indexOf(activeTab).coerceAtLeast(0)
+        if (pagerState.currentPage != targetIdx) {
+            pagerState.scrollToPage(targetIdx)
+        }
     }
-    val listStates = listOf(
-        rememberLazyListState(),
-        rememberLazyListState(),
-        rememberLazyListState(),
-    )
+    LaunchedEffect(pagerState.settledPage, orderedTabs) {
+        orderedTabs.getOrNull(pagerState.settledPage)?.let { activeTab = it }
+    }
+    var lastHandledJumpUpdatable by rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(jumpToUpdatableSignal, orderedTabs) {
+        if (jumpToUpdatableSignal > lastHandledJumpUpdatable) {
+            lastHandledJumpUpdatable = jumpToUpdatableSignal
+            activeTab = StoreFilterTab.UPDATABLE
+            val idx = orderedTabs.indexOf(StoreFilterTab.UPDATABLE).coerceAtLeast(0)
+            if (pagerState.currentPage != idx) {
+                pagerState.scrollToPage(idx)
+            }
+        }
+    }
+    val updatableListState = rememberLazyListState()
+    val installedListState = rememberLazyListState()
+    val skippedListState = rememberLazyListState()
+    val listStatesByTab = remember(updatableListState, installedListState, skippedListState) {
+        mapOf(
+            StoreFilterTab.UPDATABLE to updatableListState,
+            StoreFilterTab.ALL_INSTALLED to installedListState,
+            StoreFilterTab.SKIPPED to skippedListState,
+        )
+    }
     val scope = rememberCoroutineScope()
     val motionEnabled = rememberMotionEnabled()
     var returningToForeground by remember { mutableStateOf(false) }
@@ -293,7 +332,8 @@ fun StoreUpdatesScreen(
     LaunchedEffect(reselectSignal) {
         if (reselectSignal > lastHandledReselect) {
             lastHandledReselect = reselectSignal
-            listStates[pagerState.currentPage].scrollToTop(motionEnabled)
+            val tab = orderedTabs.getOrElse(pagerState.currentPage) { StoreFilterTab.UPDATABLE }
+            listStatesByTab[tab]?.scrollToTop(motionEnabled)
         }
     }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -301,7 +341,7 @@ fun StoreUpdatesScreen(
     val searchFocus = remember { FocusRequester() }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var pendingSearchFocus by rememberSaveable { mutableStateOf(false) }
-    val currentTab = StoreFilterTab.entries[pagerState.currentPage]
+    val currentTab = orderedTabs.getOrElse(pagerState.currentPage) { StoreFilterTab.UPDATABLE }
     val searchAllowed = currentTab == StoreFilterTab.ALL_INSTALLED &&
         (state.allInstalled.isNotEmpty() || showSearch)
     val searchActive = showSearch && currentTab == StoreFilterTab.ALL_INSTALLED
@@ -434,9 +474,10 @@ fun StoreUpdatesScreen(
 
     val glassEnabled = LocalGlassEffectEnabled.current
     val topBackdrop = rememberOptionalGlassBackdrop(enabled = glassEnabled)
-    val currentListScrolled by remember {
+    val currentListScrolled by remember(orderedTabs) {
         androidx.compose.runtime.derivedStateOf {
-            listStates.getOrNull(pagerState.currentPage)?.isScrolledPastTop == true
+            val tab = orderedTabs.getOrElse(pagerState.currentPage) { StoreFilterTab.UPDATABLE }
+            listStatesByTab[tab]?.isScrolledPastTop == true
         }
     }
 
@@ -452,7 +493,12 @@ fun StoreUpdatesScreen(
         modifier = Modifier.windowInsetsPadding(effectiveImeInsets),
         containerColor = Color.Transparent,
         topBar = {
-            val scrollToTopAction: () -> Unit = { scope.launch { listStates[pagerState.currentPage].scrollToTop(motionEnabled) } }
+            val scrollToTopAction: () -> Unit = {
+                scope.launch {
+                    val tab = orderedTabs.getOrElse(pagerState.currentPage) { StoreFilterTab.UPDATABLE }
+                    listStatesByTab[tab]?.scrollToTop(motionEnabled)
+                }
+            }
             val endActionsContent: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
                 // 「更多（仅可更新有可忽略项）」与「搜索（仅已安装）」互斥，共享同一 48dp 顶栏槽位；
                 // 刷新统一由下拉手势与检查详情浮层承接（与订阅/详情页一致），避免与进度卡叠加多重转圈
@@ -527,14 +573,15 @@ fun StoreUpdatesScreen(
                             .then(if (topBackdrop == null) Modifier.background(scheme.background) else Modifier),
                     ) {
                         StoreTabs(
-                            selected = StoreFilterTab.entries[tabJump.selectedPage],
-                            items = listOf(
-                                StoreTabItem(stringResource(R.string.store_tab_updatable_name), state.availableCount),
-                                StoreTabItem(stringResource(R.string.store_tab_all_name), state.allInstalled.size),
-                                StoreTabItem(stringResource(R.string.store_tab_skipped_name), state.skipped.size),
+                            selected = orderedTabs.getOrElse(tabJump.selectedPage) { StoreFilterTab.UPDATABLE },
+                            orderedTabs = orderedTabs,
+                            items = mapOf(
+                                StoreFilterTab.UPDATABLE to StoreTabItem(stringResource(R.string.store_tab_updatable_name), state.availableCount),
+                                StoreFilterTab.ALL_INSTALLED to StoreTabItem(stringResource(R.string.store_tab_all_name), state.allInstalled.size),
+                                StoreFilterTab.SKIPPED to StoreTabItem(stringResource(R.string.store_tab_skipped_name), state.skipped.size),
                             ),
                             onSelect = { tab ->
-                                val idx = StoreFilterTab.entries.indexOf(tab)
+                                val idx = orderedTabs.indexOf(tab)
                                 if (idx >= 0) tabJump.selectPage(idx, motionEnabled)
                             },
                             backdrop = topBackdrop,
@@ -708,8 +755,8 @@ fun StoreUpdatesScreen(
                             beyondViewportPageCount = 1,
                             modifier = Modifier.fillMaxSize(),
                         ) { page ->
-                        val pageTab = StoreFilterTab.entries[page]
-                        val pageListState = listStates[page]
+                        val pageTab = orderedTabs[page]
+                        val pageListState = listStatesByTab.getValue(pageTab)
                         val pageItems = when (pageTab) {
                             StoreFilterTab.UPDATABLE -> state.updatable
                             StoreFilterTab.ALL_INSTALLED -> filteredAllInstalled
@@ -756,8 +803,8 @@ fun StoreUpdatesScreen(
                                     isEmptyUncheckedScan || (pageItems.isEmpty() && awaitingLocalScan && state.hasCachedUpdates)
                                 StoreFilterTab.ALL_INSTALLED ->
                                     !appListPermissionDenied && pageItems.isEmpty() && query.isBlank() &&
-                                        ((checking && state.lastCheckComplete == null) || awaitingLocalScan)
-                                StoreFilterTab.SKIPPED -> pageItems.isEmpty() && awaitingLocalScan
+                                        ((checking && state.lastCheckComplete == null) || !state.installedLoaded)
+                                StoreFilterTab.SKIPPED -> pageItems.isEmpty() && !state.installedLoaded
                             }
                             val showInitialSkeleton = firstPagePlaceholderReady(initialScanPending)
                             val skeletonPulse = if (initialScanPending && showInitialSkeleton) {
@@ -1598,7 +1645,7 @@ fun StoreUpdatesScreen(
                 suppressInstalledBatchAnim = true
                 installedFilter = filter
                 scope.launch {
-                    listStates[StoreFilterTab.ALL_INSTALLED.ordinal].scrollToItem(0)
+                    installedListState.scrollToItem(0)
                 }
             }
         },
@@ -1611,7 +1658,7 @@ fun StoreUpdatesScreen(
         ascending = state.installedSortAscending,
         onSelect = { mode ->
             vm.selectInstalledSort(mode)
-            val st = listStates[StoreFilterTab.ALL_INSTALLED.ordinal]
+            val st = installedListState
             if (st.firstVisibleItemIndex > 0 || st.firstVisibleItemScrollOffset > 0) {
                 scope.launch {
                     if (motionEnabled) st.animateScrollToItem(0) else st.scrollToItem(0)

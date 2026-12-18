@@ -29,6 +29,7 @@ import io.candy.tick.ui.settings.DownloadSettingsScreen
 import io.candy.tick.ui.settings.InspectSettingsScreen
 import io.candy.tick.ui.settings.OpenSourceLicensesScreen
 import io.candy.tick.ui.settings.SettingsScreen
+import io.candy.tick.ui.settings.TabOrderSettingsScreen
 import io.candy.tick.ui.store.StoreSettingsScreen
 import io.candy.tick.ui.store.StoreUpdatesScreen
 import kotlinx.serialization.Serializable
@@ -84,6 +85,9 @@ data object RouteDownloadSettings : AppRoute
 
 @Serializable
 data object RouteDiagnosticsSettings : AppRoute
+
+@Serializable
+data object RouteTabOrderSettings : AppRoute
 
 @Serializable
 data class RouteAppDetail(
@@ -219,6 +223,7 @@ fun AppNavHost(
                         onOpenInspectSettings = { openFromHome(RouteInspectSettings) },
                         onOpenDownloadSettings = { openFromHome(RouteDownloadSettings) },
                         onOpenDiagnosticsSettings = { openFromHome(RouteDiagnosticsSettings) },
+                        onOpenTabOrderSettings = { openFromHome(RouteTabOrderSettings) },
                         onOpenLicenses = { openFromHome(RouteOpenSourceLicenses) },
                         onOpenAppDetail = { pkg -> openFromHome(RouteAppDetail(packageName = pkg)) },
                         onOpenSnapshotDiff = { ts, pkg -> openFromHome(RouteSnapshotDiff(ts, pkg)) },
@@ -258,6 +263,7 @@ fun AppNavHost(
                         onOpenInspectSettings = { openOrPopTo(RouteInspectSettings) },
                         onOpenDownloadSettings = { openOrPopTo(RouteDownloadSettings) },
                         onOpenDiagnosticsSettings = { openOrPopTo(RouteDiagnosticsSettings) },
+                        onOpenTabOrderSettings = { openOrPopTo(RouteTabOrderSettings) },
                         onOpenLicenses = { openOrPopTo(RouteOpenSourceLicenses) },
                     )
                 }
@@ -279,6 +285,13 @@ fun AppNavHost(
             entry<RouteDiagnosticsSettings> { k ->
                 OpaquePage {
                     DiagnosticsSettingsScreen(
+                        onBack = { goBackFrom(k) },
+                    )
+                }
+            }
+            entry<RouteTabOrderSettings> { k ->
+                OpaquePage {
+                    TabOrderSettingsScreen(
                         onBack = { goBackFrom(k) },
                     )
                 }

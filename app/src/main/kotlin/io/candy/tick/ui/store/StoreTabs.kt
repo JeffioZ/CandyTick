@@ -27,32 +27,33 @@ internal data class StoreTabItem(
 @Composable
 internal fun StoreTabs(
     selected: StoreFilterTab,
-    items: List<StoreTabItem>,
+    items: Map<StoreFilterTab, StoreTabItem>,
     onSelect: (StoreFilterTab) -> Unit,
     modifier: Modifier = Modifier,
+    orderedTabs: List<StoreFilterTab> = StoreFilterTab.entries,
     backdrop: Backdrop? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
     val dark = LocalDarkTheme.current
     val trackColor = if (dark) scheme.surfaceContainer else scheme.surfaceContainerHigh
     val thumbColor = if (dark) scheme.surfaceContainerHighest else scheme.surface
-    val tabs = StoreFilterTab.entries
-    val labels = remember(items, tabs) {
-        tabs.indices.map { idx ->
-            val item = items.getOrNull(idx)
+    val labels = remember(items, orderedTabs) {
+        orderedTabs.map { tab ->
+            val item = items[tab]
             val base = item?.label.orEmpty()
             val count = item?.count ?: 0
             if (count > 0) "$base $count" else base
         }
     }
+    val selectedIndex = orderedTabs.indexOf(selected).coerceAtLeast(0)
 
     SegmentedTabTheme {
         if (LocalGlassEffectEnabled.current && backdrop != null) {
             GlassSegmentedTabRow(
                 tabs = labels,
-                selectedIndex = selected.ordinal,
+                selectedIndex = selectedIndex,
                 onSelect = { idx ->
-                    tabs.getOrNull(idx)?.let { target ->
+                    orderedTabs.getOrNull(idx)?.let { target ->
                         if (target != selected) onSelect(target)
                     }
                 },
@@ -68,9 +69,9 @@ internal fun StoreTabs(
         } else {
             TabRowWithContour(
                 tabs = labels,
-                selectedTabIndex = selected.ordinal,
+                selectedTabIndex = selectedIndex,
                 onTabSelected = { idx ->
-                    tabs.getOrNull(idx)?.let { target ->
+                    orderedTabs.getOrNull(idx)?.let { target ->
                         if (target != selected) onSelect(target)
                     }
                 },

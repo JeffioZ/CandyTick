@@ -183,6 +183,56 @@ internal fun rememberMinDwellBusy(busy: Boolean, minDwellMs: Long = 380L): Boole
     return busy || shown
 }
 
+/** 被动页面首屏加载三态：100ms 宽限留白 → 居中指示器（露出至少 360ms）→ 落定内容/空态。 */
+internal enum class PassiveLoadPhase { GRACE, LOADING, SETTLED }
+
+/**
+ * 被动页面加载双向防闪烁（DESIGN.md §4.1）：
+ * - `< graceMs` 内返回数据时静默直出内容，不闪转圈；
+ * - 超过 `graceMs` 才显露加载态，一旦显露至少驻留 `minDwellMs` 再切内容，杜绝 1–3 帧闪灭；
+ * - 关闭系统动画时零延迟透传。
+ */
+@Composable
+internal fun rememberPassiveLoadingPhase(
+    loading: Boolean,
+    graceMs: Long = 100L,
+    minDwellMs: Long = 360L,
+): PassiveLoadPhase {
+    val motionEnabled = rememberMotionEnabled()
+    var phase by remember {
+        mutableStateOf(
+            when {
+                !loading -> PassiveLoadPhase.SETTLED
+                !motionEnabled -> PassiveLoadPhase.LOADING
+                else -> PassiveLoadPhase.GRACE
+            },
+        )
+    }
+    var shownAt by remember { mutableLongStateOf(if (phase == PassiveLoadPhase.LOADING) SystemClock.uptimeMillis() else 0L) }
+    LaunchedEffect(loading, motionEnabled) {
+        if (loading) {
+            if (phase != PassiveLoadPhase.LOADING) {
+                if (!motionEnabled || graceMs <= 0L) {
+                    shownAt = SystemClock.uptimeMillis()
+                    phase = PassiveLoadPhase.LOADING
+                } else {
+                    phase = PassiveLoadPhase.GRACE
+                    delay(graceMs)
+                    shownAt = SystemClock.uptimeMillis()
+                    phase = PassiveLoadPhase.LOADING
+                }
+            }
+        } else {
+            if (phase == PassiveLoadPhase.LOADING && motionEnabled && minDwellMs > 0L) {
+                val remaining = minDwellMs - (SystemClock.uptimeMillis() - shownAt)
+                if (remaining > 0L) delay(remaining)
+            }
+            phase = PassiveLoadPhase.SETTLED
+        }
+    }
+    return phase
+}
+
 /** 首页标题槽状态：区分 GitHub 同步、结果态与无卡时的商店检查 */
 private sealed interface SyncDotVisual {
     data object Idle : SyncDotVisual

@@ -95,6 +95,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 internal fun SettingsSubpageScaffold(
     title: String,
     onBack: () -> Unit,
+    userScrollEnabled: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -117,6 +118,7 @@ internal fun SettingsSubpageScaffold(
     ) { padding ->
         LazyColumn(
             state = listState,
+            userScrollEnabled = userScrollEnabled,
             overscrollEffect = null,
             modifier = Modifier
                 .fillMaxSize()

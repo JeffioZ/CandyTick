@@ -1225,4 +1225,14 @@
     <string name="image_viewer_action_copy">Copy</string>
     <string name="image_viewer_action_open">Open</string>
     <string name="image_viewer_reset_zoom">Reset zoom</string>
+    <string name="settings_tab_order">Tab order</string>
+    <string name="tab_order_intro">Drag to reorder. The first item opens by default.</string>
+    <string name="tab_order_group_bottom_nav">Bottom navigation</string>
+    <string name="tab_order_group_detail">Repository detail</string>
+    <string name="tab_order_group_store">Store updates</string>
+    <string name="tab_order_group_inspect">App inspect</string>
+    <string name="tab_order_default_badge">Default</string>
+    <string name="tab_order_off_badge">Off</string>
+    <string name="tab_order_reset_group">Reset</string>
+    <string name="tab_order_reset_toast">Default order restored</string>
 </resources>

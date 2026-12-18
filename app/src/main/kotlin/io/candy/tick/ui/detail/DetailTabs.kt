@@ -78,6 +78,7 @@ internal fun DetailTabs(
     selected: DetailViewModel.DetailTab,
     onSelect: (DetailViewModel.DetailTab) -> Unit,
     modifier: Modifier = Modifier,
+    orderedTabs: List<DetailViewModel.DetailTab> = DetailViewModel.DetailTab.entries,
     backdrop: Backdrop? = null,
     isContentScrolled: Boolean = false,
     unreadRelease: Boolean = false,
@@ -93,9 +94,16 @@ internal fun DetailTabs(
     val readmeLabel = stringResource(R.string.detail_readme)
     val releaseLabel = stringResource(R.string.detail_releases)
     val commitLabel = stringResource(R.string.detail_commits)
-    val tabs = remember(readmeLabel, releaseLabel, commitLabel) {
-        listOf(readmeLabel, releaseLabel, commitLabel)
+    val tabs = remember(orderedTabs, readmeLabel, releaseLabel, commitLabel) {
+        orderedTabs.map { tab ->
+            when (tab) {
+                DetailViewModel.DetailTab.README -> readmeLabel
+                DetailViewModel.DetailTab.RELEASES -> releaseLabel
+                DetailViewModel.DetailTab.COMMITS -> commitLabel
+            }
+        }
     }
+    val selectedIndex = orderedTabs.indexOf(selected).coerceAtLeast(0)
     val relProgress = unreadReleaseProgress ?: rememberUnreadIndicatorProgress(unreadRelease, motion)
     val comProgress = unreadCommitProgress ?: rememberUnreadIndicatorProgress(unreadCommit, motion)
     val releaseUnreadA11y = stringResource(R.string.card_unread_release)
@@ -116,9 +124,9 @@ internal fun DetailTabs(
                 )
                 GlassSegmentedTabRow(
                     tabs = tabs,
-                    selectedIndex = selected.ordinal,
+                    selectedIndex = selectedIndex,
                     onSelect = { idx ->
-                        DetailViewModel.DetailTab.entries.getOrNull(idx)?.let { target ->
+                        orderedTabs.getOrNull(idx)?.let { target ->
                             if (target != selected) onSelect(target)
                         }
                     },
@@ -134,9 +142,9 @@ internal fun DetailTabs(
             } else {
                 TabRowWithContour(
                     tabs = tabs,
-                    selectedTabIndex = selected.ordinal,
+                    selectedTabIndex = selectedIndex,
                     onTabSelected = { idx ->
-                        DetailViewModel.DetailTab.entries.getOrNull(idx)?.let { target ->
+                        orderedTabs.getOrNull(idx)?.let { target ->
                             if (target != selected) onSelect(target)
                         }
                     },
@@ -156,21 +164,25 @@ internal fun DetailTabs(
                 .matchParentSize()
                 .padding(horizontal = 4.dp),
         ) {
-            Box(Modifier.weight(1f).fillMaxHeight())
-            DetailTabBadgeSlot(
-                label = releaseLabel,
-                dotColor = scheme.primaryVariant,
-                progress = relProgress,
-                a11yLabel = if (unreadRelease) releaseUnreadA11y else null,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-            DetailTabBadgeSlot(
-                label = commitLabel,
-                dotColor = scheme.onBackgroundVariant,
-                progress = comProgress,
-                a11yLabel = if (unreadCommit) commitUnreadA11y else null,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
+            orderedTabs.forEach { tab ->
+                when (tab) {
+                    DetailViewModel.DetailTab.README -> Box(Modifier.weight(1f).fillMaxHeight())
+                    DetailViewModel.DetailTab.RELEASES -> DetailTabBadgeSlot(
+                        label = releaseLabel,
+                        dotColor = scheme.primaryVariant,
+                        progress = relProgress,
+                        a11yLabel = if (unreadRelease) releaseUnreadA11y else null,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                    DetailViewModel.DetailTab.COMMITS -> DetailTabBadgeSlot(
+                        label = commitLabel,
+                        dotColor = scheme.onBackgroundVariant,
+                        progress = comProgress,
+                        a11yLabel = if (unreadCommit) commitUnreadA11y else null,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+            }
         }
     }
 }

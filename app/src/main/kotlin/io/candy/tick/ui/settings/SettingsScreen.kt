@@ -135,6 +135,7 @@ fun SettingsScreen(
     onOpenInspectSettings: () -> Unit = {},
     onOpenDownloadSettings: () -> Unit = {},
     onOpenDiagnosticsSettings: () -> Unit = {},
+    onOpenTabOrderSettings: () -> Unit = {},
     onOpenLicenses: () -> Unit = {},
     isTopRoute: Boolean = true,
     extraBottomPadding: Dp = 0.dp,
@@ -651,6 +652,12 @@ fun SettingsScreen(
                             },
                         )
                     }
+                    RowDivider()
+                    SettingRow(
+                        title = stringResource(R.string.settings_tab_order),
+                        icon = ImageVector.vectorResource(R.drawable.ic_list_numbers),
+                        onClick = onOpenTabOrderSettings,
+                    )
                 }
             }
 

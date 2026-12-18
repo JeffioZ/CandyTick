@@ -116,6 +116,8 @@ import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -186,8 +188,35 @@ internal fun InspectScreen(
         }
     }
 
-    val pagerState = rememberPagerState(pageCount = { InspectSubTab.entries.size })
-    val activeSubTab = InspectSubTab.entries[pagerState.currentPage]
+    val initialInspectTabs = remember(container) {
+        io.candy.tick.data.model.TabOrderPreferences.resolveOrder(
+            container.appStateStore.state.value.settings.tabOrder.inspect,
+            InspectSubTab.entries,
+        )
+    }
+    val inspectTabOrderNames by remember(container) {
+        container.appStateStore.state
+            .map { it.settings.tabOrder.inspect }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = container.appStateStore.state.value.settings.tabOrder.inspect)
+    val orderedSubTabs = remember(inspectTabOrderNames) {
+        io.candy.tick.data.model.TabOrderPreferences.resolveOrder(inspectTabOrderNames, InspectSubTab.entries)
+    }
+    var savedSubTab by rememberSaveable { mutableStateOf(initialInspectTabs.first()) }
+    val pagerState = rememberPagerState(
+        initialPage = orderedSubTabs.indexOf(savedSubTab).coerceAtLeast(0),
+        pageCount = { orderedSubTabs.size },
+    )
+    LaunchedEffect(orderedSubTabs) {
+        val targetIdx = orderedSubTabs.indexOf(savedSubTab).coerceAtLeast(0)
+        if (pagerState.currentPage != targetIdx) {
+            pagerState.scrollToPage(targetIdx)
+        }
+    }
+    LaunchedEffect(pagerState.settledPage, orderedSubTabs) {
+        orderedSubTabs.getOrNull(pagerState.settledPage)?.let { savedSubTab = it }
+    }
+    val activeSubTab = orderedSubTabs.getOrElse(pagerState.currentPage) { InspectSubTab.APPS }
     val motionEnabled = rememberMotionEnabled()
     val appsListState = rememberLazyListState()
     val snapListState = rememberLazyListState()
@@ -210,10 +239,11 @@ internal fun InspectScreen(
 
     val scrollOrRefreshAction: () -> Unit = {
         scope.launch {
-            val targetState = if (pagerState.currentPage == 0) appsListState else snapListState
+            val isApps = activeSubTab == InspectSubTab.APPS
+            val targetState = if (isApps) appsListState else snapListState
             if (targetState.isScrolledPastTop) {
                 targetState.scrollToTop(motionEnabled)
-            } else if (pagerState.currentPage == 0) {
+            } else if (isApps) {
                 vm.refreshApps()
             } else if (snapState.snapshots.isNotEmpty()) {
                 vm.loadSnapshotDiff(forceRescan = true)
@@ -260,9 +290,10 @@ internal fun InspectScreen(
         }
     }
 
-    val currentListScrolled by androidx.compose.runtime.remember {
+    val currentListScrolled by androidx.compose.runtime.remember(orderedSubTabs) {
         androidx.compose.runtime.derivedStateOf {
-            if (pagerState.currentPage == 0) appsListState.isScrolledPastTop else snapListState.isScrolledPastTop
+            val tab = orderedSubTabs.getOrElse(pagerState.currentPage) { InspectSubTab.APPS }
+            if (tab == InspectSubTab.APPS) appsListState.isScrolledPastTop else snapListState.isScrolledPastTop
         }
     }
 
@@ -326,10 +357,16 @@ internal fun InspectScreen(
         {
             val trackColor = if (dark) scheme.surfaceContainer else scheme.surfaceContainerHigh
             val thumbColor = if (dark) scheme.surfaceContainerHighest else scheme.surface
-            val tabLabels = listOf(
-                stringResource(R.string.inspect_subtab_apps),
-                stringResource(R.string.inspect_subtab_snapshot),
-            )
+            val appsTabLabel = stringResource(R.string.inspect_subtab_apps)
+            val snapshotTabLabel = stringResource(R.string.inspect_subtab_snapshot)
+            val tabLabels = remember(orderedSubTabs, appsTabLabel, snapshotTabLabel) {
+                orderedSubTabs.map { tab ->
+                    when (tab) {
+                        InspectSubTab.APPS -> appsTabLabel
+                        InspectSubTab.SNAPSHOT -> snapshotTabLabel
+                    }
+                }
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -552,7 +589,7 @@ internal fun InspectScreen(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize(),
                 ) { page ->
-                    when (InspectSubTab.entries[page]) {
+                    when (orderedSubTabs[page]) {
                         InspectSubTab.APPS -> AppsTabContent(
                             apps = apps,
                             loading = appsLoading,
@@ -644,44 +681,64 @@ private fun AppsTabContent(
     onAppClick: (InspectAppItem) -> Unit,
 ) {
     val isSearching = searchQuery.isNotBlank()
-    val showInitialLoading = io.candy.tick.ui.common.rememberMinDwellBusy(busy = loading && apps.isEmpty() && !isSearching)
-    when {
-        showInitialLoading -> {
-            Box(
+    val loadPhase = io.candy.tick.ui.common.rememberPassiveLoadingPhase(
+        loading = loading && apps.isEmpty() && !isSearching,
+    )
+    val surfacePhase = when {
+        loadPhase == io.candy.tick.ui.common.PassiveLoadPhase.GRACE -> 0
+        loadPhase == io.candy.tick.ui.common.PassiveLoadPhase.LOADING -> 1
+        apps.isEmpty() -> 2
+        else -> 3
+    }
+    androidx.compose.animation.AnimatedContent(
+        targetState = surfacePhase,
+        transitionSpec = {
+            if (motionEnabled) {
+                fadeIn(tween(Motion.PHASE, easing = Motion.Decelerate)) togetherWith
+                    fadeOut(tween(Motion.PRESS, easing = Motion.Decelerate))
+            } else {
+                EnterTransition.None togetherWith ExitTransition.None
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+        label = "appsSurfacePhase",
+    ) { phase ->
+        when (phase) {
+            0 -> Box(Modifier.fillMaxSize())
+            1 -> Box(
                 Modifier
                     .fillMaxSize()
                     .padding(top = topPadding, bottom = bottomPadding),
                 contentAlignment = Alignment.Center,
             ) {
-                LoadingDots()
+                LoadingDots(size = 18.dp)
             }
-        }
-        apps.isEmpty() -> {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = topPadding, bottom = bottomPadding),
-            ) {
-                if (prefs.isFilterCustomized || isSearching) {
-                    InspectFilterSortBar(
-                        prefs = prefs,
-                        count = 0,
-                        motionEnabled = motionEnabled,
-                        onFilterClick = onOpenFilterMenu,
-                        onSortClick = onOpenSortMenu,
+            2 -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = topPadding, bottom = bottomPadding),
+                ) {
+                    if (prefs.isFilterCustomized || isSearching) {
+                        InspectFilterSortBar(
+                            prefs = prefs,
+                            count = 0,
+                            motionEnabled = motionEnabled,
+                            onFilterClick = onOpenFilterMenu,
+                            onSortClick = onOpenSortMenu,
+                        )
+                    }
+                    StatusPage(
+                        icon = ImageVector.vectorResource(if (isSearching) R.drawable.ic_search else R.drawable.ic_package),
+                        title = stringResource(if (isSearching) R.string.inspect_search_empty_title else R.string.inspect_apps_empty),
+                        subtitle = if (isSearching) stringResource(R.string.inspect_search_empty_summary) else null,
+                        actionLabel = if (isSearching) stringResource(R.string.inspect_search_clear_action) else null,
+                        onAction = if (isSearching) onClearSearch else null,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
                     )
                 }
-                StatusPage(
-                    icon = ImageVector.vectorResource(if (isSearching) R.drawable.ic_search else R.drawable.ic_package),
-                    title = stringResource(if (isSearching) R.string.inspect_search_empty_title else R.string.inspect_apps_empty),
-                    subtitle = if (isSearching) stringResource(R.string.inspect_search_empty_summary) else null,
-                    actionLabel = if (isSearching) stringResource(R.string.inspect_search_clear_action) else null,
-                    onAction = if (isSearching) onClearSearch else null,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                )
             }
-        }
-        else -> {
+            else -> {
             var sortInitialized by remember { mutableStateOf(false) }
             LaunchedEffect(prefs.sortModeKey, prefs.sortAscending) {
                 if (!sortInitialized) {
@@ -775,6 +832,7 @@ private fun AppsTabContent(
                     )
                 }
             }
+        }
         }
     }
 }
@@ -998,55 +1056,59 @@ private fun SnapshotTabContent(
     val palette = rememberInspectDiffPalette()
     val fmt = remember { SimpleDateFormat("yyyy-MM-dd, HH:mm:ss", Locale.getDefault()) }
     val isSearching = searchQuery.isNotBlank()
-    val showInitialSnapLoading = io.candy.tick.ui.common.rememberMinDwellBusy(
-        busy = !state.hasLoadedOnce && state.loading && diffs.isEmpty(),
+    val initialLoadPhase = io.candy.tick.ui.common.rememberPassiveLoadingPhase(
+        loading = !state.hasLoadedOnce && state.snapshots.isEmpty() && !state.capturing,
     )
-
-    if (state.snapshots.isEmpty()) {
-        val emptyPhase = when {
-            state.capturing -> 0
-            showInitialSnapLoading -> 1
-            else -> 2
-        }
-        androidx.compose.animation.AnimatedContent(
-            targetState = emptyPhase,
-            transitionSpec = {
-                if (motionEnabled) {
-                    fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) togetherWith
-                        fadeOut(tween(Motion.PRESS, easing = Motion.Decelerate))
-                } else {
-                    EnterTransition.None togetherWith ExitTransition.None
-                }
-            },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = topPadding, bottom = bottomPadding),
-            label = "snapshotEmptyPhase",
-        ) { phase ->
-            when (phase) {
-                0 -> SnapshotCapturingView(
-                    progress = state.captureProgress,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                1 -> Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    LoadingDots()
-                }
-                else -> StatusPage(
-                    icon = ImageVector.vectorResource(R.drawable.ic_save),
-                    title = stringResource(R.string.inspect_snap_empty_title),
-                    subtitle = stringResource(R.string.inspect_snap_empty_summary),
-                    actionLabel = stringResource(R.string.inspect_snap_take_initial),
-                    onAction = onTakeInitialSnapshot,
-                    modifier = Modifier.fillMaxSize(),
-                )
+    val surfacePhase = when {
+        state.snapshots.isEmpty() && state.capturing -> 0
+        initialLoadPhase == io.candy.tick.ui.common.PassiveLoadPhase.GRACE -> 1
+        initialLoadPhase == io.candy.tick.ui.common.PassiveLoadPhase.LOADING -> 2
+        state.snapshots.isEmpty() -> 3
+        else -> 4
+    }
+    androidx.compose.animation.AnimatedContent(
+        targetState = surfacePhase,
+        transitionSpec = {
+            if (motionEnabled) {
+                fadeIn(tween(Motion.PHASE, easing = Motion.Decelerate)) togetherWith
+                    fadeOut(tween(Motion.PRESS, easing = Motion.Decelerate))
+            } else {
+                EnterTransition.None togetherWith ExitTransition.None
             }
-        }
-    } else {
-            val activeMeta = state.snapshots.firstOrNull { it.timestamp == state.activeTimestamp }
-                ?: state.snapshots.first()
+        },
+        modifier = Modifier.fillMaxSize(),
+        label = "snapshotSurfacePhase",
+    ) { phase ->
+        when (phase) {
+            0 -> SnapshotCapturingView(
+                progress = state.captureProgress,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = topPadding, bottom = bottomPadding),
+            )
+            1 -> Box(Modifier.fillMaxSize())
+            2 -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = topPadding, bottom = bottomPadding),
+                contentAlignment = Alignment.Center,
+            ) {
+                LoadingDots(size = 18.dp)
+            }
+            3 -> StatusPage(
+                icon = ImageVector.vectorResource(R.drawable.ic_save),
+                title = stringResource(R.string.inspect_snap_empty_title),
+                subtitle = stringResource(R.string.inspect_snap_empty_summary),
+                actionLabel = stringResource(R.string.inspect_snap_take_initial),
+                onAction = onTakeInitialSnapshot,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = topPadding, bottom = bottomPadding),
+            )
+            else -> {
+                val activeMeta = state.snapshots.firstOrNull { it.timestamp == state.activeTimestamp }
+                    ?: state.snapshots.firstOrNull()
+                    ?: return@AnimatedContent
             LazyColumn(
                 state = listState,
                 overscrollEffect = null,
@@ -1163,7 +1225,7 @@ private fun SnapshotTabContent(
 
                     val listStatusSlot = when {
                         state.capturing -> 0
-                        showInitialSnapLoading -> 1
+                        initialLoadPhase == io.candy.tick.ui.common.PassiveLoadPhase.LOADING -> 1
                         diffs.isEmpty() && isSearching -> 2
                         diffs.isEmpty() -> 3
                         else -> -1
@@ -1230,6 +1292,8 @@ private fun SnapshotTabContent(
                         }
                     }
             }
+        }
+        }
     }
 }
 

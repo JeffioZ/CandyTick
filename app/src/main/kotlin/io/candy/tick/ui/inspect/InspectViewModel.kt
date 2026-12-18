@@ -48,7 +48,7 @@ internal class InspectViewModel(
     val prefs: StateFlow<InspectPrefs> = container.inspectPrefsStore.state
 
     private val _allApps = MutableStateFlow<List<InspectAppItem>>(emptyList())
-    private val _appsLoading = MutableStateFlow(false)
+    private val _appsLoading = MutableStateFlow(true)
     val appsLoading: StateFlow<Boolean> = _appsLoading.asStateFlow()
 
     private val _appsSearchQuery = MutableStateFlow("")
@@ -167,6 +167,7 @@ internal class InspectViewModel(
             val cached = container.appInspector.loadCachedApps()
             if (cached.isNotEmpty()) {
                 _allApps.value = cached
+                _appsLoading.value = false
                 refreshApps(useIncrementalCache = true, showLoadingIndicator = false)
             } else {
                 refreshApps(useIncrementalCache = false, showLoadingIndicator = true)
@@ -506,6 +507,7 @@ internal class InspectViewModel(
             }
             return
         }
+        _snapshotState.value = _snapshotState.value.copy(loading = true)
         viewModelScope.launch {
             snapshotMutex.withLock {
                 var nextBaseline = baselineTimestamp

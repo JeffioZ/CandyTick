@@ -121,6 +121,7 @@ internal fun HomeShellScreen(
     onOpenInspectSettings: () -> Unit = {},
     onOpenDownloadSettings: () -> Unit = {},
     onOpenDiagnosticsSettings: () -> Unit = {},
+    onOpenTabOrderSettings: () -> Unit = {},
     onOpenLicenses: () -> Unit,
     onOpenAppDetail: (String) -> Unit = {},
     onOpenSnapshotDiff: (Long, String) -> Unit = { _, _ -> },
@@ -129,15 +130,28 @@ internal fun HomeShellScreen(
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as CandyTickApp
-    var selectedTab by rememberSaveable { mutableStateOf(HomeNavTab.REPOS) }
+    val initialSettings = remember(app) { app.container.appStateStore.state.value.settings }
+    val initialNavOrder = remember(initialSettings) {
+        io.candy.tick.data.model.TabOrderPreferences.resolveOrder(initialSettings.tabOrder.bottomNav, HomeNavTab.entries)
+    }
+    val initialHomeTab = remember(initialNavOrder, initialSettings.storePrefs.enabled) {
+        initialNavOrder.firstOrNull { initialSettings.storePrefs.enabled || it != HomeNavTab.STORE } ?: HomeNavTab.REPOS
+    }
+    var selectedTab by rememberSaveable { mutableStateOf(initialHomeTab) }
     var reposReselect by rememberSaveable { mutableIntStateOf(0) }
     var storeReselect by rememberSaveable { mutableIntStateOf(0) }
+    var storeJumpUpdatable by rememberSaveable { mutableIntStateOf(0) }
     var inspectReselect by rememberSaveable { mutableIntStateOf(0) }
     var settingsReselect by rememberSaveable { mutableIntStateOf(0) }
     val stateHolder = rememberSaveableStateHolder()
 
-    BackHandler(enabled = isTopRoute && selectedTab != HomeNavTab.REPOS) {
-        selectedTab = HomeNavTab.REPOS
+    val bottomNavOrderNames by remember(app) {
+        app.container.appStateStore.state
+            .map { it.settings.tabOrder.bottomNav }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = initialSettings.tabOrder.bottomNav)
+    val orderedNavTabs = remember(bottomNavOrderNames) {
+        io.candy.tick.data.model.TabOrderPreferences.resolveOrder(bottomNavOrderNames, HomeNavTab.entries)
     }
 
     // 轻量计算商店可更新角标数（与 HomeStoreCard 同源口径）
@@ -151,9 +165,17 @@ internal fun HomeShellScreen(
         },
     )
     val storeEnabled = storeSlice.first.enabled
-    LaunchedEffect(storeEnabled) {
+    val homeTab = remember(orderedNavTabs, storeEnabled) {
+        orderedNavTabs.firstOrNull { storeEnabled || it != HomeNavTab.STORE } ?: HomeNavTab.REPOS
+    }
+
+    BackHandler(enabled = isTopRoute && selectedTab != homeTab) {
+        selectedTab = homeTab
+    }
+
+    LaunchedEffect(storeEnabled, homeTab) {
         if (!storeEnabled && selectedTab == HomeNavTab.STORE) {
-            selectedTab = HomeNavTab.REPOS
+            selectedTab = homeTab
         }
     }
     val installedScan by app.container.installedAppCache.scan.collectAsStateWithLifecycle()
@@ -264,6 +286,7 @@ internal fun HomeShellScreen(
         val currentOnOpenInspectSettings by rememberUpdatedState(onOpenInspectSettings)
         val currentOnOpenDownloadSettings by rememberUpdatedState(onOpenDownloadSettings)
         val currentOnOpenDiagnosticsSettings by rememberUpdatedState(onOpenDiagnosticsSettings)
+        val currentOnOpenTabOrderSettings by rememberUpdatedState(onOpenTabOrderSettings)
         val currentOnOpenLicenses by rememberUpdatedState(onOpenLicenses)
         val currentOnOpenAppDetail by rememberUpdatedState(onOpenAppDetail)
         val currentOnOpenSnapshotDiff by rememberUpdatedState(onOpenSnapshotDiff)
@@ -302,7 +325,10 @@ internal fun HomeShellScreen(
                                 onOpenSettings = { selectedTab = HomeNavTab.SETTINGS },
                                 onOpenImport = currentOnOpenImport,
                                 onOpenTokenSettings = currentOnOpenTokenSettings,
-                                onOpenStoreUpdates = { selectedTab = HomeNavTab.STORE },
+                                onOpenStoreUpdates = {
+                                    storeJumpUpdatable++
+                                    selectedTab = HomeNavTab.STORE
+                                },
                                 onOpenStoreSettings = currentOnOpenStoreSettings,
                                 embeddedInBottomNav = true,
                                 isTopRoute = topRoute,
@@ -314,6 +340,7 @@ internal fun HomeShellScreen(
                                 onOpenStoreSettings = currentOnOpenStoreSettings,
                                 isTopRoute = topRoute,
                                 reselectSignal = storeReselect,
+                                jumpToUpdatableSignal = storeJumpUpdatable,
                                 extraBottomPadding = bottomPadding,
                             )
                             HomeNavTab.INSPECT -> InspectScreen(
@@ -329,6 +356,7 @@ internal fun HomeShellScreen(
                                 onOpenInspectSettings = currentOnOpenInspectSettings,
                                 onOpenDownloadSettings = currentOnOpenDownloadSettings,
                                 onOpenDiagnosticsSettings = currentOnOpenDiagnosticsSettings,
+                                onOpenTabOrderSettings = currentOnOpenTabOrderSettings,
                                 onOpenLicenses = currentOnOpenLicenses,
                                 isTopRoute = topRoute,
                                 extraBottomPadding = bottomPadding,
@@ -345,7 +373,7 @@ internal fun HomeShellScreen(
             val railBackdrop = rememberOptionalGlassBackdrop(enabled = glassEnabled)
             if (glassEnabled && railBackdrop != null) {
                 val scheme = MiuixTheme.colorScheme
-                val destinations = rememberNavDestinations(storeEnabled, repoBadgeCount, storeBadgeCount)
+                val destinations = rememberNavDestinations(orderedNavTabs, storeEnabled, repoBadgeCount, storeBadgeCount)
                 val selectedIndex = destinations.indexOfFirst { it.tab == selectedTab }.coerceAtLeast(0)
                 val items = destinations.map { dest ->
                     val isSelected = selectedTab == dest.tab
@@ -403,6 +431,7 @@ internal fun HomeShellScreen(
             } else {
                 Row(modifier = Modifier.fillMaxSize()) {
                     NativeNavigationRail(
+                        orderedTabs = orderedNavTabs,
                         selected = selectedTab,
                         showStoreTab = storeEnabled,
                         repoBadgeCount = repoBadgeCount,
@@ -436,6 +465,7 @@ internal fun HomeShellScreen(
                 )
                 if (glassEnabled && navBackdrop != null) {
                     GlassBottomNavigationBar(
+                        orderedTabs = orderedNavTabs,
                         selected = selectedTab,
                         showStoreTab = storeEnabled,
                         repoBadgeCount = repoBadgeCount,
@@ -450,6 +480,7 @@ internal fun HomeShellScreen(
                     )
                 } else {
                     NativeBottomNavigationBar(
+                        orderedTabs = orderedNavTabs,
                         selected = selectedTab,
                         showStoreTab = storeEnabled,
                         repoBadgeCount = repoBadgeCount,
@@ -478,6 +509,7 @@ private data class NavDestination(
 
 @Composable
 private fun rememberNavDestinations(
+    orderedTabs: List<HomeNavTab>,
     showStoreTab: Boolean,
     repoBadgeCount: Int,
     storeBadgeCount: Int,
@@ -488,14 +520,18 @@ private fun rememberNavDestinations(
     val settingsLabel = stringResource(R.string.settings_title)
     val reposBadgeA11y = if (repoBadgeCount > 0) pluralStringResource(R.plurals.repos_home_updatable, repoBadgeCount, repoBadgeCount) else ""
     val storeBadgeA11y = if (storeBadgeCount > 0) pluralStringResource(R.plurals.store_home_updatable, storeBadgeCount, storeBadgeCount) else ""
-    return remember(showStoreTab, repoBadgeCount, storeBadgeCount, reposLabel, storeLabel, inspectLabel, settingsLabel, reposBadgeA11y, storeBadgeA11y) {
+    return remember(orderedTabs, showStoreTab, repoBadgeCount, storeBadgeCount, reposLabel, storeLabel, inspectLabel, settingsLabel, reposBadgeA11y, storeBadgeA11y) {
         buildList {
-            add(NavDestination(HomeNavTab.REPOS, reposLabel, R.drawable.ic_book_open, R.drawable.ic_book_open_fill, repoBadgeCount, reposBadgeA11y))
-            if (showStoreTab) {
-                add(NavDestination(HomeNavTab.STORE, storeLabel, R.drawable.ic_store, R.drawable.ic_store_fill, storeBadgeCount, storeBadgeA11y))
+            for (tab in orderedTabs) {
+                when (tab) {
+                    HomeNavTab.REPOS -> add(NavDestination(HomeNavTab.REPOS, reposLabel, R.drawable.ic_book_open, R.drawable.ic_book_open_fill, repoBadgeCount, reposBadgeA11y))
+                    HomeNavTab.STORE -> if (showStoreTab) {
+                        add(NavDestination(HomeNavTab.STORE, storeLabel, R.drawable.ic_store, R.drawable.ic_store_fill, storeBadgeCount, storeBadgeA11y))
+                    }
+                    HomeNavTab.INSPECT -> add(NavDestination(HomeNavTab.INSPECT, inspectLabel, R.drawable.ic_inspect, R.drawable.ic_inspect_fill))
+                    HomeNavTab.SETTINGS -> add(NavDestination(HomeNavTab.SETTINGS, settingsLabel, R.drawable.ic_settings, R.drawable.ic_settings_fill))
+                }
             }
-            add(NavDestination(HomeNavTab.INSPECT, inspectLabel, R.drawable.ic_inspect, R.drawable.ic_inspect_fill))
-            add(NavDestination(HomeNavTab.SETTINGS, settingsLabel, R.drawable.ic_settings, R.drawable.ic_settings_fill))
         }
     }
 }
@@ -565,6 +601,7 @@ private fun NavBadge(
 
 @Composable
 private fun GlassBottomNavigationBar(
+    orderedTabs: List<HomeNavTab>,
     selected: HomeNavTab,
     showStoreTab: Boolean,
     repoBadgeCount: Int,
@@ -575,7 +612,7 @@ private fun GlassBottomNavigationBar(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val destinations = rememberNavDestinations(showStoreTab, repoBadgeCount, storeBadgeCount)
+    val destinations = rememberNavDestinations(orderedTabs, showStoreTab, repoBadgeCount, storeBadgeCount)
     val selectedIndex = destinations.indexOfFirst { it.tab == selected }.coerceAtLeast(0)
     val items = destinations.map { dest ->
         val isSelected = selected == dest.tab
@@ -622,6 +659,7 @@ private fun GlassBottomNavigationBar(
 
 @Composable
 private fun NativeBottomNavigationBar(
+    orderedTabs: List<HomeNavTab>,
     selected: HomeNavTab,
     showStoreTab: Boolean,
     repoBadgeCount: Int,
@@ -631,7 +669,7 @@ private fun NativeBottomNavigationBar(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val destinations = rememberNavDestinations(showStoreTab, repoBadgeCount, storeBadgeCount)
+    val destinations = rememberNavDestinations(orderedTabs, showStoreTab, repoBadgeCount, storeBadgeCount)
     val itemColors = NavigationBarDefaults.navigationBarItemColors(
         unselectedContentColor = scheme.onSurfaceContainer,
         selectedContentColor = scheme.primaryVariant,
@@ -673,6 +711,7 @@ private fun NativeBottomNavigationBar(
 
 @Composable
 private fun NativeNavigationRail(
+    orderedTabs: List<HomeNavTab>,
     selected: HomeNavTab,
     showStoreTab: Boolean,
     repoBadgeCount: Int,
@@ -680,7 +719,7 @@ private fun NativeNavigationRail(
     onSelect: (HomeNavTab) -> Unit,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val destinations = rememberNavDestinations(showStoreTab, repoBadgeCount, storeBadgeCount)
+    val destinations = rememberNavDestinations(orderedTabs, showStoreTab, repoBadgeCount, storeBadgeCount)
     val selectedColors = remember(scheme) {
         scheme.copy(
             surfaceContainerHigh = Color.Transparent,
