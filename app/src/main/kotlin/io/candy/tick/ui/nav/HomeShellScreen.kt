@@ -119,6 +119,7 @@ internal fun HomeShellScreen(
     onOpenDetail: (Long) -> Unit,
     onOpenStoreSettings: () -> Unit,
     onOpenInspectSettings: () -> Unit = {},
+    onOpenGitHubAccelSettings: () -> Unit = {},
     onOpenDownloadSettings: () -> Unit = {},
     onOpenDiagnosticsSettings: () -> Unit = {},
     onOpenTabOrderSettings: () -> Unit = {},
@@ -284,6 +285,7 @@ internal fun HomeShellScreen(
         val currentOnOpenDetail by rememberUpdatedState(onOpenDetail)
         val currentOnOpenStoreSettings by rememberUpdatedState(onOpenStoreSettings)
         val currentOnOpenInspectSettings by rememberUpdatedState(onOpenInspectSettings)
+        val currentOnOpenGitHubAccelSettings by rememberUpdatedState(onOpenGitHubAccelSettings)
         val currentOnOpenDownloadSettings by rememberUpdatedState(onOpenDownloadSettings)
         val currentOnOpenDiagnosticsSettings by rememberUpdatedState(onOpenDiagnosticsSettings)
         val currentOnOpenTabOrderSettings by rememberUpdatedState(onOpenTabOrderSettings)
@@ -354,6 +356,7 @@ internal fun HomeShellScreen(
                                 reselectSignal = settingsReselect,
                                 onOpenStoreSettings = currentOnOpenStoreSettings,
                                 onOpenInspectSettings = currentOnOpenInspectSettings,
+                                onOpenGitHubAccelSettings = currentOnOpenGitHubAccelSettings,
                                 onOpenDownloadSettings = currentOnOpenDownloadSettings,
                                 onOpenDiagnosticsSettings = currentOnOpenDiagnosticsSettings,
                                 onOpenTabOrderSettings = currentOnOpenTabOrderSettings,

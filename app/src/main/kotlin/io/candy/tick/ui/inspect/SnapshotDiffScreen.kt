@@ -216,7 +216,7 @@ internal fun SnapshotDiffScreen(
                 diff == null -> {
                     StatusPage(
                         icon = ImageVector.vectorResource(R.drawable.ic_package),
-                        title = stringResource(R.string.inspect_snap_no_changes),
+                        title = stringResource(R.string.inspect_snap_diff_no_changes),
                         subtitle = packageName,
                         modifier = Modifier.fillMaxSize(),
                     )

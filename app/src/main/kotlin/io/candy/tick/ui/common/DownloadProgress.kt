@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import android.os.SystemClock
@@ -31,7 +32,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
@@ -43,6 +46,7 @@ import io.candy.tick.ui.theme.LabelStrongStyle
 import io.candy.tick.ui.theme.LocalDarkTheme
 import io.candy.tick.ui.theme.OpticalCenterLineHeightStyle
 import io.candy.tick.util.CountFormat
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.Text
@@ -62,6 +66,8 @@ internal fun DownloadProgress(
     totalBytes: Long = 0L,
     resolving: Boolean = false,
     verifying: Boolean = false,
+    channelHost: String? = null,
+    showChannel: Boolean = false,
     onCancel: (() -> Unit)? = null,
     cancelEnabled: Boolean = true,
     onSheet: Boolean = false,
@@ -277,6 +283,39 @@ internal fun DownloadProgress(
                             .fillMaxWidth()
                             .then(if (!showIndeterminate) Modifier.clearAndSetSemantics {} else Modifier)
                             .graphicsLayer { alpha = indeterminateAlpha },
+                    )
+                }
+            }
+
+            if (showChannel) {
+                val accelerated = !channelHost.isNullOrBlank()
+                val channelColor = if (accelerated) scheme.primaryVariant else scheme.onBackgroundVariant
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(
+                            if (accelerated) R.drawable.ic_rocket else R.drawable.ic_globe,
+                        ),
+                        contentDescription = null,
+                        tint = channelColor,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = if (accelerated) {
+                            stringResource(R.string.accel_download_via, channelHost)
+                        } else {
+                            stringResource(R.string.accel_download_direct)
+                        },
+                        style = MiuixTheme.textStyles.footnote2.copy(
+                            fontFeatureSettings = "tnum",
+                            lineHeightStyle = OpticalCenterLineHeightStyle,
+                        ),
+                        color = channelColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

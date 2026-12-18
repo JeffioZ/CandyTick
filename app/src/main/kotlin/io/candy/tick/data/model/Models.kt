@@ -319,6 +319,7 @@ data class ApkAsset(
     val url: String,
     val size: Long = 0,
     val updatedAt: Instant? = null,
+    val browserUrl: String? = null,
 )
 
 @Serializable
@@ -407,6 +408,7 @@ data class Settings(
     val storePrefs: StorePreferences = StorePreferences(),
     val translationConfig: TranslationConfig = TranslationConfig(),
     val tabOrder: TabOrderPreferences = TabOrderPreferences(),
+    val githubAccel: GitHubAccelerationPreferences = GitHubAccelerationPreferences(),
 ) {
     val canAutoDownloadUpdate: Boolean get() = selfUpdateCheck && selfUpdateAutoDownload
 
@@ -452,6 +454,7 @@ data class Settings(
         if (autoInstallDownload != defaults.autoInstallDownload) count++
         if (sortMode != defaults.sortMode) count++
         if (tabOrder.customizedGroupCount > 0) count++
+        if (githubAccel != defaults.githubAccel) count++
         val sp = storePrefs
         val dsp = defaults.storePrefs
         if (sp.meteredDownloadPolicy != dsp.meteredDownloadPolicy) count++

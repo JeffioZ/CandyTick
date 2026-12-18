@@ -57,6 +57,8 @@ class SelfUpdater(
             val bytesRead: Long = 0L,
             val totalBytes: Long = 0L,
             val verifying: Boolean = false,
+            val accelHost: String? = null,
+            val showChannel: Boolean = false,
         ) : State
         data class Downloaded(val tag: String, val file: File) : State
         data class Failed(
@@ -395,7 +397,16 @@ class SelfUpdater(
             updateDir.mkdirs()
             val temp = File.createTempFile("update-", ".part", updateDir)
             part = temp
-            githubApi.download(asset, temp) { p ->
+            githubApi.download(
+                asset = asset,
+                dest = temp,
+                onChannel = { host, visible ->
+                    val cur = _state.value as? State.Downloading
+                    if (cur != null && (cur.accelHost != host || cur.showChannel != visible)) {
+                        _state.value = cur.copy(accelHost = host, showChannel = visible)
+                    }
+                },
+            ) { p ->
                 val cur = _state.value as? State.Downloading
                 val effectiveTotal = p.totalBytes.takeIf { it > 0L } ?: cur?.totalBytes ?: initialTotal
                 _state.value = State.Downloading(
@@ -403,16 +414,21 @@ class SelfUpdater(
                     progress = p.fraction,
                     bytesRead = p.bytesRead,
                     totalBytes = effectiveTotal,
+                    accelHost = cur?.accelHost,
+                    showChannel = cur?.showChannel == true,
                 )
             }
             val doneBytes = temp.length()
-            val curTotal = (_state.value as? State.Downloading)?.totalBytes?.takeIf { it > 0L } ?: initialTotal
+            val curState = _state.value as? State.Downloading
+            val curTotal = curState?.totalBytes?.takeIf { it > 0L } ?: initialTotal
             _state.value = State.Downloading(
                 tag = available.tag,
                 progress = if (curTotal > 0L) 1f else null,
                 bytesRead = doneBytes,
                 totalBytes = curTotal,
                 verifying = true,
+                accelHost = curState?.accelHost,
+                showChannel = curState?.showChannel == true,
             )
             if (asset.size > 0 && temp.length() != asset.size) throw java.io.IOException("Incomplete update")
             val dest = File(updateDir, temp.nameWithoutExtension + ".apk")

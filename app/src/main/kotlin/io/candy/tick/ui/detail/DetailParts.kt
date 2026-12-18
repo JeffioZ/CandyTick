@@ -391,6 +391,8 @@ internal fun HeaderCard(
                                             bytesRead = active.bytesRead,
                                             totalBytes = active.totalBytes,
                                             verifying = active.verifying,
+                                            channelHost = active.accelHost,
+                                            showChannel = active.showChannel,
                                             onCancel = { if (actionCurrent) onCancelDownload() },
                                         )
                                     }

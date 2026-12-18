@@ -1358,7 +1358,7 @@ fun DetailScreen(
                             },
                             onDeleteDownloaded = vm::deleteDownloaded,
                             onCancelDownload = vm::cancelDownload,
-                            allowDownload = state.isTracked,
+                            allowDownload = state.isTracked || state.previewInfo != null,
                             onAddSubscription = if (!state.isTracked) ({ vm.addToSubscriptions() }) else null,
                             translatedTexts = activeTranslations,
                             translateEnabled = translateEnabled,

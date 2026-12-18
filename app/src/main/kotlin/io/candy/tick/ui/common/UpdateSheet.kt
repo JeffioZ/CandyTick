@@ -552,6 +552,8 @@ fun UpdateSheet(
                                 bytesRead = phase.bytesRead,
                                 totalBytes = phase.totalBytes.takeIf { it > 0L } ?: activeSizeBytes ?: 0L,
                                 verifying = phase.verifying,
+                                channelHost = phase.accelHost,
+                                showChannel = phase.showChannel,
                                 onCancel = { selfUpdater.cancelDownload() },
                                 onSheet = true,
                             )

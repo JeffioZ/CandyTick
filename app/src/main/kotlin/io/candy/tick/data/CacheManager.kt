@@ -34,6 +34,7 @@ class CacheManager(private val context: Context, private val protectedStorePacka
     }
 
     private val apksRoot: File get() = File(context.filesDir, "apks")
+    private val previewApksDir: File get() = File(context.cacheDir, PREVIEW_APKS_DIR)
     private val updatesDir: File get() = File(context.filesDir, "updates")
     private val sharesDir: File get() = File(context.cacheDir, "shares")
     private val storeIndexDir: File get() = File(context.cacheDir, "store-index")
@@ -51,7 +52,7 @@ class CacheManager(private val context: Context, private val protectedStorePacka
         var apkBytes = 0L
         var otherBytes = 0L
         val apkFiles = buildList {
-            for (file in sequenceOf(apksRoot, updatesDir).flatMap { it.walkTopDown() }) {
+            for (file in sequenceOf(apksRoot, previewApksDir, updatesDir).flatMap { it.walkTopDown() }) {
                 if (!file.isFile || file.isDownloadPart()) continue
                 val pkg = file.parentFile?.takeIf { it.parentFile == storeRoot }?.name
                 val scanned = when {
@@ -151,6 +152,7 @@ class CacheManager(private val context: Context, private val protectedStorePacka
             }
         }
         cleanExpiredShares(context)
+        cleanExpiredPreviewApks(context)
         cleanStaleCacheTempFiles(startedAt)
     }
 
@@ -171,10 +173,26 @@ class CacheManager(private val context: Context, private val protectedStorePacka
     private fun File.isLockFile(): Boolean = name.equals("lock", ignoreCase = true) || name.endsWith(".lock", ignoreCase = true)
 
     companion object {
+        const val PREVIEW_APKS_DIR = "preview_apks"
+
         private fun cleanExpiredShares(context: Context) {
             val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
             File(context.cacheDir, "shares").listFiles()?.forEach {
                 if (it.isFile && it.lastModified() < cutoff) it.delete()
+            }
+        }
+
+        private fun cleanExpiredPreviewApks(context: Context) {
+            val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
+            val root = File(context.cacheDir, PREVIEW_APKS_DIR)
+            if (!root.exists()) return
+            for (entry in root.walkBottomUp()) {
+                if (entry == root) continue
+                if (entry.isDirectory) {
+                    entry.delete()
+                } else if (entry.isFile && entry.lastModified() < cutoff) {
+                    entry.delete()
+                }
             }
         }
 

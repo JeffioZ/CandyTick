@@ -145,7 +145,7 @@ fun LazyListScope.releaseList(
             isLatest = isLatest,
             defaultExpandAssets = index == 0 || isLatest || fromNotification,
             modifier = refreshItemMotion(animateRefreshChanges).then(contentModifier).padding(bottom = HistoryItemSpacing),
-            saved = state.repo?.downloadedApk?.takeIf { it.version == release.tagName },
+            saved = (state.repo?.downloadedApk ?: state.previewDownloadedApk)?.takeIf { it.version == release.tagName },
             preferredAssetPattern = state.repo?.preferredAssetPattern,
             releaseTransfer = state.download?.takeIf { it.releaseKey == release.tagName },
             selectedAssetName = state.selectedAssets[release.tagName]?.name,
@@ -519,6 +519,8 @@ private fun ReleaseDownloadActionArea(
                         bytesRead = active.bytesRead,
                         totalBytes = totalBytes,
                         verifying = active.verifying,
+                        channelHost = active.accelHost,
+                        showChannel = active.showChannel,
                         onCancel = { if (current) onCancelDownload() },
                     )
                 }

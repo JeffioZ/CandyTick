@@ -133,6 +133,7 @@ fun SettingsScreen(
     reselectSignal: Int = 0,
     onOpenStoreSettings: () -> Unit = {},
     onOpenInspectSettings: () -> Unit = {},
+    onOpenGitHubAccelSettings: () -> Unit = {},
     onOpenDownloadSettings: () -> Unit = {},
     onOpenDiagnosticsSettings: () -> Unit = {},
     onOpenTabOrderSettings: () -> Unit = {},
@@ -152,6 +153,7 @@ fun SettingsScreen(
             translator = app.container.translator,
             clearExtraMemoryCaches = {
                 app.container.clearStoreIndexMemoryCaches()
+                app.container.reconcilePreviewDownloadsIfInitialized()
                 io.candy.tick.ui.detail.clearDetailHistoryCache()
             },
         )
@@ -160,6 +162,7 @@ fun SettingsScreen(
     val cacheState by vm.cacheState.collectAsStateWithLifecycle()
     val inspectPrefs by app.container.inspectPrefsStore.state.collectAsStateWithLifecycle()
     val hasTranslationKey by app.container.translator.isConfigured.collectAsStateWithLifecycle()
+    val accelRuntime by app.container.githubAccelEngine.runtime.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -695,6 +698,17 @@ fun SettingsScreen(
                         onClick = onOpenInspectSettings,
                     )
                     RowDivider()
+                    val accelPrefs = state.settings.githubAccel
+                    val accelFastestMs = remember(accelPrefs, accelRuntime) {
+                        app.container.githubAccelEngine.fastestAvailableNode(accelPrefs, accelRuntime)?.second
+                    }
+                    SettingRow(
+                        title = stringResource(R.string.settings_github_accel),
+                        value = githubAccelEntrySummary(accelPrefs, accelFastestMs),
+                        icon = ImageVector.vectorResource(R.drawable.ic_rocket),
+                        onClick = onOpenGitHubAccelSettings,
+                    )
+                    RowDivider()
                     val hasToken = !state.settings.githubToken.isNullOrBlank()
                     val tokenLabel = when {
                         hasToken && !state.settings.githubUsername.isNullOrBlank() -> "@${state.settings.githubUsername}"
@@ -1048,6 +1062,7 @@ fun SettingsScreen(
     var pendingResetDefaults by remember { mutableStateOf(false) }
     fun commitResetDefaults() {
         app.container.appScope.launch {
+            app.container.githubAccelEngine.stopSpeedTest()
             val snapshot = vm.restoreDefaultSettings() ?: return@launch
             val prevInspectPrefs = app.container.inspectPrefsStore.resetToDefaults()
             applyApkAnalyticsAlias(InspectPrefs().apkAnalyticsEnabled)

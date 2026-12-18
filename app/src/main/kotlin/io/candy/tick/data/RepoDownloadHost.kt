@@ -38,6 +38,8 @@ sealed interface RepoDownloadState {
         val bytesRead: Long = 0L,
         val totalBytes: Long = 0L,
         val verifying: Boolean = false,
+        val accelHost: String? = null,
+        val showChannel: Boolean = false,
     ) : RepoDownloadState
 
     /** 下载链路上本地环节的失败：界面按资源出文案，不透出异常原文 */
@@ -79,6 +81,10 @@ class RepoDownloadHost(
 
     private val _states = MutableStateFlow<Map<Long, RepoDownloadState>>(emptyMap())
     val states: StateFlow<Map<Long, RepoDownloadState>> = _states.asStateFlow()
+
+    /** 未订阅预览态临时下载记录（仅存内存，文件落在 cache/preview_apks/{repoId}/，不污染订阅库）。 */
+    private val _previewDownloads = MutableStateFlow<Map<Long, DownloadedApk>>(emptyMap())
+    val previewDownloads: StateFlow<Map<Long, DownloadedApk>> = _previewDownloads.asStateFlow()
 
     private val _autoLinked = MutableSharedFlow<Pair<Long, String>>(extraBufferCapacity = 8)
     val autoLinked: SharedFlow<Pair<Long, String>> = _autoLinked.asSharedFlow()
@@ -131,9 +137,40 @@ class RepoDownloadHost(
                     if (repository.state.value.repos.any { it.linkedPackage == pkg }) {
                         Notifications.reconcileRepoNotifications(appContext, repository.state.value)
                     }
+                    // 清理已安装完成的未订阅预览临时包
+                    val previewMatches = _previewDownloads.value.entries.filter { (_, rec) ->
+                        rec.packageName == pkg
+                    }
+                    for ((id, rec) in previewMatches) {
+                        val file = previewApkFile(id, rec.fileName)
+                        val installed = runCatching { appContext.packageManager.getPackageInfo(pkg, 0) }.getOrNull()
+                        val archive = runCatching { appContext.packageManager.getPackageArchiveInfo(file.absolutePath, 0) }.getOrNull()
+                        val matches = installed != null && (
+                            archive == null || (
+                                archive.packageName == pkg && (
+                                    archive.longVersionCode <= installed.longVersionCode ||
+                                        (archive.versionName != null && archive.versionName == installed.versionName)
+                                    )
+                                )
+                            )
+                        if (matches) {
+                            deletePreviewRecord(id, rec)
+                        }
+                    }
                 }
             }
         }
+    }
+
+    private fun previewApkDir(repoId: Long): File =
+        File(File(appContext.cacheDir, CacheManager.PREVIEW_APKS_DIR), repoId.toString())
+
+    private fun previewApkFile(repoId: Long, fileName: String): File =
+        File(previewApkDir(repoId), fileName)
+
+    private fun deletePreviewRecord(repoId: Long, record: DownloadedApk) {
+        _previewDownloads.update { cur -> if (cur[repoId] == record) cur - repoId else cur }
+        previewApkFile(repoId, record.fileName).delete()
     }
 
     private fun isPackageInstalled(pkg: String): Boolean = try {
@@ -151,14 +188,16 @@ class RepoDownloadHost(
         asset: ApkAsset,
         fromHeader: Boolean = false,
     ) {
-        val subscription = repository.state.value.repos.find { it.id == repoId } ?: return
+        val initialSubscription = repository.state.value.repos.find { it.id == repoId }
+        if (fromHeader && initialSubscription == null) return
         val extension = ApkPicker.packageExtension(asset.name) ?: return
-        val dir = File(appContext.filesDir, "apks/$repoId")
+        val trackedDir = File(appContext.filesDir, "apks/$repoId")
+        val initialDir = if (initialSubscription != null) trackedDir else previewApkDir(repoId)
         val gen: Long
         // Each version/ABI owns its file, even when several releases use the same asset name.
         val fileId = java.util.UUID.randomUUID().toString()
-        val dest = File(dir, "$fileId.$extension")
-        val part = File(dir, "$fileId.part")
+        val dest = File(initialDir, "$fileId.$extension")
+        val part = File(initialDir, "$fileId.part")
         val initialTotal = asset.size.coerceAtLeast(0L)
         val active = RepoDownloadState.Active(
             releaseKey = release.tagName,
@@ -175,8 +214,23 @@ class RepoDownloadHost(
             jobGens[repoId] = gen
             _states.update { it + (repoId to active) }
             job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                var publishedTrackedFile: String? = null
+                var publishedPreviewFile: String? = null
                 try {
-                    githubApi.download(asset, part) { p ->
+                    githubApi.download(
+                        asset = asset,
+                        dest = part,
+                        onChannel = { host, visible ->
+                            _states.update { states ->
+                                val cur = states[repoId] as? RepoDownloadState.Active
+                                if (jobGens[repoId] == gen && cur != null &&
+                                    (cur.accelHost != host || cur.showChannel != visible)
+                                ) {
+                                    states + (repoId to cur.copy(accelHost = host, showChannel = visible))
+                                } else states
+                            }
+                        },
+                    ) { p ->
                         _states.update { states ->
                             val cur = states[repoId] as? RepoDownloadState.Active
                             if (jobGens[repoId] == gen && cur != null) {
@@ -217,8 +271,9 @@ class RepoDownloadHost(
                         }
                         null
                     }
-                    if (fromHeader && (pkg == null || pkg != subscription.linkedPackage ||
-                            repository.state.value.repos.find { it.id == repoId }?.linkedPackage != pkg)) {
+                    // 检查最新订阅态：即便从预览发起下载，若中途点了「+ 订阅」也无缝转正落库不断流
+                    val liveSub = repository.state.value.repos.find { it.id == repoId }
+                    if (fromHeader && (pkg == null || liveSub == null || liveSub.linkedPackage != pkg)) {
                         throw WrongTarget()
                     }
                     val record = DownloadedApk(
@@ -229,35 +284,62 @@ class RepoDownloadHost(
                         assetUpdatedAt = asset.updatedAt,
                         assetSize = asset.size.takeIf { it > 0L },
                     )
-                    val old = repository.replaceDownloadedApk(subscription, record, requireLinkedPackage = fromHeader) { jobGens[repoId] == gen }
-                    old?.let { File(dir, it.fileName).delete() }
-                    if (jobGens[repoId] != gen) return@launch
-                    if (io.candy.tick.util.ApkPicker.apkCandidates(release.apkAssets).size > 1) {
-                        repository.setPreferredAssetPattern(repoId, io.candy.tick.util.ApkPicker.variantSignature(asset.name))
-                    }
-                    val repo = repository.state.value.repos.find { it.id == repoId } ?: return@launch
-                    if (repo.downloadedApk?.fileName != dest.name) return@launch
-                    if (!pkg.isNullOrBlank() && repo.linkedPackage == null && !repo.autoLinkDismissed && isPackageInstalled(pkg)) {
-                        val label = io.candy.tick.util.labelOf(appContext, pkg) ?: io.candy.tick.util.apkLabelOf(appContext, dest)
+                    if (liveSub != null) {
+                        val finalFile = if (dest.parentFile == trackedDir) {
+                            dest
+                        } else {
+                            trackedDir.mkdirs()
+                            val moved = File(trackedDir, dest.name)
+                            if (!dest.renameTo(moved)) {
+                                dest.copyTo(moved, overwrite = true)
+                                dest.delete()
+                            }
+                            moved
+                        }
+                        val old = repository.replaceDownloadedApk(liveSub, record, requireLinkedPackage = fromHeader) { jobGens[repoId] == gen }
+                        old?.let { File(trackedDir, it.fileName).delete() }
+                        publishedTrackedFile = finalFile.name
                         if (jobGens[repoId] != gen) return@launch
-                        if (repository.setLinkedPackage(repoId, pkg, newLabel = label, onlyIfUnlinked = true, expectedDownload = record)) {
-                            _autoLinked.tryEmit(repoId to (label?.takeIf { it.isNotBlank() } ?: pkg))
+                        if (io.candy.tick.util.ApkPicker.apkCandidates(release.apkAssets).size > 1) {
+                            repository.setPreferredAssetPattern(repoId, io.candy.tick.util.ApkPicker.variantSignature(asset.name))
                         }
-                    }
-                    // Decide on the same thread as Activity visibility changes, after the file is saved.
-                    val completedInBackground = withContext(Dispatchers.Main.immediate) {
-                        if (!isAppVisible()) return@withContext true
-                        val current = repository.state.value
-                        if (current.settings.autoInstallDownload && jobGens[repoId] == gen &&
-                            current.repos.any { it.id == repoId && it.downloadedApk == record &&
-                                (!fromHeader || it.linkedPackage == pkg) }
-                        ) {
-                            installManager.installApk(dest, repoId, asset.name)
+                        val repo = repository.state.value.repos.find { it.id == repoId } ?: return@launch
+                        if (repo.downloadedApk?.fileName != finalFile.name) return@launch
+                        if (!pkg.isNullOrBlank() && repo.linkedPackage == null && !repo.autoLinkDismissed && isPackageInstalled(pkg)) {
+                            val label = io.candy.tick.util.labelOf(appContext, pkg) ?: io.candy.tick.util.apkLabelOf(appContext, finalFile)
+                            if (jobGens[repoId] != gen) return@launch
+                            if (repository.setLinkedPackage(repoId, pkg, newLabel = label, onlyIfUnlinked = true, expectedDownload = record)) {
+                                _autoLinked.tryEmit(repoId to (label?.takeIf { it.isNotBlank() } ?: pkg))
+                            }
                         }
-                        false
-                    }
-                    if (completedInBackground && jobGens[repoId] == gen) {
-                        Notifications.notifyRepoDownloadReady(appContext, repository.state, repoId, record)
+                        val completedInBackground = withContext(Dispatchers.Main.immediate) {
+                            if (!isAppVisible()) return@withContext true
+                            val current = repository.state.value
+                            if (current.settings.autoInstallDownload && jobGens[repoId] == gen &&
+                                current.repos.any { it.id == repoId && it.downloadedApk == record &&
+                                    (!fromHeader || it.linkedPackage == pkg) }
+                            ) {
+                                installManager.installApk(finalFile, repoId, asset.name)
+                            }
+                            false
+                        }
+                        if (completedInBackground && jobGens[repoId] == gen) {
+                            Notifications.notifyRepoDownloadReady(appContext, repository.state, repoId, record)
+                        }
+                    } else {
+                        // 未订阅预览态：保存在 cache/preview_apks/{repoId}/ 并记录在内存流，不污染订阅库
+                        val prevPreview = _previewDownloads.value[repoId]
+                        _previewDownloads.update { it + (repoId to record) }
+                        publishedPreviewFile = dest.name
+                        if (prevPreview != null && prevPreview.fileName != dest.name) {
+                            previewApkFile(repoId, prevPreview.fileName).delete()
+                        }
+                        if (jobGens[repoId] != gen) return@launch
+                        withContext(Dispatchers.Main.immediate) {
+                            if (isAppVisible() && repository.state.value.settings.autoInstallDownload && jobGens[repoId] == gen) {
+                                installManager.installApk(dest, repoId, asset.name)
+                            }
+                        }
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -280,9 +362,13 @@ class RepoDownloadHost(
                         if (jobGens[repoId] == gen && states[repoId] is RepoDownloadState.Active) states - repoId else states
                     }
                     part.delete()
-                    // Failed/cancelled before publication: the previously committed APK stays usable.
-                    if (repository.state.value.repos.find { it.id == repoId }?.downloadedApk?.fileName != dest.name) {
+                    val trackedKept = publishedTrackedFile != null &&
+                        repository.state.value.repos.find { it.id == repoId }?.downloadedApk?.fileName == publishedTrackedFile
+                    val previewKept = publishedPreviewFile != null &&
+                        _previewDownloads.value[repoId]?.fileName == publishedPreviewFile
+                    if (!trackedKept && !previewKept) {
                         dest.delete()
+                        File(trackedDir, dest.name).delete()
                     }
                 }
             }
@@ -302,20 +388,44 @@ class RepoDownloadHost(
     }
 
     suspend fun installRetained(repoId: Long, record: DownloadedApk, fromHeader: Boolean): Boolean {
-        val file = File(appContext.filesDir, "apks/$repoId/${record.fileName}")
-        val pkg = if (fromHeader) withContext(Dispatchers.IO) {
-            runCatching { appContext.packageManager.getPackageArchiveInfo(file.absolutePath, 0)?.packageName }.getOrNull()
-        } else null
-        val current = repository.state.value.repos.firstOrNull { it.id == repoId } ?: return false
-        if (current.downloadedApk != record || !file.isFile || fromHeader && (pkg == null || current.linkedPackage != pkg)) return false
-        installManager.installApk(file, repoId, record.displayAssetName)
-        return true
+        val current = repository.state.value.repos.firstOrNull { it.id == repoId }
+        if (current != null && current.downloadedApk == record) {
+            val file = File(appContext.filesDir, "apks/$repoId/${record.fileName}")
+            val pkg = if (fromHeader) withContext(Dispatchers.IO) {
+                runCatching { appContext.packageManager.getPackageArchiveInfo(file.absolutePath, 0)?.packageName }.getOrNull()
+            } else null
+            if (!file.isFile || fromHeader && (pkg == null || current.linkedPackage != pkg)) return false
+            installManager.installApk(file, repoId, record.displayAssetName)
+            return true
+        }
+        if (!fromHeader && _previewDownloads.value[repoId] == record) {
+            val file = previewApkFile(repoId, record.fileName)
+            if (!file.isFile) {
+                _previewDownloads.update { cur -> if (cur[repoId] == record) cur - repoId else cur }
+                return false
+            }
+            installManager.installApk(file, repoId, record.displayAssetName)
+            return true
+        }
+        return false
     }
 
     suspend fun deleteRecord(repoId: Long, record: DownloadedApk) {
+        if (_previewDownloads.value[repoId] == record) {
+            withContext(Dispatchers.IO) { deletePreviewRecord(repoId, record) }
+            return
+        }
         repository.clearDownloadedApkIfMatches(repoId, record)
         val file = File(appContext.filesDir, "apks/$repoId/${record.fileName}")
         withContext(Dispatchers.IO) { file.delete() }
+    }
+
+    /** 清理缓存后同步核对内存中的未订阅临时包记录，移除已从磁盘删除的条目。 */
+    fun reconcilePreviewDownloads() {
+        _previewDownloads.update { cur ->
+            if (cur.isEmpty()) cur
+            else cur.filter { (id, rec) -> previewApkFile(id, rec.fileName).isFile }
+        }
     }
 
     /** 退订 / 删除已下载 / 会话态清理：cancel 在跑的任务 + 摘表 + 清状态（DSH review：退订原路径漏接） */
@@ -327,5 +437,10 @@ class RepoDownloadHost(
         jobGens.remove(repoId)
         jobs.remove(repoId)?.cancel()
         _states.update { it - repoId }
+        val preview = _previewDownloads.value[repoId]
+        if (preview != null) {
+            _previewDownloads.update { it - repoId }
+            scope.launch(Dispatchers.IO) { previewApkFile(repoId, preview.fileName).delete() }
+        }
     }
 }

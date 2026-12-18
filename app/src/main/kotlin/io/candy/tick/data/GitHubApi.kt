@@ -43,6 +43,7 @@ import okhttp3.Response
 class GitHubApi(
     private val tokenProvider: () -> String?,
     baseClient: OkHttpClient = OkHttpClient(),
+    private val accelEngine: io.candy.tick.data.accel.GitHubAccelerationEngine? = null,
 ) {
 
     /** 匿名限额保护场景的判断（如分支日期的全量拉取）：是否配置了未遭 401 拒绝的令牌——
@@ -540,10 +541,11 @@ class GitHubApi(
         }
     }
 
-    /** APK 下载：流式写文件 + 进度回调（透传真实 bytesRead / totalBytes / fraction） */
+    /** APK 下载：流式写文件 + 进度回调（仅在 GitHub 加速开启时通过 onChannel 报告通道状态） */
     suspend fun download(
         asset: ApkAsset,
         dest: File,
+        onChannel: (host: String?, visible: Boolean) -> Unit = { _, _ -> },
         onProgress: (io.candy.tick.data.download.DownloadProgress) -> Unit = {},
     ): File =
         withContext(Dispatchers.IO) {
@@ -551,13 +553,96 @@ class GitHubApi(
                 // 磁盘预检：写一半 ENOSPC 体验最差；repo / 自更新 / 商店下载共用此口
                 ApkDownloader.checkDiskSpace(dest, asset.size)
                 val endpoint = asset.url.toHttpUrl()
+                val isApiEndpoint = endpoint.isHttps && endpoint.host == "api.github.com" && endpoint.port == 443
+                val downloadContext = coroutineContext
+
+                val engine = accelEngine
+                val accelEnabled = engine?.currentPrefs()?.enabled == true
+                // 已配置 Token 时 asset.url 会指向 api.github.com（兼容私有仓）；
+                // 公开仓安装包优先使用无凭据的 browserUrl 走加速节点，绝不携带 Authorization；
+                // 若为私有仓（节点返回 404）或节点均失败，再按原 endpoint（带 Token 直连）回退。
+                val accelTargetStr = asset.browserUrl?.takeIf { it.isNotBlank() } ?: asset.url
+                val accelTargetEndpoint = accelTargetStr.toHttpUrlOrNull()
+                if (engine != null && accelEnabled && accelTargetEndpoint != null &&
+                    io.candy.tick.data.accel.GitHubAccelerationEngine.isAcceleratableUrl(accelTargetEndpoint, hasAuthHeader = false)
+                ) {
+                    val prefs = engine.currentPrefs()
+                    val candidates = engine.candidateNodesForRequest(prefs)
+                    var lastError: Exception? = null
+                    for (node in candidates) {
+                        val accelUrl = io.candy.tick.data.accel.GitHubAccelerationEngine
+                            .buildAcceleratedUrl(node.url, accelTargetStr)
+                            .toHttpUrlOrNull() ?: continue
+                        onChannel(node.host, true)
+                        val accelReq = Request.Builder().url(accelUrl).build()
+                        try {
+                            readResponseBlocking(accelReq, downloadClient) { response ->
+                                val isHtml = response.header("Content-Type")
+                                    ?.startsWith("text/html", ignoreCase = true) == true
+                                if (isHtml) {
+                                    engine.reportNodeFailure(node.id, blockedHtml = true)
+                                    throw IOException("Blocked HTML response from acceleration node")
+                                }
+                                checkHttp(response)
+                                val body = response.body
+                                val total = body.contentLength().takeIf { it > 0 } ?: asset.size
+                                body.byteStream().use { input ->
+                                    ApkDownloader.streamToFile(
+                                        input = input,
+                                        dest = dest,
+                                        expectedTotal = total,
+                                        context = downloadContext,
+                                        onProgress = onProgress,
+                                    )
+                                }
+                            }
+                            engine.reportNodeSuccess(node.id)
+                            return@withContext dest
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            dest.delete()
+                            val mapped = (e as? SourceException)?.error
+                            if (mapped == SourceError.StorageFull) throw e
+                            // 已配置 Token 且代理返回 404：极可能是私有仓，不标记节点故障，直接跳出回退带 Token 直连
+                            if (isApiEndpoint && mapped == SourceError.NotFound) {
+                                lastError = e
+                                break
+                            }
+                            val isBlocked = e.message?.contains("Blocked HTML") == true
+                            // 匿名遇到 404 可能是远端资产已删除，不把健康节点打入 10 分钟冷却
+                            if (!isBlocked && mapped != SourceError.NotFound) {
+                                engine.reportNodeFailure(node.id, blockedHtml = false)
+                            }
+                            DiagnosticLog.record(
+                                category = "accel",
+                                message = "download node ${node.host} failed (${if (isBlocked) "blocked_html" else mapped?.toString() ?: e.javaClass.simpleName})",
+                            )
+                            onProgress(
+                                io.candy.tick.data.download.DownloadProgress(
+                                    bytesRead = 0L,
+                                    totalBytes = asset.size.coerceAtLeast(0L),
+                                    fraction = if (asset.size > 0L) 0f else null,
+                                ),
+                            )
+                            lastError = e
+                        }
+                    }
+                    if (candidates.isNotEmpty() && !prefs.fallbackToDirect && !(isApiEndpoint && (lastError as? SourceException)?.error == SourceError.NotFound)) {
+                        throw lastError ?: SourceException(SourceError.NetworkUnreachable)
+                    }
+                    if (candidates.isNotEmpty()) {
+                        DiagnosticLog.record("accel", "all ${candidates.size} nodes failed, falling back to GitHub direct")
+                    }
+                }
+
+                onChannel(null, accelEnabled)
                 val request = Request.Builder().url(endpoint).apply {
-                    if (endpoint.isHttps && endpoint.host == "api.github.com" && endpoint.port == 443) {
+                    if (isApiEndpoint) {
                         addToken()
                         header("Accept", "application/octet-stream")
                     }
                 }.build()
-                val downloadContext = coroutineContext
                 readAuthenticated(request, downloadClient, blocking = true) { response ->
                     checkHttp(response)
                     val body = response.body
@@ -905,6 +990,7 @@ class GitHubApi(
                     url = if (useApiAssetUrl) a.url ?: a.browser_download_url else a.browser_download_url,
                     size = a.size,
                     updatedAt = parseInstant(a.updated_at),
+                    browserUrl = a.browser_download_url.takeIf { it.isNotBlank() },
                 )
             },
             otherAssets = remainingAssets

@@ -1270,7 +1270,6 @@ private fun SnapshotTabContent(
                                     else -> StatusPage(
                                         icon = ImageVector.vectorResource(R.drawable.ic_check_circle),
                                         title = stringResource(R.string.inspect_snap_no_changes),
-                                        subtitle = stringResource(R.string.inspect_snap_no_changes_sub),
                                         compact = true,
                                         modifier = Modifier.fillMaxSize(),
                                     )

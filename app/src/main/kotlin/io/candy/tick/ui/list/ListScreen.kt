@@ -407,9 +407,18 @@ fun ListScreen(
                         item.repo.id.takeIf { item.snapshot?.activity?.hasUnread == true }
                     }.toSet()
                 }
+                val syncInProgress = syncStatus is SyncStatus.Running || state.refreshing || state.bannerRetrying
+                var allowMarkAllRead by remember { mutableStateOf(visibleUnreadIds.isNotEmpty() && !syncInProgress) }
+                LaunchedEffect(syncInProgress, visibleUnreadIds.isNotEmpty()) {
+                    if (visibleUnreadIds.isEmpty()) {
+                        allowMarkAllRead = false
+                    } else if (!syncInProgress) {
+                        allowMarkAllRead = true
+                    }
+                }
                 val slotAction: HomeSlotAction? = when {
                     canCollapse -> HomeSlotAction.COLLAPSE
-                    visibleUnreadIds.isNotEmpty() -> HomeSlotAction.MARK_ALL_READ
+                    allowMarkAllRead && visibleUnreadIds.isNotEmpty() -> HomeSlotAction.MARK_ALL_READ
                     else -> null
                 }
                 var lastSlotAction by remember { mutableStateOf(slotAction) }

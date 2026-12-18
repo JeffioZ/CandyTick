@@ -245,8 +245,8 @@ internal fun getMarkdownImageLoader(context: android.content.Context): ImageLoad
         val appContext = context.applicationContext
         markdownImageLoader ?: ImageLoader.Builder(appContext)
             .components {
-                // 复用进程唯一根 OkHttpClient，共享连接池与线程池，避免重复建池占内存
-                val sharedHttp = (appContext as? CandyTickApp)?.container?.httpClient
+                // 复用进程唯一根 OkHttpClient 派生的图片客户端（共享连接池与线程池，并叠加 GitHub 图片加速）
+                val sharedHttp = (appContext as? CandyTickApp)?.container?.imageHttpClient
                 if (sharedHttp != null) {
                     add(OkHttpNetworkFetcherFactory(callFactory = { sharedHttp }))
                 }

@@ -127,6 +127,7 @@ class DetailViewModel(
         val commitsReloading: Boolean = false,
         val releasesReloading: Boolean = false,
         val download: RepoDownloadState? = null,
+        val previewDownloadedApk: DownloadedApk? = null,
         val selectedAssets: Map<String, ApkAsset> = emptyMap(), // releaseKey(tag) → 手选覆盖
         val branches: List<BranchInfo>? = null, // null until a successful response, which may be empty
         val branchesLoading: Boolean = false,
@@ -430,12 +431,15 @@ class DetailViewModel(
                 _events.send(Event.InstallResultEvent(result))
             }
         }
-        // 下载进度按 repoId 重绑：App 级宿主持有状态，离开详情页不中断（重进接上进度）
+        // 下载进度与未订阅临时包按 repoId 重绑：App 级宿主持有状态，离开详情页不中断
         viewModelScope.launch {
             resolvedRepoId.filterNotNull().distinctUntilChanged().flatMapLatest { id ->
-                downloadHost.states.map { it[id] }
-            }.collect { transfer ->
-                _state.update { it.copy(download = transfer) }
+                combine(
+                    downloadHost.states.map { it[id] },
+                    downloadHost.previewDownloads.map { it[id] },
+                ) { transfer, previewApk -> transfer to previewApk }
+            }.collect { (transfer, previewApk) ->
+                _state.update { it.copy(download = transfer, previewDownloadedApk = previewApk) }
             }
         }
         when {
@@ -1184,10 +1188,12 @@ class DetailViewModel(
         _state.update { it.copy(selectedAssets = it.selectedAssets + (releaseKey to asset)) }
     }
 
-    /** 下载 APK → App 级宿主（离开详情页不中断；完成落库/自动关联/自动安装均在宿主） */
+    /** 下载 APK → App 级宿主（支持已订阅与未订阅预览直下；离开详情页不中断） */
     fun downloadAsset(release: ReleaseRecord, asset: ApkAsset, fromHeader: Boolean = false) {
-        val id = _state.value.repo?.id ?: return
-        markVisibleActivity(releaseTags = setOf(release.tagName))
+        val id = currentRepoId() ?: return
+        if (_state.value.isTracked) {
+            markVisibleActivity(releaseTags = setOf(release.tagName))
+        }
         downloadHost.download(
             repoId = id,
             release = release,
@@ -1198,7 +1204,7 @@ class DetailViewModel(
 
     /** 取消下载：停任务 + 清半成品，状态归位让动作区回到「下载」相 */
     fun cancelDownload() {
-        val id = _state.value.repo?.id ?: return
+        val id = currentRepoId() ?: return
         downloadHost.cancel(id)
     }
 
@@ -1255,11 +1261,17 @@ class DetailViewModel(
         }
     }
 
-    /** 下载保留复用：已下载过的文件直接安装 */
+    /** 下载保留复用：已下载过的文件直接安装（兼容已订阅与未订阅预览临时包） */
     fun installDownloaded(record: DownloadedApk, fromHeader: Boolean = false) {
-        val id = _state.value.repo?.id ?: return
-        if (repository.state.value.repos.find { it.id == id }?.downloadedApk != record) return
-        val file = File(apkDirFor(id), record.fileName)
+        val id = currentRepoId() ?: return
+        val isTrackedRecord = repository.state.value.repos.find { it.id == id }?.downloadedApk == record
+        val isPreviewRecord = !fromHeader && downloadHost.previewDownloads.value[id] == record
+        if (!isTrackedRecord && !isPreviewRecord) return
+        val file = if (isTrackedRecord) {
+            File(apkDirFor(id), record.fileName)
+        } else {
+            File(File(appContext.cacheDir, io.candy.tick.data.CacheManager.PREVIEW_APKS_DIR), "$id/${record.fileName}")
+        }
         if (!file.isFile) {
             viewModelScope.launch {
                 downloadHost.deleteRecord(id, record)
@@ -1276,7 +1288,7 @@ class DetailViewModel(
 
     /** Only remove the file the user saw, even if a newer transfer finishes during the tap. */
     fun deleteDownloaded(record: DownloadedApk) {
-        val id = _state.value.repo?.id ?: return
+        val id = currentRepoId() ?: return
         viewModelScope.launch {
             downloadHost.deleteRecord(id, record)
         }

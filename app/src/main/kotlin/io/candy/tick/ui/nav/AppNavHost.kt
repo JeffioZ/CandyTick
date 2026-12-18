@@ -26,6 +26,7 @@ import io.candy.tick.ui.inspect.AppDetailScreen
 import io.candy.tick.ui.inspect.SnapshotDiffScreen
 import io.candy.tick.ui.settings.DiagnosticsSettingsScreen
 import io.candy.tick.ui.settings.DownloadSettingsScreen
+import io.candy.tick.ui.settings.GitHubAccelSettingsScreen
 import io.candy.tick.ui.settings.InspectSettingsScreen
 import io.candy.tick.ui.settings.OpenSourceLicensesScreen
 import io.candy.tick.ui.settings.SettingsScreen
@@ -79,6 +80,9 @@ data object RouteOpenSourceLicenses : AppRoute
 
 @Serializable
 data object RouteInspectSettings : AppRoute
+
+@Serializable
+data object RouteGitHubAccelSettings : AppRoute
 
 @Serializable
 data object RouteDownloadSettings : AppRoute
@@ -221,6 +225,7 @@ fun AppNavHost(
                         onOpenDetail = { openFromHome(RouteDetail(it)) },
                         onOpenStoreSettings = { openFromHome(RouteStoreSettings) },
                         onOpenInspectSettings = { openFromHome(RouteInspectSettings) },
+                        onOpenGitHubAccelSettings = { openFromHome(RouteGitHubAccelSettings) },
                         onOpenDownloadSettings = { openFromHome(RouteDownloadSettings) },
                         onOpenDiagnosticsSettings = { openFromHome(RouteDiagnosticsSettings) },
                         onOpenTabOrderSettings = { openFromHome(RouteTabOrderSettings) },
@@ -261,6 +266,7 @@ fun AppNavHost(
                         autoOpenToken = k.focusToken,
                         onOpenStoreSettings = { openOrPopTo(RouteStoreSettings) },
                         onOpenInspectSettings = { openOrPopTo(RouteInspectSettings) },
+                        onOpenGitHubAccelSettings = { openOrPopTo(RouteGitHubAccelSettings) },
                         onOpenDownloadSettings = { openOrPopTo(RouteDownloadSettings) },
                         onOpenDiagnosticsSettings = { openOrPopTo(RouteDiagnosticsSettings) },
                         onOpenTabOrderSettings = { openOrPopTo(RouteTabOrderSettings) },
@@ -271,6 +277,13 @@ fun AppNavHost(
             entry<RouteInspectSettings> { k ->
                 OpaquePage {
                     InspectSettingsScreen(
+                        onBack = { goBackFrom(k) },
+                    )
+                }
+            }
+            entry<RouteGitHubAccelSettings> { k ->
+                OpaquePage {
+                    GitHubAccelSettingsScreen(
                         onBack = { goBackFrom(k) },
                     )
                 }

@@ -72,6 +72,21 @@ class AppContainer(
 
     val appStateStore: AppStateStore by lazy { AppStateStore(context) }
 
+    val githubAccelEngine: io.candy.tick.data.accel.GitHubAccelerationEngine by lazy {
+        io.candy.tick.data.accel.GitHubAccelerationEngine(
+            stateStore = appStateStore,
+            scope = appScope,
+            baseClient = httpClient,
+        )
+    }
+
+    /** 供 Markdown 图片与大图查看器共用：共享根连接池并叠加 GitHub 公开静态资源加速拦截器。 */
+    internal val imageHttpClient: OkHttpClient by lazy {
+        httpClient.newBuilder()
+            .addInterceptor(githubAccelEngine.interceptor())
+            .build()
+    }
+
     /** 自动同步信号（SyncJobService 写，首页读）：进度细线 + 结果胶囊；同进程直写无边界问题 */
     val syncStatus = MutableStateFlow<SyncStatus>(SyncStatus.Idle)
 
@@ -79,6 +94,7 @@ class AppContainer(
         GitHubApi(
             tokenProvider = { appStateStore.state.value.settings.githubToken },
             baseClient = httpClient,
+            accelEngine = githubAccelEngine,
         )
     }
 
@@ -222,6 +238,12 @@ class AppContainer(
         storeSources.values.forEach { it.clearMemoryCache() }
     }
 
+    /** 仅在仓库下载宿主已初始化时核对未订阅临时包记录。 */
+    fun reconcilePreviewDownloadsIfInitialized() {
+        if (!repoDownloadsLazy.isInitialized()) return
+        repoDownloadHost.reconcilePreviewDownloads()
+    }
+
     val installedAppCache: InstalledAppCache by lazy { InstalledAppCache(context) }
 
     val storeUpdateChecker: StoreUpdateChecker by lazy {
@@ -265,6 +287,7 @@ class AppContainer(
             httpClient = httpClient.newBuilder()
                 .connectTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
                 .readTimeout(45, java.util.concurrent.TimeUnit.SECONDS)
+                .addInterceptor(githubAccelEngine.interceptor())
                 .build(),
             rulesDatabase = rulesDatabase,
         )
