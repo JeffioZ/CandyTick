@@ -83,6 +83,10 @@
     <string name="banner_retry_after">%1$s恢复\n配置令牌可立即提升限额</string>
     <string name="card_updatable">可更新</string>
     <string name="collapse_all">收起全部</string>
+    <string name="mark_all_read">全部已读</string>
+    <plurals name="mark_all_read_toast">
+        <item quantity="other">已将 %1$d 个仓库标为已读</item>
+    </plurals>
     <string name="card_last_push">最近活动：%1$s</string>
     <string name="card_last_release">版本发布：%1$s</string>
     <string name="card_last_commit">最近提交：%1$s</string>

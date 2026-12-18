@@ -134,6 +134,7 @@ class ListViewModel(
 
     sealed interface Event {
         data class Removed(val repo: TrackedRepo, val snapshot: RepoSnapshot?) : Event
+        data class MarkedAllRead(val count: Int) : Event
     }
 
     private val _events = Channel<Event>(Channel.BUFFERED)
@@ -506,6 +507,14 @@ class ListViewModel(
         val branch = item.repo.branch ?: item.snapshot?.defaultBranch
         viewModelScope.launch {
             repository.markCardCommitSeen(item.repo, branch, sha, displayedUnread)
+        }
+    }
+
+    fun markAllRead(ids: Set<Long>) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            val cleared = repository.markAllActivityRead(ids)
+            if (cleared > 0) _events.trySend(Event.MarkedAllRead(cleared))
         }
     }
 

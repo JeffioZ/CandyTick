@@ -308,6 +308,33 @@ class RepoRepository(
             snapshot.activity.markRead(emptySet(), older, visibleReleaseHead = null, visibleCommitHead = sha)
         }
 
+    suspend fun markAllActivityRead(ids: Set<Long>): Int {
+        if (ids.isEmpty()) return 0
+        var cleared = 0
+        store.update { s ->
+            cleared = 0
+            var updated: MutableMap<Long, RepoSnapshot>? = null
+            for (id in ids) {
+                val snapshot = s.snapshots[id] ?: continue
+                val activity = snapshot.activity
+                if (!activity.hasUnread) continue
+                val next = activity.markRead(
+                    releaseTags = activity.unreadReleaseTags,
+                    commitShas = activity.unreadCommitShas,
+                    visibleReleaseHead = null,
+                    visibleCommitHead = null,
+                )
+                if (next !== activity) {
+                    val map = updated ?: s.snapshots.toMutableMap().also { updated = it }
+                    map[id] = snapshot.copy(activity = next)
+                    cleared++
+                }
+            }
+            if (updated == null) s else s.copy(snapshots = updated!!)
+        }
+        return cleared
+    }
+
     private suspend fun updateActivity(id: Long, transform: (TrackedRepo, RepoSnapshot) -> RepoActivity) = store.update { s ->
         val tracked = s.repos.firstOrNull { it.id == id } ?: return@update s
         val snapshot = s.snapshots[id] ?: return@update s

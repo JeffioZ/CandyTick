@@ -134,6 +134,10 @@ import io.candy.tick.ui.common.rememberMotionEnabled
 
 private enum class HomeBodyState { SEARCH_EMPTY, EMPTY_REPOS, LIST }
 
+private enum class HomeSlotAction { COLLAPSE, MARK_ALL_READ }
+
+private const val SLOT_SWITCH_GUARD_MS = 350L
+
 private class SortSheetSession(val initial: SortOrder) {
     var open by mutableStateOf(true)
     var selected by mutableStateOf(initial)
@@ -344,6 +348,9 @@ fun ListScreen(
                     // 滑删撤销是唯一救回手段：默认 4.5s 偏短，破坏性撤销放宽到 5s
                     durationMs = 5_000,
                 )
+                is ListViewModel.Event.MarkedAllRead -> io.candy.tick.ui.common.Feedback.show(
+                    text = currentResources.getQuantityString(R.plurals.mark_all_read_toast, event.count, event.count),
+                )
             }
         }
     }
@@ -395,6 +402,19 @@ fun ListScreen(
             topBar = {
                 val canCollapse = state.expanded.size >= 2 &&
                     state.items.count { it.repo.id in state.expanded } >= 2
+                val visibleUnreadIds = remember(state.items) {
+                    state.items.mapNotNull { item ->
+                        item.repo.id.takeIf { item.snapshot?.activity?.hasUnread == true }
+                    }.toSet()
+                }
+                val slotAction: HomeSlotAction? = when {
+                    canCollapse -> HomeSlotAction.COLLAPSE
+                    visibleUnreadIds.isNotEmpty() -> HomeSlotAction.MARK_ALL_READ
+                    else -> null
+                }
+                var lastSlotAction by remember { mutableStateOf(slotAction) }
+                if (slotAction != null) lastSlotAction = slotAction
+                var collapseSwitchedAtMs by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
                 val titleClickAction: () -> Unit = {
                     keepReadingOrder = false
                     val empty = state.items.isEmpty()
@@ -403,14 +423,17 @@ fun ListScreen(
                     } else homeAtTop
                     val visibleExpanded = if (empty) 0 else state.items.count { it.repo.id in state.expanded }
                     when {
-                        atTop && visibleExpanded > 0 -> vm.collapseAll()
+                        atTop && visibleExpanded > 0 -> {
+                            collapseSwitchedAtMs = android.os.SystemClock.uptimeMillis()
+                            vm.collapseAll()
+                        }
                         empty -> scope.launch { emptyScroll.scrollToTop(motionEnabled) }
                         else -> scope.launch { listState.scrollToTop(motionEnabled) }
                     }
                 }
                 val actionButtons: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = canCollapse,
+                        visible = slotAction != null,
                         enter = if (motionEnabled) {
                             expandHorizontally(tween(Motion.PRESS), expandFrom = Alignment.End, clip = false) +
                                 fadeIn(tween(Motion.MICRO))
@@ -420,24 +443,67 @@ fun ListScreen(
                                 shrinkHorizontally(tween(Motion.PRESS), shrinkTowards = Alignment.End, clip = false)
                         } else ExitTransition.None,
                     ) {
+                        val displayAction = lastSlotAction ?: HomeSlotAction.COLLAPSE
                         TopBarIconButton(
                             onClick = {
-                                if (canCollapse) {
-                                    vm.collapseAll()
+                                when (slotAction) {
+                                    HomeSlotAction.COLLAPSE -> {
+                                        collapseSwitchedAtMs = android.os.SystemClock.uptimeMillis()
+                                        vm.collapseAll()
+                                    }
+                                    HomeSlotAction.MARK_ALL_READ -> {
+                                        if (android.os.SystemClock.uptimeMillis() - collapseSwitchedAtMs >= SLOT_SWITCH_GUARD_MS) {
+                                            vm.markAllRead(visibleUnreadIds)
+                                        }
+                                    }
+                                    null -> Unit
                                 }
                             },
-                            contentDescription = stringResource(R.string.collapse_all),
-                            containerColor = scheme.primaryContainer,
-                            modifier = if (canCollapse) Modifier else Modifier
+                            contentDescription = stringResource(
+                                when (displayAction) {
+                                    HomeSlotAction.COLLAPSE -> R.string.collapse_all
+                                    HomeSlotAction.MARK_ALL_READ -> R.string.mark_all_read
+                                },
+                            ),
+                            modifier = if (slotAction != null) Modifier else Modifier
                                 .clearAndSetSemantics { }
                                 .focusProperties { canFocus = false },
                         ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_collapse_all),
-                                contentDescription = null,
-                                tint = scheme.primaryVariant,
-                                modifier = Modifier.size(24.dp), // 顶栏动作图标统一 24dp
-                            )
+                            AnimatedContent(
+                                targetState = displayAction,
+                                transitionSpec = {
+                                    if (motionEnabled) {
+                                        (
+                                            fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
+                                                scaleIn(
+                                                    animationSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
+                                                    initialScale = 0.84f,
+                                                ) togetherWith
+                                                fadeOut(tween(Motion.PRESS, easing = Motion.Decelerate)) +
+                                                androidx.compose.animation.scaleOut(
+                                                    animationSpec = tween(Motion.PRESS, easing = Motion.Decelerate),
+                                                    targetScale = 0.84f,
+                                                )
+                                            ).using(null)
+                                    } else {
+                                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                                    }
+                                },
+                                contentAlignment = Alignment.Center,
+                                label = "homeTopSlotAction",
+                            ) { active ->
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(
+                                        when (active) {
+                                            HomeSlotAction.COLLAPSE -> R.drawable.ic_collapse_all
+                                            HomeSlotAction.MARK_ALL_READ -> R.drawable.ic_done_all
+                                        },
+                                    ),
+                                    contentDescription = null,
+                                    tint = scheme.onBackground,
+                                    modifier = Modifier.size(24.dp), // 顶栏动作图标统一 24dp
+                                )
+                            }
                         }
                     }
                     androidx.compose.animation.AnimatedVisibility(
@@ -648,7 +714,7 @@ fun ListScreen(
                         color = scheme.background,
                         scrollBehavior = scrollBehavior,
                         actions = {
-                            val minSlots = (if (embeddedInBottomNav) 4 else 5) + (if (canCollapse) 1 else 0)
+                            val minSlots = (if (embeddedInBottomNav) 4 else 5) + (if (slotAction != null) 1 else 0)
                             TopBarActionRow(minimum = 48.dp * minSlots) {
                                 Row(
                                     modifier = Modifier.weight(1f),

@@ -85,6 +85,11 @@
     <string name="banner_retry_after">Resets %1$s\nAdd a token to raise the limit</string>
     <string name="card_updatable">Update available</string>
     <string name="collapse_all">Collapse all</string>
+    <string name="mark_all_read">Mark all read</string>
+    <plurals name="mark_all_read_toast">
+        <item quantity="one">Marked %1$d repository as read</item>
+        <item quantity="other">Marked %1$d repositories as read</item>
+    </plurals>
     <string name="card_last_push">Last active %1$s</string>
     <string name="card_last_release">Released %1$s</string>
     <string name="card_last_commit">Last commit %1$s</string>
