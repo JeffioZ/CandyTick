@@ -15,8 +15,19 @@ fun interface FeedbackController {
         errorCode: String?,
         actionLabel: String?,
         onAction: (() -> Unit)?,
+        retainOnConfigurationChange: Boolean,
     )
 }
+
+fun FeedbackController.showMessage(
+    text: String,
+    isError: Boolean = false,
+    durationMs: Long? = null,
+    errorCode: String? = null,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    retainOnConfigurationChange: Boolean = false,
+) = show(text, isError, durationMs, errorCode, actionLabel, onAction, retainOnConfigurationChange)
 
 val LocalFeedbackController = staticCompositionLocalOf<FeedbackController?> { null }
 

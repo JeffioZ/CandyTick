@@ -84,7 +84,6 @@ import kotlinx.coroutines.flow.StateFlow
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.squircle.squircleBorder
@@ -371,41 +370,16 @@ private fun StoreScanProgressBar(
         modifier = modifier,
         label = "${label}Visibility",
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            LinearProgressIndicator(
-                progress = { 0f },
-                colors = trackOnlyBarColors,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.dp)
-                    .clearAndSetSemantics {},
-            )
-            if (determinateAlpha > 0.001f) {
-                LinearProgressIndicator(
-                    progress = { ratio },
-                    colors = transparentTrackBarColors,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp)
-                        .then(if (!showDeterminate && motion) Modifier.clearAndSetSemantics {} else Modifier)
-                        .graphicsLayer {
-                            val capVisibility = (ratio / 0.005f).coerceIn(0f, 1f)
-                            alpha = determinateAlpha * capVisibility
-                        },
-                )
-            }
-            if (indeterminateAlpha > 0.001f) {
-                LinearProgressIndicator(
-                    progress = null,
-                    colors = transparentTrackBarColors,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp)
-                        .then(if (!showIndeterminate) Modifier.clearAndSetSemantics {} else Modifier)
-                        .graphicsLayer { alpha = indeterminateAlpha },
-                )
-            }
-        }
+        io.candy.tick.ui.common.CandyDualModeProgressBar(
+            progress = { ratio },
+            determinateAlpha = determinateAlpha,
+            indeterminateAlpha = indeterminateAlpha,
+            showDeterminateSemantics = showDeterminate || !motion,
+            showIndeterminateSemantics = showIndeterminate,
+            trackOnlyBarColors = trackOnlyBarColors,
+            transparentTrackBarColors = transparentTrackBarColors,
+            height = 2.dp,
+        )
     }
 }
 

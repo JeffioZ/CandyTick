@@ -74,7 +74,8 @@ import io.candy.tick.data.model.ThemeMode
 import io.candy.tick.inspect.InspectPrefs
 import io.candy.tick.inspect.RulesStatus
 import io.candy.tick.ui.common.CandyBrandMark
-import io.candy.tick.ui.common.Feedback
+import io.candy.tick.core.ui.showMessage
+import io.candy.tick.ui.common.rememberFeedbackController
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.ScrollToTopTitle
 import io.candy.tick.ui.common.SecondaryScrollToTopBar
@@ -175,6 +176,7 @@ fun SettingsScreen(
     val accelRuntime by app.container.githubAccelEngine.runtime.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
+    val feedback = rememberFeedbackController()
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val motionEnabled = rememberMotionEnabled()
@@ -334,14 +336,14 @@ fun SettingsScreen(
                         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                         if (!context.openAppSettings(intent)) {
-                            Feedback.show(resources.getString(R.string.system_settings_unavailable), isError = true, errorCode = "E-SYS")
+                            feedback.showMessage(resources.getString(R.string.system_settings_unavailable), isError = true, errorCode = "E-SYS")
                         }
                     }
                 }
                 else -> {
                     stringResource(R.string.settings_attention_perm_install) to {
                         if (!app.container.installManager.openInstallPermissionSettings()) {
-                            Feedback.show(resources.getString(R.string.system_settings_unavailable), isError = true, errorCode = "E-SYS")
+                            feedback.showMessage(resources.getString(R.string.system_settings_unavailable), isError = true, errorCode = "E-SYS")
                         }
                     }
                 }
@@ -419,7 +421,7 @@ fun SettingsScreen(
         if (uri != null) scope.launch {
             val text = vm.exportSubscriptions()
             if (text == null) {
-                Feedback.show(resources.getString(R.string.export_unavailable), isError = true, errorCode = "E-EXPORT")
+                feedback.showMessage(resources.getString(R.string.export_unavailable), isError = true, errorCode = "E-EXPORT")
                 return@launch
             }
             val saved = withContext(Dispatchers.IO) {
@@ -430,8 +432,8 @@ fun SettingsScreen(
                 } catch (_: java.io.IOException) { false }
                 catch (_: SecurityException) { false }
             }
-            if (saved) Feedback.show(resources.getString(R.string.export_saved))
-            else Feedback.show(resources.getString(R.string.export_save_failed), isError = true, errorCode = "E-EXPORT")
+            if (saved) feedback.showMessage(resources.getString(R.string.export_saved))
+            else feedback.showMessage(resources.getString(R.string.export_save_failed), isError = true, errorCode = "E-EXPORT")
         }
     }
 
@@ -441,7 +443,7 @@ fun SettingsScreen(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            Feedback.show(resources.getString(R.string.share_unavailable), isError = true, errorCode = "E-SHARE")
+            feedback.showMessage(resources.getString(R.string.share_unavailable), isError = true, errorCode = "E-SHARE")
         }
     }
 
@@ -453,7 +455,7 @@ fun SettingsScreen(
             try {
                 val scan = vm.scanCacheNow()
                 if (scan.totalBytes <= 0L) {
-                    Feedback.show(resources.getString(R.string.settings_cache_empty))
+                    feedback.showMessage(resources.getString(R.string.settings_cache_empty))
                 } else {
                     showCacheCleanup = true
                 }
@@ -603,7 +605,7 @@ fun SettingsScreen(
                         icon = ImageVector.vectorResource(R.drawable.ic_theme),
                     )
                     RowDivider()
-                    val langEntries = listOf("", "zh", "en")
+                    val langEntries = listOf("", "zh", "zh-Hant", "ja", "ko", "en")
                     val langItems = langEntries.map { DropdownItem(text = languageLabel(it)) }
                     CandyDropdownRow(
                         title = stringResource(R.string.settings_language),
@@ -626,7 +628,7 @@ fun SettingsScreen(
                             val picked = iconEntries.getOrNull(idx) ?: return@CandyDropdownRow
                             if (picked != state.settings.appIconMode) {
                                 vm.setAppIconMode(picked)
-                                Feedback.show(resources.getString(R.string.app_icon_switched))
+                                feedback.showMessage(resources.getString(R.string.app_icon_switched))
                             }
                         },
                         icon = ImageVector.vectorResource(R.drawable.ic_app_icon),
@@ -886,7 +888,7 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_reset_defaults),
                         onClick = {
                             if (!hasCustomizedSettings) {
-                                Feedback.show(resources.getString(R.string.settings_reset_already_default))
+                                feedback.showMessage(resources.getString(R.string.settings_reset_already_default))
                             } else {
                                 showResetDefaultsSheet = true
                             }
@@ -1010,14 +1012,14 @@ fun SettingsScreen(
             showExportDialog = false
             scope.launch {
                 if (vm.exportSubscriptions() == null) {
-                    Feedback.show(resources.getString(R.string.export_unavailable), isError = true, errorCode = "E-EXPORT")
+                    feedback.showMessage(resources.getString(R.string.export_unavailable), isError = true, errorCode = "E-EXPORT")
                     return@launch
                 }
                 val stamp = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
                 runCatching {
                     exportLauncher.launch("candytick-backup-$stamp.json")
                 }.onFailure {
-                    Feedback.show(resources.getString(R.string.file_picker_unavailable), isError = true, errorCode = "E-PICK")
+                    feedback.showMessage(resources.getString(R.string.file_picker_unavailable), isError = true, errorCode = "E-PICK")
                 }
             }
         },
@@ -1026,17 +1028,17 @@ fun SettingsScreen(
             scope.launch {
                 val text = vm.exportSubscriptions()
                 if (text == null) {
-                    Feedback.show(resources.getString(R.string.export_unavailable), isError = true, errorCode = "E-EXPORT")
+                    feedback.showMessage(resources.getString(R.string.export_unavailable), isError = true, errorCode = "E-EXPORT")
                     return@launch
                 }
                 if (text.length > MAX_SHARED_TEXT_CHARS) {
-                    Feedback.show(resources.getString(R.string.export_too_large_for_clipboard), isError = true, errorCode = "E-EXPORT")
+                    feedback.showMessage(resources.getString(R.string.export_too_large_for_clipboard), isError = true, errorCode = "E-EXPORT")
                     return@launch
                 }
                 if (runCatching { clipboard.setPrimaryClip(ClipData.newPlainText(null, text)) }.isSuccess) {
-                    Feedback.show(resources.getString(R.string.toast_copied))
+                    feedback.showMessage(resources.getString(R.string.toast_copied))
                 } else {
-                    Feedback.show(resources.getString(R.string.export_save_failed), isError = true, errorCode = "E-EXPORT")
+                    feedback.showMessage(resources.getString(R.string.export_save_failed), isError = true, errorCode = "E-EXPORT")
                 }
             }
         },
@@ -1045,7 +1047,7 @@ fun SettingsScreen(
             scope.launch {
                 val text = vm.exportSubscriptions()
                 if (text == null) {
-                    Feedback.show(resources.getString(R.string.export_unavailable), isError = true, errorCode = "E-EXPORT")
+                    feedback.showMessage(resources.getString(R.string.export_unavailable), isError = true, errorCode = "E-EXPORT")
                     return@launch
                 }
                 share(text, backup = true)
@@ -1101,7 +1103,7 @@ fun SettingsScreen(
             val prevInspectPrefs = app.container.inspectPrefsStore.resetToDefaults()
             applyApkAnalyticsAlias(InspectPrefs().apkAnalyticsEnabled)
             val localized = app.forAppLanguage(snapshot.restoredSettings.language)
-            Feedback.show(
+            feedback.showMessage(
                 text = localized.getString(R.string.settings_reset_done),
                 actionLabel = localized.getString(R.string.undo),
                 onAction = {
@@ -1252,6 +1254,9 @@ private fun RowTrailingWarningPill(text: String) {
 @Composable
 private fun languageLabel(tag: String): String = when (tag) {
     "zh" -> stringResource(R.string.lang_chinese)
+    "zh-Hant" -> stringResource(R.string.lang_traditional_chinese)
+    "ja" -> stringResource(R.string.lang_japanese)
+    "ko" -> stringResource(R.string.lang_korean)
     "en" -> stringResource(R.string.lang_english)
     else -> stringResource(R.string.lang_system)
 }

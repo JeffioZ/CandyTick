@@ -18,7 +18,8 @@ import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.ui.common.CandyDialog
-import io.candy.tick.ui.common.Feedback
+import io.candy.tick.core.ui.showMessage
+import io.candy.tick.ui.common.rememberFeedbackController
 import io.candy.tick.ui.common.ReorderableRowItem
 import io.candy.tick.ui.common.ReorderableRowList
 import io.candy.tick.ui.common.SecondaryButton
@@ -38,6 +39,7 @@ internal fun StorePrioritySheet(
     onCommitOrder: (List<String>) -> Unit,
     onResetDefault: (List<String>) -> Unit,
 ) {
+    val feedback = rememberFeedbackController()
     val resetToast = stringResource(R.string.store_priority_reset_toast)
     val defaultOrder = remember(enabledStores) { StoreCatalog.sortByDefaultPriority(enabledStores) }
     val canReset = isCustomized || (enabledStores.isNotEmpty() && enabledStores != defaultOrder)
@@ -83,7 +85,7 @@ internal fun StorePrioritySheet(
                 enabled = canReset && !isDragging,
                 onClick = {
                     onResetDefault(defaultOrder)
-                    Feedback.show(resetToast)
+                    feedback.showMessage(resetToast)
                 },
                 modifier = Modifier.fillMaxWidth(),
             )

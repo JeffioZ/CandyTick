@@ -239,7 +239,7 @@ class MainActivity : ComponentActivity() {
                         io.candy.tick.ui.common.MarkdownImageViewerController()
                     }
                     val feedbackController = androidx.compose.runtime.remember {
-                        io.candy.tick.core.ui.FeedbackController { msg, isErr, dur, code, actLabel, onAct ->
+                        io.candy.tick.core.ui.FeedbackController { msg, isErr, dur, code, actLabel, onAct, retain ->
                             io.candy.tick.ui.common.Feedback.show(
                                 text = msg,
                                 isError = isErr,
@@ -247,6 +247,7 @@ class MainActivity : ComponentActivity() {
                                 errorCode = code,
                                 actionLabel = actLabel,
                                 onAction = onAct,
+                                retainOnConfigurationChange = retain,
                             )
                         }
                     }

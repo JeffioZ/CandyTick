@@ -103,6 +103,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.candy.tick.CandyTickApp
 import io.candy.tick.ui.common.FocusOnOpen
 import io.candy.tick.R
+import io.candy.tick.core.ui.showMessage
+import io.candy.tick.ui.common.rememberFeedbackController
 import io.candy.tick.ui.common.ErrorBanner
 import io.candy.tick.ui.common.ScrollToTopTitle
 import io.candy.tick.ui.common.TextFieldActionButton
@@ -176,6 +178,7 @@ fun ListScreen(
         initialValue = remember(app) { app.container.appStateStore.state.value.settings.storePrefs.enabled },
     )
     val resources = LocalResources.current
+    val feedback = rememberFeedbackController()
     val vm: ListViewModel = viewModel {
         ListViewModel(app.container.repoRepository, app.container.repoDownloadHost, app, createSavedStateHandle())
     }
@@ -284,7 +287,7 @@ fun ListScreen(
             vm.titleSync.isDoneDismissed(d) || vm.syncStatus.value !== d
         ) return@LaunchedEffect
         when {
-            d.allFailed -> io.candy.tick.ui.common.Feedback.show(
+            d.allFailed -> feedback.showMessage(
                 text = if (d.rateLimited) {
                     // 限流是唯一「可行动」的后台失败（等恢复时间/去配令牌）：报因不报数。
                     // 胶囊是瞬时的，直接给绝对时刻（relTimeUntilString 是组合函数，此处不可用）
@@ -303,7 +306,7 @@ fun ListScreen(
                 onAction = if (d.rateLimited) { { currentOnOpenTokenSettings() } } else null,
                 errorCode = if (d.rateLimited) "HTTP 403" else "E-SYNC",
             )
-            d.failed > 0 && d.changed == 0 -> io.candy.tick.ui.common.Feedback.show(
+            d.failed > 0 && d.changed == 0 -> feedback.showMessage(
                 text = resources.getQuantityString(R.plurals.sync_result_partial_failed, d.failed, d.failed),
                 isError = true,
                 errorCode = "E-SYNC",
@@ -313,7 +316,7 @@ fun ListScreen(
                 val message = if (d.failed > 0) {
                     resources.getString(R.string.sync_result_with_failures, updated, d.failed)
                 } else updated
-                io.candy.tick.ui.common.Feedback.show(text = message)
+                feedback.showMessage(text = message)
             }
         }
     }
@@ -337,7 +340,7 @@ fun ListScreen(
     LaunchedEffect(vm) {
         vm.events.collect { event ->
             when (event) {
-                is ListViewModel.Event.Removed -> io.candy.tick.ui.common.Feedback.show(
+                is ListViewModel.Event.Removed -> feedback.showMessage(
                     // 带仓库名：连续删除时每次替换肉眼可见——通用文案在连删场景
                     // 看起来像同一条胶囊卡住没走（真机反馈）
                     // 动态读 currentResources，避免应用内热切换语言后沿用旧语言捕获值
@@ -348,7 +351,7 @@ fun ListScreen(
                     // 滑删撤销是唯一救回手段：默认 4.5s 偏短，破坏性撤销放宽到 5s
                     durationMs = 5_000,
                 )
-                is ListViewModel.Event.MarkedAllRead -> io.candy.tick.ui.common.Feedback.show(
+                is ListViewModel.Event.MarkedAllRead -> feedback.showMessage(
                     text = currentResources.getQuantityString(R.plurals.mark_all_read_toast, event.count, event.count),
                 )
             }

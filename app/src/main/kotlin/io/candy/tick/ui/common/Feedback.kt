@@ -221,6 +221,27 @@ object Feedback {
     }
 }
 
+/**
+ * 在 Compose 层优先读取 [io.candy.tick.core.ui.LocalFeedbackController]，未提供时兜底委托给 [Feedback.show]。
+ */
+@Composable
+internal fun rememberFeedbackController(): io.candy.tick.core.ui.FeedbackController {
+    val provided = io.candy.tick.core.ui.LocalFeedbackController.current
+    return remember(provided) {
+        provided ?: io.candy.tick.core.ui.FeedbackController { msg, isError, durationMs, errorCode, actionLabel, onAction, retain ->
+            Feedback.show(
+                text = msg,
+                isError = isError,
+                durationMs = durationMs,
+                errorCode = errorCode,
+                actionLabel = actionLabel,
+                onAction = onAction,
+                retainOnConfigurationChange = retain,
+            )
+        }
+    }
+}
+
 private val feedbackRadius = 24.dp
 private val feedbackActionInset = 6.dp
 private val feedbackShape = RoundedCornerShape(feedbackRadius)
@@ -326,8 +347,8 @@ fun FeedbackHost() {
                     scheme.outline
                 }
                 val glassBackdrop = if (LocalGlassEffectEnabled.current) LocalRootBackdrop.current else null
-                val surfaceBase = if (glassBackdrop != null) {
-                    // 液态玻璃：采样根内容，叠半透明 tonal 底保证文字对比度
+                val surfaceModifier = if (glassBackdrop != null) {
+                    // 液态玻璃：采样根内容并复用玻璃高光描边，避免再叠第二层普通描边；错误态才显式叠警示细边
                     Modifier
                         .glass(
                             backdrop = glassBackdrop,
@@ -335,15 +356,26 @@ fun FeedbackHost() {
                             stroke = GlassTopAppBarDefaults.buttonStroke(),
                         )
                         .background(toastBg.copy(alpha = if (dark) 0.62f else 0.70f), feedbackShape)
+                        .then(
+                            if (m.isError) {
+                                Modifier.border(
+                                    width = CandyStroke.Hairline,
+                                    color = borderColor,
+                                    shape = feedbackShape,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
                 } else {
-                    Modifier.background(toastBg, feedbackShape)
+                    Modifier
+                        .background(toastBg, feedbackShape)
+                        .border(
+                            width = CandyStroke.Hairline,
+                            color = borderColor,
+                            shape = feedbackShape,
+                        )
                 }
-                val surfaceModifier = surfaceBase
-                    .border(
-                        width = CandyStroke.Hairline,
-                        color = borderColor,
-                        shape = feedbackShape,
-                    )
                 // 内层四周留白（底部 24dp 覆盖 12dp 模糊 + 4dp 偏移尾羽）：让 AnimatedVisibility 离屏层完整包住柔影
                 Box(
                     modifier = Modifier.padding(

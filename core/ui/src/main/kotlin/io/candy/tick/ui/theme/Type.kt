@@ -160,7 +160,7 @@ val MonoCodeBlockStyle = TextStyle(
  * 本项目全局 `subtitle` 为 13sp 分组标题，局部覆写为与 `body2` 同字号（14sp SemiBold）消除选中缩字。
  */
 @Composable
-internal fun SegmentedTabTheme(content: @Composable () -> Unit) {
+fun SegmentedTabTheme(content: @Composable () -> Unit) {
     val baseStyles = MiuixTheme.textStyles
     val tabTextStyles = remember(baseStyles) {
         baseStyles.copy(subtitle = baseStyles.body2.copy(fontWeight = FontWeight.SemiBold))

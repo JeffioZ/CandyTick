@@ -11,10 +11,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -44,6 +44,7 @@ import io.candy.tick.inspect.DiffKind
 import io.candy.tick.ui.common.CandyTextField
 import io.candy.tick.ui.common.InputLimits
 import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.common.compactTouchHeight
 import io.candy.tick.ui.common.TextFieldActionButton
 import io.candy.tick.ui.common.TopBarIconButton
 import io.candy.tick.ui.common.clearTextFieldAction
@@ -206,44 +207,52 @@ internal fun SoftCapsuleChip(
         animationSpec = if (motion) tween(Motion.MICRO) else snap(),
         label = "softCapsuleBorder",
     )
-    Row(
+    Box(
         modifier = modifier
-            .then(if (motion) Modifier.pressable(interactionSource, SinkFeedback()) else Modifier)
-            .squircleSurface(color = bg, cornerRadius = CandyRadius.Pill)
-            .squircleBorder(
-                width = io.candy.tick.ui.theme.CandyStroke.Hairline,
-                color = borderColor,
-                cornerRadius = CandyRadius.Pill,
-            )
+            .compactTouchHeight(34.dp)
+            .heightIn(min = 48.dp)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
                 onClick = onClick,
-            )
-            .padding(horizontal = 13.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Text(
-            text = text,
-            style = MiuixTheme.textStyles.footnote1.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             ),
-            color = fg,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (count != null) {
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .then(if (motion) Modifier.pressable(interactionSource, SinkFeedback()) else Modifier)
+                .squircleSurface(color = bg, cornerRadius = CandyRadius.Pill)
+                .squircleBorder(
+                    width = io.candy.tick.ui.theme.CandyStroke.Hairline,
+                    color = borderColor,
+                    cornerRadius = CandyRadius.Pill,
+                )
+                .indication(interactionSource, androidx.compose.foundation.LocalIndication.current)
+                .padding(horizontal = 13.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
             Text(
-                text = count.toString(),
-                style = MiuixTheme.textStyles.footnote2.copy(
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    fontFeatureSettings = "tnum",
+                text = text,
+                style = MiuixTheme.textStyles.footnote1.copy(
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 ),
-                color = fg.copy(alpha = if (selected) 0.85f else 0.7f),
+                color = fg,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+            if (count != null) {
+                Text(
+                    text = count.toString(),
+                    style = MiuixTheme.textStyles.footnote2.copy(
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = fg.copy(alpha = if (selected) 0.85f else 0.7f),
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -354,23 +363,34 @@ internal fun InspectBarIconButton(
     }
 }
 
-internal fun groupedCardShape(index: Int, lastIndex: Int): RoundedCornerShape {
+@Composable
+internal fun Modifier.groupedCardSurface(
+    index: Int,
+    lastIndex: Int,
+    color: Color,
+): Modifier {
     val r = CandyRadius.Card
-    return when {
-        lastIndex <= 0 -> RoundedCornerShape(r)
-        index == 0 -> RoundedCornerShape(topStart = r, topEnd = r)
-        index == lastIndex -> RoundedCornerShape(bottomStart = r, bottomEnd = r)
-        else -> RoundedCornerShape(0.dp)
-    }
+    val top = if (lastIndex <= 0 || index == 0) r else 0.dp
+    val bottom = if (lastIndex <= 0 || index == lastIndex) r else 0.dp
+    return this.squircleSurface(
+        color = color,
+        topStart = top,
+        topEnd = top,
+        bottomEnd = bottom,
+        bottomStart = bottom,
+    )
 }
 
 internal fun copyTextWithFeedback(
     context: android.content.Context,
     label: String,
     text: String,
+    feedback: io.candy.tick.core.ui.FeedbackController? = null,
 ) {
     if (text.isBlank()) return
     val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
     clipboard?.setPrimaryClip(android.content.ClipData.newPlainText(label, text))
-    io.candy.tick.ui.common.Feedback.show(context.getString(R.string.inspect_copied_toast))
+    val msg = context.getString(R.string.inspect_copied_toast)
+    if (feedback != null) feedback.show(msg, false, null, null, null, null, false)
+    else io.candy.tick.ui.common.Feedback.show(msg)
 }

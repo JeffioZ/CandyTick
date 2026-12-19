@@ -67,7 +67,8 @@ import io.candy.tick.data.store.StoreTaskState
 import io.candy.tick.ui.common.AppIconImage
 import io.candy.tick.ui.common.CandyDialog
 import io.candy.tick.ui.common.DownloadProgress
-import io.candy.tick.ui.common.Feedback
+import io.candy.tick.core.ui.showMessage
+import io.candy.tick.ui.common.rememberFeedbackController
 import io.candy.tick.ui.common.LinkText
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PrimaryButton
@@ -499,6 +500,7 @@ internal fun StoreUpdateSheet(
             }
         }
         val context = LocalContext.current
+        val feedback = rememberFeedbackController()
         val resources = LocalResources.current
         val scheme = MiuixTheme.colorScheme
         val semantic = LocalCandySemanticColors.current
@@ -511,7 +513,7 @@ internal fun StoreUpdateSheet(
         fun togglePin(storeId: String, storeName: String) {
             val isPinned = storeId == pinnedStoreId
             onPinSource(if (isPinned) null else storeId)
-            Feedback.show(
+            feedback.showMessage(
                 if (isPinned) resources.getString(R.string.store_unpin_source_toast)
                 else resources.getString(R.string.store_pin_source_toast, storeName),
             )

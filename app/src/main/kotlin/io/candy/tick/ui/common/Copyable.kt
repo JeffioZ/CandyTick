@@ -15,6 +15,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import io.candy.tick.R
+import io.candy.tick.core.ui.FeedbackController
+import io.candy.tick.core.ui.LocalFeedbackController
+import io.candy.tick.core.ui.showMessage
 
 /**
  * 统一剪贴板复制：顶栏胶囊提示（「已复制XXX」），按需附带触觉反馈（仅长按触发场景使用），
@@ -26,6 +29,7 @@ fun copyTextWithFeedback(
     value: String,
     haptic: HapticFeedback? = null,
     hapticType: HapticFeedbackType? = null,
+    feedback: FeedbackController? = null,
 ) {
     if (value.isBlank()) return
     if (haptic != null && hapticType != null) haptic.performHapticFeedback(hapticType)
@@ -34,9 +38,12 @@ fun copyTextWithFeedback(
         clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
     }.isSuccess
     if (copied) {
-        Feedback.show(context.getString(R.string.toast_copied_item, label))
+        val msg = context.getString(R.string.toast_copied_item, label)
+        if (feedback != null) feedback.showMessage(msg) else Feedback.show(msg)
     } else {
-        Feedback.show(context.getString(R.string.copy_failed), isError = true, errorCode = "E-CLIP")
+        val msg = context.getString(R.string.copy_failed)
+        if (feedback != null) feedback.showMessage(msg, isError = true, errorCode = "E-CLIP")
+        else Feedback.show(msg, isError = true, errorCode = "E-CLIP")
     }
 }
 
@@ -51,16 +58,17 @@ fun Modifier.longPressCopy(
     if (!enabled || value.isBlank()) return@composed this
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val feedback = LocalFeedbackController.current
     val actionLabel = stringResource(R.string.action_copy_item, label)
     this
         .pointerInput(label, value) {
             detectTapGestures(
-                onLongPress = { copyTextWithFeedback(context, label, value, haptic, HapticFeedbackType.LongPress) },
+                onLongPress = { copyTextWithFeedback(context, label, value, haptic, HapticFeedbackType.LongPress, feedback) },
             )
         }
         .semantics {
             onLongClick(label = actionLabel) {
-                copyTextWithFeedback(context, label, value, haptic, HapticFeedbackType.LongPress)
+                copyTextWithFeedback(context, label, value, haptic, HapticFeedbackType.LongPress, feedback)
                 true
             }
         }

@@ -20,10 +20,10 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 低动效模式与复挂静态骨架保持中值，并在 draw 阶段读取动画状态，零重组开销。
  */
 @Composable
-internal fun skeletonStaticAlpha(): Float = if (LocalDarkTheme.current) 0.095f else 0.085f
+fun skeletonStaticAlpha(): Float = if (LocalDarkTheme.current) 0.095f else 0.085f
 
 @Composable
-internal fun rememberSkeletonPulseState(motionEnabled: Boolean = rememberMotionEnabled()): State<Float>? {
+fun rememberSkeletonPulseState(motionEnabled: Boolean = rememberMotionEnabled()): State<Float>? {
     if (!motionEnabled) return null
     val dark = LocalDarkTheme.current
     return rememberInfiniteTransition(label = "skeletonPulse").animateFloat(
@@ -38,4 +38,4 @@ internal fun rememberSkeletonPulseState(motionEnabled: Boolean = rememberMotionE
 }
 
 @Composable
-internal fun skeletonBaseColor(): Color = MiuixTheme.colorScheme.onSurface
+fun skeletonBaseColor(): Color = MiuixTheme.colorScheme.onSurface

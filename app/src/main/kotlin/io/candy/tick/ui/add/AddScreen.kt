@@ -54,7 +54,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import io.candy.tick.ui.common.Feedback
+import io.candy.tick.core.ui.showMessage
+import io.candy.tick.ui.common.rememberFeedbackController
 import io.candy.tick.ui.theme.CandyStroke
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -113,6 +114,7 @@ fun AddScreen(
     onOpenTokenSettings: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val feedback = rememberFeedbackController()
     val app = context.applicationContext as CandyTickApp
     val clipboard = remember(context) { context.getSystemService(ClipboardManager::class.java) }
     val emptyClipMsg = stringResource(R.string.add_clipboard_empty)
@@ -247,7 +249,7 @@ fun AddScreen(
                                             clipboard?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
                                         }.getOrNull()?.trim().orEmpty()
                                         if (pasted.isEmpty()) {
-                                            Feedback.show(emptyClipMsg)
+                                            feedback.showMessage(emptyClipMsg)
                                         } else {
                                             vm.onInput(pasted)
                                             val parsed = UrlParser.parse(pasted)

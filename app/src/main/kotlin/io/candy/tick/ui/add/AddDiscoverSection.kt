@@ -86,14 +86,9 @@ import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandySpacing
 import io.candy.tick.ui.theme.MonoTokenStyle
 import kotlinx.coroutines.launch
-import io.candy.tick.ui.theme.LocalGlassEffectEnabled
-import io.candy.tick.ui.theme.SegmentedTabTheme
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.TabRowDefaults
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -593,8 +588,6 @@ internal fun DiscoverHeaderBar(
 ) {
     val scheme = MiuixTheme.colorScheme
     val dark = io.candy.tick.ui.theme.LocalDarkTheme.current
-    val trackColor = if (dark) scheme.surfaceContainer else scheme.surfaceContainerHigh
-    val thumbColor = if (dark) scheme.surfaceContainerHighest else scheme.surface
     val tabs = DiscoverCategory.entries
     val labels = tabs.map { cat ->
         stringResource(
@@ -606,50 +599,19 @@ internal fun DiscoverHeaderBar(
         )
     }
 
-    SegmentedTabTheme {
-        if (LocalGlassEffectEnabled.current && backdrop != null) {
-            GlassSegmentedTabRow(
-                tabs = labels,
-                selectedIndex = selected.ordinal,
-                onSelect = { idx ->
-                    tabs.getOrNull(idx)?.let { target ->
-                        if (target != selected) onSelectCategory(target)
-                    }
-                },
-                backdrop = backdrop,
-                modifier = modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = CandySpacing.ScreenHorizontal),
-                surfaceAlpha = 1f,
-                shadow = null,
-                height = 42.dp,
-                trackColor = trackColor,
-                selectedContentColor = scheme.onSurface,
-                contentColor = scheme.onBackgroundVariant,
-            )
-        } else {
-            TabRowWithContour(
-                tabs = labels,
-                selectedTabIndex = selected.ordinal,
-                onTabSelected = { idx ->
-                    tabs.getOrNull(idx)?.let { target ->
-                        if (target != selected) onSelectCategory(target)
-                    }
-                },
-                modifier = modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = CandySpacing.ScreenHorizontal),
-                height = 48.dp,
-                cornerRadius = CandyRadius.Compact,
-                colors = TabRowDefaults.tabRowColors(
-                    backgroundColor = trackColor,
-                    contentColor = scheme.onBackgroundVariant,
-                    selectedBackgroundColor = thumbColor,
-                    selectedContentColor = scheme.onSurface,
-                ),
-            )
-        }
-    }
+    io.candy.tick.ui.common.CandySegmentedTabRow(
+        tabs = labels,
+        selectedIndex = selected.ordinal,
+        onSelect = { idx ->
+            tabs.getOrNull(idx)?.let { target ->
+                if (target != selected) onSelectCategory(target)
+            }
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = CandySpacing.ScreenHorizontal),
+        backdrop = backdrop,
+    )
 }
 
 @Composable

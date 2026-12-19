@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 // GitHub API DTO（容错解析，字段缺失不崩；只声明业务需要的字段）
 
 @Serializable
-internal data class GhRepo(
+data class GhRepo(
     val id: Long = 0,
     val name: String = "",
     val description: String? = null,
@@ -39,32 +39,32 @@ internal data class GhRepo(
 }
 
 @Serializable
-internal data class GhOwner(val login: String = "", val avatar_url: String? = null)
+data class GhOwner(val login: String = "", val avatar_url: String? = null)
 
 @Serializable
-internal data class GhLicense(val spdx_id: String? = null)
+data class GhLicense(val spdx_id: String? = null)
 
 @Serializable
-internal data class GhCommit(
+data class GhCommit(
     val sha: String = "",
     val commit: GhCommitDetail = GhCommitDetail(),
 )
 
 @Serializable
-internal data class GhCommitDetail(
+data class GhCommitDetail(
     val message: String = "",
     val author: GhPerson? = null,
     val committer: GhPerson? = null,
 )
 
 @Serializable
-internal data class GhBranch(val name: String = "")
+data class GhBranch(val name: String = "")
 
 @Serializable
-internal data class GhPerson(val name: String? = null, val date: String? = null)
+data class GhPerson(val name: String? = null, val date: String? = null)
 
 @Serializable
-internal data class GhRelease(
+data class GhRelease(
     val body: String? = null,
     val tag_name: String = "",
     val name: String? = null,
@@ -75,7 +75,7 @@ internal data class GhRelease(
 )
 
 @Serializable
-internal data class GhAsset(
+data class GhAsset(
     val name: String = "",
     val url: String? = null,
     val browser_download_url: String = "",
@@ -84,20 +84,20 @@ internal data class GhAsset(
 )
 
 @Serializable
-internal data class GhSearch(
+data class GhSearch(
     val total_count: Int = 0,
     val incomplete_results: Boolean = true,
     val items: List<GhRepo> = emptyList(),
 )
 
 @Serializable
-internal data class GhCompare(val status: String = "")
+data class GhCompare(val status: String = "")
 
 @Serializable
-internal data class GhUser(val login: String = "")
+data class GhUser(val login: String = "")
 
 @Serializable
-internal data class GhContentFile(
+data class GhContentFile(
     val path: String = "",
     val content: String? = null,
     val encoding: String? = null,
@@ -105,13 +105,13 @@ internal data class GhContentFile(
 )
 
 @Serializable
-internal data class GhRateLimitResponse(val resources: GhRateLimitResources = GhRateLimitResources())
+data class GhRateLimitResponse(val resources: GhRateLimitResources = GhRateLimitResources())
 
 @Serializable
-internal data class GhRateLimitResources(val core: GhRateLimitBucket = GhRateLimitBucket())
+data class GhRateLimitResources(val core: GhRateLimitBucket = GhRateLimitBucket())
 
 @Serializable
-internal data class GhRateLimitBucket(
+data class GhRateLimitBucket(
     val limit: Int = 60,
     val remaining: Int = 0,
     val used: Int? = null,
@@ -119,4 +119,4 @@ internal data class GhRateLimitBucket(
 )
 
 @Serializable
-internal data class GhErrorMessage(val message: String? = null)
+data class GhErrorMessage(val message: String? = null)

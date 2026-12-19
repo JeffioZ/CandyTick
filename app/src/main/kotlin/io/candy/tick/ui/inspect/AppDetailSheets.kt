@@ -80,7 +80,10 @@ import io.candy.tick.inspect.rules.CloudDetailFetchResult
 import io.candy.tick.inspect.rules.RulesUpdater
 import io.candy.tick.ui.common.AppIconImage
 import io.candy.tick.ui.common.CandyDialog
+import io.candy.tick.core.ui.FeedbackController
+import io.candy.tick.core.ui.showMessage
 import io.candy.tick.ui.common.Feedback
+import io.candy.tick.ui.common.rememberFeedbackController
 import io.candy.tick.ui.common.LoadingDots
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.OptionRow
@@ -105,6 +108,7 @@ import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -205,7 +209,7 @@ internal fun FurtherActionsSheet(
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(CandyRadius.Inner))
+                                    .squircleClip(CandyRadius.Inner)
                                     .clickable {
                                         onDismiss()
                                         launchMarketActivity(context, ext, detail.packageName)
@@ -251,7 +255,7 @@ private fun ActionGridTile(
 ) {
     Column(
         modifier = modifier
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(CandyRadius.Inner))
+            .squircleClip(CandyRadius.Inner)
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -739,6 +743,7 @@ internal fun LibDetailSheet(
     val scope = rememberCoroutineScope()
     val rulesRevision by rulesUpdater.rulesDatabase.revision.collectAsStateWithLifecycle()
     val isRulesSyncing by rulesUpdater.syncing.collectAsStateWithLifecycle()
+    val feedback = rememberFeedbackController()
 
     // 退场动效期间保留上一份目标及其展示状态，避免关闭瞬间内容清空闪烁或语言栏塌陷；
     // 网络拉取 LaunchedEffect 仍只响应非空 target，关闭时不触发额外请求。
@@ -1090,9 +1095,9 @@ internal fun LibDetailSheet(
                                 scope.launch {
                                     val res = rulesUpdater.downloadLatest(repo)
                                     res.onSuccess { (ver, count) ->
-                                        Feedback.show(resources.getString(R.string.inspect_rules_updated_toast, ver, count))
+                                        feedback.showMessage(resources.getString(R.string.inspect_rules_updated_toast, ver, count))
                                     }.onFailure { err ->
-                                        Feedback.show(err.message ?: resources.getString(R.string.inspect_lib_cloud_error_desc))
+                                        feedback.showMessage(err.message ?: resources.getString(R.string.inspect_lib_cloud_error_desc))
                                     }
                                 }
                             },
@@ -1290,7 +1295,11 @@ internal fun permissionLevelLabel(level: String): String = when (level) {
 
 // ── Launch & System Intent Helpers ──
 
-internal fun launchSpecificActivity(context: Context, act: LaunchActivityItem) {
+internal fun launchSpecificActivity(
+    context: Context,
+    act: LaunchActivityItem,
+    feedback: FeedbackController? = null,
+) {
     runCatching {
         val intent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
@@ -1299,7 +1308,8 @@ internal fun launchSpecificActivity(context: Context, act: LaunchActivityItem) {
         }
         context.startActivity(intent)
     }.onFailure {
-        Feedback.show(context.getString(R.string.inspect_launch_failed))
+        val msg = context.getString(R.string.inspect_launch_failed)
+        if (feedback != null) feedback.showMessage(msg) else Feedback.show(msg)
     }
 }
 

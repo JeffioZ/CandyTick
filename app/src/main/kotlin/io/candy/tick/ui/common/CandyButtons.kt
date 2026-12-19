@@ -650,7 +650,6 @@ fun PressIconButton(
     modifier: Modifier = Modifier,
     tintInset: Dp = Dp.Unspecified,
     containerColor: Color = Color.Transparent,
-    @Suppress("UNUSED_PARAMETER") border: BorderStroke? = null,
     outlined: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,

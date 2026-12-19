@@ -96,6 +96,8 @@ val DarkCandySemanticColors = CandySemanticColors(
     infoContainer = DarkInfoContainer,
 )
 
+val LocalDarkTheme = staticCompositionLocalOf { false }
+
 val LocalCandySemanticColors = staticCompositionLocalOf { LightCandySemanticColors }
 
 /**
@@ -108,7 +110,6 @@ fun CandyCard(
     insideMargin: PaddingValues = PaddingValues(0.dp),
     containerColor: Color = MiuixTheme.colorScheme.surfaceContainer,
     contentColor: Color = MiuixTheme.colorScheme.onSurfaceContainer,
-    @Suppress("UNUSED_PARAMETER") borderColor: Color = MiuixTheme.colorScheme.outline,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(

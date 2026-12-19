@@ -48,13 +48,13 @@ data class DiscoverResult(
 )
 
 @Serializable
-internal data class CachedDiscoverEntry(
+data class CachedDiscoverEntry(
     val fetchedAtEpochMs: Long,
     val items: List<CachedDiscoverRepo>,
 )
 
 @Serializable
-internal data class CachedDiscoverRepo(
+data class CachedDiscoverRepo(
     val githubId: Long,
     val owner: String,
     val repo: String,
@@ -70,7 +70,7 @@ internal data class CachedDiscoverRepo(
     val htmlUrl: String = "",
 )
 
-internal object DiscoverCacheCodec {
+object DiscoverCacheCodec {
     private val json = Json { ignoreUnknownKeys = true }
 
     fun encode(fetchedAtEpochMs: Long, repositories: List<RepoInfo>): String {

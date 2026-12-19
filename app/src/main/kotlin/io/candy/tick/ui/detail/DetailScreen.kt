@@ -56,7 +56,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.candy.tick.CandyTickApp
 import io.candy.tick.R
 import io.candy.tick.ui.common.ErrorBanner
-import io.candy.tick.ui.common.Feedback
+import io.candy.tick.core.ui.showMessage
+import io.candy.tick.ui.common.rememberFeedbackController
 import io.candy.tick.ui.common.MeteredDownloadConfirmSheet
 import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.shouldPromptMeteredDownload
@@ -274,6 +275,7 @@ fun DetailScreen(
     var pendingReadmeDownload by remember(stateKey) { mutableStateOf<io.candy.tick.util.ReadmeLinkAction.DirectPackageDownload?>(null) }
     LaunchedEffect(showBranchSheet) { if (showBranchSheet) vm.loadBranches() }
     val context = LocalContext.current
+    val feedback = rememberFeedbackController()
     val externalUriHandler = rememberExternalUriHandler()
     val readmeResolvingMsg = stringResource(R.string.readme_download_resolving)
     val readmeNotFoundMsg = stringResource(R.string.readme_download_not_found)
@@ -405,7 +407,7 @@ fun DetailScreen(
                 snapshotFlow { key in detailListState.layoutInfo.visibleHistoryKeys(titleHeight, stickyTabsHeightPx) }.first { it }
                 positioned = true
                 if (packageTag == tag && releases[releaseIndex].apkAssets.isNotEmpty()) {
-                    io.candy.tick.ui.common.Feedback.show(selectPackageMsg)
+                    feedback.showMessage(selectPackageMsg)
                 }
             }
         }
@@ -458,8 +460,8 @@ fun DetailScreen(
             vm.events.collect { event ->
                 when (event) {
                     is DetailViewModel.Event.InstallResultEvent -> when (val r = event.result) {
-                        is InstallManager.InstallResult.Success -> io.candy.tick.ui.common.Feedback.show(doneMsg)
-                        is InstallManager.InstallResult.Failed -> io.candy.tick.ui.common.Feedback.show(
+                        is InstallManager.InstallResult.Success -> feedback.showMessage(doneMsg)
+                        is InstallManager.InstallResult.Failed -> feedback.showMessage(
                             text = when {
                                 r.signatureMismatch -> mismatchMsg
                                 r.message.isNullOrBlank() -> failedMsg
@@ -479,9 +481,9 @@ fun DetailScreen(
                                 showInstallPermDialog = true
                             }
                     }
-                    is DetailViewModel.Event.AutoLinked -> io.candy.tick.ui.common.Feedback.show(autoLinkedFmt.format(event.displayName))
+                    is DetailViewModel.Event.AutoLinked -> feedback.showMessage(autoLinkedFmt.format(event.displayName))
                     DetailViewModel.Event.DownloadMissing ->
-                        io.candy.tick.ui.common.Feedback.show(missingDownloadMsg, isError = true, errorCode = "E-FILE")
+                        feedback.showMessage(missingDownloadMsg, isError = true, errorCode = "E-FILE")
                     is DetailViewModel.Event.ChoosePackage -> {
                         browsing = false
                         positioned = false
@@ -490,9 +492,9 @@ fun DetailScreen(
                         attempt++
                     }
                     DetailViewModel.Event.SubscriptionAdded ->
-                        io.candy.tick.ui.common.Feedback.show(addedToast)
+                        feedback.showMessage(addedToast)
                     is DetailViewModel.Event.SubscriptionRemoved ->
-                        io.candy.tick.ui.common.Feedback.show(removedFmt.format(event.displayName))
+                        feedback.showMessage(removedFmt.format(event.displayName))
                 }
             }
         }
@@ -690,7 +692,7 @@ fun DetailScreen(
                 }
                 if (!anySucceeded && cachedHits.isEmpty()) {
                     val openTrans = currentOnOpenTranslationSettings
-                    io.candy.tick.ui.common.Feedback.show(
+                    feedback.showMessage(
                         text = translateFailedMsg,
                         isError = true,
                         actionLabel = if (openTrans != null) checkSettingsAction else null,
@@ -720,7 +722,7 @@ fun DetailScreen(
             val ok = res.text != null
             if (!ok && md.isNotBlank()) {
                 val openTrans = currentOnOpenTranslationSettings
-                io.candy.tick.ui.common.Feedback.show(
+                feedback.showMessage(
                     text = translateFailedMsg,
                     isError = true,
                     actionLabel = if (openTrans != null) checkSettingsAction else null,
@@ -1554,7 +1556,7 @@ fun DetailScreen(
         onConfirm = {
             showInstallPermDialog = false
             if (!app.container.installManager.openInstallPermissionSettings()) {
-                Feedback.show(sysSettingsUnavailableMsg, isError = true, errorCode = "E-SYS")
+                feedback.showMessage(sysSettingsUnavailableMsg, isError = true, errorCode = "E-SYS")
             }
         },
         onDismiss = { showInstallPermDialog = false },
@@ -1577,7 +1579,7 @@ fun DetailScreen(
             if (pendingReadmeDownload == null) return@ReadmeDownloadSheet
             pendingReadmeDownload = null
             scope.launch {
-                io.candy.tick.ui.common.Feedback.show(readmeResolvingMsg)
+                feedback.showMessage(readmeResolvingMsg)
                 val resolved = vm.resolveReleaseAssetForDownload(dl.tag, dl.fileName)
                 if (resolved != null) {
                     val (rel, asset) = resolved
@@ -1585,7 +1587,7 @@ fun DetailScreen(
                         vm.downloadAsset(rel, asset)
                     }
                 } else {
-                    io.candy.tick.ui.common.Feedback.show(readmeNotFoundMsg)
+                    feedback.showMessage(readmeNotFoundMsg)
                     externalUriHandler.openUri(dl.url)
                 }
             }

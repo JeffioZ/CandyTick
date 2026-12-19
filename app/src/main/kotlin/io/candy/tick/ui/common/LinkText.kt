@@ -157,17 +157,25 @@ internal fun CompactTextAction(
 @Composable
 internal fun rememberExternalUriHandler(): UriHandler {
     val delegate = LocalUriHandler.current
+    val feedback = io.candy.tick.core.ui.LocalFeedbackController.current
     val openFailed = stringResource(R.string.open_failed)
-    return remember(delegate, openFailed) {
+    return remember(delegate, feedback, openFailed) {
         object : UriHandler {
             override fun openUri(uri: String) {
+                fun showError() {
+                    if (feedback != null) {
+                        feedback.show(openFailed, true, null, "E-LINK", null, null, false)
+                    } else {
+                        Feedback.show(openFailed, isError = true, errorCode = "E-LINK")
+                    }
+                }
                 try {
                     when (uri.toUri().scheme?.lowercase()) {
                         "http", "https", "mailto" -> delegate.openUri(uri)
-                        else -> Feedback.show(openFailed, isError = true, errorCode = "E-LINK")
+                        else -> showError()
                     }
                 } catch (_: RuntimeException) {
-                    Feedback.show(openFailed, isError = true, errorCode = "E-LINK")
+                    showError()
                 }
             }
         }

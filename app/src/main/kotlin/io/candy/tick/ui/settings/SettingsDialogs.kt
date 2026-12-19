@@ -47,6 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
+import io.candy.tick.core.ui.showMessage
+import io.candy.tick.ui.common.rememberFeedbackController
 import io.candy.tick.ui.common.CandyConfirmDialog
 import io.candy.tick.ui.common.CandyDialog
 import io.candy.tick.ui.common.CandyTextField
@@ -136,6 +138,7 @@ internal fun CacheCleanupSheet(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val feedback = rememberFeedbackController()
 
     io.candy.tick.ui.common.CandyDialog(
         show = show,
@@ -186,7 +189,7 @@ internal fun CacheCleanupSheet(
                     if (state.cleaning || state.scanning) return@PrimaryButton
                     scope.launch {
                         val freed = onClean()
-                        io.candy.tick.ui.common.Feedback.show(
+                        feedback.showMessage(
                             text = String.format(java.util.Locale.US, freedTemplate, formatBytes(freed)),
                         )
                         onDismiss()
@@ -475,6 +478,7 @@ fun GlobalImportSheet(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val resources = androidx.compose.ui.platform.LocalResources.current
+    val feedback = rememberFeedbackController()
     val app = context.applicationContext as io.candy.tick.CandyTickApp
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val clipboard = remember(context) {
@@ -502,7 +506,7 @@ fun GlobalImportSheet(
             added == 0 -> resources.getString(R.string.import_no_new)
             else -> resources.getQuantityString(R.plurals.import_result, added, added)
         }
-        io.candy.tick.ui.common.Feedback.show(msg, isError = added < 0, errorCode = if (added < 0) "E-IMPORT" else null)
+        feedback.showMessage(msg, isError = added < 0, errorCode = if (added < 0) "E-IMPORT" else null)
         if (added > 0) {
             app.container.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                 runQuietly { app.container.repoRepository.warmupUnsyncedAfterImport() }
@@ -521,7 +525,7 @@ fun GlobalImportSheet(
         val sep = resources.getString(R.string.import_result_separator)
         val msg = parts.joinToString(sep).ifBlank { resources.getString(R.string.import_no_new) }
         val isError = summary.added == 0 && (summary.failed > 0 || summary.rateLimitedRemaining > 0)
-        io.candy.tick.ui.common.Feedback.show(
+        feedback.showMessage(
             msg,
             isError = isError,
             durationMs = if (summary.rateLimitedRemaining > 0 || parts.size >= 2) 4_500L else 2_500L,
@@ -636,7 +640,7 @@ fun GlobalImportSheet(
             runCatching {
                 importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
             }.onFailure {
-                io.candy.tick.ui.common.Feedback.show(resources.getString(R.string.file_picker_unavailable), isError = true, errorCode = "E-PICK")
+                feedback.showMessage(resources.getString(R.string.file_picker_unavailable), isError = true, errorCode = "E-PICK")
             }
         },
         onFromClipboard = {
@@ -894,6 +898,7 @@ internal fun TokenDialog(
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val networkErrorMsg = stringResource(R.string.token_network_error)
+    val feedback = rememberFeedbackController()
     // 打开弹窗免费刷新一次当前额度（自动复用 5 秒内已有请求）；仅未配 Token 或当前 Token 被拒时自动聚焦输入
     val tokenFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.runtime.LaunchedEffect(show) {
@@ -940,7 +945,7 @@ internal fun TokenDialog(
                 loading = state.rateLimitLoading,
                 onRefresh = {
                     onRefreshRateLimit(true) {
-                        io.candy.tick.ui.common.Feedback.show(networkErrorMsg, isError = true)
+                        feedback.showMessage(networkErrorMsg, isError = true)
                     }
                 },
             )

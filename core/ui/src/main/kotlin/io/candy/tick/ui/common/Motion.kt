@@ -80,7 +80,7 @@ object Motion {
 
 }
 
-internal fun <S> AnimatedContentTransitionScope<S>.downloadActionTransition(
+fun <S> AnimatedContentTransitionScope<S>.downloadActionTransition(
     duration: Int = Motion.PHASE,
     clip: Boolean = false,
 ): ContentTransform {
@@ -101,7 +101,7 @@ internal fun <S> AnimatedContentTransitionScope<S>.downloadActionTransition(
  * 0dp ↔ 内容空间揭示动效（如商店卡片底部进度区展开/收起、头卡从无更新态展开）：
  * 无 enterDelay 空窗与 scaleIn 缩弹，高度与淡入 0ms 同步推进，退场快于进场（80ms vs 150ms）。
  */
-internal fun <S> AnimatedContentTransitionScope<S>.revealActionTransition(
+fun <S> AnimatedContentTransitionScope<S>.revealActionTransition(
     motion: Boolean,
     entering: Boolean,
     clip: Boolean = true,
@@ -124,7 +124,7 @@ internal fun <S> AnimatedContentTransitionScope<S>.revealActionTransition(
  * 旧文案以 PRESS(80ms) 快退，新文案 0ms 同步以 PHASE(180ms, Decelerate) 淡入，
  * 消除空窗闪暗帧并避免长时间重影；关闭系统动画时立即硬切。
  */
-internal fun <S> AnimatedContentTransitionScope<S>.statusTextTransition(
+fun <S> AnimatedContentTransitionScope<S>.statusTextTransition(
     motion: Boolean,
     sizeTransform: SizeTransform? = null,
 ): ContentTransform {
@@ -143,7 +143,7 @@ private val LocalMotionEnabled = compositionLocalOf { true }
 
 /** Share one observer across the application, including when the setting changes at runtime. */
 @Composable
-internal fun ProvideMotionPreference(content: @Composable () -> Unit) {
+fun ProvideMotionPreference(content: @Composable () -> Unit) {
     val resolver = LocalContext.current.contentResolver
     val setting = android.provider.Settings.Global.ANIMATOR_DURATION_SCALE
     fun isEnabled() = android.provider.Settings.Global.getFloat(resolver, setting, 1f) != 0f
@@ -167,7 +167,7 @@ fun rememberMotionEnabled(): Boolean = LocalMotionEnabled.current
  * 收口全仓 20+ 处复制粘贴的 `AnimatedVisibility(expandVertically/shrinkVertically)` 样板。
  */
 @Composable
-internal fun CandyExpandableVisibility(
+fun CandyExpandableVisibility(
     visible: Boolean,
     modifier: Modifier = Modifier,
     motionEnabled: Boolean = rememberMotionEnabled(),

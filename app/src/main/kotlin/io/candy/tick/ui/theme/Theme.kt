@@ -24,7 +24,6 @@ import top.yukonga.miuix.kmp.theme.lightColorScheme
 import top.yukonga.miuix.kmp.utils.MiuixIndication
 
 /** 当前生效的主题是否深色（状态色深浅变体等消费方使用） */
-val LocalDarkTheme = staticCompositionLocalOf { false }
 
 // Mineral Cobalt 双色板：Miuix 53 槽全量映射，不残留库默认蓝
 val CandyLightColors = lightColorScheme(

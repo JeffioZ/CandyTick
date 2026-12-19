@@ -36,7 +36,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.ui.semantics.Role
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -696,7 +697,7 @@ internal fun SnapshotDiffScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(top = 8.dp, bottom = 4.dp)
-                                            .clip(RoundedCornerShape(CandyRadius.Inner))
+                                            .squircleClip(CandyRadius.Inner)
                                             .clickable(
                                                 role = Role.Button,
                                                 onClick = {
@@ -799,8 +800,10 @@ internal fun SnapshotDiffScreen(
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .clip(RoundedCornerShape(CandyRadius.Card))
-                                                    .background(scheme.surfaceContainer),
+                                                    .squircleSurface(
+                                                        color = scheme.surfaceContainer,
+                                                        cornerRadius = CandyRadius.Card,
+                                                    ),
                                             ) {
                                                 rows.forEachIndexed { idx, row ->
                                                     val rowRuleType = row.ruleType
@@ -845,7 +848,6 @@ internal fun SnapshotDiffScreen(
                                     ) { idx, row ->
                                         val indication = LocalIndication.current
                                         val haptics = LocalHapticFeedback.current
-                                        val shape = groupedCardShape(idx, rows.lastIndex)
                                         val rowRuleType = row.ruleType
                                         val rowClick = if (rowRuleType != null) {
                                             {
@@ -866,8 +868,7 @@ internal fun SnapshotDiffScreen(
                                                     placementSpec = if (motionEnabled) tween(Motion.PHASE, easing = Motion.Decelerate) else null,
                                                     fadeOutSpec = if (motionEnabled) tween(Motion.PRESS) else null,
                                                 )
-                                                .clip(shape)
-                                                .background(scheme.surfaceContainer),
+                                                .groupedCardSurface(idx, rows.lastIndex, scheme.surfaceContainer),
                                         ) {
                                             DiffRowContent(
                                                 row = row,
@@ -956,8 +957,10 @@ private fun DiffRowContent(
         Box(
             modifier = Modifier
                 .size(22.dp)
-                .clip(RoundedCornerShape(CandyRadius.Badge))
-                .background(badgeColor),
+                .squircleSurface(
+                    color = badgeColor,
+                    cornerRadius = CandyRadius.Badge,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Text(

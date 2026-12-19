@@ -36,7 +36,8 @@ import io.candy.tick.CandyTickApp
 import io.candy.tick.R
 import io.candy.tick.data.model.TabOrderPreferences
 import io.candy.tick.ui.common.CompactTextAction
-import io.candy.tick.ui.common.Feedback
+import io.candy.tick.core.ui.showMessage
+import io.candy.tick.ui.common.rememberFeedbackController
 import io.candy.tick.ui.common.ReorderableRowItem
 import io.candy.tick.ui.common.ReorderableRowList
 import io.candy.tick.ui.common.TextActionInset
@@ -77,6 +78,7 @@ fun TabOrderSettingsScreen(
         }
     }
 
+    val feedback = rememberFeedbackController()
     val resetToast = stringResource(R.string.tab_order_reset_toast)
     val defaultPillLabel = stringResource(R.string.tab_order_default_badge)
     val offPillLabel = stringResource(R.string.tab_order_off_badge)
@@ -151,7 +153,7 @@ fun TabOrderSettingsScreen(
                 canReset = tabOrder.isBottomNavCustomized,
                 onReset = {
                     updateTabOrder { it.copy(bottomNav = emptyList()) }
-                    Feedback.show(resetToast)
+                    feedback.showMessage(resetToast)
                 },
                 items = bottomNavItems,
                 defaultBadgeIndex = defaultIdx,
@@ -173,7 +175,7 @@ fun TabOrderSettingsScreen(
                 canReset = tabOrder.isDetailCustomized,
                 onReset = {
                     updateTabOrder { it.copy(detail = emptyList()) }
-                    Feedback.show(resetToast)
+                    feedback.showMessage(resetToast)
                 },
                 items = detailItems,
                 defaultBadgeIndex = 0,
@@ -196,7 +198,7 @@ fun TabOrderSettingsScreen(
                 canReset = tabOrder.isStoreCustomized,
                 onReset = {
                     updateTabOrder { it.copy(store = emptyList()) }
-                    Feedback.show(resetToast)
+                    feedback.showMessage(resetToast)
                 },
                 items = storeItems,
                 defaultBadgeIndex = 0,
@@ -218,7 +220,7 @@ fun TabOrderSettingsScreen(
                 canReset = tabOrder.isInspectCustomized,
                 onReset = {
                     updateTabOrder { it.copy(inspect = emptyList()) }
-                    Feedback.show(resetToast)
+                    feedback.showMessage(resetToast)
                 },
                 items = inspectItems,
                 defaultBadgeIndex = 0,

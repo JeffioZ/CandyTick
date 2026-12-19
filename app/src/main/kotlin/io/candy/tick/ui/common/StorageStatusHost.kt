@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.candy.tick.R
+import io.candy.tick.core.ui.showMessage
 import io.candy.tick.data.AppStateStore
 import io.candy.tick.data.AppStateStore.SaveStatus
 import kotlinx.coroutines.launch
@@ -67,10 +68,11 @@ internal fun StorageStatusHost(store: AppStateStore, content: @Composable () -> 
     val retrying = presented == SaveStatus.RETRYING
     val title = stringResource(if (presented == SaveStatus.RETRY_FAILED) R.string.save_retry_failed else R.string.save_failed)
     val message = if (retrying) stringResource(R.string.save_retrying) else title
+    val feedback = rememberFeedbackController()
     val confirmation = stringResource(R.string.changes_saved)
     val retry: () -> Unit = {
         scope.launch {
-            if (store.retrySave()) Feedback.show(confirmation)
+            if (store.retrySave()) feedback.showMessage(confirmation)
         }
     }
 

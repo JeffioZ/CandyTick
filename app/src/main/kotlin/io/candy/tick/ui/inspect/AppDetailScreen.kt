@@ -7,9 +7,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -18,33 +15,20 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -52,11 +36,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,70 +46,35 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.candy.tick.CandyTickApp
 import io.candy.tick.R
-import io.candy.tick.inspect.AbiCode
-import io.candy.tick.inspect.AppDetailData
-import io.candy.tick.inspect.ComponentItem
-import io.candy.tick.inspect.DexLibItem
 import io.candy.tick.inspect.FeatureBadge
 import io.candy.tick.inspect.FeatureKind
-import io.candy.tick.inspect.InspectPrefs
 import io.candy.tick.inspect.LibSortMode
-import io.candy.tick.inspect.MetadataItem
 import io.candy.tick.inspect.NativeLibItem
 import io.candy.tick.inspect.PermissionItem
 import io.candy.tick.inspect.RuleType
-import io.candy.tick.inspect.SignatureInfo
-import io.candy.tick.inspect.StaticLibItem
-import io.candy.tick.inspect.engine.androidVersionNameForApi
-import io.candy.tick.inspect.engine.formatBytes
 import io.candy.tick.ui.common.CandySortSheet
-import io.candy.tick.ui.common.Feedback
+import io.candy.tick.core.ui.showMessage
+import io.candy.tick.ui.common.rememberFeedbackController
 import io.candy.tick.ui.common.LoadingDots
 import io.candy.tick.ui.common.Motion
-import io.candy.tick.ui.common.longPressCopy
 import io.candy.tick.ui.common.SecondaryScrollToTopBar
-import io.candy.tick.ui.common.SectionDivider
 import io.candy.tick.ui.common.SortSheetOption
 import io.candy.tick.ui.common.StatusPage
-import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.rememberMotionEnabled
-import io.candy.tick.ui.common.topEdgeFeather
-import io.candy.tick.ui.common.topFeatherProgress
-import io.candy.tick.ui.theme.CandyCard
-import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandySpacing
-import io.candy.tick.ui.theme.LocalCandySemanticColors
-import io.candy.tick.ui.theme.LocalDarkTheme
 import io.candy.tick.ui.theme.LocalGlassEffectEnabled
 import io.candy.tick.ui.theme.captureGlassBackdrop
 import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
@@ -135,12 +82,8 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.squircle.squircleClip
-import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.SinkFeedback
-import top.yukonga.miuix.kmp.utils.overScrollVertical
-import top.yukonga.miuix.kmp.utils.pressable
+import top.yukonga.miuix.kmp.utils.overScrollHorizontal
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 internal enum class DetailTab(val titleRes: Int, val ruleType: Int?) {
@@ -164,6 +107,7 @@ internal fun AppDetailScreen(
     onOpenAppDetail: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val feedback = rememberFeedbackController()
     val resources = LocalResources.current
     val container = (context.applicationContext as CandyTickApp).container
     val vmKey = remember(packageName, apkUri) { "app_detail:$packageName:${apkUri.orEmpty()}" }
@@ -380,8 +324,11 @@ internal fun AppDetailScreen(
                         // 10 solid soft-capsule main tabs
                         LazyRow(
                             state = tabRowState,
+                            overscrollEffect = null,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .overScrollHorizontal(isEnabled = { motionEnabled })
+                                .scrollEndHaptic()
                                 .padding(top = 10.dp, bottom = 6.dp),
                             contentPadding = PaddingValues(horizontal = CandySpacing.ScreenHorizontal),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -786,7 +733,7 @@ internal fun AppDetailScreen(
                                             clipboard?.setPrimaryClip(
                                                 ClipData.newPlainText(item.name, "${item.name}=${item.value}"),
                                             )
-                                            Feedback.show(resources.getString(R.string.inspect_copied_toast))
+                                            feedback.showMessage(resources.getString(R.string.inspect_copied_toast))
                                         },
                                     )
                                 }
@@ -833,7 +780,7 @@ internal fun AppDetailScreen(
                         onLaunchClick = {
                             val entries = data.launchActivities
                             when {
-                                entries.isEmpty() -> Feedback.show(resources.getString(R.string.inspect_no_launch_entry))
+                                entries.isEmpty() -> feedback.showMessage(resources.getString(R.string.inspect_no_launch_entry))
                                 entries.size == 1 -> launchSpecificActivity(context, entries.first())
                                 else -> showLaunchAlternatives = true
                             }

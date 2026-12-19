@@ -119,7 +119,8 @@ import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.data.store.StoreSystemAppPolicy
 import io.candy.tick.data.store.StoreTaskState
 import io.candy.tick.ui.common.CandyPullToRefresh
-import io.candy.tick.ui.common.Feedback
+import io.candy.tick.core.ui.showMessage
+import io.candy.tick.ui.common.rememberFeedbackController
 import io.candy.tick.ui.common.MeteredDownloadConfirmSheet
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PressIconButton
@@ -153,6 +154,7 @@ fun StoreUpdatesScreen(
     extraBottomPadding: Dp = 0.dp,
 ) {
     val context = LocalContext.current
+    val feedback = rememberFeedbackController()
     val resources = LocalResources.current
     val app = context.applicationContext as CandyTickApp
     val vm: StoreUpdatesViewModel = viewModel {
@@ -245,11 +247,11 @@ fun StoreUpdatesScreen(
     val batch = remember(state.updatable, state.autoInstall, canInstall) { state.batchPlan(canInstall) }
     fun startBatch(plan: StoreBatchPlan, meteredConfirmed: Boolean) {
         val started = vm.updateAll(plan, meteredConfirmed, installer.canRequestInstalls())
-        if (started > 0) Feedback.show(resources.getString(R.string.store_batch_started))
+        if (started > 0) feedback.showMessage(resources.getString(R.string.store_batch_started))
     }
     val showCheckDone: (StoreCheckSummary) -> Unit = { result ->
         if (!result.complete) {
-            Feedback.show(resources.getString(R.string.store_check_incomplete), isError = true)
+            feedback.showMessage(resources.getString(R.string.store_check_incomplete), isError = true)
         }
     }
     val systemStoreId = remember { StoreSystemAppPolicy.deviceOemStoreId() }
@@ -272,7 +274,7 @@ fun StoreUpdatesScreen(
             opened = tryLaunch(Intent(Intent.ACTION_VIEW, uri))
         }
         if (!opened) {
-            Feedback.show(resources.getString(R.string.store_open_market_unavailable), isError = true)
+            feedback.showMessage(resources.getString(R.string.store_open_market_unavailable), isError = true)
         }
     }
 
@@ -375,8 +377,11 @@ fun StoreUpdatesScreen(
     }
     val activeLocale = androidx.compose.ui.platform.LocalLocale.current.platformLocale
     val nameCollator = remember(activeLocale) {
+        val isSimplifiedZh = activeLocale.language == "zh" &&
+            !activeLocale.script.equals("Hant", ignoreCase = true) &&
+            activeLocale.country.uppercase(java.util.Locale.ROOT) !in setOf("TW", "HK", "MO")
         java.text.Collator.getInstance(
-            if (activeLocale.language == "zh") java.util.Locale.CHINA else activeLocale,
+            if (isSimplifiedZh) java.util.Locale.CHINA else activeLocale,
         ).apply { strength = java.text.Collator.PRIMARY }
     }
     // 按 displayName 增量缓存 CollationKey：单应用下载/跳过/检查导致 allInstalled 列表引用变更时，
@@ -871,7 +876,7 @@ fun StoreUpdatesScreen(
                                                             if (!isCurrent) return@StoreSummaryActionPill
                                                             val canceled = vm.cancelAllDownloads(downloadingPackages)
                                                             if (canceled > 0) {
-                                                                Feedback.show(
+                                                                feedback.showMessage(
                                                                     resources.getQuantityString(
                                                                         R.plurals.store_cancel_all_downloads_toast,
                                                                         canceled,
@@ -969,7 +974,7 @@ fun StoreUpdatesScreen(
                                                         val pkgs = state.skipped.map { it.local.packageName }
                                                         val prev = vm.unskipAll(pkgs)
                                                         if (prev.isNotEmpty()) {
-                                                            Feedback.show(
+                                                            feedback.showMessage(
                                                                 text = resources.getQuantityString(R.plurals.store_unskip_all_toast, prev.size, prev.size),
                                                                 actionLabel = resources.getString(R.string.undo),
                                                                 onAction = { vm.restoreSkippedVersions(prev) },
@@ -1021,7 +1026,7 @@ fun StoreUpdatesScreen(
                                                     val pkgs = state.allInstalled.filter { it.isExcluded }.map { it.local.packageName }
                                                     val restored = vm.unexcludeAll(pkgs)
                                                     if (restored.isNotEmpty()) {
-                                                        Feedback.show(
+                                                        feedback.showMessage(
                                                             text = resources.getQuantityString(
                                                                 R.plurals.store_settings_restored_all_toast,
                                                                 restored.size,
@@ -1264,7 +1269,7 @@ fun StoreUpdatesScreen(
                                             onUnexclude = {
                                                 val pkg = row.local.packageName
                                                 vm.unexcludePackage(pkg)
-                                                Feedback.show(
+                                                feedback.showMessage(
                                                     text = resources.getString(R.string.store_unexcluded_toast),
                                                     actionLabel = resources.getString(R.string.undo),
                                                     onAction = { vm.excludePackage(pkg) },
@@ -1494,7 +1499,7 @@ fun StoreUpdatesScreen(
             if (sheetPackage == null && pkg != null) {
                 pendingExcludePkg = null
                 vm.excludePackage(pkg)
-                Feedback.show(
+                feedback.showMessage(
                     text = resources.getString(R.string.store_excluded_toast),
                     actionLabel = resources.getString(R.string.undo),
                     onAction = { vm.unexcludePackage(pkg) },
@@ -1525,7 +1530,7 @@ fun StoreUpdatesScreen(
                     SingleStoreCheckResult.INCOMPLETE -> resources.getString(R.string.store_check_incomplete) to true
                     SingleStoreCheckResult.NO_ELIGIBLE_STORE -> resources.getString(R.string.store_no_eligible_source) to false
                 }
-                Feedback.show(message, isError = error)
+                feedback.showMessage(message, isError = error)
             }
         },
         onOpenSystemInfo = {
@@ -1543,7 +1548,7 @@ fun StoreUpdatesScreen(
             val item = sheetItem ?: return@StoreUpdateSheet
             val pkg = item.local.packageName
             vm.setSkippedVersion(pkg, code)
-            Feedback.show(
+            feedback.showMessage(
                 text = resources.getString(R.string.store_skipped_toast),
                 actionLabel = resources.getString(R.string.undo),
                 onAction = { vm.setSkippedVersion(pkg, item.skippedThrough, expected = code) },
@@ -1557,7 +1562,7 @@ fun StoreUpdatesScreen(
             val pkg = sheetItem?.local?.packageName ?: return@StoreUpdateSheet
             vm.deleteDownloaded(pkg) { freed ->
                 if (freed > 0L) {
-                    Feedback.show(
+                    feedback.showMessage(
                         resources.getString(R.string.store_apk_deleted, io.candy.tick.util.CountFormat.formatBytes(freed)),
                     )
                 }
@@ -1579,7 +1584,7 @@ fun StoreUpdatesScreen(
         onUnexcludeApp = {
             val pkg = sheetItem?.local?.packageName ?: return@StoreUpdateSheet
             vm.unexcludePackage(pkg)
-            Feedback.show(
+            feedback.showMessage(
                 text = resources.getString(R.string.store_unexcluded_toast),
                 actionLabel = resources.getString(R.string.undo),
                 onAction = { vm.excludePackage(pkg) },
@@ -1588,7 +1593,7 @@ fun StoreUpdatesScreen(
         onClearSignature = { storeId ->
             val pkg = sheetItem?.local?.packageName ?: return@StoreUpdateSheet
             vm.clearSignatureVerdict(pkg, storeId)
-            Feedback.show(resources.getString(R.string.store_reverify_signature_toast))
+            feedback.showMessage(resources.getString(R.string.store_reverify_signature_toast))
         },
     )
 
@@ -1608,7 +1613,7 @@ fun StoreUpdatesScreen(
         onClearDownloaded = {
             vm.clearAllDownloaded { freed ->
                 if (freed > 0L) {
-                    Feedback.show(
+                    feedback.showMessage(
                         resources.getString(R.string.store_apks_cleared, io.candy.tick.util.CountFormat.formatBytes(freed)),
                     )
                 }
@@ -1626,7 +1631,7 @@ fun StoreUpdatesScreen(
             showMoreSheet = false
             val prev = vm.skipAllUpdatable(ignorableTargets)
             if (prev.isNotEmpty()) {
-                Feedback.show(
+                feedback.showMessage(
                     text = resources.getQuantityString(R.plurals.store_skip_all_toast, prev.size, prev.size),
                     actionLabel = resources.getString(R.string.undo),
                     onAction = { vm.restoreSkippedVersions(prev) },
@@ -1691,7 +1696,7 @@ fun StoreUpdatesScreen(
         onConfirm = {
             showInstallPermDialog = false
             if (!installer.openInstallPermissionSettings()) {
-                Feedback.show(sysSettingsUnavailableMsg, isError = true, errorCode = "E-SYS")
+                feedback.showMessage(sysSettingsUnavailableMsg, isError = true, errorCode = "E-SYS")
             }
         },
         onDismiss = { showInstallPermDialog = false },

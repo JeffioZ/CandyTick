@@ -30,8 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import android.graphics.Rect as AndroidRect
 import android.view.ActionMode
 import android.view.Menu
@@ -155,8 +153,12 @@ import org.intellij.markdown.ast.findChildOfType
 import org.intellij.markdown.ast.getTextInNode
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import org.intellij.markdown.flavours.gfm.GFMTokenTypes
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val NoOpAnimateTextSize: Modifier.() -> Modifier = { this }
@@ -1155,14 +1157,12 @@ private fun CandyCodeBlock(
         }
     }
 
-    val shape = RoundedCornerShape(CandyRadius.Compact)
     if (!language.isNullOrBlank()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(shape)
-                .background(backgroundColor)
-                .border(CandyStroke.Hairline, borderColor, shape),
+                .squircleSurface(color = backgroundColor, cornerRadius = CandyRadius.Compact)
+                .squircleBorder(width = CandyStroke.Hairline, color = borderColor, cornerRadius = CandyRadius.Compact),
         ) {
             DisableSelection {
                 Row(
@@ -1186,11 +1186,9 @@ private fun CandyCodeBlock(
                         onClick = onCopy,
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(CandyStroke.Hairline)
-                        .background(borderColor),
+                HorizontalDivider(
+                    thickness = CandyStroke.Hairline,
+                    color = borderColor,
                 )
             }
             Box(
@@ -1199,16 +1197,15 @@ private fun CandyCodeBlock(
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
-                BasicText(text = code, style = textStyle)
+                Text(text = code, style = textStyle)
             }
         }
     } else {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(shape)
-                .background(backgroundColor)
-                .border(CandyStroke.Hairline, borderColor, shape),
+                .squircleSurface(color = backgroundColor, cornerRadius = CandyRadius.Compact)
+                .squircleBorder(width = CandyStroke.Hairline, color = borderColor, cornerRadius = CandyRadius.Compact),
         ) {
             Box(
                 modifier = Modifier
@@ -1216,7 +1213,7 @@ private fun CandyCodeBlock(
                     .horizontalScroll(rememberScrollState())
                     .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 44.dp),
             ) {
-                BasicText(text = code, style = textStyle)
+                Text(text = code, style = textStyle)
             }
             DisableSelection {
                 Box(
@@ -1370,7 +1367,6 @@ private fun CandyMarkdownTable(
             bodyRows.any { row -> row.any { "![" in it.getTextInNode(content) } }
     }
 
-    val shape = RoundedCornerShape(CandyRadius.Compact)
     val headerStyle = remember(textStyle) { textStyle.copy(fontWeight = FontWeight.Bold) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -1387,8 +1383,8 @@ private fun CandyMarkdownTable(
             Column(
                 modifier = Modifier
                     .width(tableWidth)
-                    .clip(shape)
-                    .border(CandyStroke.Hairline, borderColor, shape),
+                    .squircleClip(CandyRadius.Compact)
+                    .squircleBorder(width = CandyStroke.Hairline, color = borderColor, cornerRadius = CandyRadius.Compact),
             ) {
                 if (hasNonEmptyHeader) {
                     // 对齐 GitHub 表格样式：表头透明底加粗，正文从第 2 行起隔行斑马纹（tr:nth-child(2n)）
@@ -1507,7 +1503,7 @@ private fun CandyTableRow(
                             val annotated = remember(rawText, textColor, subTextColor, linkStyles) {
                                 buildRichTableCellText(rawText, textColor, subTextColor, linkStyles)
                             }
-                            BasicText(
+                            Text(
                                 text = annotated,
                                 style = cellStyle.copy(color = textColor),
                                 modifier = Modifier.fillMaxWidth(),
@@ -1662,7 +1658,7 @@ private fun CandyImageTableCell(
                     contentScale = ContentScale.FillWidth,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(4.dp))
+                        .squircleClip(4.dp)
                         .then(clickMod),
                 )
             }
@@ -1671,7 +1667,7 @@ private fun CandyImageTableCell(
             val annotated = remember(captionRaw, textColor, subTextColor, linkStyles) {
                 buildRichTableCellText(captionRaw, textColor, subTextColor, linkStyles)
             }
-            BasicText(
+            Text(
                 text = annotated,
                 style = style.copy(color = textColor),
                 modifier = Modifier.fillMaxWidth(),

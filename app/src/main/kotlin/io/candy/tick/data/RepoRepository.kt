@@ -845,8 +845,9 @@ class RepoRepository(
             // tip 检查时机：基线缺失（首次/切分支/导入）必须立基线；date 缺失（lastCommitDate
             // 是后补字段，旧版本基线只有 sha）也要拉一次补时间；repoInfo 200 = pushed_at
             // 前进（任意分支的推送都可能）→ 复查浏览分支 tip；304 → 内容未变，tip 也未变
-            var tipNeeded = old?.lastCommitSha == null ||
-                (old.lastCommitSha.isNotEmpty() && old.lastCommitDate == null) || old.pendingTipSync
+            val oldLastCommitSha = old?.lastCommitSha
+            var tipNeeded = oldLastCommitSha == null ||
+                (oldLastCommitSha.isNotEmpty() && old.lastCommitDate == null) || old.pendingTipSync
             // defaultBranch 缺失（旧版本快照补齐）→ 不带 ETag 强拉一次：一次性 1 配额，
             // 之后 etag 更新恢复 条件请求。304 响应体不含字段，无法从 304 补齐
             val needRepoBody = old?.defaultBranch == null
@@ -1097,8 +1098,10 @@ class RepoRepository(
                 val apk = rows.firstOrNull {
                     it.apkAssets.isNotEmpty() && it.tagName.isNotEmpty() && (t.includePrerelease || !it.prerelease)
                 }
-                val newer = apk?.publishedAt != null && baseline.latestApk?.publishedAt != null &&
-                    apk.publishedAt > baseline.latestApk.publishedAt
+                val apkPublishedAt = apk?.publishedAt
+                val baselinePublishedAt = baseline.latestApk?.publishedAt
+                val newer = apkPublishedAt != null && baselinePublishedAt != null &&
+                    apkPublishedAt > baselinePublishedAt
                 // An author may add an APK to an earlier page after it was searched.
                 if (page < searchPage && (apk == null || (known != null && !onPage && !newer))) return rows
                 val withdrawn = known != null && (page == searchPage || onPage) && apkWithdrawn(t, known, rows)

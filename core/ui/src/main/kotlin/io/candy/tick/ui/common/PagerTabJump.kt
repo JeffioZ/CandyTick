@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
  * - 用户手指拖拽介入时立即中止跨页动画并归位。
  */
 @Stable
-internal class PagerTabJumpController(
+class PagerTabJumpController(
     private val pagerState: PagerState,
     private val pageCount: Int,
     private val scope: CoroutineScope,
@@ -131,7 +131,7 @@ internal class PagerTabJumpController(
         }
     }
 
-    internal suspend fun onUserDragStart() {
+    suspend fun onUserDragStart() {
         if (!jumping) return
         jumpToken++
         jumpJob?.cancel()
@@ -153,7 +153,7 @@ internal class PagerTabJumpController(
 }
 
 @Composable
-internal fun rememberPagerTabJumpController(
+fun rememberPagerTabJumpController(
     pagerState: PagerState,
     pageCount: Int,
 ): PagerTabJumpController {

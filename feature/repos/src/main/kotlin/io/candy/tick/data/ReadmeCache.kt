@@ -13,7 +13,7 @@ import kotlinx.serialization.json.Json
  * README Markdown 与 ETag 缓存（纯 JVM 同步 LRU + `cacheDir/readme/` 磁盘持久化）。
  * 磁盘缓存文件纳入 [CacheManager] 统计与清理。
  */
-internal class ReadmeCache(private val cacheDir: File?) {
+class ReadmeCache(private val cacheDir: File?) {
 
     @Serializable
     private data class DiskEntry(
@@ -141,8 +141,8 @@ internal class ReadmeCache(private val cacheDir: File?) {
     companion object {
         const val DIR_NAME = "readme"
         private const val MAX_MEMORY_ENTRIES = 12
-        internal const val MAX_DISK_ENTRIES = 60
-        internal const val MAX_DISK_BYTES = 8L * 1024L * 1024L
+        const val MAX_DISK_ENTRIES = 60
+        const val MAX_DISK_BYTES = 8L * 1024L * 1024L
         private const val PRUNE_EVERY_WRITES = 10
         private const val TOUCH_INTERVAL_MS = 10L * 60L * 1000L
     }

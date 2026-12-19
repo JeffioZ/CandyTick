@@ -109,6 +109,7 @@ import coil3.size.Scale
 import coil3.toBitmap
 import io.candy.tick.CandyTickApp
 import io.candy.tick.R
+import io.candy.tick.core.ui.showMessage
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalDarkTheme
@@ -121,6 +122,8 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.SinkFeedback
 import top.yukonga.miuix.kmp.utils.pressable
@@ -343,6 +346,7 @@ private fun MarkdownImageViewerContent(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val feedback = rememberFeedbackController()
     val scope = rememberCoroutineScope()
     val uriHandler = rememberExternalUriHandler()
     val motion = rememberMotionEnabled()
@@ -551,9 +555,8 @@ private fun MarkdownImageViewerContent(
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(CandyRadius.Compact))
-                                .background(chromeBgColor)
-                                .border(CandyStroke.Hairline, chromeStrokeColor, RoundedCornerShape(CandyRadius.Compact))
+                                .squircleSurface(color = chromeBgColor, cornerRadius = CandyRadius.Compact)
+                                .squircleBorder(width = CandyStroke.Hairline, color = chromeStrokeColor, cornerRadius = CandyRadius.Compact)
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
@@ -582,9 +585,9 @@ private fun MarkdownImageViewerContent(
                                 val ok = saveMarkdownImageToGallery(context, currentImage.url)
                                 saving = false
                                 if (ok) {
-                                    Feedback.show(savedMsg)
+                                    feedback.showMessage(savedMsg)
                                 } else {
-                                    Feedback.show(saveFailedMsg, isError = true)
+                                    feedback.showMessage(saveFailedMsg, isError = true)
                                 }
                             }
                         },
@@ -602,7 +605,7 @@ private fun MarkdownImageViewerContent(
                                 val ok = shareMarkdownImage(context, currentImage.url)
                                 sharing = false
                                 if (!ok) {
-                                    Feedback.show(shareFailedMsg, isError = true)
+                                    feedback.showMessage(shareFailedMsg, isError = true)
                                 }
                             }
                         },

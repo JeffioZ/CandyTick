@@ -59,7 +59,8 @@ import io.candy.tick.inspect.engine.androidVersionNameForApi
 import io.candy.tick.inspect.engine.formatBytes
 import io.candy.tick.ui.common.CandyDialog
 import io.candy.tick.ui.common.CandySortSheet
-import io.candy.tick.ui.common.Feedback
+import io.candy.tick.core.ui.showMessage
+import io.candy.tick.ui.common.rememberFeedbackController
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.OptionRow
 import io.candy.tick.ui.common.PrimaryButton
@@ -523,6 +524,7 @@ internal fun SnapshotHistorySheet(
     onDismiss: () -> Unit,
 ) {
     val fmt = remember { SimpleDateFormat("yyyy-MM-dd, HH:mm:ss", Locale.getDefault()) }
+    val feedback = rememberFeedbackController()
     val deletedToast = stringResource(R.string.inspect_snap_deleted_toast)
     CandyDialog(
         show = show,
@@ -645,7 +647,7 @@ internal fun SnapshotHistorySheet(
                                             role = Role.Button,
                                         ) {
                                             onDeleteSnapshot(meta.timestamp)
-                                            Feedback.show(deletedToast)
+                                            feedback.showMessage(deletedToast)
                                         },
                                     contentAlignment = Alignment.Center,
                                 ) {

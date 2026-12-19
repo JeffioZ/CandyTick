@@ -30,7 +30,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -396,11 +397,6 @@ internal fun LazyListScope.readmeSection(
                 item(key = README_CONTENT_KEY, contentType = DetailViewModel.DetailTab.README) {
                     val scheme = MiuixTheme.colorScheme
                     val isSingle = chunks.size == 1
-                    val shape = if (isSingle) {
-                        RoundedCornerShape(CandyRadius.Card)
-                    } else {
-                        RoundedCornerShape(topStart = CandyRadius.Card, topEnd = CandyRadius.Card)
-                    }
                     val currentLinkClick by rememberUpdatedState(onLinkClick)
                     val motion = rememberMotionEnabled()
                     var contentRevealed by remember(renderState.docScope) { mutableStateOf(!motion || renderState.tailReady) }
@@ -417,8 +413,13 @@ internal fun LazyListScope.readmeSection(
                         modifier = contentModifier
                             .fillMaxWidth()
                             .then(if (holdViewportUntilTail) Modifier.fillParentMaxHeight() else Modifier)
-                            .clip(shape)
-                            .background(scheme.surfaceContainer),
+                            .squircleSurface(
+                                color = scheme.surfaceContainer,
+                                topStart = CandyRadius.Card,
+                                topEnd = CandyRadius.Card,
+                                bottomEnd = if (isSingle) CandyRadius.Card else 0.dp,
+                                bottomStart = if (isSingle) CandyRadius.Card else 0.dp,
+                            ),
                     ) {
                         ReadmeCardBanners(
                             document = doc,
@@ -473,17 +474,17 @@ internal fun LazyListScope.readmeSection(
                     ) { idx, chunk ->
                         val isLast = idx == tailChunks.lastIndex
                         val scheme = MiuixTheme.colorScheme
-                        val shape = if (isLast) {
-                            RoundedCornerShape(bottomStart = CandyRadius.Card, bottomEnd = CandyRadius.Card)
-                        } else {
-                            RectangleShape
-                        }
                         val currentLinkClick by rememberUpdatedState(onLinkClick)
                         Box(
                             modifier = contentModifier
                                 .fillMaxWidth()
-                                .clip(shape)
-                                .background(scheme.surfaceContainer)
+                                .squircleSurface(
+                                    color = scheme.surfaceContainer,
+                                    topStart = 0.dp,
+                                    topEnd = 0.dp,
+                                    bottomEnd = if (isLast) CandyRadius.Card else 0.dp,
+                                    bottomStart = if (isLast) CandyRadius.Card else 0.dp,
+                                )
                                 .padding(
                                     start = 16.dp,
                                     end = 16.dp,
@@ -559,7 +560,7 @@ private fun ReadmeChunkBody(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(CandyRadius.Compact))
+                .squircleClip(CandyRadius.Compact)
                 .clickable(role = Role.Button) { expanded = !expanded }
                 .padding(vertical = 8.dp, horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,

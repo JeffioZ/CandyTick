@@ -400,10 +400,11 @@ class GitHubApi(
             val htmlUrl = dto.html_url?.takeIf { it.isNotBlank() }
                 ?: buildGitHubBlobUrl(owner, repo, resolvedBranch, resolvedPath)
 
+            val dtoContent = dto.content
             val markdown = when {
-                !dto.content.isNullOrEmpty() && dto.encoding.equals("base64", ignoreCase = true) ->
-                    String(java.util.Base64.getMimeDecoder().decode(dto.content), Charsets.UTF_8)
-                !dto.content.isNullOrEmpty() -> dto.content
+                !dtoContent.isNullOrEmpty() && dto.encoding.equals("base64", ignoreCase = true) ->
+                    String(java.util.Base64.getMimeDecoder().decode(dtoContent), Charsets.UTF_8)
+                !dtoContent.isNullOrEmpty() -> dtoContent
                 else -> readAuthenticated(request(url, etag = null, accept = ACCEPT_RAW)) { rawResp ->
                     checkHttp(rawResp)
                     rawResp.body.string()

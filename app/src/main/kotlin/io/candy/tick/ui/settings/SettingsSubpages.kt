@@ -60,7 +60,8 @@ import io.candy.tick.inspect.RulesStatus
 import io.candy.tick.inspect.SnapshotKeepMode
 import io.candy.tick.ui.common.CandyConfirmButton
 import io.candy.tick.ui.common.CandyConfirmDialog
-import io.candy.tick.ui.common.Feedback
+import io.candy.tick.core.ui.showMessage
+import io.candy.tick.ui.common.rememberFeedbackController
 import io.candy.tick.ui.common.SecondaryScrollToTopBar
 import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.isScrolledPastTop
@@ -191,6 +192,7 @@ fun InspectSettingsScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val feedback = rememberFeedbackController()
     val resources = LocalResources.current
     val app = context.applicationContext as CandyTickApp
     val scope = rememberCoroutineScope()
@@ -246,9 +248,9 @@ fun InspectSettingsScreen(
                     } ?: error("Cannot open output stream")
                 }
             }.onSuccess {
-                Feedback.show(resources.getString(R.string.settings_snap_backup_export_ok))
+                feedback.showMessage(resources.getString(R.string.settings_snap_backup_export_ok))
             }.onFailure {
-                Feedback.show(resources.getString(R.string.settings_snap_backup_export_fail), isError = true)
+                feedback.showMessage(resources.getString(R.string.settings_snap_backup_export_fail), isError = true)
             }
         }
     }
@@ -265,9 +267,9 @@ fun InspectSettingsScreen(
                 app.container.snapshotDatabase.importBackupJson(raw).getOrThrow()
             }
             result.onSuccess { count ->
-                Feedback.show(resources.getString(R.string.settings_snap_backup_import_ok, count))
+                feedback.showMessage(resources.getString(R.string.settings_snap_backup_import_ok, count))
             }.onFailure {
-                Feedback.show(resources.getString(R.string.settings_snap_backup_import_fail), isError = true)
+                feedback.showMessage(resources.getString(R.string.settings_snap_backup_import_fail), isError = true)
             }
         }
     }
@@ -287,11 +289,11 @@ fun InspectSettingsScreen(
                 }
                 result.onSuccess { count ->
                     remoteManifest = null
-                    Feedback.show(
+                    feedback.showMessage(
                         resources.getString(R.string.inspect_rules_updated_toast, manifest.dataVersion, count),
                     )
                 }.onFailure { err ->
-                    Feedback.show(
+                    feedback.showMessage(
                         err.message ?: resources.getString(R.string.settings_cloud_rules_download_fail),
                         isError = true,
                     )
@@ -315,13 +317,13 @@ fun InspectSettingsScreen(
                     remoteManifest = fetched
                 } else {
                     remoteManifest = null
-                    Feedback.show(
+                    feedback.showMessage(
                         resources.getString(R.string.settings_cloud_rules_up_to_date, rulesStatus.dataVersion),
                     )
                 }
             }.onFailure { err ->
                 remoteManifest = null
-                Feedback.show(
+                feedback.showMessage(
                     err.message ?: resources.getString(R.string.settings_cloud_rules_check_fail),
                     isError = true,
                 )
@@ -467,7 +469,7 @@ fun InspectSettingsScreen(
                     runCatching {
                         snapExportLauncher.launch("candytick-snapshots-$stamp.json")
                     }.onFailure {
-                        Feedback.show(resources.getString(R.string.file_picker_unavailable), isError = true)
+                        feedback.showMessage(resources.getString(R.string.file_picker_unavailable), isError = true)
                     }
                 },
             ),
@@ -479,7 +481,7 @@ fun InspectSettingsScreen(
                     runCatching {
                         snapImportLauncher.launch(arrayOf("application/json", "*/*"))
                     }.onFailure {
-                        Feedback.show(resources.getString(R.string.file_picker_unavailable), isError = true)
+                        feedback.showMessage(resources.getString(R.string.file_picker_unavailable), isError = true)
                     }
                 },
             ),
@@ -495,6 +497,7 @@ fun DownloadSettingsScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val feedback = rememberFeedbackController()
     val resources = LocalResources.current
     val app = context.applicationContext as CandyTickApp
     val scope = rememberCoroutineScope()
@@ -624,7 +627,7 @@ fun DownloadSettingsScreen(
                     },
                     onClick = {
                         if (!app.container.installManager.openInstallPermissionSettings()) {
-                            Feedback.show(resources.getString(R.string.system_settings_unavailable), isError = true, errorCode = "E-SYS")
+                            feedback.showMessage(resources.getString(R.string.system_settings_unavailable), isError = true, errorCode = "E-SYS")
                         }
                     },
                 )
@@ -646,7 +649,7 @@ fun DownloadSettingsScreen(
                         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                         if (!context.openAppSettings(intent)) {
-                            Feedback.show(resources.getString(R.string.system_settings_unavailable), isError = true, errorCode = "E-SYS")
+                            feedback.showMessage(resources.getString(R.string.system_settings_unavailable), isError = true, errorCode = "E-SYS")
                         }
                     },
                 )
@@ -662,6 +665,7 @@ fun DiagnosticsSettingsScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val feedback = rememberFeedbackController()
     val resources = LocalResources.current
     val app = context.applicationContext as CandyTickApp
     val scope = rememberCoroutineScope()
@@ -701,7 +705,7 @@ fun DiagnosticsSettingsScreen(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            Feedback.show(resources.getString(R.string.share_unavailable), isError = true, errorCode = "E-SHARE")
+            feedback.showMessage(resources.getString(R.string.share_unavailable), isError = true, errorCode = "E-SHARE")
         }
     }
 
@@ -710,7 +714,7 @@ fun DiagnosticsSettingsScreen(
             val content = withContext(Dispatchers.IO) { app.container.cacheManager.readCrashLog() }
             if (content.isNullOrEmpty()) {
                 crashLogSizeBytes = 0L
-                Feedback.show(resources.getString(R.string.crash_log_empty))
+                feedback.showMessage(resources.getString(R.string.crash_log_empty))
                 return@launch
             }
             val saved = withContext(Dispatchers.IO) {
@@ -721,8 +725,8 @@ fun DiagnosticsSettingsScreen(
                 } catch (_: java.io.IOException) { false }
                 catch (_: SecurityException) { false }
             }
-            if (saved) Feedback.show(resources.getString(R.string.crash_log_saved))
-            else Feedback.show(resources.getString(R.string.crash_log_save_failed), isError = true, errorCode = "E-CRASH")
+            if (saved) feedback.showMessage(resources.getString(R.string.crash_log_saved))
+            else feedback.showMessage(resources.getString(R.string.crash_log_save_failed), isError = true, errorCode = "E-CRASH")
         }
     }
 
@@ -737,8 +741,8 @@ fun DiagnosticsSettingsScreen(
                 } catch (_: java.io.IOException) { false }
                 catch (_: SecurityException) { false }
             }
-            if (saved) Feedback.show(resources.getString(R.string.diagnostic_log_saved))
-            else Feedback.show(resources.getString(R.string.diagnostic_log_save_failed), isError = true, errorCode = "E-DIAG")
+            if (saved) feedback.showMessage(resources.getString(R.string.diagnostic_log_saved))
+            else feedback.showMessage(resources.getString(R.string.diagnostic_log_save_failed), isError = true, errorCode = "E-DIAG")
         }
     }
 
@@ -772,7 +776,7 @@ fun DiagnosticsSettingsScreen(
                         scope.launch {
                             refreshCrashLog()
                             if (crashLogSizeBytes <= 0L) {
-                                Feedback.show(resources.getString(R.string.crash_log_empty))
+                                feedback.showMessage(resources.getString(R.string.crash_log_empty))
                             } else {
                                 showCrashLogDialog = true
                             }
@@ -816,14 +820,14 @@ fun DiagnosticsSettingsScreen(
             scope.launch {
                 refreshCrashLog()
                 if (crashLogSizeBytes <= 0L) {
-                    Feedback.show(resources.getString(R.string.crash_log_empty))
+                    feedback.showMessage(resources.getString(R.string.crash_log_empty))
                     return@launch
                 }
                 val stamp = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())
                 runCatching {
                     crashLogExportLauncher.launch("candytick-crash-$stamp.log")
                 }.onFailure {
-                    Feedback.show(resources.getString(R.string.file_picker_unavailable), isError = true, errorCode = "E-PICK")
+                    feedback.showMessage(resources.getString(R.string.file_picker_unavailable), isError = true, errorCode = "E-PICK")
                 }
             }
         },
@@ -833,17 +837,17 @@ fun DiagnosticsSettingsScreen(
                 val content = withContext(Dispatchers.IO) { app.container.cacheManager.readCrashLog() }
                 if (content.isNullOrEmpty()) {
                     crashLogSizeBytes = 0L
-                    Feedback.show(resources.getString(R.string.crash_log_empty))
+                    feedback.showMessage(resources.getString(R.string.crash_log_empty))
                     return@launch
                 }
                 if (content.length > MAX_SHARED_TEXT_CHARS) {
-                    Feedback.show(resources.getString(R.string.crash_log_too_large_for_clipboard), isError = true, errorCode = "E-CRASH")
+                    feedback.showMessage(resources.getString(R.string.crash_log_too_large_for_clipboard), isError = true, errorCode = "E-CRASH")
                     return@launch
                 }
                 if (runCatching { clipboard.setPrimaryClip(ClipData.newPlainText(null, content)) }.isSuccess) {
-                    Feedback.show(resources.getString(R.string.toast_copied))
+                    feedback.showMessage(resources.getString(R.string.toast_copied))
                 } else {
-                    Feedback.show(resources.getString(R.string.crash_log_save_failed), isError = true, errorCode = "E-CRASH")
+                    feedback.showMessage(resources.getString(R.string.crash_log_save_failed), isError = true, errorCode = "E-CRASH")
                 }
             }
         },
@@ -853,7 +857,7 @@ fun DiagnosticsSettingsScreen(
                 val content = withContext(Dispatchers.IO) { app.container.cacheManager.readCrashLog() }
                 if (content.isNullOrEmpty()) {
                     crashLogSizeBytes = 0L
-                    Feedback.show(resources.getString(R.string.crash_log_empty))
+                    feedback.showMessage(resources.getString(R.string.crash_log_empty))
                     return@launch
                 }
                 share(content)
@@ -864,8 +868,8 @@ fun DiagnosticsSettingsScreen(
             scope.launch {
                 val cleared = withContext(Dispatchers.IO) { app.container.cacheManager.clearCrashLog() }
                 refreshCrashLog()
-                if (cleared) Feedback.show(resources.getString(R.string.crash_log_cleared))
-                else Feedback.show(resources.getString(R.string.crash_log_clear_failed), isError = true, errorCode = "E-CRASH")
+                if (cleared) feedback.showMessage(resources.getString(R.string.crash_log_cleared))
+                else feedback.showMessage(resources.getString(R.string.crash_log_clear_failed), isError = true, errorCode = "E-CRASH")
             }
         },
         onDismiss = { showCrashLogDialog = false },
@@ -886,7 +890,7 @@ fun DiagnosticsSettingsScreen(
             runCatching {
                 diagnosticLogExportLauncher.launch("candytick-diagnostic-$stamp.log")
             }.onFailure {
-                Feedback.show(resources.getString(R.string.file_picker_unavailable), isError = true, errorCode = "E-PICK")
+                feedback.showMessage(resources.getString(R.string.file_picker_unavailable), isError = true, errorCode = "E-PICK")
             }
         },
         onToClipboard = {
@@ -894,13 +898,13 @@ fun DiagnosticsSettingsScreen(
             scope.launch {
                 val content = buildDiagnosticReport()
                 if (content.length > MAX_SHARED_TEXT_CHARS) {
-                    Feedback.show(resources.getString(R.string.diagnostic_log_too_large_for_clipboard), isError = true, errorCode = "E-DIAG")
+                    feedback.showMessage(resources.getString(R.string.diagnostic_log_too_large_for_clipboard), isError = true, errorCode = "E-DIAG")
                     return@launch
                 }
                 if (runCatching { clipboard.setPrimaryClip(ClipData.newPlainText(null, content)) }.isSuccess) {
-                    Feedback.show(resources.getString(R.string.toast_copied))
+                    feedback.showMessage(resources.getString(R.string.toast_copied))
                 } else {
-                    Feedback.show(resources.getString(R.string.diagnostic_log_save_failed), isError = true, errorCode = "E-DIAG")
+                    feedback.showMessage(resources.getString(R.string.diagnostic_log_save_failed), isError = true, errorCode = "E-DIAG")
                 }
             }
         },
@@ -912,8 +916,8 @@ fun DiagnosticsSettingsScreen(
             showDiagnosticLogDialog = false
             scope.launch {
                 val cleared = withContext(Dispatchers.IO) { DiagnosticLog.clear() }
-                if (cleared) Feedback.show(resources.getString(R.string.diagnostic_log_cleared))
-                else Feedback.show(resources.getString(R.string.diagnostic_log_clear_failed), isError = true, errorCode = "E-DIAG")
+                if (cleared) feedback.showMessage(resources.getString(R.string.diagnostic_log_cleared))
+                else feedback.showMessage(resources.getString(R.string.diagnostic_log_clear_failed), isError = true, errorCode = "E-DIAG")
             }
         },
         onDismiss = { showDiagnosticLogDialog = false },
@@ -943,7 +947,7 @@ fun DiagnosticsSettingsScreen(
                     scope.launch {
                         app.container.inspectReloadSignal.value = app.container.inspectReloadSignal.value + 1
                         app.container.installedAppCache.refresh(includeSystemApps = true)
-                        Feedback.show(resources.getString(R.string.settings_reload_apps_done))
+                        feedback.showMessage(resources.getString(R.string.settings_reload_apps_done))
                     }
                 },
                 modifier = Modifier.weight(1f),

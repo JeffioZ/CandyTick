@@ -20,7 +20,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
-import io.candy.tick.ui.common.Feedback
+import io.candy.tick.core.ui.showMessage
+import io.candy.tick.ui.common.rememberFeedbackController
 import io.candy.tick.ui.common.rememberExternalUriHandler
 import io.candy.tick.ui.common.TopBarIconButton
 import io.candy.tick.ui.common.PressIconButton
@@ -35,7 +36,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import io.candy.tick.ui.theme.CandyRadius
@@ -192,6 +192,7 @@ internal fun DetailMoreActionsSheet(
     onConfigureTranslation: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val feedback = rememberFeedbackController()
     val resources = androidx.compose.ui.platform.LocalResources.current
     val scheme = MiuixTheme.colorScheme
     val links = rememberExternalUriHandler()
@@ -234,9 +235,9 @@ internal fun DetailMoreActionsSheet(
                                 val clipboard = checkNotNull(context.getSystemService(ClipboardManager::class.java))
                                 clipboard.setPrimaryClip(ClipData.newPlainText(copyLabel, webUrl))
                             }.onSuccess {
-                                Feedback.show(resources.getString(R.string.toast_copied))
+                                feedback.showMessage(resources.getString(R.string.toast_copied))
                             }.onFailure {
-                                Feedback.show(resources.getString(R.string.copy_repo_link_failed), isError = true, errorCode = "E-CLIP")
+                                feedback.showMessage(resources.getString(R.string.copy_repo_link_failed), isError = true, errorCode = "E-CLIP")
                             }
                         },
                     )

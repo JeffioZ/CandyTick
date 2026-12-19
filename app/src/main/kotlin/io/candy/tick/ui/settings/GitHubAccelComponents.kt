@@ -48,7 +48,8 @@ import io.candy.tick.data.model.parseAccelNodeInputs
 import io.candy.tick.ui.common.CandyDialog
 import io.candy.tick.ui.common.CandyExpandableVisibility
 import io.candy.tick.ui.common.CandyTextField
-import io.candy.tick.ui.common.Feedback
+import io.candy.tick.core.ui.showMessage
+import io.candy.tick.ui.common.rememberFeedbackController
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.SecondaryButton
@@ -434,6 +435,7 @@ internal fun AddAccelNodesSheet(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val feedback = rememberFeedbackController()
     val semantic = LocalCandySemanticColors.current
     val scope = rememberCoroutineScope()
     var draft by rememberSaveable(show) { mutableStateOf("") }
@@ -513,7 +515,7 @@ internal fun AddAccelNodesSheet(
                         runCatching {
                             filePicker.launch(arrayOf("application/json", "text/plain", "*/*"))
                         }.onFailure {
-                            Feedback.show(resources.getString(R.string.file_picker_unavailable), isError = true, errorCode = "E-PICK")
+                            feedback.showMessage(resources.getString(R.string.file_picker_unavailable), isError = true, errorCode = "E-PICK")
                         }
                     },
                     modifier = Modifier.weight(1f),

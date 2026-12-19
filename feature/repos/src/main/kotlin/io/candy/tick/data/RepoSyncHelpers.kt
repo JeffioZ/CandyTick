@@ -10,7 +10,7 @@ import kotlinx.coroutines.launch
 /**
  * 仓库同步与发布排序纯辅助函数（从 RepoRepository.kt 拆离）。
  */
-internal fun List<ReleaseRecord>.sortedByPublishedAtDesc(): List<ReleaseRecord> =
+fun List<ReleaseRecord>.sortedByPublishedAtDesc(): List<ReleaseRecord> =
     if (size <= 1 || none { it.effectiveTime != null }) this
     else withIndex()
         .sortedWith(
@@ -19,7 +19,7 @@ internal fun List<ReleaseRecord>.sortedByPublishedAtDesc(): List<ReleaseRecord> 
         )
         .map { it.value }
 
-internal fun List<ReleaseRecord>.promoteUpdatedRollingReleases(): List<ReleaseRecord> {
+fun List<ReleaseRecord>.promoteUpdatedRollingReleases(): List<ReleaseRecord> {
     if (size <= 1 || none { it.isRollingTag && it.hasUpdatedAssets }) return this
     val (rolling, regular) = partition { it.isRollingTag && it.hasUpdatedAssets }
     val sortedRolling = rolling.sortedByDescending { it.effectiveTime ?: Instant.MIN }
@@ -32,13 +32,13 @@ internal fun List<ReleaseRecord>.promoteUpdatedRollingReleases(): List<ReleaseRe
     return result
 }
 
-internal fun List<String>.newerThan(previous: String?): List<String> {
+fun List<String>.newerThan(previous: String?): List<String> {
     if (previous.isNullOrEmpty()) return this
     val index = indexOf(previous)
     return if (index >= 0) take(index) else take(1)
 }
 
-internal suspend fun List<TrackedRepo>.forEachSyncRepo(action: suspend (TrackedRepo) -> Unit) = coroutineScope {
+suspend fun List<TrackedRepo>.forEachSyncRepo(action: suspend (TrackedRepo) -> Unit) = coroutineScope {
     val next = AtomicInteger()
     repeat(minOf(size, 5)) {
         launch {

@@ -29,7 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,7 +77,8 @@ import io.candy.tick.ui.common.CandyDialog
 import io.candy.tick.ui.common.CandyExpandableVisibility
 import io.candy.tick.ui.common.CandyTextField
 import io.candy.tick.ui.common.CompactTextAction
-import io.candy.tick.ui.common.Feedback
+import io.candy.tick.core.ui.showMessage
+import io.candy.tick.ui.common.rememberFeedbackController
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PrimaryButton
 import io.candy.tick.ui.common.SecondaryButton
@@ -123,6 +124,7 @@ fun GitHubAccelSettingsScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val feedback = rememberFeedbackController()
     val resources = LocalResources.current
     val app = remember(context) { context.applicationContext as CandyTickApp }
     val repository = app.container.repoRepository
@@ -179,7 +181,7 @@ fun GitHubAccelSettingsScreen(
                 (prefs.routingMode == AccelRoutingMode.FIXED_NODE || node.enabled) &&
                     runtime.effectiveProbe(node.id).status == AccelProbeStatus.AVAILABLE
             }
-            Feedback.show(
+            feedback.showMessage(
                 if (okCount > 0) resources.getString(R.string.accel_test_done_available, okCount)
                 else resources.getString(R.string.accel_test_done_none),
             )
@@ -536,8 +538,10 @@ fun GitHubAccelSettingsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = 10.dp)
-                                    .clip(RoundedCornerShape(CandyRadius.Control))
-                                    .background(semantic.warningContainer)
+                                    .squircleSurface(
+                                        color = semantic.warningContainer,
+                                        cornerRadius = CandyRadius.Control,
+                                    )
                                     .padding(horizontal = 14.dp, vertical = 10.dp),
                             ) {
                                 Text(
@@ -573,7 +577,7 @@ fun GitHubAccelSettingsScreen(
                             icon = ImageVector.vectorResource(R.drawable.ic_reset),
                             onClick = {
                                 if (prefs.isBuiltInAtDefault()) {
-                                    Feedback.show(resources.getString(R.string.accel_already_default))
+                                    feedback.showMessage(resources.getString(R.string.accel_already_default))
                                 } else {
                                     showRestoreConfirm = true
                                 }
@@ -611,7 +615,7 @@ fun GitHubAccelSettingsScreen(
             onCopy = {
                 clipboard?.setPrimaryClip(ClipData.newPlainText(null, sheetNode.url))
                 activeNodeId = null
-                Feedback.show(resources.getString(R.string.accel_copied))
+                feedback.showMessage(resources.getString(R.string.accel_copied))
             },
             onSaveEdit = { newUrl ->
                 val normalized = normalizeAccelNodeUrl(newUrl) ?: return@AccelNodeDetailSheet false
@@ -623,7 +627,7 @@ fun GitHubAccelSettingsScreen(
                     cur.copy(nodes = cur.nodes.map { if (it.id == sheetNode.id) it.copy(url = normalized) else it })
                 }
                 activeNodeId = null
-                Feedback.show(resources.getString(R.string.accel_node_updated))
+                feedback.showMessage(resources.getString(R.string.accel_node_updated))
                 true
             },
             onDelete = {
@@ -635,7 +639,7 @@ fun GitHubAccelSettingsScreen(
                     cur.copy(nodes = nextList, fixedNodeId = nextFixed)
                 }
                 activeNodeId = null
-                Feedback.show(
+                feedback.showMessage(
                     text = resources.getString(R.string.accel_node_removed),
                     actionLabel = resources.getString(R.string.undo),
                     onAction = {
@@ -670,7 +674,7 @@ fun GitHubAccelSettingsScreen(
             }
             updateAccel { cur -> cur.copy(nodes = newNodes + cur.nodes) }
             showAddSheet = false
-            Feedback.show(
+            feedback.showMessage(
                 if (skippedCount > 0) resources.getString(R.string.accel_added_with_skip, newNodes.size, skippedCount)
                 else resources.getString(R.string.accel_added, newNodes.size),
             )
@@ -705,7 +709,7 @@ fun GitHubAccelSettingsScreen(
                     )
                 }
                 showSubSheet = false
-                Feedback.show(resources.getString(R.string.accel_sub_updated, syncedCount))
+                feedback.showMessage(resources.getString(R.string.accel_sub_updated, syncedCount))
                 null
             } else {
                 resources.getString(R.string.accel_sub_fetch_failed)
@@ -719,7 +723,7 @@ fun GitHubAccelSettingsScreen(
                 cur.copy(subscriptionUrl = "", nodes = remaining, fixedNodeId = nextFixed)
             }
             showSubSheet = false
-            Feedback.show(resources.getString(R.string.accel_sub_removed))
+            feedback.showMessage(resources.getString(R.string.accel_sub_removed))
         },
     )
 
@@ -745,7 +749,7 @@ fun GitHubAccelSettingsScreen(
                 onClick = {
                     updateAccel { it.withRestoredBuiltInNodes() }
                     showRestoreConfirm = false
-                    Feedback.show(resources.getString(R.string.accel_restored))
+                    feedback.showMessage(resources.getString(R.string.accel_restored))
                 },
                 modifier = Modifier.weight(1f),
             )

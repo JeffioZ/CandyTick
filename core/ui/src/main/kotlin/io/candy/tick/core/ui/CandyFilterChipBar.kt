@@ -50,7 +50,9 @@ import top.yukonga.miuix.kmp.anim.DecelerateEasing
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.SinkFeedback
+import top.yukonga.miuix.kmp.utils.overScrollHorizontal
 import top.yukonga.miuix.kmp.utils.pressable
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @Immutable
 data class CandyFilterChipItem<T>(
@@ -123,7 +125,9 @@ fun <T> CandyFilterChipBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(scrollState)
+                .overScrollHorizontal(isEnabled = { motionEnabled })
+                .scrollEndHaptic()
+                .horizontalScroll(scrollState, overscrollEffect = null)
                 .padding(contentPadding),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,

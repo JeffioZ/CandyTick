@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.candy.tick.R
+import io.candy.tick.core.ui.showMessage
 import io.candy.tick.data.SelfUpdater
 import io.candy.tick.data.SourceError
 import io.candy.tick.ui.theme.CandyRadius
@@ -125,6 +126,7 @@ fun UpdateSheet(
         }
     }
 
+    val feedback = rememberFeedbackController()
     val upToDateMsg = stringResource(R.string.version_local_current)
     val upToDateShort = stringResource(R.string.settings_version_up_to_date)
     val checkFailedMsg = stringResource(R.string.settings_update_failed)
@@ -256,13 +258,13 @@ fun UpdateSheet(
             }
             val showingFailedSlot = selfUpdater.localChangelog.value is SelfUpdater.LocalChangelog.Failed
             when (result) {
-                SelfUpdater.State.UpToDate -> if (toastUpToDate) Feedback.show(upToDateMsg)
+                SelfUpdater.State.UpToDate -> if (toastUpToDate) feedback.showMessage(upToDateMsg)
                 is SelfUpdater.State.Failed -> if (!showingFailedSlot) {
                     when (result.reason) {
                         SelfUpdater.Reason.NETWORK ->
-                            Feedback.show(checkFailedMsg, isError = true, errorCode = "E-NET")
+                            feedback.showMessage(checkFailedMsg, isError = true, errorCode = "E-NET")
                         SelfUpdater.Reason.RATE_LIMITED ->
-                            Feedback.show(rateLimitedMsg, isError = true, errorCode = "HTTP 403")
+                            feedback.showMessage(rateLimitedMsg, isError = true, errorCode = "HTTP 403")
                         else -> Unit
                     }
                 }
@@ -586,7 +588,7 @@ fun UpdateSheet(
                                             }
                                             if (result != null && selfUpdater.state.value == phase) {
                                                 if (result == phase) {
-                                                    Feedback.show(upToDateMsg)
+                                                    feedback.showMessage(upToDateMsg)
                                                 } else {
                                                     lastCheck = phase to result
                                                 }

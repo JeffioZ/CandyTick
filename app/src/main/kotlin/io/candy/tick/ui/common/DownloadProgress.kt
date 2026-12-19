@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -251,41 +252,15 @@ internal fun DownloadProgress(
                 }
             }
 
-            // 固定实底空轨（前景透明，避免 Miuix 0f 左端圆头残留蓝点）+ 定长/不定长前景交叉淡化；
-            // 仅当前活跃前景层保留无障碍进度语义，避免底层空轨或淡出层干扰读屏
-            Box(modifier = Modifier.fillMaxWidth()) {
-                LinearProgressIndicator(
-                    progress = { 0f },
-                    colors = trackOnlyBarColors,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clearAndSetSemantics {},
-                )
-                if (determinateAlpha > 0.001f) {
-                    LinearProgressIndicator(
-                        progress = { barState.value },
-                        colors = transparentTrackBarColors,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(if (!showDeterminateFrame && motion) Modifier.clearAndSetSemantics {} else Modifier)
-                            .graphicsLayer {
-                                // Miuix 0f 端帽会绘制左端圆点：0% 时完全隐去前景，>0% 在 0.5% 内平滑浮现
-                                val capVisibility = (barState.value / 0.005f).coerceIn(0f, 1f)
-                                alpha = determinateAlpha * capVisibility
-                            },
-                    )
-                }
-                if (indeterminateAlpha > 0.001f) {
-                    LinearProgressIndicator(
-                        progress = null,
-                        colors = transparentTrackBarColors,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(if (!showIndeterminate) Modifier.clearAndSetSemantics {} else Modifier)
-                            .graphicsLayer { alpha = indeterminateAlpha },
-                    )
-                }
-            }
+            CandyDualModeProgressBar(
+                progress = { barState.value },
+                determinateAlpha = determinateAlpha,
+                indeterminateAlpha = indeterminateAlpha,
+                showDeterminateSemantics = showDeterminateFrame || !motion,
+                showIndeterminateSemantics = showIndeterminate,
+                trackOnlyBarColors = trackOnlyBarColors,
+                transparentTrackBarColors = transparentTrackBarColors,
+            )
 
             if (showChannel) {
                 val accelerated = !channelHost.isNullOrBlank()
@@ -357,6 +332,58 @@ internal fun DownloadProgress(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * 全站共享双态线性进度条（基于 Miuix 原生 [LinearProgressIndicator]）：
+ * 固定实底空轨 + 定长/不定长前景交叉淡化 + 0% 左端圆帽平滑隐藏；
+ * 仅当前活跃前景层保留无障碍进度语义，供下载进度条（默认 4dp）与商店扫描条（2dp）共用。
+ */
+@Composable
+internal fun CandyDualModeProgressBar(
+    progress: () -> Float,
+    determinateAlpha: Float,
+    indeterminateAlpha: Float,
+    showDeterminateSemantics: Boolean,
+    showIndeterminateSemantics: Boolean,
+    trackOnlyBarColors: top.yukonga.miuix.kmp.basic.ProgressIndicatorColors,
+    transparentTrackBarColors: top.yukonga.miuix.kmp.basic.ProgressIndicatorColors,
+    modifier: Modifier = Modifier,
+    height: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified,
+) {
+    val barModifier = if (height != androidx.compose.ui.unit.Dp.Unspecified) {
+        Modifier.fillMaxWidth().height(height)
+    } else {
+        Modifier.fillMaxWidth()
+    }
+    Box(modifier = modifier.fillMaxWidth()) {
+        LinearProgressIndicator(
+            progress = { 0f },
+            colors = trackOnlyBarColors,
+            modifier = barModifier.clearAndSetSemantics {},
+        )
+        if (determinateAlpha > 0.001f) {
+            LinearProgressIndicator(
+                progress = progress,
+                colors = transparentTrackBarColors,
+                modifier = barModifier
+                    .then(if (!showDeterminateSemantics) Modifier.clearAndSetSemantics {} else Modifier)
+                    .graphicsLayer {
+                        val capVisibility = (progress() / 0.005f).coerceIn(0f, 1f)
+                        alpha = determinateAlpha * capVisibility
+                    },
+            )
+        }
+        if (indeterminateAlpha > 0.001f) {
+            LinearProgressIndicator(
+                progress = null,
+                colors = transparentTrackBarColors,
+                modifier = barModifier
+                    .then(if (!showIndeterminateSemantics) Modifier.clearAndSetSemantics {} else Modifier)
+                    .graphicsLayer { alpha = indeterminateAlpha },
+            )
         }
     }
 }

@@ -17,7 +17,7 @@ import org.xml.sax.InputSource
  * GitHub 自更新 Atom Feed 与网页兜底解析器（从 GitHubApi.kt 拆离）。
  * 负责无 API 配额时的 Atom XML 解析、HTML→Markdown 转换与版本号择优。
  */
-internal object GitHubAtomFallback {
+object GitHubAtomFallback {
     private val HEADING_REGEX = Regex("""<h([1-6])[^>]*>(.*?)</h\1>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val LIST_ITEM_REGEX = Regex("""<li[^>]*>(.*?)</li>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val LINK_REGEX = Regex("""<a\s+[^>]*href="([^"]+)"[^>]*>(.*?)</a>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))

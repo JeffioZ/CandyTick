@@ -7,7 +7,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -15,35 +14,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,25 +42,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.animation.togetherWith
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -85,60 +57,35 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.candy.tick.CandyTickApp
 import io.candy.tick.R
 import io.candy.tick.data.store.needsInstalledAppsPermission
-import io.candy.tick.inspect.AbiCode
-import io.candy.tick.inspect.AppSortMode
-import io.candy.tick.inspect.InspectAppItem
-import io.candy.tick.inspect.InspectPrefs
-import io.candy.tick.inspect.SnapshotDiffItem
 import io.candy.tick.inspect.SnapshotKeepMode
-import io.candy.tick.inspect.engine.androidVersionNameForApi
-import io.candy.tick.inspect.engine.formatBytes
-import io.candy.tick.ui.common.Feedback
+import io.candy.tick.core.ui.showMessage
+import io.candy.tick.ui.common.rememberFeedbackController
 import io.candy.tick.ui.common.LoadingDots
 import io.candy.tick.ui.common.Motion
-import io.candy.tick.ui.common.PressableCard
 import io.candy.tick.ui.common.ScrollToTopTitle
-import io.candy.tick.ui.common.SectionDivider
 import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.TopBarActionRow
-import io.candy.tick.ui.common.candyScrollBar
 import io.candy.tick.ui.common.isScrolledPastTop
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
-import io.candy.tick.ui.common.topEdgeFeather
-import io.candy.tick.ui.common.topFeatherProgress
-import io.candy.tick.ui.theme.CandyCard
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandySpacing
 import io.candy.tick.ui.theme.LocalDarkTheme
 import io.candy.tick.ui.theme.LocalGlassEffectEnabled
-import io.candy.tick.ui.theme.SegmentedTabTheme
 import io.candy.tick.ui.theme.captureGlassBackdrop
 import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
-import top.yukonga.miuix.kmp.basic.TabRowDefaults
-import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
-import top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
-import top.yukonga.miuix.kmp.squircle.squircleClip
-import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.SinkFeedback
-import top.yukonga.miuix.kmp.utils.overScrollVertical
-import top.yukonga.miuix.kmp.utils.pressable
-import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 private enum class InspectSubTab {
     APPS,
@@ -153,6 +100,7 @@ internal fun InspectScreen(
     onOpenSnapshotDiff: (timestamp: Long, packageName: String) -> Unit,
 ) {
     val context = LocalContext.current
+    val feedback = rememberFeedbackController()
     val resources = LocalResources.current
     val container = (context.applicationContext as CandyTickApp).container
     val vm: InspectViewModel = viewModel(factory = InspectViewModel.factory(container))
@@ -278,10 +226,10 @@ internal fun InspectScreen(
         vm.captureAndSaveSnapshot(
             keepPrevious = keepPrevious,
             onDone = { count ->
-                Feedback.show(resources.getString(R.string.inspect_snap_saved_toast, count))
+                feedback.showMessage(resources.getString(R.string.inspect_snap_saved_toast, count))
             },
             onError = {
-                Feedback.show(snapSaveFailedMsg, isError = true)
+                feedback.showMessage(snapSaveFailedMsg, isError = true)
             },
         )
     }
@@ -361,8 +309,6 @@ internal fun InspectScreen(
 
     val headerOverlay: (@Composable () -> Unit)? = if (!needsPermission) {
         {
-            val trackColor = if (dark) scheme.surfaceContainer else scheme.surfaceContainerHigh
-            val thumbColor = if (dark) scheme.surfaceContainerHighest else scheme.surface
             val appsTabLabel = stringResource(R.string.inspect_subtab_apps)
             val snapshotTabLabel = stringResource(R.string.inspect_subtab_snapshot)
             val tabLabels = remember(orderedSubTabs, appsTabLabel, snapshotTabLabel) {
@@ -389,41 +335,14 @@ internal fun InspectScreen(
                             bottom = 10.dp,
                         ),
                 ) {
-                    SegmentedTabTheme {
-                        if (glassEnabled && backdrop != null) {
-                            GlassSegmentedTabRow(
-                                tabs = tabLabels,
-                                selectedIndex = pagerState.currentPage,
-                                onSelect = { idx ->
-                                    scope.launch { pagerState.animateScrollToPage(idx) }
-                                },
-                                backdrop = backdrop,
-                                modifier = Modifier.fillMaxWidth(),
-                                surfaceAlpha = 1f,
-                                shadow = null,
-                                height = 42.dp,
-                                trackColor = trackColor,
-                                selectedContentColor = scheme.onSurface,
-                                contentColor = scheme.onBackgroundVariant,
-                            )
-                        } else {
-                            TabRowWithContour(
-                                tabs = tabLabels,
-                                selectedTabIndex = pagerState.currentPage,
-                                onTabSelected = { idx ->
-                                    scope.launch { pagerState.animateScrollToPage(idx) }
-                                },
-                                height = 48.dp,
-                                cornerRadius = CandyRadius.Compact,
-                                colors = TabRowDefaults.tabRowColors(
-                                    backgroundColor = trackColor,
-                                    contentColor = scheme.onBackgroundVariant,
-                                    selectedBackgroundColor = thumbColor,
-                                    selectedContentColor = scheme.onSurface,
-                                ),
-                            )
-                        }
-                    }
+                    io.candy.tick.ui.common.CandySegmentedTabRow(
+                        tabs = tabLabels,
+                        selectedIndex = pagerState.currentPage,
+                        onSelect = { idx ->
+                            scope.launch { pagerState.animateScrollToPage(idx) }
+                        },
+                        backdrop = backdrop,
+                    )
                 }
 
                 AnimatedVisibility(
