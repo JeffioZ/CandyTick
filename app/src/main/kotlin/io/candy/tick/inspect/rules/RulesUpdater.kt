@@ -179,7 +179,7 @@ class RulesUpdater(
             _syncing.value = true
             try {
                 val alternateRepo = if (preferredRepo == RulesRepo.GITLAB) RulesRepo.GITHUB else RulesRepo.GITLAB
-                val candidates = if (!local.hasLocalDb) listOf(preferredRepo, alternateRepo) else listOf(preferredRepo)
+                val candidates = listOf(preferredRepo, alternateRepo)
 
                 var lastError: Throwable? = null
                 for (repo in candidates) {

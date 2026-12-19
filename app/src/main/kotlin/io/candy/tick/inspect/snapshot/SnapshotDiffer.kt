@@ -335,20 +335,19 @@ object SnapshotDiffer {
         formatValue: (Long) -> String,
         formatDelta: (Long) -> String,
     ): String {
+        if (oldValue == newValue) return formatValue(newValue)
         val delta = newValue - oldValue
         return buildString {
             append(formatValue(oldValue))
             append(" → ")
             append(formatValue(newValue))
-            if (delta != 0L) {
-                append('\n')
-                append(if (delta > 0L) "+" else "-")
-                append(formatDelta(abs(delta)))
-                if (oldValue != 0L) {
-                    append(", ")
-                    if (delta > 0L) append("+")
-                    append(String.format(Locale.US, "%.1f%%", delta.toDouble() / oldValue * 100.0))
-                }
+            append('\n')
+            append(if (delta > 0L) "+" else "-")
+            append(formatDelta(abs(delta)))
+            if (oldValue != 0L) {
+                append(", ")
+                if (delta > 0L) append("+")
+                append(String.format(Locale.US, "%.1f%%", delta.toDouble() / oldValue * 100.0))
             }
         }
     }

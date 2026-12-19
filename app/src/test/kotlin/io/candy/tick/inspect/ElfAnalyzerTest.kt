@@ -41,6 +41,53 @@ class ElfAnalyzerTest {
         assertEquals("4 KB", info.pageSizeLabel)
     }
 
+    @Test
+    fun `fails 16KB check when ELF is 16KB aligned but ZIP offset is 4KB aligned`() {
+        val elf = buildMinimalElf64(pAlign = 16_384L)
+        val unaligned = ElfAnalyzer.parseElfBytes(elf, zipAlignment = 4_096L)
+        assertTrue(unaligned.isElf16KbAligned)
+        assertFalse(unaligned.isZip16KbAligned)
+        assertFalse(unaligned.is16KbAligned)
+        assertEquals("4 KB", unaligned.zipAlignmentLabel)
+
+        val aligned = ElfAnalyzer.parseElfBytes(elf, zipAlignment = 16_384L)
+        assertTrue(aligned.isElf16KbAligned)
+        assertTrue(aligned.isZip16KbAligned)
+        assertTrue(aligned.is16KbAligned)
+        assertEquals("16 KB", aligned.zipAlignmentLabel)
+    }
+
+    @Test
+    fun `reads exact uncompressed entry data offsets from ZIP archive`() {
+        val tmp = java.io.File.createTempFile("elf-offset-test", ".apk")
+        try {
+            val payload = buildMinimalElf64(pAlign = 16_384L)
+            java.util.zip.ZipOutputStream(tmp.outputStream()).use { zos ->
+                val entry = java.util.zip.ZipEntry("lib/arm64-v8a/libtest.so").apply {
+                    method = java.util.zip.ZipEntry.STORED
+                    size = payload.size.toLong()
+                    compressedSize = payload.size.toLong()
+                    crc = java.util.zip.CRC32().apply { update(payload) }.value
+                    // Pad local header extra field so data offset lands on exact 16 KiB boundary
+                    val fixedHeaderEnd = 30 + name.toByteArray(Charsets.UTF_8).size
+                    val padLen = (16_384 - (fixedHeaderEnd % 16_384)) % 16_384
+                    extra = ByteArray(padLen)
+                }
+                zos.putNextEntry(entry)
+                zos.write(payload)
+                zos.closeEntry()
+            }
+            val offsets = ElfAnalyzer.readZipDataOffsets(tmp, setOf("lib/arm64-v8a/libtest.so"))
+            val offset = offsets.getValue("lib/arm64-v8a/libtest.so")
+            assertEquals(16_384L, offset)
+            assertEquals(16_384L, ElfAnalyzer.alignmentFromDataOffset(offset))
+            assertEquals(4_096L, ElfAnalyzer.alignmentFromDataOffset(20_480L))
+            assertEquals(-1L, ElfAnalyzer.alignmentFromDataOffset(0L))
+        } finally {
+            tmp.delete()
+        }
+    }
+
     private fun buildMinimalElf64(pAlign: Long): ByteArray {
         val bytes = ByteArray(128)
         val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)

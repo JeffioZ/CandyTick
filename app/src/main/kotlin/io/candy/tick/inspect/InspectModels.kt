@@ -284,8 +284,14 @@ data class ElfInfo(
     val neededLibs: List<String> = emptyList(),
     val hasJniOnLoad: Boolean = false,
 ) {
-    val is16KbAligned: Boolean
+    val isElf16KbAligned: Boolean
         get() = isElf && minPageSize >= 16_384L
+
+    val isZip16KbAligned: Boolean
+        get() = zipAlignment < 0L || zipAlignment >= 16_384L
+
+    val is16KbAligned: Boolean
+        get() = isElf16KbAligned && isZip16KbAligned
 
     val elfClassLabel: String
         get() = when {
@@ -295,13 +301,18 @@ data class ElfInfo(
         }
 
     val pageSizeLabel: String
-        get() = when {
-            minPageSize >= 65_536L -> "${minPageSize / 1024} KB"
-            minPageSize >= 16_384L -> "16 KB"
-            minPageSize >= 4_096L -> "4 KB"
-            minPageSize > 0L -> "$minPageSize B"
-            else -> "—"
-        }
+        get() = formatAlignment(minPageSize)
+
+    val zipAlignmentLabel: String
+        get() = formatAlignment(zipAlignment)
+
+    private fun formatAlignment(bytes: Long): String = when {
+        bytes >= 65_536L -> "${bytes / 1024} KB"
+        bytes >= 16_384L -> "16 KB"
+        bytes >= 4_096L -> "4 KB"
+        bytes > 0L -> "$bytes B"
+        else -> "—"
+    }
 }
 
 data class NativeLibItem(

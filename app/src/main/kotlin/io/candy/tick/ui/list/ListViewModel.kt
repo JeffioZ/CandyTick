@@ -119,7 +119,7 @@ class ListViewModel(
         fun comparisonFor(tag: String, comparable: String = tag): Int? = when {
             tag == snapshot?.currentReleaseTag -> releaseComparison
             linked -> snapshot?.compareWithInstalled(comparable, installedVersion)
-                ?: installedVersion?.let { VersionCompare.compare(comparable, it) }
+                ?: installedVersion?.let { VersionCompare.compareInstalled(comparable, it) }
             else -> null
         }
         val status: RepoStatus get() = snapshot?.statusAt() ?: RepoStatus.UNKNOWN

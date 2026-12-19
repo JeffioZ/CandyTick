@@ -8,6 +8,7 @@ import io.candy.tick.inspect.ElfInfo
 import io.candy.tick.inspect.NativeLibItem
 import java.io.File
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.zip.ZipEntry
@@ -279,18 +280,36 @@ object ElfAnalyzer {
         for (apkFile in files) {
             runCatching {
                 ZipFile(apkFile).use { zip ->
+                    val candidateEntries = mutableListOf<Triple<ZipEntry, String, String>>()
+                    val storedEntryNames = mutableSetOf<String>()
                     val entries = zip.entries()
                     while (entries.hasMoreElements()) {
                         val entry = entries.nextElement()
                         if (entry.isDirectory || !entry.name.endsWith(".so")) continue
                         val dir = classifyNativeDir(entry.name) ?: continue
                         val libName = entry.name.substringAfterLast('/')
+                        candidateEntries += Triple(entry, dir, libName)
+                        if (parseElf && entry.method == ZipEntry.STORED) {
+                            storedEntryNames += entry.name
+                        }
+                    }
+                    val zipOffsets = if (parseElf && storedEntryNames.isNotEmpty()) {
+                        readZipDataOffsets(apkFile, storedEntryNames)
+                    } else {
+                        emptyMap()
+                    }
+                    for ((entry, dir, libName) in candidateEntries) {
+                        val zipAlignment = if (parseElf && entry.method == ZipEntry.STORED) {
+                            zipOffsets[entry.name]?.let(::alignmentFromDataOffset) ?: -1L
+                        } else {
+                            -1L
+                        }
                         val elf = if (parseElf) {
                             runCatching {
                                 zip.getInputStream(entry).use { stream ->
-                                    parseElfStream(stream, entry.size)
+                                    parseElfStream(stream, entry.size, zipAlignment = zipAlignment)
                                 }
-                            }.getOrElse { ElfInfo() }
+                            }.getOrElse { ElfInfo(zipAlignment = zipAlignment) }
                         } else {
                             ElfInfo()
                         }
@@ -395,6 +414,164 @@ object ElfAnalyzer {
         if (result.isEmpty()) result += AbiCode.NO_LIBS
         return result
     }
+
+    /**
+     * Pure JVM helper: computes the power-of-two alignment of an uncompressed ZIP entry's data offset,
+     * capped at 64 KiB so values like 16384 map cleanly to 16 KB.
+     */
+    internal fun alignmentFromDataOffset(dataOffset: Long): Long {
+        if (dataOffset <= 0L) return -1L
+        return java.lang.Long.lowestOneBit(dataOffset).coerceAtMost(65_536L)
+    }
+
+    /**
+     * Reads uncompressed entry data offsets directly from the APK Central Directory (supports Zip64).
+     */
+    internal fun readZipDataOffsets(file: File, entryNames: Set<String>): Map<String, Long> {
+        if (entryNames.isEmpty() || !file.isFile || !file.canRead()) return emptyMap()
+        return runCatching {
+            RandomAccessFile(file, "r").use { raf ->
+                val fileSize = raf.length()
+                if (fileSize < ZIP_EOCD_MIN_SIZE) return@use emptyMap()
+                val eocdOffset = findEocdOffset(raf, fileSize)
+                if (eocdOffset < 0L) return@use emptyMap()
+
+                val eocd = ByteArray(ZIP_EOCD_MIN_SIZE)
+                raf.seek(eocdOffset)
+                raf.readFully(eocd)
+                var cdSize = readUInt32Le(eocd, 12)
+                var cdOffset = readUInt32Le(eocd, 16)
+                if (cdSize == ZIP_UINT32_MAX || cdOffset == ZIP_UINT32_MAX) {
+                    val locatorOffset = eocdOffset - ZIP64_LOCATOR_SIZE
+                    if (locatorOffset < 0L) return@use emptyMap()
+                    val locator = ByteArray(ZIP64_LOCATOR_SIZE)
+                    raf.seek(locatorOffset)
+                    raf.readFully(locator)
+                    if (readUInt32Le(locator, 0) != ZIP64_LOCATOR_SIG) return@use emptyMap()
+                    val zip64EocdOffset = readInt64Le(locator, 8)
+                    if (zip64EocdOffset < 0L || zip64EocdOffset + ZIP64_EOCD_MIN_SIZE > fileSize) return@use emptyMap()
+                    val zip64Eocd = ByteArray(ZIP64_EOCD_MIN_SIZE)
+                    raf.seek(zip64EocdOffset)
+                    raf.readFully(zip64Eocd)
+                    if (readUInt32Le(zip64Eocd, 0) != ZIP64_EOCD_SIG) return@use emptyMap()
+                    cdSize = readInt64Le(zip64Eocd, 40)
+                    cdOffset = readInt64Le(zip64Eocd, 48)
+                }
+                if (cdOffset < 0L || cdSize < 0L || cdOffset > fileSize) return@use emptyMap()
+
+                val result = mutableMapOf<String, Long>()
+                val remaining = entryNames.toMutableSet()
+                var cur = cdOffset
+                val end = (cdOffset + cdSize).coerceAtMost(fileSize)
+                val header = ByteArray(ZIP_CD_HEADER_SIZE)
+                val localHeader = ByteArray(ZIP_LOCAL_HEADER_SIZE)
+
+                while (cur + ZIP_CD_HEADER_SIZE <= end && remaining.isNotEmpty()) {
+                    raf.seek(cur)
+                    raf.readFully(header)
+                    if (readUInt32Le(header, 0) != ZIP_CD_SIG) break
+                    val nameLen = readUInt16Le(header, 28)
+                    val extraLen = readUInt16Le(header, 30)
+                    val commentLen = readUInt16Le(header, 32)
+                    val nextOffset = cur + ZIP_CD_HEADER_SIZE + nameLen + extraLen + commentLen
+                    if (nextOffset > fileSize) break
+
+                    val nameBytes = ByteArray(nameLen)
+                    raf.readFully(nameBytes)
+                    val name = nameBytes.toString(Charsets.UTF_8)
+                    if (name in remaining) {
+                        val extra = if (extraLen > 0) ByteArray(extraLen).also { raf.readFully(it) } else ByteArray(0)
+                        val localOffset = readLocalHeaderOffset(header, extra)
+                        if (localOffset >= 0L && localOffset + ZIP_LOCAL_HEADER_SIZE <= fileSize) {
+                            raf.seek(localOffset)
+                            raf.readFully(localHeader)
+                            if (readUInt32Le(localHeader, 0) == ZIP_LOCAL_HEADER_SIG) {
+                                val localNameLen = readUInt16Le(localHeader, 26)
+                                val localExtraLen = readUInt16Le(localHeader, 28)
+                                val dataOffset = localOffset + ZIP_LOCAL_HEADER_SIZE + localNameLen + localExtraLen
+                                if (dataOffset in 1..fileSize) {
+                                    result[name] = dataOffset
+                                    remaining.remove(name)
+                                }
+                            }
+                        }
+                    }
+                    cur = nextOffset
+                }
+                result
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun findEocdOffset(raf: RandomAccessFile, fileSize: Long): Long {
+        val searchSize = minOf(fileSize, (ZIP_EOCD_MIN_SIZE + 65_535).toLong()).toInt()
+        val start = fileSize - searchSize
+        val buf = ByteArray(searchSize)
+        raf.seek(start)
+        raf.readFully(buf)
+        var i = searchSize - ZIP_EOCD_MIN_SIZE
+        while (i >= 0) {
+            if (buf[i] == 0x50.toByte() &&
+                buf[i + 1] == 0x4b.toByte() &&
+                buf[i + 2] == 0x05.toByte() &&
+                buf[i + 3] == 0x06.toByte()
+            ) {
+                val commentLen = readUInt16Le(buf, i + 20)
+                if (i + ZIP_EOCD_MIN_SIZE + commentLen == searchSize) {
+                    return start + i
+                }
+            }
+            i--
+        }
+        return -1L
+    }
+
+    private fun readLocalHeaderOffset(cdHeader: ByteArray, extra: ByteArray): Long {
+        val rawSize = readUInt32Le(cdHeader, 24)
+        val rawCompressedSize = readUInt32Le(cdHeader, 20)
+        val rawLocalOffset = readUInt32Le(cdHeader, 42)
+        if (rawLocalOffset != ZIP_UINT32_MAX) return rawLocalOffset
+        var pos = 0
+        while (pos + 4 <= extra.size) {
+            val tag = readUInt16Le(extra, pos)
+            val dataLen = readUInt16Le(extra, pos + 2)
+            pos += 4
+            if (pos + dataLen > extra.size) break
+            if (tag == 0x0001) {
+                var fieldPos = pos
+                if (rawSize == ZIP_UINT32_MAX) fieldPos += 8
+                if (rawCompressedSize == ZIP_UINT32_MAX) fieldPos += 8
+                if (fieldPos + 8 <= pos + dataLen) {
+                    return readInt64Le(extra, fieldPos)
+                }
+            }
+            pos += dataLen
+        }
+        return -1L
+    }
+
+    private fun readUInt16Le(buf: ByteArray, offset: Int): Int =
+        (buf[offset].toInt() and 0xFF) or ((buf[offset + 1].toInt() and 0xFF) shl 8)
+
+    private fun readUInt32Le(buf: ByteArray, offset: Int): Long =
+        (buf[offset].toLong() and 0xFFL) or
+            ((buf[offset + 1].toLong() and 0xFFL) shl 8) or
+            ((buf[offset + 2].toLong() and 0xFFL) shl 16) or
+            ((buf[offset + 3].toLong() and 0xFFL) shl 24)
+
+    private fun readInt64Le(buf: ByteArray, offset: Int): Long =
+        readUInt32Le(buf, offset) or (readUInt32Le(buf, offset + 4) shl 32)
+
+    private const val ZIP_EOCD_MIN_SIZE = 22
+    private const val ZIP_CD_HEADER_SIZE = 46
+    private const val ZIP_LOCAL_HEADER_SIZE = 30
+    private const val ZIP64_LOCATOR_SIZE = 20
+    private const val ZIP64_EOCD_MIN_SIZE = 56
+    private const val ZIP_UINT32_MAX = 0xFFFFFFFFL
+    private const val ZIP_CD_SIG = 0x02014B50L
+    private const val ZIP_LOCAL_HEADER_SIG = 0x04034B50L
+    private const val ZIP64_LOCATOR_SIG = 0x07064B50L
+    private const val ZIP64_EOCD_SIG = 0x06064B50L
 
     private fun abiFromNativeLibDirName(dirName: String): Int? = when (dirName.lowercase()) {
         "arm64", "arm64-v8a" -> AbiCode.ARMV8

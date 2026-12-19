@@ -977,6 +977,7 @@
     <string name="inspect_elf_details">ELF 详情</string>
     <string name="inspect_elf_class">架构类型</string>
     <string name="inspect_elf_page_align">页对齐</string>
+    <string name="inspect_elf_zip_align">ZIP 对齐</string>
     <string name="inspect_elf_page_16kb_ok">16 KB 兼容</string>
     <string name="inspect_elf_page_16kb_fail">未对齐 16 KB</string>
     <string name="inspect_elf_stripped">符号表状态</string>

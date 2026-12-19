@@ -1598,8 +1598,13 @@ private fun NativeLibGroupedCardList(
                                 color = scheme.onSurfaceContainerVariant,
                             )
                             if (lib.elfInfo.isElf && lib.elfInfo.is64Bit) {
+                                val badgeLabel = if (lib.elfInfo.isElf16KbAligned && !lib.elfInfo.isZip16KbAligned) {
+                                    "ZIP ${lib.elfInfo.zipAlignmentLabel}"
+                                } else {
+                                    lib.elfInfo.pageSizeLabel
+                                }
                                 SemanticPillBadge(
-                                    text = lib.elfInfo.pageSizeLabel,
+                                    text = badgeLabel,
                                     containerColor = if (lib.elfInfo.is16KbAligned) scheme.primaryContainer else semantic.warningContainer,
                                     contentColor = if (lib.elfInfo.is16KbAligned) scheme.onPrimaryContainer else semantic.warning,
                                 )

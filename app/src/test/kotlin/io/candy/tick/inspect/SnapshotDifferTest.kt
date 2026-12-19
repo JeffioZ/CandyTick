@@ -60,4 +60,37 @@ class SnapshotDifferTest {
         assertTrue(report.contains("libnew.so"))
         assertTrue(report.contains("SyncService"))
     }
+
+    @Test
+    fun `omits arrow when dex class count is unchanged`() {
+        val oldApp = SnapshotAppRecord(
+            packageName = "com.example.dex",
+            label = "DexApp",
+            versionName = "1.0",
+            versionCode = 1,
+            firstInstallTime = 1000L,
+            lastUpdateTime = 2000L,
+            abi = AbiCode.ARMV8,
+            targetSdk = 35,
+            minSdk = 26,
+            compileSdk = 35,
+            packageSizeBytes = 10_000L,
+            isSystem = false,
+            packageEntries = listOf(
+                SnapshotPackageEntry("classes.dex", sizeBytes = 1000L, crc32 = 111L, classCount = 50),
+            ),
+        )
+        val newApp = oldApp.copy(
+            versionName = "1.1",
+            versionCode = 2,
+            lastUpdateTime = 3000L,
+            packageEntries = listOf(
+                SnapshotPackageEntry("classes.dex", sizeBytes = 2000L, crc32 = 222L, classCount = 50),
+            ),
+        )
+        val diff = SnapshotDiffer.computeDiffs(listOf(oldApp), listOf(newApp)).single()
+        val dexDetail = diff.packageDiffs.single().newDetail.orEmpty()
+        assertTrue(dexDetail.contains("50 classes"))
+        assertTrue(!dexDetail.contains("50 classes → 50 classes"))
+    }
 }

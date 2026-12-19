@@ -1012,6 +1012,7 @@
     <string name="inspect_elf_details">ELF details</string>
     <string name="inspect_elf_class">Class</string>
     <string name="inspect_elf_page_align">Page alignment</string>
+    <string name="inspect_elf_zip_align">ZIP alignment</string>
     <string name="inspect_elf_page_16kb_ok">16 KB compatible</string>
     <string name="inspect_elf_page_16kb_fail">Not 16 KB aligned</string>
     <string name="inspect_elf_stripped">Symbols</string>

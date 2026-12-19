@@ -39,6 +39,16 @@ class RepositoryInputsTest {
         assertTrue(VersionCompare.installedIsUpToDate("latest", "1.0"))
         // 没有本机版本就无从判断
         assertFalse(VersionCompare.installedIsUpToDate("1.0", null))
+        // 前置渠道标签仅在远端 vs 本机匹配时忽略（Obtainium #3610），不改变 compare() 严格语义
+        assertEquals(0, VersionCompare.compareInstalled("beta-1.81", "1.81"))
+        assertEquals(0, VersionCompare.compareInstalled("beta_1.81", "1.81"))
+        assertEquals(0, VersionCompare.compareInstalled("nightly-v2.3.0", "2.3.0"))
+        assertTrue(VersionCompare.installedIsUpToDate("beta-1.81", "1.81"))
+        assertNull(VersionCompare.compare("beta-1.81", "1.81"))
+        assertNull(VersionCompare.compareInstalled("beta-1.81", "1.80"))
+        assertNull(VersionCompare.compareInstalled("beta-1.81-rc1", "1.81"))
+        assertEquals(-1, VersionCompare.compareInstalled("1.81-beta", "1.81"))
+        assertNull(VersionCompare.compareInstalled("beta", "1.81"))
     }
 
     @Test fun comparesGitDescribeVersionsAndExtractsRollingReleaseVersion() {

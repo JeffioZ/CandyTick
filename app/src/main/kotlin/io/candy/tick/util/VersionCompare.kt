@@ -37,6 +37,10 @@ object VersionCompare {
     )
 
     private val PRERELEASE_STAGE = Regex("(?:alpha|beta|rc|pre|preview|dev|nightly|snapshot)\\d*", RegexOption.IGNORE_CASE)
+    private val LEADING_CHANNEL_PREFIX = Regex(
+        "^(?:(?:alpha|beta|rc|pre|preview|dev|nightly|snapshot)\\d*[-_])+v?(\\d.*)$",
+        RegexOption.IGNORE_CASE,
+    )
     private val WHITESPACE = Regex("\\s+")
     private val COMMIT_HASH = Regex("[0-9a-fA-F]{7,64}")
     private val GIT_SHA = Regex("^[0-9a-f]{7,40}$")
@@ -257,6 +261,22 @@ object VersionCompare {
     }
 
     /**
+     * 仅在「远端 tag vs 本机已装版本」场景下使用：
+     * 兼容将预发布渠道写在版本号前面的 tag（如 Obtainium #3610 的 `beta-1.81` / `nightly-v2.3.0`），
+     * 当剥离前置渠道标签后的版本与本机完全一致时返回 0；不影响远端 tag 之间的排序（[compare] 保持严格）。
+     */
+    fun compareInstalled(remote: String, local: String): Int? {
+        compare(remote, local)?.let { return it }
+        val stripped = stripLeadingChannelLabel(remote) ?: return null
+        return compare(stripped, local)?.takeIf { it == 0 }
+    }
+
+    private fun stripLeadingChannelLabel(raw: String): String? {
+        val candidate = LEADING_CHANNEL_PREFIX.matchEntire(raw.trim())?.groupValues?.getOrNull(1) ?: return null
+        return candidate.takeIf { it.firstOrNull()?.isDigit() == true }
+    }
+
+    /**
      * 本机已装版本（[local]）是否不低于远端 tag（[remote]）：后台同步的「要不要推新版本通知」
      * 与通知撤回共用这一条规则。不可比视为已追平——宁可不报，不误报（design.md「不宣称有更新」）；
      * 未读角标不受影响，照常亮。
@@ -264,7 +284,7 @@ object VersionCompare {
      */
     fun installedIsUpToDate(remote: String, local: String?): Boolean {
         if (local == null) return false
-        return compare(remote, local)?.let { it <= 0 } ?: true
+        return compareInstalled(remote, local)?.let { it <= 0 } ?: true
     }
 
     /**

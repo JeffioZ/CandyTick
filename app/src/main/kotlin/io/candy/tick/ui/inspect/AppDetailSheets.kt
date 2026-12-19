@@ -1131,12 +1131,22 @@ internal fun LibDetailSheet(
                         LibDetailRow(stringResource(R.string.inspect_elf_class), elf.elfClassLabel)
                         HorizontalDivider(Modifier.padding(horizontal = 14.dp), CandyStroke.Hairline, sheetDividerColor())
                         val alignStatus = stringResource(
-                            if (elf.is16KbAligned) R.string.inspect_elf_page_16kb_ok else R.string.inspect_elf_page_16kb_fail,
+                            if (elf.isElf16KbAligned) R.string.inspect_elf_page_16kb_ok else R.string.inspect_elf_page_16kb_fail,
                         )
                         LibDetailRow(
                             stringResource(R.string.inspect_elf_page_align),
                             "${elf.pageSizeLabel} ($alignStatus)",
                         )
+                        if (elf.zipAlignment > 0L) {
+                            HorizontalDivider(Modifier.padding(horizontal = 14.dp), CandyStroke.Hairline, sheetDividerColor())
+                            val zipStatus = stringResource(
+                                if (elf.isZip16KbAligned) R.string.inspect_elf_page_16kb_ok else R.string.inspect_elf_page_16kb_fail,
+                            )
+                            LibDetailRow(
+                                stringResource(R.string.inspect_elf_zip_align),
+                                "${elf.zipAlignmentLabel} ($zipStatus)",
+                            )
+                        }
                         if (elf.isStripped != null) {
                             HorizontalDivider(Modifier.padding(horizontal = 14.dp), CandyStroke.Hairline, sheetDividerColor())
                             LibDetailRow(

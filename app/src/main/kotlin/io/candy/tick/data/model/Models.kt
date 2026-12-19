@@ -218,7 +218,7 @@ data class RepoSnapshot(
     /** 比较远端版本与本机已装版本：优先纯本地规则，命中同基线不同 commit hash 时回退已缓存的 Compare 裁决。 */
     fun compareWithInstalled(remote: String, local: String?): Int? {
         if (local == null) return null
-        io.candy.tick.util.VersionCompare.compare(remote, local)?.let { return it }
+        io.candy.tick.util.VersionCompare.compareInstalled(remote, local)?.let { return it }
         val cached = commitVersionOrder
         if (cached != null && cached.remote == remote && cached.local == local) return cached.order
         return null
