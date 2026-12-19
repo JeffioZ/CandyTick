@@ -25,7 +25,8 @@ updates:
         patterns:
           - "com.squareup.okhttp3:*"
           - "top.yukonga.miuix.kmp:*"
-          - "org.commonmark:*"
+          - "com.mikepenz:*"
+          - "io.coil-kt.coil3:*"
           - "org.mindrot:*"
           - "junit:*"
 
