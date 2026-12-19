@@ -4,6 +4,7 @@ import io.candy.tick.data.RepoDownloadHost
 import android.app.Application
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -49,22 +50,48 @@ import kotlinx.coroutines.launch
 
 private val WHITESPACE_REGEX = Regex("\\s+")
 
-/** 同一轮同步可以跨页面继续工作，标题只在首次看到它的那次停留中播放。 */
+/**
+ * 同一轮同步可以跨页面继续工作：离开时递增 [visitEpoch] 清掉顶栏残帧，
+ * 离开时已结束的同步记入 [dismissedDoneRun] 防止返回重播；
+ * 返回时若同一轮仍在 [SyncStatus.Running] 且未被下拉接管，顶栏继续展示四点动画。
+ */
 internal class HomeTitleSync {
-    var interruptedRun by mutableStateOf<SyncStatus.Running?>(null)
+    var visitEpoch by mutableIntStateOf(0)
+        private set
+    var dismissedDoneRun by mutableStateOf<SyncStatus.Running?>(null)
         private set
     var pullOwnedRun by mutableStateOf<SyncStatus.Running?>(null)
 
     fun leave(status: SyncStatus) {
         when (status) {
-            is SyncStatus.Running -> interruptedRun = status
-            is SyncStatus.Done -> interruptedRun = status.run
+            is SyncStatus.Running -> visitEpoch++
+            is SyncStatus.Done -> {
+                dismissedDoneRun = status.run
+                visitEpoch++
+            }
             SyncStatus.Idle -> Unit
         }
     }
 
     fun shouldAnimate(status: SyncStatus): Boolean =
-        status is SyncStatus.Running && status !== interruptedRun && status !== pullOwnedRun
+        status is SyncStatus.Running && status !== pullOwnedRun
+
+    fun shouldShowDone(done: SyncStatus.Done): Boolean =
+        done.run !== pullOwnedRun && !isDoneDismissed(done)
+
+    fun isDoneDismissed(done: SyncStatus.Done): Boolean =
+        done.run === dismissedDoneRun
+}
+
+/** 同步中不提前为新发现的未读解锁「一键已读」；本轮开始前已解锁则保持稳定不闪灭。 */
+internal fun nextMarkAllReadReady(
+    previous: Boolean,
+    hasAnyUnread: Boolean,
+    syncInProgress: Boolean,
+): Boolean = when {
+    !hasAnyUnread -> false
+    !syncInProgress -> true
+    else -> previous
 }
 
 class ListViewModel(
@@ -130,6 +157,7 @@ class ListViewModel(
         val expanded: Set<Long> = emptySet(),
         val updatableIds: Set<Long> = emptySet(), // 有可比新版的仓库（折叠卡直显标识）
         val cards: Map<Long, CardExtras> = emptyMap(),
+        val markAllReadReady: Boolean = false,
     )
 
     sealed interface Event {
@@ -283,6 +311,7 @@ class ListViewModel(
         val live: Map<Long, RepoListItem>,
         val forSorting: Map<Long, RepoListItem>,
         val order: SortOrder,
+        val markAllReadReady: Boolean,
     )
 
     private fun rows(
@@ -297,7 +326,8 @@ class ListViewModel(
 
     /** A network batch writes each repo separately. Display each result, but rank existing rows
      * against the last settled batch until both manual refresh and automatic sync have finished. */
-    private var settledRows: Map<Long, RepoListItem>? = null
+    @Volatile private var settledRows: Map<Long, RepoListItem>? = null
+    @Volatile private var markAllReadUnlocked: Boolean = false
     private val batchRunning get() = refreshing.value || bannerRetrying.value || syncStatus.value is SyncStatus.Running
     private val orderRows = combine(
         repository.state,
@@ -310,11 +340,19 @@ class ListViewModel(
         val stored = repository.state.value
         val live = rows(stored.repos, stored.snapshots, versions)
         val order = SortOrder.fromStorage(stored.settings.sortMode)
+        val running = alreadyRunning || batchRunning
         // Keep the data used for ranking across sort choices and WhileSubscribed restarts.
         // If the first observation is already mid-sync, use that one baseline until completion.
-        val baseline = if (alreadyRunning || batchRunning) settledRows ?: live else live
+        val baseline = if (running) settledRows ?: live else live
         settledRows = baseline
-        OrderRows(live, if (order.mode.usesSyncData) baseline else live, order)
+        val hasAnyUnread = stored.repos.any { stored.snapshots[it.id]?.activity?.hasUnread == true }
+        val markAllReadReady = nextMarkAllReadReady(
+            previous = markAllReadUnlocked,
+            hasAnyUnread = hasAnyUnread,
+            syncInProgress = running,
+        )
+        markAllReadUnlocked = markAllReadReady
+        OrderRows(live, if (order.mode.usesSyncData) baseline else live, order, markAllReadReady)
     }
 
     private val ordered = combine(orderRows, query, repoErrors) { rows, text, errors ->
@@ -324,6 +362,7 @@ class ListViewModel(
             sortOrder = rows.order,
             query = text,
             updatableIds = items.filter { it.updateAvailable }.mapTo(mutableSetOf()) { it.repo.id },
+            markAllReadReady = rows.markAllReadReady,
         )
     }
     private val feedback = combine(refreshing, bannerRetrying, banner) { loading, retrying, error ->
@@ -343,10 +382,18 @@ class ListViewModel(
         val stored = repository.state.value
         val live = rows(stored.repos, stored.snapshots, emptyMap())
         val order = SortOrder.fromStorage(stored.settings.sortMode)
+        val hasAnyUnread = stored.repos.any { stored.snapshots[it.id]?.activity?.hasUnread == true }
+        val markAllReadReady = nextMarkAllReadReady(
+            previous = false,
+            hasAnyUnread = hasAnyUnread,
+            syncInProgress = batchRunning,
+        )
+        markAllReadUnlocked = markAllReadReady
         return UiState(
-            items = sortedItems(OrderRows(live, live, order), query.value, emptyMap()),
+            items = sortedItems(OrderRows(live, live, order, markAllReadReady), query.value, emptyMap()),
             query = query.value,
             sortOrder = order,
+            markAllReadReady = markAllReadReady,
         )
     }
 

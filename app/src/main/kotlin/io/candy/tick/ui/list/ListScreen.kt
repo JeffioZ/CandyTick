@@ -211,10 +211,19 @@ fun ListScreen(
     var pendingCardAction by remember(vm) { mutableStateOf<(() -> Unit)?>(null) }
     var keepReadingOrder by remember(vm) { mutableStateOf(false) }
     androidx.compose.runtime.DisposableEffect(lifecycleOwner, vm) {
+        var visitActive = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> vm.onAppResume()
-                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> vm.titleSync.leave(vm.syncStatus.value)
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> {
+                    visitActive = true
+                    vm.onAppResume()
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> {
+                    if (visitActive) {
+                        visitActive = false
+                        vm.titleSync.leave(vm.syncStatus.value)
+                    }
+                }
                 androidx.lifecycle.Lifecycle.Event.ON_STOP -> keepReadingOrder = false
                 else -> Unit
             }
@@ -222,7 +231,7 @@ fun ListScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            vm.titleSync.leave(vm.syncStatus.value)
+            if (visitActive) vm.titleSync.leave(vm.syncStatus.value)
         }
     }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -281,7 +290,7 @@ fun ListScreen(
                 (pull == null || (pull.refreshState == RefreshState.Idle && pull.dragOffset <= 0f))
         }
         if (lifecycleOwner.lifecycle.currentState != Lifecycle.State.RESUMED ||
-            vm.titleSync.interruptedRun === d.run || vm.syncStatus.value !== d
+            vm.titleSync.isDoneDismissed(d) || vm.syncStatus.value !== d
         ) return@LaunchedEffect
         when {
             d.allFailed -> io.candy.tick.ui.common.Feedback.show(
@@ -407,18 +416,9 @@ fun ListScreen(
                         item.repo.id.takeIf { item.snapshot?.activity?.hasUnread == true }
                     }.toSet()
                 }
-                val syncInProgress = syncStatus is SyncStatus.Running || state.refreshing || state.bannerRetrying
-                var allowMarkAllRead by remember { mutableStateOf(visibleUnreadIds.isNotEmpty() && !syncInProgress) }
-                LaunchedEffect(syncInProgress, visibleUnreadIds.isNotEmpty()) {
-                    if (visibleUnreadIds.isEmpty()) {
-                        allowMarkAllRead = false
-                    } else if (!syncInProgress) {
-                        allowMarkAllRead = true
-                    }
-                }
                 val slotAction: HomeSlotAction? = when {
                     canCollapse -> HomeSlotAction.COLLAPSE
-                    allowMarkAllRead && visibleUnreadIds.isNotEmpty() -> HomeSlotAction.MARK_ALL_READ
+                    state.markAllReadReady && visibleUnreadIds.isNotEmpty() -> HomeSlotAction.MARK_ALL_READ
                     else -> null
                 }
                 var lastSlotAction by remember { mutableStateOf(slotAction) }
@@ -650,13 +650,13 @@ fun ListScreen(
                                         onClick = titleClickAction,
                                     )
                                     Spacer(Modifier.width(6.dp))
-                                    androidx.compose.runtime.key(vm.titleSync.interruptedRun, vm.titleSync.pullOwnedRun, state.refreshing, state.bannerRetrying) {
+                                    androidx.compose.runtime.key(vm.titleSync.visitEpoch, vm.titleSync.pullOwnedRun, state.refreshing, state.bannerRetrying) {
                                         io.candy.tick.ui.common.SyncDots(
                                             modifier = Modifier.width(18.dp),
                                             running = (syncStatus as? SyncStatus.Running)?.takeIf {
-                                                !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldAnimate(it)
+                                                lifecycleState == Lifecycle.State.RESUMED && !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldAnimate(it)
                                             },
-                                            done = syncResult?.takeIf { !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldAnimate(it.run) },
+                                            done = syncResult?.takeIf { !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldShowDone(it) },
                                             extraBusy = !embeddedInBottomNav && checkingApps && !storeCardVisible && !state.refreshing && !state.bannerRetrying && !pullOwnsStoreCheck,
                                             extraBusyLabel = stringResource(R.string.store_checking_empty_title),
                                         )
@@ -738,13 +738,13 @@ fun ListScreen(
                                         onClick = titleClickAction,
                                     )
                                     Spacer(Modifier.width(6.dp))
-                                    androidx.compose.runtime.key(vm.titleSync.interruptedRun, vm.titleSync.pullOwnedRun, state.refreshing, state.bannerRetrying) {
+                                    androidx.compose.runtime.key(vm.titleSync.visitEpoch, vm.titleSync.pullOwnedRun, state.refreshing, state.bannerRetrying) {
                                         io.candy.tick.ui.common.SyncDots(
                                             modifier = Modifier.width(18.dp),
                                             running = (syncStatus as? SyncStatus.Running)?.takeIf {
-                                                !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldAnimate(it)
+                                                lifecycleState == Lifecycle.State.RESUMED && !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldAnimate(it)
                                             },
-                                            done = syncResult?.takeIf { !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldAnimate(it.run) },
+                                            done = syncResult?.takeIf { !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldShowDone(it) },
                                             extraBusy = !embeddedInBottomNav && checkingApps && !storeCardVisible && !state.refreshing && !state.bannerRetrying && !pullOwnsStoreCheck,
                                             extraBusyLabel = stringResource(R.string.store_checking_empty_title),
                                         )
@@ -1316,7 +1316,7 @@ private fun rememberSyncResult(vm: ListViewModel, lifecycle: Lifecycle): SyncSta
         }
     }
     // A pull can own the visual result while update counts and errors still reach the user.
-    return result?.takeUnless { it.run === vm.titleSync.interruptedRun }
+    return result?.takeUnless { vm.titleSync.isDoneDismissed(it) }
 }
 
 private fun readStoreSlice(app: CandyTickApp) =
