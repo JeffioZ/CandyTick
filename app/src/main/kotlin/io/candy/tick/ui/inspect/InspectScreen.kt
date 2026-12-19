@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -67,6 +68,7 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -335,6 +337,7 @@ internal fun InspectScreen(
                     InspectBarIconButton(
                         iconRes = R.drawable.ic_sliders_horizontal,
                         contentDescription = stringResource(R.string.inspect_advanced_menu_title),
+                        highlighted = prefs.isSnapshotOptionsCustomized,
                         onClick = { showSnapAdvancedMenu = true },
                     )
                 }
@@ -603,6 +606,17 @@ internal fun InspectScreen(
                             topPadding = contentTopPad,
                             bottomPadding = contentBottomPadding,
                             onClearSearch = { vm.setAppsSearchQuery("") },
+                            onResetFilters = {
+                                vm.updatePrefs {
+                                    it.copy(
+                                        showSystemApps = true,
+                                        showSystemFrameworkApps = true,
+                                        showOverlays = true,
+                                        show64BitApps = true,
+                                        show32BitApps = true,
+                                    )
+                                }
+                            },
                             onOpenFilterMenu = { showAppsAdvancedMenu = true },
                             onOpenSortMenu = { showAppsSortSheet = true },
                             onAppClick = { onOpenAppDetail(it.packageName) },
@@ -679,6 +693,7 @@ private fun AppsTabContent(
     topPadding: Dp,
     bottomPadding: Dp,
     onClearSearch: () -> Unit,
+    onResetFilters: () -> Unit,
     onOpenFilterMenu: () -> Unit,
     onOpenSortMenu: () -> Unit,
     onAppClick: (InspectAppItem) -> Unit,
@@ -727,6 +742,7 @@ private fun AppsTabContent(
                             prefs = prefs,
                             count = 0,
                             motionEnabled = motionEnabled,
+                            showSort = false,
                             onFilterClick = onOpenFilterMenu,
                             onSortClick = onOpenSortMenu,
                         )
@@ -735,8 +751,16 @@ private fun AppsTabContent(
                         icon = ImageVector.vectorResource(if (isSearching) R.drawable.ic_search else R.drawable.ic_package),
                         title = stringResource(if (isSearching) R.string.inspect_search_empty_title else R.string.inspect_apps_empty),
                         subtitle = if (isSearching) stringResource(R.string.inspect_search_empty_summary) else null,
-                        actionLabel = if (isSearching) stringResource(R.string.inspect_search_clear_action) else null,
-                        onAction = if (isSearching) onClearSearch else null,
+                        actionLabel = when {
+                            isSearching -> stringResource(R.string.inspect_search_clear_action)
+                            prefs.isFilterCustomized -> stringResource(R.string.inspect_reset_filters)
+                            else -> null
+                        },
+                        onAction = when {
+                            isSearching -> onClearSearch
+                            prefs.isFilterCustomized -> onResetFilters
+                            else -> null
+                        },
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                     )
                 }
@@ -815,6 +839,7 @@ private fun AppsTabContent(
                     InspectAppRowCard(
                         app = app,
                         prefs = prefs,
+                        motionEnabled = motionEnabled,
                         onClick = { onAppClick(app) },
                         modifier = Modifier.animateItem(
                             fadeInSpec = if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else null,
@@ -845,19 +870,29 @@ private fun InspectFilterSortBar(
     prefs: InspectPrefs,
     count: Int,
     motionEnabled: Boolean,
+    showSort: Boolean = true,
     onFilterClick: () -> Unit,
     onSortClick: () -> Unit,
     horizontalPadding: Dp = CandySpacing.ScreenHorizontal,
 ) {
     val scheme = MiuixTheme.colorScheme
     val indication = LocalIndication.current
+    val onlyUserApps = !prefs.showSystemApps && !prefs.showSystemFrameworkApps && !prefs.showOverlays
+    val allSystemTypes = prefs.showSystemApps && prefs.showSystemFrameworkApps && prefs.showOverlays
+    val bothBits = prefs.show64BitApps && prefs.show32BitApps
     val filterLabel = when {
         !prefs.isFilterCustomized -> stringResource(R.string.store_filter_all)
-        !prefs.showSystemApps && !prefs.showSystemFrameworkApps && !prefs.showOverlays && prefs.show64BitApps && prefs.show32BitApps ->
-            stringResource(R.string.inspect_filter_short_user)
-        prefs.show64BitApps && !prefs.show32BitApps -> stringResource(R.string.inspect_filter_short_64)
-        !prefs.show64BitApps && prefs.show32BitApps -> stringResource(R.string.inspect_filter_short_32)
+        onlyUserApps && bothBits -> stringResource(R.string.inspect_filter_short_user)
+        allSystemTypes && prefs.show64BitApps && !prefs.show32BitApps -> stringResource(R.string.inspect_filter_short_64)
+        allSystemTypes && !prefs.show64BitApps && prefs.show32BitApps -> stringResource(R.string.inspect_filter_short_32)
         else -> stringResource(R.string.inspect_filter_short_custom)
+    }
+    val filterA11y = buildString {
+        append(stringResource(R.string.store_filter_title))
+        append(": ")
+        append(filterLabel)
+        append(", ")
+        append(count)
     }
     val sortLabel = when (prefs.sortMode) {
         AppSortMode.NAME -> stringResource(R.string.inspect_sort_short_name)
@@ -866,6 +901,15 @@ private fun InspectFilterSortBar(
         AppSortMode.SIZE -> stringResource(R.string.inspect_sort_short_size)
         AppSortMode.TARGET_API -> stringResource(R.string.inspect_sort_short_target)
     }
+    val sortFullLabel = when (prefs.sortMode) {
+        AppSortMode.NAME -> stringResource(R.string.inspect_sort_name_title)
+        AppSortMode.UPDATE_TIME -> stringResource(R.string.inspect_sort_update_title)
+        AppSortMode.INSTALL_TIME -> stringResource(R.string.inspect_sort_install_title)
+        AppSortMode.SIZE -> stringResource(R.string.inspect_sort_size_title)
+        AppSortMode.TARGET_API -> stringResource(R.string.inspect_sort_target_title)
+    }
+    val sortDirLabel = stringResource(if (prefs.sortAscending) R.string.sort_ascending else R.string.sort_descending)
+    val sortA11y = "${stringResource(R.string.sort_title)}: $sortFullLabel, $sortDirLabel"
 
     val filterInteraction = remember { MutableInteractionSource() }
     val sortInteraction = remember { MutableInteractionSource() }
@@ -883,6 +927,9 @@ private fun InspectFilterSortBar(
         Box(
             modifier = Modifier
                 .heightIn(min = 48.dp)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = filterA11y
+                }
                 .clickable(
                     interactionSource = filterInteraction,
                     indication = null,
@@ -902,14 +949,13 @@ private fun InspectFilterSortBar(
             ) {
                 Text(
                     text = filterLabel,
-                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
+                    style = io.candy.tick.ui.theme.LabelStrongStyle,
                     color = filterFg,
                     maxLines = 1,
                 )
                 Text(
                     text = count.toString(),
-                    style = MiuixTheme.textStyles.footnote1.copy(
-                        fontWeight = FontWeight.SemiBold,
+                    style = MiuixTheme.textStyles.footnote2.copy(
                         fontFeatureSettings = "tnum",
                     ),
                     color = filterFg.copy(alpha = 0.78f),
@@ -924,42 +970,48 @@ private fun InspectFilterSortBar(
             }
         }
 
-        val sortBg = if (prefs.isSortCustomized) scheme.primaryContainer else scheme.surfaceContainerHigh
-        val sortFg = if (prefs.isSortCustomized) scheme.onPrimaryContainer else scheme.onBackgroundVariant
-        Box(
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .clickable(
-                    interactionSource = sortInteraction,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onSortClick,
-                ),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Row(
+        if (showSort) {
+            val sortBg = if (prefs.isSortCustomized) scheme.primaryContainer else scheme.surfaceContainerHigh
+            val sortFg = if (prefs.isSortCustomized) scheme.onPrimaryContainer else scheme.onBackgroundVariant
+            Box(
                 modifier = Modifier
-                    .then(if (motionEnabled) Modifier.pressable(sortInteraction, SinkFeedback()) else Modifier)
-                    .squircleSurface(color = sortBg, cornerRadius = CandyRadius.Control)
-                    .indication(sortInteraction, indication)
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    .heightIn(min = 48.dp)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = sortA11y
+                    }
+                    .clickable(
+                        interactionSource = sortInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onSortClick,
+                    ),
+                contentAlignment = Alignment.CenterStart,
             ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_sort),
-                    contentDescription = null,
-                    tint = sortFg,
+                Row(
                     modifier = Modifier
-                        .size(14.dp)
-                        .graphicsLayer { rotationX = if (prefs.sortAscending) 180f else 0f },
-                )
-                Text(
-                    text = sortLabel,
-                    style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
-                    color = sortFg,
-                    maxLines = 1,
-                )
+                        .then(if (motionEnabled) Modifier.pressable(sortInteraction, SinkFeedback()) else Modifier)
+                        .squircleSurface(color = sortBg, cornerRadius = CandyRadius.Control)
+                        .indication(sortInteraction, indication)
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_sort),
+                        contentDescription = null,
+                        tint = sortFg,
+                        modifier = Modifier
+                            .size(14.dp)
+                            .graphicsLayer { rotationX = if (prefs.sortAscending) 180f else 0f },
+                    )
+                    Text(
+                        text = sortLabel,
+                        style = io.candy.tick.ui.theme.LabelStrongStyle,
+                        color = sortFg,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
         }
     }
@@ -969,10 +1021,28 @@ private fun InspectFilterSortBar(
 private fun InspectAppRowCard(
     app: InspectAppItem,
     prefs: InspectPrefs,
+    motionEnabled: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
+    val sortMode = prefs.sortMode
+    val sortBadgeText: String? = when (sortMode) {
+        AppSortMode.UPDATE_TIME -> app.lastUpdateTime.takeIf { it > 0L }?.let { ms ->
+            stringResource(
+                R.string.store_sort_meta_updated,
+                io.candy.tick.ui.common.relTimeString(java.time.Instant.ofEpochMilli(ms)),
+            )
+        }
+        AppSortMode.INSTALL_TIME -> app.firstInstallTime.takeIf { it > 0L }?.let { ms ->
+            stringResource(
+                R.string.store_sort_meta_installed,
+                io.candy.tick.ui.common.relTimeString(java.time.Instant.ofEpochMilli(ms)),
+            )
+        }
+        AppSortMode.SIZE -> app.packageSizeBytes.takeIf { it > 0L }?.let(io.candy.tick.util.CountFormat::formatBytes)
+        AppSortMode.NAME, AppSortMode.TARGET_API -> null
+    }
     PressableCard(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
@@ -980,6 +1050,15 @@ private fun InspectAppRowCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (motionEnabled) {
+                        Modifier.animateContentSize(
+                            animationSpec = tween(Motion.MICRO, easing = Motion.Decelerate),
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
                 .padding(horizontal = CandySpacing.CardPadding, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1015,25 +1094,63 @@ private fun InspectAppRowCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val metaParts = buildList {
-                    add("${app.versionName} (${app.versionCode})")
-                    if (prefs.showTargetApi) {
-                        add(
-                            if (prefs.showAndroidVersion) "Target ${androidVersionNameForApi(app.targetSdk)}"
-                            else "Target ${app.targetSdk}",
-                        )
+                val highlightTarget = sortMode == AppSortMode.TARGET_API
+                val showTargetPart = prefs.showTargetApi || highlightTarget
+                val targetText = if (prefs.showAndroidVersion) {
+                    "Target ${androidVersionNameForApi(app.targetSdk)}"
+                } else {
+                    "Target ${app.targetSdk}"
+                }
+                val metaAnnotated = androidx.compose.ui.text.buildAnnotatedString {
+                    append("${app.versionName} (${app.versionCode})")
+                    if (showTargetPart) {
+                        append(" · ")
+                        if (highlightTarget) {
+                            pushStyle(
+                                androidx.compose.ui.text.SpanStyle(
+                                    color = scheme.primaryVariant,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                            )
+                            append(targetText)
+                            pop()
+                        } else {
+                            append(targetText)
+                        }
                     }
-                    if (prefs.showMinApi) add("Min ${app.minSdk}")
-                    if (prefs.showCompileApi && app.compileSdk > 0) add("Compile ${app.compileSdk}")
-                    add(AbiCode.label(app.abi))
+                    if (prefs.showMinApi) append(" · Min ${app.minSdk}")
+                    if (prefs.showCompileApi && app.compileSdk > 0) append(" · Compile ${app.compileSdk}")
+                    append(" · ${AbiCode.label(app.abi)}")
                 }
                 Text(
-                    text = metaParts.joinToString(" · "),
+                    text = metaAnnotated,
                     style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
                     color = scheme.onSurfaceContainerVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (!sortBadgeText.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .squircleSurface(
+                                color = scheme.surfaceContainerHigh,
+                                cornerRadius = CandyRadius.Badge,
+                            )
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = sortBadgeText,
+                            style = MiuixTheme.textStyles.footnote2.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = scheme.primaryVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }

@@ -79,14 +79,39 @@ internal class InspectViewModel(
             }
             passSystem && passAbi && passQuery
         }
-        val sorted = when (p.sortMode) {
-            AppSortMode.NAME -> filtered.sortedBy { it.label.lowercase() }
-            AppSortMode.UPDATE_TIME -> filtered.sortedBy { it.lastUpdateTime }
-            AppSortMode.INSTALL_TIME -> filtered.sortedBy { it.firstInstallTime }
-            AppSortMode.SIZE -> filtered.sortedBy { it.packageSizeBytes }
-            AppSortMode.TARGET_API -> filtered.sortedBy { it.targetSdk }
+        val collator = java.text.Collator.getInstance().apply {
+            strength = java.text.Collator.SECONDARY
         }
-        if (p.sortAscending) sorted else sorted.reversed()
+        val collationCache = HashMap<String, java.text.CollationKey>(filtered.size)
+        fun nameKey(label: String): java.text.CollationKey =
+            collationCache.getOrPut(label) { collator.getCollationKey(label) }
+        fun compareNames(a: InspectAppItem, b: InspectAppItem): Int {
+            val c = nameKey(a.label).compareTo(nameKey(b.label))
+            return if (c != 0) c else a.packageName.compareTo(b.packageName)
+        }
+        val asc = p.sortAscending
+        when (p.sortMode) {
+            AppSortMode.NAME -> filtered.sortedWith { a, b ->
+                val c = compareNames(a, b)
+                if (asc) c else -c
+            }
+            AppSortMode.UPDATE_TIME -> filtered.sortedWith { a, b ->
+                val c = a.lastUpdateTime.compareTo(b.lastUpdateTime)
+                if (c != 0) if (asc) c else -c else compareNames(a, b)
+            }
+            AppSortMode.INSTALL_TIME -> filtered.sortedWith { a, b ->
+                val c = a.firstInstallTime.compareTo(b.firstInstallTime)
+                if (c != 0) if (asc) c else -c else compareNames(a, b)
+            }
+            AppSortMode.SIZE -> filtered.sortedWith { a, b ->
+                val c = a.packageSizeBytes.compareTo(b.packageSizeBytes)
+                if (c != 0) if (asc) c else -c else compareNames(a, b)
+            }
+            AppSortMode.TARGET_API -> filtered.sortedWith { a, b ->
+                val c = a.targetSdk.compareTo(b.targetSdk)
+                if (c != 0) if (asc) c else -c else compareNames(a, b)
+            }
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _snapshotState = MutableStateFlow(SnapshotUiState())
@@ -487,8 +512,7 @@ internal class InspectViewModel(
             if (cur.sortMode == mode) {
                 cur.copy(sortAscending = !cur.sortAscending)
             } else {
-                val defaultAsc = mode == AppSortMode.NAME
-                cur.copy(sortModeKey = mode.key, sortAscending = defaultAsc)
+                cur.copy(sortModeKey = mode.key, sortAscending = mode.defaultAscending)
             }
         }
     }

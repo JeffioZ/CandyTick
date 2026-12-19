@@ -121,8 +121,8 @@ enum class SnapshotKeepMode(val key: String) {
     }
 }
 
-enum class AppSortMode(val key: String) {
-    NAME("name"),
+enum class AppSortMode(val key: String, val defaultAscending: Boolean = false) {
+    NAME("name", true),
     UPDATE_TIME("update_time"),
     INSTALL_TIME("install_time"),
     SIZE("size"),
@@ -134,9 +134,9 @@ enum class AppSortMode(val key: String) {
     }
 }
 
-enum class LibSortMode(val key: String) {
+enum class LibSortMode(val key: String, val defaultAscending: Boolean = false) {
     SIZE("size"),
-    NAME("name");
+    NAME("name", true);
 
     companion object {
         fun fromKey(key: String?): LibSortMode =
@@ -173,6 +173,7 @@ data class InspectPrefs(
 
     // Detail sort & rule language
     val libSortModeKey: String = LibSortMode.SIZE.key,
+    val libSortAscending: Boolean? = null,
     val ruleLanguage: String = "zh",
 
     // Snapshot display options (SnapshotOptions.DEFAULT_OPTIONS = 0)
@@ -191,6 +192,7 @@ data class InspectPrefs(
 ) {
     val sortMode: AppSortMode get() = AppSortMode.fromKey(sortModeKey)
     val libSortMode: LibSortMode get() = LibSortMode.fromKey(libSortModeKey)
+    val effectiveLibSortAscending: Boolean get() = libSortAscending ?: libSortMode.defaultAscending
     val rulesRepo: RulesRepo get() = RulesRepo.fromKey(rulesRepoKey)
     val snapshotKeepMode: SnapshotKeepMode get() = SnapshotKeepMode.fromKey(snapshotKeepKey)
 

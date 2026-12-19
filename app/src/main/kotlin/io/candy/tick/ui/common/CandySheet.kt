@@ -971,7 +971,7 @@ internal fun <T> CandySortSheet(
                         label = "sortRowBg",
                     )
                     val titleColor by animateColorAsState(
-                        targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
+                        targetValue = if (isCurrent) selectedAccent else scheme.onSurface,
                         animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
                         label = "sortTitleColor",
                     )

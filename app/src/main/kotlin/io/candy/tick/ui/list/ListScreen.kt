@@ -562,7 +562,7 @@ fun ListScreen(
                                 Icon(
                                     imageVector = ImageVector.vectorResource(R.drawable.ic_sort),
                                     contentDescription = null,
-                                    tint = scheme.onBackground,
+                                    tint = if (state.sortOrder != SortOrder()) scheme.primaryVariant else scheme.onBackground,
                                     modifier = Modifier
                                         .size(24.dp)
                                         .then(

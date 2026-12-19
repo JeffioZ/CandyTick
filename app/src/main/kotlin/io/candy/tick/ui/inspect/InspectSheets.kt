@@ -302,37 +302,67 @@ internal fun AppsSortSheet(
         SortSheetOption(
             value = AppSortMode.NAME,
             title = stringResource(R.string.inspect_sort_name_title),
-            summary = stringResource(R.string.inspect_sort_name_summary),
-            ascending = if (prefs.sortMode == AppSortMode.NAME) prefs.sortAscending else true,
+            summary = stringResource(
+                if (if (prefs.sortMode == AppSortMode.NAME) prefs.sortAscending else AppSortMode.NAME.defaultAscending) {
+                    R.string.inspect_sort_name_az
+                } else {
+                    R.string.inspect_sort_name_za
+                },
+            ),
+            ascending = if (prefs.sortMode == AppSortMode.NAME) prefs.sortAscending else AppSortMode.NAME.defaultAscending,
         ),
         SortSheetOption(
             value = AppSortMode.UPDATE_TIME,
             title = stringResource(R.string.inspect_sort_update_title),
-            summary = stringResource(R.string.inspect_sort_update_summary),
-            ascending = if (prefs.sortMode == AppSortMode.UPDATE_TIME) prefs.sortAscending else false,
+            summary = stringResource(
+                if (if (prefs.sortMode == AppSortMode.UPDATE_TIME) prefs.sortAscending else AppSortMode.UPDATE_TIME.defaultAscending) {
+                    R.string.inspect_sort_update_oldest
+                } else {
+                    R.string.inspect_sort_update_newest
+                },
+            ),
+            ascending = if (prefs.sortMode == AppSortMode.UPDATE_TIME) prefs.sortAscending else AppSortMode.UPDATE_TIME.defaultAscending,
         ),
         SortSheetOption(
             value = AppSortMode.TARGET_API,
             title = stringResource(R.string.inspect_sort_target_title),
-            summary = stringResource(R.string.inspect_sort_target_summary),
-            ascending = if (prefs.sortMode == AppSortMode.TARGET_API) prefs.sortAscending else false,
+            summary = stringResource(
+                if (if (prefs.sortMode == AppSortMode.TARGET_API) prefs.sortAscending else AppSortMode.TARGET_API.defaultAscending) {
+                    R.string.inspect_sort_target_lowest
+                } else {
+                    R.string.inspect_sort_target_highest
+                },
+            ),
+            ascending = if (prefs.sortMode == AppSortMode.TARGET_API) prefs.sortAscending else AppSortMode.TARGET_API.defaultAscending,
         ),
         SortSheetOption(
             value = AppSortMode.INSTALL_TIME,
             title = stringResource(R.string.inspect_sort_install_title),
-            summary = stringResource(R.string.inspect_sort_install_summary),
-            ascending = if (prefs.sortMode == AppSortMode.INSTALL_TIME) prefs.sortAscending else false,
+            summary = stringResource(
+                if (if (prefs.sortMode == AppSortMode.INSTALL_TIME) prefs.sortAscending else AppSortMode.INSTALL_TIME.defaultAscending) {
+                    R.string.inspect_sort_install_oldest
+                } else {
+                    R.string.inspect_sort_install_newest
+                },
+            ),
+            ascending = if (prefs.sortMode == AppSortMode.INSTALL_TIME) prefs.sortAscending else AppSortMode.INSTALL_TIME.defaultAscending,
         ),
         SortSheetOption(
             value = AppSortMode.SIZE,
             title = stringResource(R.string.inspect_sort_size_title),
-            summary = stringResource(R.string.inspect_sort_size_summary),
-            ascending = if (prefs.sortMode == AppSortMode.SIZE) prefs.sortAscending else false,
+            summary = stringResource(
+                if (if (prefs.sortMode == AppSortMode.SIZE) prefs.sortAscending else AppSortMode.SIZE.defaultAscending) {
+                    R.string.inspect_sort_size_smallest
+                } else {
+                    R.string.inspect_sort_size_largest
+                },
+            ),
+            ascending = if (prefs.sortMode == AppSortMode.SIZE) prefs.sortAscending else AppSortMode.SIZE.defaultAscending,
         ),
     )
     CandySortSheet(
         show = show,
-        title = stringResource(R.string.inspect_sort_sheet_title),
+        title = stringResource(R.string.sort_title),
         options = options,
         selectedValue = prefs.sortMode,
         directionHint = stringResource(R.string.sort_direction_hint),

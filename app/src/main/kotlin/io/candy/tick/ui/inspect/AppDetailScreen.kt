@@ -81,6 +81,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -298,9 +300,7 @@ internal fun AppDetailScreen(
                     var selectedNativeDir by remember(data.packageName, nativeDirs) {
                         mutableStateOf(nativeDirs.firstOrNull().orEmpty())
                     }
-                    var nativeSortAscending by remember(data.packageName) {
-                        mutableStateOf(prefs.libSortMode == LibSortMode.NAME)
-                    }
+                    val nativeSortAscending = prefs.effectiveLibSortAscending
                     var nameSortAscending by remember(data.packageName) {
                         mutableStateOf(true)
                     }
@@ -548,11 +548,20 @@ internal fun AppDetailScreen(
                                             }
                                             .let { list ->
                                                 val sorted = if (prefs.libSortMode == LibSortMode.SIZE) {
-                                                    list.sortedBy { it.sizeBytes }
+                                                    list.sortedWith(
+                                                        if (nativeSortAscending) {
+                                                            compareBy<io.candy.tick.inspect.NativeLibItem> { it.sizeBytes }
+                                                                .thenBy { it.name.lowercase() }
+                                                        } else {
+                                                            compareByDescending<io.candy.tick.inspect.NativeLibItem> { it.sizeBytes }
+                                                                .thenBy { it.name.lowercase() }
+                                                        },
+                                                    )
                                                 } else {
-                                                    list.sortedBy { it.name.lowercase() }
+                                                    val base = list.sortedBy { it.name.lowercase() }
+                                                    if (nativeSortAscending) base else base.reversed()
                                                 }
-                                                if (nativeSortAscending) sorted else sorted.reversed()
+                                                sorted
                                             }
                                         if (libs.isEmpty()) {
                                             EmptyDetailTabPlaceholder(
@@ -580,11 +589,20 @@ internal fun AppDetailScreen(
                                                         }
                                                         .let { list ->
                                                             val s = if (activeMode == LibSortMode.SIZE) {
-                                                                list.sortedBy { it.sizeBytes }
+                                                                list.sortedWith(
+                                                                    if (activeAsc) {
+                                                                        compareBy<io.candy.tick.inspect.NativeLibItem> { it.sizeBytes }
+                                                                            .thenBy { it.name.lowercase() }
+                                                                    } else {
+                                                                        compareByDescending<io.candy.tick.inspect.NativeLibItem> { it.sizeBytes }
+                                                                            .thenBy { it.name.lowercase() }
+                                                                    },
+                                                                )
                                                             } else {
-                                                                list.sortedBy { it.name.lowercase() }
+                                                                val base = list.sortedBy { it.name.lowercase() }
+                                                                if (activeAsc) base else base.reversed()
                                                             }
-                                                            if (activeAsc) s else s.reversed()
+                                                            s
                                                         }
                                                 }
                                                 NativeLibGroupedCardList(
@@ -865,29 +883,45 @@ internal fun AppDetailScreen(
                     )
                     CandySortSheet(
                         show = showNativeSortSheet,
-                        title = stringResource(R.string.inspect_lib_sort_sheet_title),
+                        title = stringResource(R.string.sort_title),
                         options = listOf(
                             SortSheetOption(
                                 value = LibSortMode.SIZE,
                                 title = stringResource(R.string.inspect_sort_by_size),
-                                summary = stringResource(R.string.inspect_lib_sort_size_summary),
-                                ascending = if (prefs.libSortMode == LibSortMode.SIZE) nativeSortAscending else false,
+                                summary = stringResource(
+                                    if (if (prefs.libSortMode == LibSortMode.SIZE) nativeSortAscending else LibSortMode.SIZE.defaultAscending) {
+                                        R.string.inspect_lib_sort_size_smallest
+                                    } else {
+                                        R.string.inspect_lib_sort_size_largest
+                                    },
+                                ),
+                                ascending = if (prefs.libSortMode == LibSortMode.SIZE) nativeSortAscending else LibSortMode.SIZE.defaultAscending,
                             ),
                             SortSheetOption(
                                 value = LibSortMode.NAME,
                                 title = stringResource(R.string.inspect_sort_by_name),
-                                summary = stringResource(R.string.inspect_lib_sort_name_summary),
-                                ascending = if (prefs.libSortMode == LibSortMode.NAME) nativeSortAscending else true,
+                                summary = stringResource(
+                                    if (if (prefs.libSortMode == LibSortMode.NAME) nativeSortAscending else LibSortMode.NAME.defaultAscending) {
+                                        R.string.inspect_lib_sort_name_az
+                                    } else {
+                                        R.string.inspect_lib_sort_name_za
+                                    },
+                                ),
+                                ascending = if (prefs.libSortMode == LibSortMode.NAME) nativeSortAscending else LibSortMode.NAME.defaultAscending,
                             ),
                         ),
                         selectedValue = prefs.libSortMode,
                         directionHint = stringResource(R.string.sort_direction_hint),
                         onSelect = { picked ->
-                            if (prefs.libSortMode == picked) {
-                                nativeSortAscending = !nativeSortAscending
-                            } else {
-                                container.inspectPrefsStore.update { it.copy(libSortModeKey = picked.key) }
-                                nativeSortAscending = picked == LibSortMode.NAME
+                            container.inspectPrefsStore.update { cur ->
+                                if (cur.libSortMode == picked) {
+                                    cur.copy(libSortAscending = !cur.effectiveLibSortAscending)
+                                } else {
+                                    cur.copy(
+                                        libSortModeKey = picked.key,
+                                        libSortAscending = picked.defaultAscending,
+                                    )
+                                }
                             }
                         },
                         onDismiss = { showNativeSortSheet = false },
@@ -1334,10 +1368,13 @@ private fun DetailSubToolbar(
                 R.string.inspect_sort_short_name
             },
         )
+        val sortDirLabel = stringResource(if (sortAscending) R.string.sort_ascending else R.string.sort_descending)
+        val sortA11y = "${stringResource(R.string.sort_title)}: $sortLabel, $sortDirLabel"
         Box(
             modifier = Modifier
                 .heightIn(min = 34.dp)
                 .graphicsLayer { alpha = sortAlpha }
+                .semantics(mergeDescendants = true) { contentDescription = sortA11y }
                 .then(if (motionEnabled && canSort) Modifier.pressable(sortInteraction, SinkFeedback()) else Modifier)
                 .squircleSurface(color = scheme.surfaceContainerHigh, cornerRadius = CandyRadius.Pill)
                 .squircleClip(CandyRadius.Pill)

@@ -994,7 +994,7 @@ private fun StoreFilterOptionGroup(
     // 避免与 MiuixIndication 松手淡出叠加产生「先亮再暗」的二次明度回弹闪烁
     val selectedRowOpaque = selectedFill.compositeOver(cardBg)
     val selectedBadgeFill = if (dark) cardBg else scheme.surface
-    val selectedSummaryColor = scheme.onPrimaryContainer.copy(alpha = 0.78f).compositeOver(selectedRowOpaque)
+    val selectedSummaryColor = selectedAccent.copy(alpha = 0.80f).compositeOver(selectedRowOpaque)
     io.candy.tick.ui.common.SheetCard {
         entries.forEachIndexed { index, (filter, resPair, count) ->
             val isCurrent = filter == selected
@@ -1004,7 +1004,7 @@ private fun StoreFilterOptionGroup(
                 label = "storeFilterRowBg",
             )
             val titleColor by animateColorAsState(
-                targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurface,
+                targetValue = if (isCurrent) selectedAccent else scheme.onSurface,
                 animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
                 label = "storeFilterTitleColor",
             )
@@ -1019,7 +1019,11 @@ private fun StoreFilterOptionGroup(
                 label = "storeFilterBadgeBg",
             )
             val badgeFg by animateColorAsState(
-                targetValue = if (isCurrent) scheme.onPrimaryContainer else scheme.onSurfaceContainerVariant,
+                targetValue = when {
+                    isCurrent -> selectedAccent
+                    count == 0 -> scheme.onSurfaceContainerVariant.copy(alpha = 0.58f)
+                    else -> scheme.onSurfaceContainerVariant
+                },
                 animationSpec = if (motionEnabled) tween(Motion.MICRO) else snap(),
                 label = "storeFilterBadgeFg",
             )
@@ -1040,7 +1044,7 @@ private fun StoreFilterOptionGroup(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        if (count > 0) {
+                        run {
                             val isGlassSheet = io.candy.tick.ui.common.isGlassSheetSurface()
                             val glassBorderColor = io.candy.tick.ui.common.sheetCardBorderColor()
                             Box(

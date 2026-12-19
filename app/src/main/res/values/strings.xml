@@ -52,8 +52,8 @@
     <string name="sort_added_oldest">Oldest subscriptions first</string>
     <string name="sort_status_active">Active first, then most recent pushes</string>
     <string name="sort_status_inactive">Archived first, then oldest pushes</string>
-    <string name="sort_name_az">A to Z by display name</string>
-    <string name="sort_name_za">Z to A by display name</string>
+    <string name="sort_name_az">A → Z by display name</string>
+    <string name="sort_name_za">Z → A by display name</string>
     <string name="sort_no_updates">By recent activity when no updates exist</string>
     <plurals name="sort_updates_first">
         <item quantity="one">%1$d available update first, then by recent activity</item>
@@ -881,7 +881,7 @@
     <string name="store_filter_all_desc">All installed apps</string>
     <string name="store_filter_user_desc">Apps you installed</string>
     <string name="store_filter_system_desc">Preinstalled system apps</string>
-    <string name="store_filter_headless_desc">Background services without a launcher icon</string>
+    <string name="store_filter_headless_desc">Services and components without a launcher icon</string>
     <string name="store_filter_excluded_desc">Apps skipped during update checks</string>
     <string name="store_filter_view_all">View all apps</string>
     <string name="add_parse_error_title">Unrecognized repository address</string>
@@ -916,20 +916,25 @@
     <string name="inspect_sort_short_install">Installed</string>
     <string name="inspect_sort_short_size">Size</string>
     <string name="inspect_sort_short_target">Target</string>
-    <string name="inspect_sort_sheet_title">Sort apps</string>
     <string name="inspect_sort_name_title">App name</string>
-    <string name="inspect_sort_name_summary">Sort alphabetically by app label</string>
-    <string name="inspect_sort_update_title">Last update time</string>
-    <string name="inspect_sort_update_summary">Sort by most recent update timestamp</string>
-    <string name="inspect_sort_install_title">First install time</string>
-    <string name="inspect_sort_install_summary">Sort by initial installation timestamp</string>
+    <string name="inspect_sort_name_az">A → Z</string>
+    <string name="inspect_sort_name_za">Z → A</string>
+    <string name="inspect_sort_update_title">Last updated</string>
+    <string name="inspect_sort_update_newest">Most recently updated first</string>
+    <string name="inspect_sort_update_oldest">Oldest updated first</string>
+    <string name="inspect_sort_install_title">Install date</string>
+    <string name="inspect_sort_install_newest">Most recently installed first</string>
+    <string name="inspect_sort_install_oldest">Oldest installed first</string>
     <string name="inspect_sort_size_title">Package size</string>
-    <string name="inspect_sort_size_summary">Sort by total base and split APK size</string>
+    <string name="inspect_sort_size_largest">Largest first</string>
+    <string name="inspect_sort_size_smallest">Smallest first</string>
     <string name="inspect_sort_target_title">Target SDK</string>
-    <string name="inspect_sort_target_summary">Sort by target Android API level</string>
-    <string name="inspect_lib_sort_sheet_title">Sort native libraries</string>
-    <string name="inspect_lib_sort_size_summary">Sort by native library file size</string>
-    <string name="inspect_lib_sort_name_summary">Sort alphabetically by library file name</string>
+    <string name="inspect_sort_target_highest">Highest API level first</string>
+    <string name="inspect_sort_target_lowest">Lowest API level first</string>
+    <string name="inspect_lib_sort_size_largest">Largest first</string>
+    <string name="inspect_lib_sort_size_smallest">Smallest first</string>
+    <string name="inspect_lib_sort_name_az">A → Z</string>
+    <string name="inspect_lib_sort_name_za">Z → A</string>
     <string name="inspect_advanced_menu_title">Advanced menu</string>
     <string name="inspect_section_appearance">List appearance</string>
     <string name="inspect_section_filters">Filters</string>
@@ -948,8 +953,8 @@
     <string name="inspect_filter_system">System apps</string>
     <string name="inspect_filter_framework">System framework</string>
     <string name="inspect_filter_overlays">Overlays</string>
-    <string name="inspect_filter_64bit">64-bit apps</string>
-    <string name="inspect_filter_32bit">32-bit apps</string>
+    <string name="inspect_filter_64bit">64-bit</string>
+    <string name="inspect_filter_32bit">32-bit</string>
 
     <!-- App Detail -->
     <string name="inspect_detail_title">App details</string>
@@ -958,8 +963,8 @@
     <string name="inspect_detail_item_count">%1$d items</string>
     <string name="inspect_detail_empty_tab">No items</string>
     <string name="inspect_detail_empty_tab_named">No %1$s in this app</string>
-    <string name="inspect_sort_by_size">Sort by size</string>
-    <string name="inspect_sort_by_name">Sort by name</string>
+    <string name="inspect_sort_by_size">File size</string>
+    <string name="inspect_sort_by_name">Library name</string>
     <string name="inspect_tab_native">Native</string>
     <string name="inspect_tab_services">Services</string>
     <string name="inspect_tab_activities">Activities</string>
@@ -1099,7 +1104,7 @@
     <string name="inspect_snap_save_keep">Keep</string>
     <string name="inspect_snap_save_discard">Discard</string>
     <string name="inspect_snap_opt_update_time">Show update time</string>
-    <string name="inspect_snap_opt_hide_no_comp">Hide apps without component changes</string>
+    <string name="inspect_snap_opt_hide_no_comp">Hide unchanged</string>
     <string name="inspect_snap_opt_diff_highlight">Diff highlight</string>
     <string name="inspect_snap_opt_diff_emphasis">Diff emphasis</string>
     <string name="inspect_snap_opt_iec_unit">Use IEC units</string>
