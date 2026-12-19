@@ -159,44 +159,6 @@ sealed interface ReadmeLoadResult {
     data class Failed(val error: SourceError) : ReadmeLoadResult
 }
 
-/** 失败分类（design.md「状态与反馈」；UI 分文案，错误可行动） */
-sealed interface SourceError {
-    data object NetworkUnreachable : SourceError
-    data object Timeout : SourceError
-    data object NotFound : SourceError // 不存在或已私有
-    data object BranchUnavailable : SourceError
-    data object TokenRejected : SourceError // 401 后匿名重试仍 404：Token 无效/无权，私有仓不再误报「不存在」
-    data class RateLimited(val retryAt: Instant?) : SourceError // 403 + 恢复时间
-    data class Http(val code: Int) : SourceError // 其余 HTTP 错误
-    // 只出现在下载写盘：剩余空间放不下安装包。此前归入「网络不可达」，会诱导用户去排查网络
-    data object StorageFull : SourceError
-}
-
-// message 补上错误描述：此前为 null，日志里只剩 cause 链，定位不到是哪种源错误
-class SourceException(
-    val error: SourceError,
-    cause: Throwable? = null,
-    val detailCode: String? = null,
-) : Exception(error.toString(), cause)
-
-/** 「仓库不可访问」判定：只有源明确说「没了/无权」才算；网络/超时/限流是瞬时失败，
- *  不该把徽章翻成不可访问（首页卡片与详情页据此同口径，快照状态继续表达活跃度） */
-val SourceError.isInaccessible: Boolean
-    get() = this is SourceError.NotFound || this is SourceError.TokenRejected
-
-/** 简短诊断错误码（用于失败提示后缀，方便截图定位根因） */
-val SourceError.errorCode: String
-    get() = when (this) {
-        SourceError.NetworkUnreachable -> "E-NET"
-        SourceError.Timeout -> "E-TIME"
-        SourceError.NotFound -> "HTTP 404"
-        SourceError.BranchUnavailable -> "E-BRANCH"
-        SourceError.TokenRejected -> "HTTP 401"
-        is SourceError.RateLimited -> "HTTP 403"
-        is SourceError.Http -> "HTTP $code"
-        SourceError.StorageFull -> "E-DISK"
-    }
-
 /** GitHub 实现：纯委托，OkHttp 细节收敛在 GitHubApi.kt */
 class GitHubProvider(private val api: GitHubApi) : SourceProvider {
     override suspend fun repoInfo(owner: String, repo: String, etag: String?) =

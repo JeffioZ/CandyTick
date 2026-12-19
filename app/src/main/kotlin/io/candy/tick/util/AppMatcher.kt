@@ -89,13 +89,6 @@ internal fun launcherEntries(context: Context): Sequence<ResolveInfo> {
         .distinctBy { it.activityInfo.packageName }
 }
 
-/** PackageManager can return the package or component name when no display label was declared. */
-internal fun appDisplayName(packageName: String, label: CharSequence?): String? =
-    label?.toString()?.trim()?.takeIf {
-        it.isNotEmpty() && !it.equals(packageName, ignoreCase = true) &&
-            !it.startsWith("$packageName.", ignoreCase = true) && !it.startsWith("$packageName/", ignoreCase = true)
-    }
-
 internal fun installedVersionName(context: Context, packageName: String): String? =
     runCatching { context.packageManager.getPackageInfo(packageName, 0).versionName }
         .getOrNull()?.takeIf { it.isNotBlank() }

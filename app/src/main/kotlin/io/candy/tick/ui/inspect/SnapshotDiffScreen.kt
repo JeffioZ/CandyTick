@@ -485,9 +485,9 @@ internal fun SnapshotDiffScreen(
                                         val singleSize = if (data.isDeleted) data.oldPackageSize else (data.newPackageSize ?: data.oldPackageSize)
                                         if (sizeChanged || (singleSize != null && singleSize > 0L)) {
                                             DiffMetaSlotRow(label = stringResource(R.string.inspect_snap_meta_size)) {
-                                                if (sizeChanged) {
-                                                    val oldSz = data.oldPackageSize
-                                                    val newSz = data.newPackageSize
+                                                val oldSz = data.oldPackageSize
+                                                val newSz = data.newPackageSize
+                                                if (sizeChanged && oldSz != null && newSz != null) {
                                                     val delta = newSz - oldSz
                                                     val sign = if (delta >= 0L) "+" else "-"
                                                     val pctStr = if (oldSz > 0L) {
@@ -537,9 +537,9 @@ internal fun SnapshotDiffScreen(
                                                 label = stringResource(R.string.inspect_snap_meta_abi),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                if (abiChanged) {
-                                                    val oldAbi = data.oldAbi
-                                                    val newAbi = data.newAbi
+                                                val oldAbi = data.oldAbi
+                                                val newAbi = data.newAbi
+                                                if (abiChanged && oldAbi != null && newAbi != null) {
                                                     FlowRow(
                                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -596,14 +596,15 @@ internal fun SnapshotDiffScreen(
                                         }
 
                                         // 更新时间（变更时显示，长文本在 → 前整块折行）
-                                        if (data.oldUpdateTime != null && data.oldUpdateTime != data.updateTime && data.updateTime > 0L) {
+                                        val oldUpdateTime = data.oldUpdateTime
+                                        if (oldUpdateTime != null && oldUpdateTime != data.updateTime && data.updateTime > 0L) {
                                             DiffMetaSlotRow(label = stringResource(R.string.inspect_snap_meta_time)) {
                                                 FlowRow(
                                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                     verticalArrangement = Arrangement.spacedBy(1.dp),
                                                 ) {
                                                     Text(
-                                                        text = timeFmt.format(Date(data.oldUpdateTime)),
+                                                        text = timeFmt.format(Date(oldUpdateTime)),
                                                         style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
                                                         color = scheme.onSurfaceContainerVariant.copy(alpha = 0.85f),
                                                     )
@@ -802,11 +803,12 @@ internal fun SnapshotDiffScreen(
                                                     .background(scheme.surfaceContainer),
                                             ) {
                                                 rows.forEachIndexed { idx, row ->
-                                                    val rowClick = if (row.ruleType != null) {
+                                                    val rowRuleType = row.ruleType
+                                                    val rowClick = if (rowRuleType != null) {
                                                         {
                                                             activeLibDetail = LibDetailTarget(
                                                                 name = row.name,
-                                                                ruleType = row.ruleType,
+                                                                ruleType = rowRuleType,
                                                                 rule = row.rule,
                                                             )
                                                         }
@@ -844,11 +846,12 @@ internal fun SnapshotDiffScreen(
                                         val indication = LocalIndication.current
                                         val haptics = LocalHapticFeedback.current
                                         val shape = groupedCardShape(idx, rows.lastIndex)
-                                        val rowClick = if (row.ruleType != null) {
+                                        val rowRuleType = row.ruleType
+                                        val rowClick = if (rowRuleType != null) {
                                             {
                                                 activeLibDetail = LibDetailTarget(
                                                     name = row.name,
-                                                    ruleType = row.ruleType,
+                                                    ruleType = rowRuleType,
                                                     rule = row.rule,
                                                 )
                                             }
@@ -1000,9 +1003,9 @@ private fun DiffRowContent(
                 )
             }
         }
-        if (row.rule != null) {
+        row.rule?.let { rule ->
             SemanticPillBadge(
-                text = row.rule.displayLabel(ruleLang),
+                text = rule.displayLabel(ruleLang),
                 containerColor = scheme.primaryContainer,
                 contentColor = scheme.onPrimaryContainer,
             )

@@ -1,0 +1,146 @@
+package io.candy.tick.core.data
+
+import io.candy.tick.core.common.runSafely
+import java.io.File
+import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.NoSuchFileException
+import java.nio.file.StandardCopyOption
+import java.util.UUID
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
+
+/**
+ * 通用原子 JSON 存储底座（供 L2 统一偏好等低频类型安全配置使用）：
+ * 写入走 `.tmp` + `fd.sync()` + `ATOMIC_MOVE`；反序列化损坏时保留 `.corrupt` 现场并安全回退默认值。
+ */
+@OptIn(ExperimentalSerializationApi::class)
+class AtomicJsonStore<T : Any>(
+    private val file: File,
+    private val serializer: KSerializer<T>,
+    private val defaultValue: () -> T,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val json: Json = DefaultJson,
+) {
+    enum class SaveStatus { SAVED, FAILED, RETRYING }
+
+    private val stateLock = Any()
+    private val writeMutex = Mutex()
+    private val _state = MutableStateFlow(readInitial())
+    val state: StateFlow<T> = _state.asStateFlow()
+
+    private val _saveStatus = MutableStateFlow(SaveStatus.SAVED)
+    val saveStatus: StateFlow<SaveStatus> = _saveStatus.asStateFlow()
+
+    @Volatile
+    private var lastPersisted: T = _state.value
+
+    val current: T get() = _state.value
+
+    suspend fun update(transform: (T) -> T): Boolean {
+        val next = synchronized(stateLock) {
+            val updated = transform(_state.value)
+            _state.value = updated
+            updated
+        }
+        return persistLatest(next)
+    }
+
+    suspend fun retrySave(): Boolean {
+        _saveStatus.value = SaveStatus.RETRYING
+        return persistLatest(_state.value)
+    }
+
+    private suspend fun persistLatest(target: T): Boolean =
+        withContext(NonCancellable + ioDispatcher) {
+            writeMutex.withLock {
+                val latest = _state.value
+                if (latest === lastPersisted && _saveStatus.value == SaveStatus.SAVED) {
+                    return@withLock true
+                }
+                val ok = writeAtomically(latest)
+                if (ok) {
+                    lastPersisted = latest
+                    synchronized(stateLock) {
+                        if (_state.value === latest) {
+                            _saveStatus.value = SaveStatus.SAVED
+                        }
+                    }
+                } else {
+                    _saveStatus.value = SaveStatus.FAILED
+                }
+                ok
+            }
+        }
+
+    private fun readInitial(): T {
+        if (!file.isFile) return defaultValue()
+        return try {
+            Files.newInputStream(file.toPath()).use { input ->
+                json.decodeFromStream(serializer, input)
+            }
+        } catch (_: NoSuchFileException) {
+            defaultValue()
+        } catch (_: SerializationException) {
+            archiveCorrupt()
+            defaultValue()
+        } catch (_: IOException) {
+            defaultValue()
+        }
+    }
+
+    private fun archiveCorrupt() {
+        runSafely {
+            val parent = file.parentFile ?: return
+            val archive = File(parent, "${file.name}.${UUID.randomUUID()}.corrupt")
+            Files.move(file.toPath(), archive.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    private fun writeAtomically(value: T): Boolean {
+        val parent = file.parentFile ?: return false
+        if (!parent.exists() && !parent.mkdirs()) return false
+        val tmp = File(parent, "${file.name}.tmp")
+        return try {
+            tmp.outputStream().use { out ->
+                json.encodeToStream(serializer, value, out)
+                out.fd.sync()
+            }
+            try {
+                Files.move(
+                    tmp.toPath(),
+                    file.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+            true
+        } catch (_: IOException) {
+            runSafely { tmp.delete() }
+            false
+        }
+    }
+
+    companion object {
+        val DefaultJson: Json = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
+    }
+}

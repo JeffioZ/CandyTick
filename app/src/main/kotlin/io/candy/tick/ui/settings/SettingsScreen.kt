@@ -545,7 +545,7 @@ fun SettingsScreen(
                 item(key = "attention") {
                     AttentionStripCard(
                         items = attentionItems,
-                        modifier = Modifier.padding(top = 10.dp),
+                        modifier = Modifier.padding(top = 6.dp),
                     )
                 }
             }
@@ -554,7 +554,7 @@ fun SettingsScreen(
             item(key = "appearance") {
                 SettingsGroup(
                     title = stringResource(R.string.settings_appearance),
-                    topPadding = if (attentionItems.isNotEmpty()) 16.dp else 10.dp,
+                    topPadding = if (attentionItems.isNotEmpty()) 14.dp else 4.dp,
                 ) {
                     val themeEntries = listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK)
                     val themeItems = themeEntries.map { DropdownItem(text = themeModeLabel(it)) }

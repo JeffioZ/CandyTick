@@ -262,7 +262,7 @@ object FeatureDetector {
         val ai = packageInfo.applicationInfo ?: return emptyList()
         val locales = sortedSetOf<String>()
         if (!isExternalApk) {
-            runCatching {
+            io.candy.tick.util.runQuietly {
                 val res = pm.getResourcesForApplication(ai)
                 res.assets.locales?.forEach { loc ->
                     if (loc.isNotBlank() && loc != "und") {
@@ -302,7 +302,7 @@ object FeatureDetector {
         var agpVersion: String? = null
         var hasXposed = false
 
-        runCatching {
+        io.candy.tick.util.runQuietly {
             ZipFile(apkFile).use { zip ->
                 val entries = zip.entries()
                 while (entries.hasMoreElements()) {
@@ -325,7 +325,7 @@ object FeatureDetector {
                         }
                         name == "META-INF/com/android/build/gradle/app-metadata.properties" -> {
                             val props = Properties()
-                            runCatching { zip.getInputStream(entry).use { props.load(it) } }
+                            io.candy.tick.util.runQuietly { zip.getInputStream(entry).use { props.load(it) } }
                             agpVersion = props.getProperty("androidGradlePluginVersion")
                         }
                         name == "META-INF/xposed/module.prop" -> {
@@ -357,35 +357,4 @@ object FeatureDetector {
         val meta = packageInfo.applicationInfo?.metaData ?: return false
         return meta.getBoolean("xposedmodule", false) || meta.containsKey("xposedminversion")
     }
-}
-
-fun formatBytes(bytes: Long, useIec: Boolean): String {
-    if (bytes < 0L) return "0 B"
-    val unit = if (useIec) 1024.0 else 1000.0
-    if (bytes < unit) return "$bytes B"
-    val suffixes = if (useIec) {
-        arrayOf("KiB", "MiB", "GiB", "TiB")
-    } else {
-        arrayOf("KB", "MB", "GB", "TB")
-    }
-    var value = bytes.toDouble()
-    var idx = -1
-    while (value >= unit && idx < suffixes.lastIndex) {
-        value /= unit
-        idx++
-    }
-    return String.format(java.util.Locale.US, "%.2f %s", value, suffixes[idx])
-}
-
-fun androidVersionNameForApi(api: Int): String = when (api) {
-    29 -> "Android 10"
-    30 -> "Android 11"
-    31 -> "Android 12"
-    32 -> "Android 12L"
-    33 -> "Android 13"
-    34 -> "Android 14"
-    35 -> "Android 15"
-    36 -> "Android 16"
-    37 -> "Android 17"
-    else -> "API $api"
 }

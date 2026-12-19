@@ -1024,16 +1024,6 @@ class GitHubApi(
         private const val ACCEPT_RAW = "application/vnd.github.raw+json"
         private const val TIMEOUT_S = 15L
         private const val ATOM_MAX_BYTES = 256 * 1024
-        private val HEADING_REGEX = Regex("""<h([1-6])[^>]*>(.*?)</h\1>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-        private val LIST_ITEM_REGEX = Regex("""<li[^>]*>(.*?)</li>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-        private val LINK_REGEX = Regex("""<a\s+[^>]*href="([^"]+)"[^>]*>(.*?)</a>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-        private val CODE_REGEX = Regex("""<code[^>]*>(.*?)</code>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-        private val STRONG_REGEX = Regex("""<(?:strong|b)(?:\s[^>]*)?>(.*?)</(?:strong|b)>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-        private val EM_REGEX = Regex("""<(?:em|i)(?:\s[^>]*)?>(.*?)</(?:em|i)>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-        private val BR_REGEX = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
-        private val BLOCK_END_REGEX = Regex("""</(?:p|ul|ol|div|blockquote)>""", RegexOption.IGNORE_CASE)
-        private val HTML_TAG_REGEX = Regex("""<[^>]+>""")
-        private val MULTI_BLANK_LINE_REGEX = Regex("""\n{3,}""")
 
         private fun readLimitedUtf8(body: okhttp3.ResponseBody, maxBytes: Int): String {
             val out = ByteArrayOutputStream()
@@ -1051,107 +1041,14 @@ class GitHubApi(
             return out.toString(Charsets.UTF_8.name())
         }
 
-        internal fun parseSelfReleasesAtom(xml: String, owner: String, repo: String): List<ReleaseRecord> {
-            val cleaned = xml.removePrefix("\uFEFF").trimStart()
-            val factory = DocumentBuilderFactory.newInstance().apply {
-                isExpandEntityReferences = false
-                runQuietly { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
-                runQuietly { setFeature("http://xml.org/sax/features/external-general-entities", false) }
-                runQuietly { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
-            }
-            val doc = factory.newDocumentBuilder().parse(InputSource(StringReader(cleaned)))
-            val entries = doc.getElementsByTagName("entry")
-            val result = ArrayList<ReleaseRecord>(entries.length)
-            for (i in 0 until entries.length) {
-                val entry = entries.item(i) as? Element ?: continue
-                var tagFromLink: String? = null
-                var tagFromId: String? = null
-                var updated: Instant? = null
-                var contentHtml = ""
-                val children = entry.childNodes
-                for (j in 0 until children.length) {
-                    val child = children.item(j) as? Element ?: continue
-                    when (child.tagName) {
-                        "link" -> {
-                            val rel = child.getAttribute("rel")
-                            if (tagFromLink == null && (rel.isEmpty() || rel == "alternate")) {
-                                tagFromLink = extractTagFromReleaseLocation(child.getAttribute("href"))
-                            }
-                        }
-                        "id" -> {
-                            val raw = child.textContent?.trim().orEmpty()
-                            if (raw.contains('/')) {
-                                tagFromId = raw.substringAfterLast('/').takeIf { it.isNotBlank() }
-                            }
-                        }
-                        "updated" -> updated = parseInstant(child.textContent?.trim())
-                        "content" -> contentHtml = child.textContent.orEmpty()
-                    }
-                }
-                val tag = (tagFromLink ?: tagFromId)?.trim().orEmpty()
-                if (tag.isEmpty() || tag.contains('/')) continue
-                result += buildSelfFallbackRelease(
-                    owner = owner,
-                    repo = repo,
-                    tag = tag,
-                    publishedAt = updated,
-                    body = atomHtmlToMarkdown(contentHtml),
-                    prerelease = tag.contains('-'),
-                )
-            }
-            return result
-        }
+        internal fun parseSelfReleasesAtom(xml: String, owner: String, repo: String): List<ReleaseRecord> =
+            GitHubAtomFallback.parseSelfReleasesAtom(xml, owner, repo)
 
-        internal fun extractTagFromReleaseLocation(location: String?): String? {
-            if (location.isNullOrBlank()) return null
-            val path = location.substringBefore('#').substringBefore('?')
-            val marker = "/releases/tag/"
-            val idx = path.indexOf(marker)
-            if (idx < 0) return null
-            val rawTag = path.substring(idx + marker.length).trimEnd('/')
-            if (rawTag.isEmpty() || rawTag.contains('/')) return null
-            return runCatching { URLDecoder.decode(rawTag.replace("+", "%2B"), Charsets.UTF_8.name()) }
-                .getOrNull()
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() && !it.contains('/') }
-        }
+        internal fun extractTagFromReleaseLocation(location: String?): String? =
+            GitHubAtomFallback.extractTagFromReleaseLocation(location)
 
-        internal fun atomHtmlToMarkdown(html: String): String {
-            if (html.isBlank()) return ""
-            var text = html.replace("\r\n", "\n").replace('\r', '\n')
-            text = HEADING_REGEX.replace(text) { m ->
-                val level = m.groupValues[1].toInt().coerceIn(1, 6)
-                val inner = HTML_TAG_REGEX.replace(m.groupValues[2], "").trim()
-                "\n\n${"#".repeat(level)} $inner\n\n"
-            }
-            text = LIST_ITEM_REGEX.replace(text) { m ->
-                "\n- ${m.groupValues[1].trim()}"
-            }
-            text = LINK_REGEX.replace(text) { m ->
-                val href = m.groupValues[1].trim()
-                val label = HTML_TAG_REGEX.replace(m.groupValues[2], "").trim().ifEmpty { href }
-                "[$label]($href)"
-            }
-            text = CODE_REGEX.replace(text) { m -> "`${m.groupValues[1]}`" }
-            text = STRONG_REGEX.replace(text) { m -> "**${m.groupValues[1]}**" }
-            text = EM_REGEX.replace(text) { m -> "*${m.groupValues[1]}*" }
-            text = BR_REGEX.replace(text, "\n")
-            text = BLOCK_END_REGEX.replace(text, "\n\n")
-            text = HTML_TAG_REGEX.replace(text, "")
-            text = text
-                .replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("&quot;", "\"")
-                .replace("&#39;", "'")
-                .replace("&#x27;", "'")
-                .replace("&apos;", "'")
-                .replace("&nbsp;", " ")
-                .replace("&amp;", "&")
-            return text.lines()
-                .joinToString("\n") { it.trimEnd() }
-                .replace(MULTI_BLANK_LINE_REGEX, "\n\n")
-                .trim()
-        }
+        internal fun atomHtmlToMarkdown(html: String): String =
+            GitHubAtomFallback.atomHtmlToMarkdown(html)
 
         internal fun buildSelfFallbackRelease(
             owner: String,
@@ -1160,153 +1057,9 @@ class GitHubApi(
             publishedAt: Instant?,
             body: String,
             prerelease: Boolean,
-        ): ReleaseRecord {
-            val apkName = "candytick-$tag.apk"
-            val apkUrl = "https://github.com".toHttpUrl().newBuilder()
-                .addPathSegment(owner)
-                .addPathSegment(repo)
-                .addPathSegment("releases")
-                .addPathSegment("download")
-                .addPathSegment(tag)
-                .addPathSegment(apkName)
-                .build()
-                .toString()
-            return ReleaseRecord(
-                tagName = tag,
-                name = null,
-                publishedAt = publishedAt,
-                body = body,
-                prerelease = prerelease,
-                draft = false,
-                apkAssets = listOf(ApkAsset(name = apkName, url = apkUrl, size = 0L)),
-            )
-        }
+        ): ReleaseRecord = GitHubAtomFallback.buildSelfFallbackRelease(owner, repo, tag, publishedAt, body, prerelease)
 
-        /** 从已发布列表里按版本号选出最新一条；不可比时保留列表先序（GitHub 按创建时间倒序）。 */
-        internal fun pickLatestRelease(releases: List<ReleaseRecord>): ReleaseRecord? {
-            if (releases.isEmpty()) return null
-            return releases.reduce { best, candidate ->
-                val cmp = io.candy.tick.util.VersionCompare.compare(candidate.tagName, best.tagName)
-                if (cmp != null && cmp > 0) candidate else best
-            }
-        }
+        internal fun pickLatestRelease(releases: List<ReleaseRecord>): ReleaseRecord? =
+            GitHubAtomFallback.pickLatestRelease(releases)
     }
 }
-
-// ---- GitHub DTO（仅本文件可见；容错解析，字段缺失不崩）。只声明用得到的字段 ----
-
-@Serializable
-private data class GhRepo(
-    val id: Long = 0,
-    val name: String = "",
-    val description: String? = null,
-    val archived: Boolean = false,
-    val pushed_at: String? = null,
-    val default_branch: String? = null,
-    val stargazers_count: Int = 0,
-    val owner: GhOwner = GhOwner(),
-    val forks_count: Int = 0,
-    val open_issues_count: Int = 0,
-    val license: GhLicense? = null,
-    val html_url: String = "",
-) {
-    fun toInfo(owner: String, repo: String, etag: String?) = RepoInfo(
-        githubId = id,
-        owner = owner,
-        repo = repo,
-        stars = stargazers_count,
-        pushedAt = parseInstant(pushed_at),
-        archived = archived,
-        description = description,
-        etag = etag,
-        defaultBranch = default_branch,
-        forks = forks_count,
-        openIssues = open_issues_count,
-        license = license?.spdx_id,
-        ownerAvatar = this.owner.avatar_url,
-        htmlUrl = html_url,
-    )
-}
-
-@Serializable
-private data class GhOwner(val login: String = "", val avatar_url: String? = null)
-
-@Serializable
-private data class GhLicense(val spdx_id: String? = null)
-
-@Serializable
-private data class GhCommit(
-    val sha: String = "",
-    val commit: GhCommitDetail = GhCommitDetail(),
-)
-
-@Serializable
-private data class GhCommitDetail(
-    val message: String = "",
-    val author: GhPerson? = null,
-    val committer: GhPerson? = null,
-)
-
-@Serializable
-private data class GhBranch(val name: String = "")
-
-@Serializable
-private data class GhPerson(val name: String? = null, val date: String? = null)
-
-@Serializable
-private data class GhRelease(
-    val body: String? = null,
-    val tag_name: String = "",
-    val name: String? = null,
-    val published_at: String? = null,
-    val prerelease: Boolean = false,
-    val draft: Boolean = false,
-    val assets: List<GhAsset> = emptyList(),
-)
-
-@Serializable
-private data class GhAsset(
-    val name: String = "",
-    val url: String? = null,
-    val browser_download_url: String = "",
-    val size: Long = 0,
-    val updated_at: String? = null,
-)
-
-@Serializable
-private data class GhSearch(
-    val total_count: Int = 0,
-    val incomplete_results: Boolean = true,
-    val items: List<GhRepo> = emptyList(),
-)
-
-@Serializable
-private data class GhCompare(val status: String = "")
-
-@Serializable
-private data class GhUser(val login: String = "")
-
-@Serializable
-private data class GhContentFile(
-    val path: String = "",
-    val content: String? = null,
-    val encoding: String? = null,
-    val html_url: String? = null,
-)
-
-@Serializable
-private data class GhRateLimitResponse(val resources: GhRateLimitResources = GhRateLimitResources())
-
-@Serializable
-private data class GhRateLimitResources(val core: GhRateLimitBucket = GhRateLimitBucket())
-
-@Serializable
-private data class GhRateLimitBucket(
-    val limit: Int = 60,
-    val remaining: Int = 0,
-    val used: Int? = null,
-    val reset: Long? = null,
-)
-
-@Serializable
-private data class GhErrorMessage(val message: String? = null)

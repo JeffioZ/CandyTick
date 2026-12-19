@@ -131,6 +131,8 @@ class ListViewModel(
 
     enum class CardLoad { IDLE, INITIAL, USER_REFRESH, BACKGROUND }
 
+    enum class HomeFilter { ALL, UPDATABLE, UNREAD }
+
     @Immutable
     data class CardExtras(
         val addedAt: Instant,
@@ -153,6 +155,10 @@ class ListViewModel(
         val bannerRetrying: Boolean = false,
         val sortOrder: SortOrder = SortOrder(),
         val query: String = "",
+        val filter: HomeFilter = HomeFilter.ALL,
+        val totalCount: Int = 0,
+        val updatableCount: Int = 0,
+        val unreadCount: Int = 0,
         val banner: SourceError? = null,
         val expanded: Set<Long> = emptySet(),
         val updatableIds: Set<Long> = emptySet(), // 有可比新版的仓库（折叠卡直显标识）
@@ -169,6 +175,7 @@ class ListViewModel(
     val events: Flow<Event> = _events.receiveAsFlow()
 
     private val query = savedState.getStateFlow("query", "")
+    private val homeFilterName = savedState.getStateFlow("home_filter", HomeFilter.ALL.name)
     private val refreshing = MutableStateFlow(false)
     internal val manualRefresh: StateFlow<Boolean> = refreshing
     private val bannerRetrying = MutableStateFlow(false)
@@ -355,13 +362,34 @@ class ListViewModel(
         OrderRows(live, if (order.mode.usesSyncData) baseline else live, order, markAllReadReady)
     }
 
-    private val ordered = combine(orderRows, query, repoErrors) { rows, text, errors ->
-        val items = sortedItems(rows, text, errors)
+    private val ordered = combine(orderRows, query, homeFilterName, repoErrors) { rows, text, filterName, errors ->
+        val allItems = sortedItems(rows, text, errors)
+        val updatableIds = allItems.filter { it.updateAvailable }.mapTo(mutableSetOf()) { it.repo.id }
+        val unreadCount = allItems.count { it.snapshot?.activity?.hasUnread == true }
+        val requested = runCatching { HomeFilter.valueOf(filterName) }.getOrDefault(HomeFilter.ALL)
+        val effectiveFilter = when {
+            text.isNotBlank() -> HomeFilter.ALL
+            requested == HomeFilter.UPDATABLE && updatableIds.isEmpty() -> HomeFilter.ALL
+            requested == HomeFilter.UNREAD && unreadCount == 0 -> HomeFilter.ALL
+            else -> requested
+        }
+        if (effectiveFilter != requested && text.isBlank()) {
+            savedState["home_filter"] = effectiveFilter.name
+        }
+        val visibleItems = when (effectiveFilter) {
+            HomeFilter.ALL -> allItems
+            HomeFilter.UPDATABLE -> allItems.filter { it.repo.id in updatableIds }
+            HomeFilter.UNREAD -> allItems.filter { it.snapshot?.activity?.hasUnread == true }
+        }
         UiState(
-            items = items,
+            items = visibleItems,
             sortOrder = rows.order,
             query = text,
-            updatableIds = items.filter { it.updateAvailable }.mapTo(mutableSetOf()) { it.repo.id },
+            filter = effectiveFilter,
+            totalCount = allItems.size,
+            updatableCount = updatableIds.size,
+            unreadCount = unreadCount,
+            updatableIds = updatableIds,
             markAllReadReady = rows.markAllReadReady,
         )
     }
@@ -591,6 +619,10 @@ class ListViewModel(
 
     fun setQuery(text: String) {
         savedState["query"] = text
+    }
+
+    fun setFilter(next: HomeFilter) {
+        savedState["home_filter"] = next.name
     }
 
     /** 从安装器返回（ON_RESUME）：递增 epoch 重算「有新版」标识与版本行 */

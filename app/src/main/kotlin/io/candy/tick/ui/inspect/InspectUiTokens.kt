@@ -291,7 +291,7 @@ internal fun InspectSearchBar(
     val clearSearch = clearTextFieldAction(searchFocus) { onQueryChange("") }
 
     LaunchedEffect(Unit) {
-        runCatching { searchFocus.requestFocus() }.getOrNull()
+        io.candy.tick.util.runQuietly { searchFocus.requestFocus() }
         keyboard?.show()
     }
 

@@ -168,20 +168,13 @@ fun ListScreen(
     extraBottomPadding: Dp = 0.dp,
 ) {
     val app = LocalContext.current.applicationContext as CandyTickApp
-    val storeSlice by remember(app) {
+    val storeEnabled by remember(app) {
         app.container.appStateStore.state
-            .map { it.settings.storePrefs to it.storeState }
+            .map { it.settings.storePrefs.enabled }
             .distinctUntilChanged()
     }.collectAsStateWithLifecycle(
-        initialValue = remember(app) { readStoreSlice(app) },
+        initialValue = remember(app) { app.container.appStateStore.state.value.settings.storePrefs.enabled },
     )
-    val (storePrefs, storeState) = storeSlice
-    val storeChecking = app.container.storeUpdateChecker.checking
-    val checkingApps by storeChecking.collectAsStateWithLifecycle()
-    var storeCardVisible by remember { mutableStateOf(false) }
-    LaunchedEffect(storePrefs.isActive) {
-        if (!storePrefs.isActive) storeCardVisible = false
-    }
     val resources = LocalResources.current
     val vm: ListViewModel = viewModel {
         ListViewModel(app.container.repoRepository, app.container.repoDownloadHost, app, createSavedStateHandle())
@@ -276,9 +269,7 @@ fun ListScreen(
     // 刷新结束才切到最新，经后台线程回到界面要几帧）。先等下拉刷新收尾、行位移动画走完，
     // 下拉头实际回到原位后才弹。
     val pullState = rememberPullToRefreshState()
-    // 仅独立模式（非底栏）下空页仍展示 HomeStoreCard 时允许下拉刷新；底栏模式下空订阅页无可刷内容
-    val canPullWithoutRepos = !embeddedInBottomNav && storePrefs.isActive && state.query.isBlank()
-    val currentPull by rememberUpdatedState(pullState.takeIf { state.items.isNotEmpty() || canPullWithoutRepos })
+    val currentPull by rememberUpdatedState(pullState.takeIf { state.items.isNotEmpty() })
     val currentRows by rememberUpdatedState(rows)
     val currentOnOpenTokenSettings by rememberUpdatedState(onOpenTokenSettings)
     LaunchedEffect(syncResult) {
@@ -597,7 +588,6 @@ fun ListScreen(
                         )
                     }
                 }
-                val pullOwnsStoreCheck = state.items.isEmpty() && canPullWithoutRepos
                 val searchOpenForBlur = searchVisibility.currentState || searchVisibility.targetState
                 if (glassEnabled && topBackdrop != null) {
                     val isListScrolled = if (state.items.isEmpty()) emptyScroll.value > 0 else !homeAtTop
@@ -657,8 +647,6 @@ fun ListScreen(
                                                 lifecycleState == Lifecycle.State.RESUMED && !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldAnimate(it)
                                             },
                                             done = syncResult?.takeIf { !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldShowDone(it) },
-                                            extraBusy = !embeddedInBottomNav && checkingApps && !storeCardVisible && !state.refreshing && !state.bannerRetrying && !pullOwnsStoreCheck,
-                                            extraBusyLabel = stringResource(R.string.store_checking_empty_title),
                                         )
                                     }
                                 }
@@ -745,8 +733,6 @@ fun ListScreen(
                                                 lifecycleState == Lifecycle.State.RESUMED && !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldAnimate(it)
                                             },
                                             done = syncResult?.takeIf { !state.refreshing && !state.bannerRetrying && vm.titleSync.shouldShowDone(it) },
-                                            extraBusy = !embeddedInBottomNav && checkingApps && !storeCardVisible && !state.refreshing && !state.bannerRetrying && !pullOwnsStoreCheck,
-                                            extraBusyLabel = stringResource(R.string.store_checking_empty_title),
                                         )
                                     }
                                 }
@@ -825,29 +811,14 @@ fun ListScreen(
                                 )
                             } else {
                                 val viewportHeight = maxHeight
-                                val topGap = contentTopPad + 8.dp
-                                var cardHeightPx by remember { mutableIntStateOf(0) }
-                                val cardReserve = with(LocalDensity.current) { cardHeightPx.toDp() }
                                 var storeHintHeightPx by remember { mutableIntStateOf(0) }
-                                val showStoreHint = embeddedInBottomNav && !storePrefs.enabled && onOpenStoreSettings != null
+                                val showStoreHint = embeddedInBottomNav && !storeEnabled && onOpenStoreSettings != null
                                 val storeHintReserve = if (showStoreHint) with(LocalDensity.current) { storeHintHeightPx.toDp() } else 0.dp
                                 val emptyTopPad = if (embeddedInBottomNav) contentTopPad else 0.dp
                                 val emptyBottomPad = bottomPad + extraBottomPadding
-                                val emptyMinHeight = (viewportHeight - cardReserve - storeHintReserve - emptyTopPad - emptyBottomPad)
+                                val emptyMinHeight = (viewportHeight - storeHintReserve - emptyTopPad - emptyBottomPad)
                                     .coerceAtLeast(0.dp)
                                 Column(modifier = viewport) {
-                                    if (!embeddedInBottomNav) {
-                                        Box(Modifier.onSizeChanged { cardHeightPx = it.height }) {
-                                            io.candy.tick.ui.store.HomeStoreCard(
-                                                prefs = storePrefs,
-                                                storeState = storeState,
-                                                checking = checkingApps,
-                                                onClick = { leaveHome(onOpenStoreUpdates) },
-                                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = topGap),
-                                                onVisibleChanged = { storeCardVisible = it },
-                                            )
-                                        }
-                                    }
                                     EmptyState(
                                         onAdd = { leaveHome(onAdd) },
                                         onImport = { leaveHome(onOpenImport) },
@@ -872,22 +843,7 @@ fun ListScreen(
                             }
                         }
                     }
-                    if (canPullWithoutRepos) {
-                        io.candy.tick.ui.common.CandyPullToRefresh(
-                            requestState = storeChecking,
-                            refreshing = { it },
-                            onRefresh = { refresh() },
-                            pullToRefreshState = pullState,
-                            topAppBarScrollBehavior = null,
-                            modifier = Modifier.fillMaxSize(),
-                            topOffset = contentTopPad,
-                            // 仅响应用户在该页手动下拉，避免后台商店检查自动拽出刷新头
-                            observeExternalRefresh = false,
-                            content = emptyHome,
-                        )
-                    } else {
-                        Box(Modifier.fillMaxSize()) { emptyHome() }
-                    }
+                    Box(Modifier.fillMaxSize()) { emptyHome() }
                 } else {
                     // 退场期冻结最后一次非空列表快照：末条滑删已原地消散为透明占位，
                     // 冻结可避免退场 80ms 内卡片槽位骤塌、页脚跳顶并闪变「共 0 个仓库」。
@@ -912,7 +868,12 @@ fun ListScreen(
                         topOffset = contentTopPad,
                     ) {
                         io.candy.tick.ui.common.DismissKeyboardOnDrag(listState.interactionSource, enabled = showSearch)
-                        val listTopPad = contentTopPad
+                        val hasHomeFilterBar = state.query.isBlank() && (state.updatableCount > 0 || state.unreadCount > 0)
+                        val listTopPad = if (state.banner == null && !hasHomeFilterBar) {
+                            (contentTopPad - 4.dp).coerceAtLeast(0.dp)
+                        } else {
+                            contentTopPad
+                        }
                         LazyColumn(
                             state = listState,
                             overscrollEffect = null,
@@ -967,17 +928,39 @@ fun ListScreen(
                                         )
                                     }
                                 }
-                                if (!embeddedInBottomNav) {
-                                    io.candy.tick.ui.store.HomeStoreCard(
-                                        prefs = storePrefs,
-                                        storeState = storeState,
-                                        checking = checkingApps,
-                                        onClick = { leaveHome(onOpenStoreUpdates) },
-                                        // 单独显示时 5+3=8dp；位于错误横幅下方时 8dp，上下与卡片间距完全一致
-                                        modifier = Modifier.padding(top = if (state.banner != null) 8.dp else 3.dp),
-                                        onVisibleChanged = { storeCardVisible = it },
-                                    )
+                                val filterAllLabel = stringResource(R.string.filter_all)
+                                val filterUpdatableLabel = stringResource(R.string.filter_updatable)
+                                val filterUnreadLabel = stringResource(R.string.filter_unread)
+                                val filterItems = remember(
+                                    state.query,
+                                    state.totalCount,
+                                    state.updatableCount,
+                                    state.unreadCount,
+                                    filterAllLabel,
+                                    filterUpdatableLabel,
+                                    filterUnreadLabel,
+                                ) {
+                                    if (state.query.isNotBlank()) {
+                                        emptyList()
+                                    } else {
+                                        buildList {
+                                            add(io.candy.tick.core.ui.CandyFilterChipItem(ListViewModel.HomeFilter.ALL, filterAllLabel, state.totalCount))
+                                            if (state.updatableCount > 0) {
+                                                add(io.candy.tick.core.ui.CandyFilterChipItem(ListViewModel.HomeFilter.UPDATABLE, filterUpdatableLabel, state.updatableCount))
+                                            }
+                                            if (state.unreadCount > 0) {
+                                                add(io.candy.tick.core.ui.CandyFilterChipItem(ListViewModel.HomeFilter.UNREAD, filterUnreadLabel, state.unreadCount))
+                                            }
+                                        }
+                                    }
                                 }
+                                io.candy.tick.core.ui.CandyFilterChipBar(
+                                    items = filterItems,
+                                    selectedKey = state.filter,
+                                    onSelect = vm::setFilter,
+                                    contentPadding = PaddingValues(top = if (state.banner != null) 10.dp else 0.dp),
+                                    motionEnabled = motionEnabled,
+                                )
                             }
                         }
                         items(displayItems, key = { it.repo.id }, contentType = { "repo" }) { item ->
@@ -1051,7 +1034,7 @@ fun ListScreen(
                                 val scrolledPx = when {
                                     listState.firstVisibleItemIndex == 0 ->
                                         listState.firstVisibleItemScrollOffset.toFloat()
-                                    state.banner == null && !storeCardVisible && listState.firstVisibleItemIndex == 1 ->
+                                    state.banner == null && listState.firstVisibleItemIndex == 1 ->
                                         8.dp.toPx() + listState.firstVisibleItemScrollOffset
                                     else -> rangePx
                                 }
@@ -1319,7 +1302,6 @@ private fun rememberSyncResult(vm: ListViewModel, lifecycle: Lifecycle): SyncSta
     return result?.takeUnless { vm.titleSync.isDoneDismissed(it) }
 }
 
-private fun readStoreSlice(app: CandyTickApp) =
-    app.container.appStateStore.state.value.let { it.settings.storePrefs to it.storeState }
+
 
 

@@ -180,10 +180,20 @@ class MainActivity : ComponentActivity() {
             }
         }
         val container = (application as CandyTickApp).container
-        val initialSettings = container.appStateStore.state.value.settings
+        // L1 首帧极速读取（< 1ms）：避免冷启动在主线程触发全量 JSON 解析与 KeyStore IPC
+        val coldAppearance = container.coldStartAppearanceStore.read()
+        val initialThemeMode = runCatching {
+            io.candy.tick.data.model.ThemeMode.valueOf(coldAppearance.themeModeName)
+        }.getOrDefault(io.candy.tick.data.model.ThemeMode.SYSTEM)
+        val initialSettings = io.candy.tick.data.model.Settings(
+            themeMode = initialThemeMode,
+            dynamicColor = coldAppearance.dynamicColor,
+            glassEffect = coldAppearance.glassEffect,
+            language = coldAppearance.language,
+        )
         val systemDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val initialDark = when (initialSettings.themeMode) {
+        val initialDark = when (initialThemeMode) {
             io.candy.tick.data.model.ThemeMode.LIGHT -> false
             io.candy.tick.data.model.ThemeMode.DARK -> true
             io.candy.tick.data.model.ThemeMode.SYSTEM -> systemDark
@@ -228,8 +238,22 @@ class MainActivity : ComponentActivity() {
                     val imageViewerController = androidx.compose.runtime.remember {
                         io.candy.tick.ui.common.MarkdownImageViewerController()
                     }
+                    val feedbackController = androidx.compose.runtime.remember {
+                        io.candy.tick.core.ui.FeedbackController { msg, isErr, dur, code, actLabel, onAct ->
+                            io.candy.tick.ui.common.Feedback.show(
+                                text = msg,
+                                isError = isErr,
+                                durationMs = dur,
+                                errorCode = code,
+                                actionLabel = actLabel,
+                                onAction = onAct,
+                            )
+                        }
+                    }
                     androidx.compose.runtime.CompositionLocalProvider(
                         io.candy.tick.ui.common.LocalMarkdownImageViewer provides imageViewerController,
+                        io.candy.tick.core.ui.LocalImageHttpClient provides container.imageHttpClient,
+                        io.candy.tick.core.ui.LocalFeedbackController provides feedbackController,
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             Scaffold(
@@ -237,25 +261,7 @@ class MainActivity : ComponentActivity() {
                                 contentWindowInsets = WindowInsets(0),
                             ) {
                             val rootBackdrop = rememberOptionalGlassBackdrop()
-                            // 延迟挂载：冷启动零额外 ViewModel/Launcher 开销，首次打开后保持组合以完整承接退场动画
-                            var tokenSheetMounted by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                            var showGlobalTokenSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                            var importSheetMounted by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                            var showGlobalImportSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                            var translationSheetMounted by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                            var showGlobalTranslationSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                            val openGlobalToken = {
-                                tokenSheetMounted = true
-                                showGlobalTokenSheet = true
-                            }
-                            val openGlobalImport = {
-                                importSheetMounted = true
-                                showGlobalImportSheet = true
-                            }
-                            val openGlobalTranslation = {
-                                translationSheetMounted = true
-                                showGlobalTranslationSheet = true
-                            }
+                            val overlayState = io.candy.tick.ui.nav.rememberGlobalOverlayState()
                             androidx.compose.runtime.CompositionLocalProvider(
                                 LocalRootBackdrop provides rootBackdrop,
                             ) {
@@ -273,38 +279,16 @@ class MainActivity : ComponentActivity() {
                                         AppNavHost(
                                             pendingTarget = target,
                                             onNavConsumed = { if (pendingNavTarget == requested && it == target) pendingNavTarget = null },
-                                            onOpenTokenSettings = openGlobalToken,
-                                            onOpenImport = openGlobalImport,
-                                            onOpenTranslationSettings = openGlobalTranslation,
+                                            onOpenTokenSettings = overlayState::openToken,
+                                            onOpenImport = overlayState::openImport,
+                                            onOpenTranslationSettings = overlayState::openTranslation,
                                         )
                                     }
                                 }
-                                // 全局更新弹窗：挂在根 Scaffold 内，支持液态玻璃/实底统一浮层
-                                io.candy.tick.ui.common.UpdateSheet(
+                                io.candy.tick.ui.nav.GlobalOverlayHost(
+                                    state = overlayState,
                                     selfUpdater = container.selfUpdater,
-                                    onOpenTokenSettings = openGlobalToken,
                                 )
-                                // 全局 Token 配置浮层：原地弹出不跳转设置页，配完留在当前上下文
-                                if (tokenSheetMounted) {
-                                    io.candy.tick.ui.settings.GlobalTokenSheet(
-                                        show = showGlobalTokenSheet,
-                                        onDismiss = { showGlobalTokenSheet = false },
-                                    )
-                                }
-                                // 全局导入订阅浮层：首页空态原地弹出，导入后直接呈现仓库列表
-                                if (importSheetMounted) {
-                                    io.candy.tick.ui.settings.GlobalImportSheet(
-                                        show = showGlobalImportSheet,
-                                        onDismiss = { showGlobalImportSheet = false },
-                                    )
-                                }
-                                // 全局翻译配置浮层：详情页「更多」原地弹出，配完直接解锁顶栏翻译按钮
-                                if (translationSheetMounted) {
-                                    io.candy.tick.ui.settings.GlobalTranslationSheet(
-                                        show = showGlobalTranslationSheet,
-                                        onDismiss = { showGlobalTranslationSheet = false },
-                                    )
-                                }
                             }
                         }
                             // 全屏 Markdown 图片查看器：位于根 Scaffold 之上（可覆盖 UpdateSheet），位于 FeedbackHost 之下（保存/复制胶囊可见）

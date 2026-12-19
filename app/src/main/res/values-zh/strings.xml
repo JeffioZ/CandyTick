@@ -16,8 +16,8 @@
     <string name="save_retry_failed">重试后仍未保存</string>
     <string name="save_retry_later">稍后重试</string>
     <string name="changes_saved">更改已保存</string>
-    <string name="state_load_failed">暂时无法读取订阅和设置</string>
-    <string name="state_load_hint">请确认设备存储可用，再点「重试」读取本机数据。</string>
+    <string name="state_load_failed">无法读取本机数据</string>
+    <string name="state_load_hint">存储空间可能已满或暂不可访问，请检查后重试。</string>
     <string name="refresh_pull">下拉刷新</string>
     <string name="refresh_release">松开刷新</string>
     <string name="refresh_refreshing">正在刷新</string>
@@ -68,14 +68,17 @@
     <string name="remove_confirm_title">移除仓库？</string>
     <string name="remove_confirm_body">将停止检查 %1$s 的更新。</string>
     <string name="remove_confirm_body_linked">将停止检查 %1$s 的更新，不会影响已安装的应用。</string>
-    <string name="remove_confirm_body_with_apk">将停止检查 %1$s 的更新。已下载的安装包将在下次启动时清理。</string>
-    <string name="remove_confirm_body_linked_with_apk">将停止检查 %1$s 的更新，不会影响已安装的应用。已下载的安装包将在下次启动时清理。</string>
+    <string name="remove_confirm_body_with_apk">将停止检查 %1$s 的更新，残留安装包会自动清理。</string>
+    <string name="remove_confirm_body_linked_with_apk">将停止检查 %1$s 的更新，已装应用不受影响，残留安装包会自动清理。</string>
     <string name="action_cancel">取消</string>
     <string name="action_got_it">知道了</string>
     <string name="action_remove">移除仓库</string>
     <string name="empty_title">还没有订阅仓库</string>
-    <string name="empty_subtitle">追踪 GitHub 仓库动态与版本更新</string>
+    <string name="empty_subtitle">添加开源项目，随时跟进版本发布与提交</string>
     <string name="empty_cta">添加或发现仓库</string>
+    <string name="filter_all">全部</string>
+    <string name="filter_updatable">可更新</string>
+    <string name="filter_unread">未读</string>
     <string name="empty_store_card_desc">从 13 家应用商店检查已装应用</string>
     <string name="banner_old_data_kept">仍可查看上次同步的仓库信息</string>
     <string name="banner_dismiss">关闭提示</string>
@@ -87,12 +90,12 @@
     <plurals name="mark_all_read_toast">
         <item quantity="other">已将 %1$d 个仓库标为已读</item>
     </plurals>
-    <string name="card_last_push">最近活动：%1$s</string>
+    <string name="card_last_push">%1$s活动</string>
     <string name="card_last_release">版本发布：%1$s</string>
     <string name="card_last_commit">最近提交：%1$s</string>
-    <string name="card_unread_release">有新版本</string>
-    <string name="card_unread_commit">有新提交</string>
-    <string name="card_unread_both">有新版本 · 新提交</string>
+    <string name="card_unread_release">新版本</string>
+    <string name="card_unread_commit">新提交</string>
+    <string name="card_unread_both">新版本 · 新提交</string>
     <string name="card_open_repo_a11y">查看仓库</string>
     <string name="preview_repo_a11y">预览仓库</string>
     <string name="card_details_failed">详情加载失败</string>
@@ -135,7 +138,7 @@
 
     <!-- 下拉刷新 -->
     <plurals name="sync_result_updated">
-        <item quantity="other">%1$d 个仓库有更新</item>
+        <item quantity="other">%1$d 个仓库有新动态</item>
     </plurals>
     <string name="sync_result_with_failures">%1$s，%2$d 个仓库同步失败</string>
     <string name="sync_rate_limited_until">请求已达上限，%1$s可重试</string>
@@ -540,7 +543,7 @@
     <string name="store_settings_title">商店更新</string>
     <string name="store_settings_entry_summary">通过应用商店检查更新</string>
     <string name="store_settings_off">未开启</string>
-    <string name="store_settings_enabled_count">已开启 %1$d 个</string>
+    <string name="store_settings_enabled_count">已启用 %1$d 家商店</string>
     <string name="store_settings_privacy_note">• 本地目录比对：F-Droid 与 IzzyOnDroid 下载索引后仅在本机比对版本。\n\n• 在线接口查询：其余商店会接收应用包名，部分来源还会收到已装版本、签名摘要或设备信息。</string>
     <string name="store_settings_oem_stores_section">手机厂商商店</string>
     <string name="store_settings_other_stores_section">其他应用商店</string>
@@ -582,19 +585,7 @@
     <string name="store_fdroid_mirror_official">官方源</string>
     <string name="store_fdroid_mirror_official_desc">直连 f-droid.org</string>
 
-    <string name="store_name_xiaomi">小米应用商店</string>
-    <string name="store_name_wandoujia">豌豆荚</string>
-    <string name="store_name_tencent">应用宝</string>
-    <string name="store_name_fdroid">F-Droid</string>
-    <string name="store_name_izzyondroid">IzzyOnDroid</string>
-    <string name="store_name_coolapk">酷安</string>
-    <string name="store_name_appchina">应用汇</string>
-    <string name="store_name_vivo">vivo 应用商店</string>
-    <string name="store_name_oppo">OPPO 软件商店</string>
-    <string name="store_name_samsung">三星应用商店</string>
-    <string name="store_name_taptap">TapTap</string>
-    <string name="store_name_huawei">华为应用市场</string>
-    <string name="store_name_honor">荣耀应用市场</string>
+
 
     <string name="store_tag_per_app">逐个检查 · 较慢</string>
     <string name="store_tag_local_index">同步索引后本地检查</string>
@@ -1051,8 +1042,8 @@
     <!-- 快照与差异页 -->
     <string name="inspect_snap_empty_title">暂无快照</string>
     <string name="inspect_snap_empty_summary">保存后即可追踪应用与组件变化</string>
-    <string name="inspect_snap_take_initial">保存当前快照</string>
-    <string name="inspect_snap_capturing">正在保存当前快照…</string>
+    <string name="inspect_snap_take_initial">新建快照</string>
+    <string name="inspect_snap_capturing">正在新建快照…</string>
     <string name="inspect_snap_saved_toast">快照已保存（%1$d 个应用）</string>
     <string name="inspect_snap_save_failed">保存快照失败，请重试</string>
     <string name="inspect_snap_baseline_label">基准快照</string>
@@ -1065,7 +1056,7 @@
     <string name="inspect_snap_current_badge">当前</string>
     <string name="inspect_snap_deleted_toast">已删除历史快照</string>
     <string name="inspect_snap_auto_remove_off">关闭</string>
-    <string name="inspect_snap_save_title">保存当前快照</string>
+    <string name="inspect_snap_save_title">新建快照</string>
     <string name="inspect_snap_save_ask_summary">是否保留上一张快照？</string>
     <string name="inspect_snap_save_keep">保留</string>
     <string name="inspect_snap_save_discard">丢弃</string>

@@ -1,7 +1,6 @@
 package io.candy.tick.ui.common
 
 import android.content.Context
-import android.net.ConnectivityManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,10 +17,8 @@ import io.candy.tick.R
 import io.candy.tick.data.model.MeteredDownloadPolicy
 import io.candy.tick.util.CountFormat
 
-fun isMeteredNetwork(context: Context): Boolean {
-    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-    return runCatching { cm?.isActiveNetworkMetered ?: true }.getOrDefault(true)
-}
+fun isMeteredNetwork(context: Context): Boolean =
+    !io.candy.tick.core.network.AndroidNetworkMonitor(context).isUnmetered()
 
 fun shouldPromptMeteredDownload(
     context: Context,

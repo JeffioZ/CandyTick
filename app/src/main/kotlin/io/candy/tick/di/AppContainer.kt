@@ -57,6 +57,35 @@ class AppContainer(
 
     internal val appContext: Context = context.applicationContext
 
+    val dispatcherProvider: io.candy.tick.core.common.DispatcherProvider =
+        io.candy.tick.core.common.DefaultDispatcherProvider
+
+    val clock: io.candy.tick.core.common.AppClock =
+        io.candy.tick.core.common.SystemAppClock
+
+    val coldStartAppearanceStore: io.candy.tick.core.data.ColdStartAppearanceStore by lazy {
+        io.candy.tick.core.data.ColdStartAppearanceStore(appContext)
+    }
+
+    val secretVault: io.candy.tick.core.data.SecretVault by lazy {
+        io.candy.tick.core.data.SecretVault(appContext.noBackupFilesDir)
+    }
+
+    val database: io.candy.tick.core.data.db.CandyTickDatabase by lazy {
+        io.candy.tick.core.data.db.CandyTickDatabase(appContext)
+    }
+
+    val networkMonitor: io.candy.tick.core.network.NetworkMonitor by lazy {
+        io.candy.tick.core.network.AndroidNetworkMonitor(appContext)
+    }
+
+    val llmClient: io.candy.tick.core.network.LlmClient
+        get() = translator
+
+    val downloadCoordinator: io.candy.tick.core.download.PackageDownloadCoordinator<String> by lazy {
+        io.candy.tick.core.download.PackageDownloadCoordinator(appScope)
+    }
+
     private val appExceptionHandler = CoroutineExceptionHandler { _, throwable ->
         android.util.Log.e("CandyTickApp", "Uncaught exception in appScope", throwable)
     }
@@ -70,7 +99,7 @@ class AppContainer(
     /** 前后台全量同步共享互斥锁：防止手动下拉刷新与 SyncJobService 并发双倍消耗 GitHub 配额。 */
     internal val fullSyncMutex = Mutex()
 
-    val appStateStore: AppStateStore by lazy { AppStateStore(context) }
+    val appStateStore: AppStateStore by lazy { AppStateStore(context, database) }
 
     val githubAccelEngine: io.candy.tick.data.accel.GitHubAccelerationEngine by lazy {
         io.candy.tick.data.accel.GitHubAccelerationEngine(
@@ -85,6 +114,18 @@ class AppContainer(
         httpClient.newBuilder()
             .addInterceptor(githubAccelEngine.interceptor())
             .build()
+    }
+
+    private val imageLoaderLazy = lazy {
+        io.candy.tick.core.ui.CandyImageLoaderFactory.create(appContext, imageHttpClient)
+    }
+
+    val imageLoader: coil3.ImageLoader by imageLoaderLazy
+
+    fun trimImageMemoryCache() {
+        if (imageLoaderLazy.isInitialized()) {
+            imageLoader.memoryCache?.clear()
+        }
     }
 
     /** 自动同步信号（SyncJobService 写，首页读）：进度细线 + 结果胶囊；同进程直写无边界问题 */
@@ -127,7 +168,7 @@ class AppContainer(
         CacheManager(context, protectedStorePackages = { existingStoreDownloads()?.busyPackages().orEmpty() })
     }
     val translationKeyStore: TranslationKeyStore by lazy {
-        TranslationKeyStore(context.noBackupFilesDir)
+        TranslationKeyStore(secretVault)
     }
 
     val translator: Translator by lazy {
@@ -266,6 +307,7 @@ class AppContainer(
             isAppVisible = isAppVisible,
             isAppResumed = isAppResumed,
             sources = storeSources,
+            networkMonitor = networkMonitor,
         )
     }
 
@@ -308,13 +350,7 @@ class AppContainer(
     fun createPackageChangeMonitor(): io.candy.tick.inspect.PackageChangeMonitor =
         io.candy.tick.inspect.PackageChangeMonitor(appContext)
 
-    fun isUnmeteredNetwork(): Boolean {
-        val cm = appContext.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
-        val active = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(active) ?: return false
-        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||
-            !cm.isActiveNetworkMetered
-    }
+    fun isUnmeteredNetwork(): Boolean = networkMonitor.isUnmetered()
 
     /** Lifecycle and cleanup callbacks only need the host when it has active or persisted work. */
     fun existingStoreDownloads(): StoreDownloadHost? =

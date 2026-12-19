@@ -866,6 +866,7 @@ fun StoreUpdatesScreen(
                                                     StoreSummaryActionPill(
                                                         text = stringResource(R.string.store_cancel_all_short),
                                                         tone = io.candy.tick.ui.common.CompactActionTone.DESTRUCTIVE,
+                                                        leadingIcon = R.drawable.ic_close,
                                                         onClick = {
                                                             if (!isCurrent) return@StoreSummaryActionPill
                                                             val canceled = vm.cancelAllDownloads(downloadingPackages)
@@ -887,6 +888,7 @@ fun StoreUpdatesScreen(
                                                     StoreSummaryActionPill(
                                                         text = stringResource(R.string.store_update_all_short),
                                                         tone = io.candy.tick.ui.common.CompactActionTone.PRIMARY,
+                                                        leadingIcon = R.drawable.ic_download,
                                                         onClick = {
                                                             if (!isCurrent) return@StoreSummaryActionPill
                                                             if (batch.downloads.isNotEmpty() && vm.shouldPromptMetered(batch.estimatedBytes ?: 0L)) {
@@ -1703,6 +1705,7 @@ private fun StoreSummaryActionPill(
     tone: io.candy.tick.ui.common.CompactActionTone,
     tabularDigits: Boolean = false,
     enabled: Boolean = true,
+    @androidx.annotation.DrawableRes leadingIcon: Int? = null,
     onClick: () -> Unit,
 ) {
     io.candy.tick.ui.common.CompactActionButton(
@@ -1711,6 +1714,7 @@ private fun StoreSummaryActionPill(
         onClick = onClick,
         enabled = enabled,
         tabularDigits = tabularDigits,
+        leadingIcon = leadingIcon,
     )
 }
 

@@ -148,6 +148,15 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:common"))
+    implementation(project(":core:data"))
+    implementation(project(":core:network"))
+    implementation(project(":core:download"))
+    implementation(project(":core:ui"))
+    implementation(project(":feature:repos"))
+    implementation(project(":feature:store"))
+    implementation(project(":feature:inspect"))
+
     implementation(libs.androidx.annotation)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
@@ -179,6 +188,10 @@ kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_21)
     }
+}
+
+composeCompiler {
+    stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("config/compose-stability.conf"))
 }
 
 // localRelease 为本地快速验收包，跳过发布级 lintVital 分析以提速（正式发布仍由 assembleRelease 与 CI 的 lintDebug 兜底）

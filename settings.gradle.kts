@@ -27,4 +27,14 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "candytick"
-include(":app")
+include(
+    ":app",
+    ":core:common",
+    ":core:data",
+    ":core:network",
+    ":core:download",
+    ":core:ui",
+    ":feature:repos",
+    ":feature:store",
+    ":feature:inspect",
+)

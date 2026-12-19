@@ -41,8 +41,7 @@ class RepoRepository(
 
     val state: StateFlow<AppState> get() = store.state
     private val releaseCheckOrder = AtomicLong()
-    private val discoverMemory = ConcurrentHashMap<DiscoverCategory, Pair<Long, List<RepoInfo>>>()
-    private val discoverRandomMemory = ConcurrentHashMap<DiscoverCategory, Pair<Long, List<RepoInfo>>>()
+    private val discoverCacheStore = DiscoverCacheStore(cacheDir, ::provider)
     private val previewSeeds = java.util.Collections.synchronizedMap(
         object : LinkedHashMap<String, RepoInfo>(32, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, RepoInfo>?): Boolean = size > 32
@@ -595,8 +594,7 @@ class RepoRepository(
 
     /** 清空进程内榜单、README 与预览种子内存缓存（配合设置页「清理缓存」一并清理干净） */
     fun clearMemoryCaches() {
-        discoverMemory.clear()
-        discoverRandomMemory.clear()
+        discoverCacheStore.clearMemory()
         previewSeeds.clear()
         readmeCache.clearMemory()
     }
@@ -724,155 +722,37 @@ class RepoRepository(
         val isFresh: Boolean,
     )
 
-    /** 进程内新鲜内存缓存快速读取（无 IO），避免切换已加载分类时闪烁加载态 */
     fun cachedDiscoverIfFresh(
         category: DiscoverCategory,
         nowEpochMs: Long = System.currentTimeMillis(),
-    ): List<RepoInfo>? {
-        val cached = discoverMemory[category] ?: return null
-        return cached.second.take(DISCOVER_PAGE_SIZE).takeIf { nowEpochMs - cached.first < DISCOVER_CACHE_TTL_MS }
-    }
+    ): List<RepoInfo>? = discoverCacheStore.cachedDiscoverIfFresh(category, nowEpochMs)
 
-    /** 独立 1 年维护随机池：新鲜内存缓存快速读取 */
     fun cachedDiscoverRandomPoolIfFresh(
         category: DiscoverCategory,
         nowEpochMs: Long = System.currentTimeMillis(),
-    ): List<RepoInfo>? {
-        val cached = discoverRandomMemory[category] ?: return null
-        return cached.second.takeIf { nowEpochMs - cached.first < DISCOVER_CACHE_TTL_MS }
-    }
+    ): List<RepoInfo>? = discoverCacheStore.cachedDiscoverRandomPoolIfFresh(category, nowEpochMs)
 
-    /** 读取本地榜单缓存（内存优先、否则读磁盘，不发网络请求），供 SWR 首帧秒开使用 */
     suspend fun readCachedDiscover(
         category: DiscoverCategory,
         nowEpochMs: Long = System.currentTimeMillis(),
-    ): CachedDiscoverSnapshot? {
-        val cached = readDiscoverCache(category, randomPool = false) ?: return null
-        val items = cached.second.take(DISCOVER_PAGE_SIZE)
-        if (items.isEmpty()) return null
-        return CachedDiscoverSnapshot(
-            repositories = items,
-            isFresh = nowEpochMs - cached.first < DISCOVER_CACHE_TTL_MS,
-        )
-    }
+    ): CachedDiscoverSnapshot? = discoverCacheStore.readCachedDiscover(category, nowEpochMs)
 
-    /** 读取本地独立随机池缓存（内存优先、否则读磁盘，不发网络请求），供 SWR 首帧秒开使用 */
     suspend fun readCachedDiscoverRandomPool(
         category: DiscoverCategory,
         nowEpochMs: Long = System.currentTimeMillis(),
-    ): CachedDiscoverSnapshot? {
-        val cached = readDiscoverCache(category, randomPool = true) ?: return null
-        if (cached.second.isEmpty()) return null
-        return CachedDiscoverSnapshot(
-            repositories = cached.second,
-            isFresh = nowEpochMs - cached.first < DISCOVER_CACHE_TTL_MS,
-        )
-    }
+    ): CachedDiscoverSnapshot? = discoverCacheStore.readCachedDiscoverRandomPool(category, nowEpochMs)
 
-    /** 独立 1 年维护随机池：内存 + 磁盘 TTL 缓存（4 小时），限流/断网有旧缓存时优雅降级 */
     suspend fun loadDiscoverRandomPool(
         category: DiscoverCategory,
         forceRefresh: Boolean = false,
         nowEpochMs: Long = System.currentTimeMillis(),
-    ): DiscoverResult {
-        val cached = readDiscoverCache(category, randomPool = true)
-        if (!forceRefresh && cached != null && nowEpochMs - cached.first < DISCOVER_CACHE_TTL_MS) {
-            return DiscoverResult(cached.second, isStale = false)
-        }
-        return try {
-            val page = provider(PROVIDER_GITHUB).search(
-                query = category.buildRandomPoolQuery(),
-                sort = category.randomSort,
-                order = category.randomOrder,
-                perPage = DISCOVER_RANDOM_POOL_SIZE,
-            )
-            writeDiscoverCache(category, nowEpochMs, page.repositories, randomPool = true)
-            DiscoverResult(page.repositories, isStale = false)
-        } catch (e: SourceException) {
-            if (cached != null && cached.second.isNotEmpty()) {
-                DiscoverResult(cached.second, isStale = true)
-            } else {
-                throw e
-            }
-        }
-    }
+    ): DiscoverResult = discoverCacheStore.loadDiscoverRandomPool(category, forceRefresh, nowEpochMs)
 
-    /** 添加页空态榜单：内存 + 磁盘 TTL 缓存（4 小时），网络失败且有旧缓存时优雅降级 */
     suspend fun loadDiscover(
         category: DiscoverCategory,
         forceRefresh: Boolean = false,
         nowEpochMs: Long = System.currentTimeMillis(),
-    ): DiscoverResult {
-        val cached = readDiscoverCache(category, randomPool = false)
-        if (!forceRefresh && cached != null && nowEpochMs - cached.first < DISCOVER_CACHE_TTL_MS) {
-            return DiscoverResult(cached.second.take(DISCOVER_PAGE_SIZE), isStale = false)
-        }
-        return try {
-            val page = provider(PROVIDER_GITHUB).search(
-                query = category.buildQuery(),
-                sort = category.sort,
-                order = category.order,
-                perPage = DISCOVER_PAGE_SIZE,
-            )
-            val topItems = page.repositories.take(DISCOVER_PAGE_SIZE)
-            writeDiscoverCache(category, nowEpochMs, topItems, randomPool = false)
-            DiscoverResult(topItems, isStale = false)
-        } catch (e: SourceException) {
-            if (cached != null && cached.second.isNotEmpty()) {
-                DiscoverResult(cached.second.take(DISCOVER_PAGE_SIZE), isStale = true)
-            } else {
-                throw e
-            }
-        }
-    }
-
-    private suspend fun readDiscoverCache(
-        category: DiscoverCategory,
-        randomPool: Boolean = false,
-    ): Pair<Long, List<RepoInfo>>? {
-        val memory = if (randomPool) discoverRandomMemory else discoverMemory
-        memory[category]?.let { return it }
-        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val file = discoverCacheFile(category, randomPool)
-            if (!file.isFile) return@withContext null
-            val parsed = runCatching { DiscoverCacheCodec.decode(file.readText()) }.getOrNull()
-            if (parsed == null) {
-                runQuietly { file.delete() }
-                null
-            } else {
-                memory[category] = parsed
-                parsed
-            }
-        }
-    }
-
-    private suspend fun writeDiscoverCache(
-        category: DiscoverCategory,
-        fetchedAtEpochMs: Long,
-        items: List<RepoInfo>,
-        randomPool: Boolean = false,
-    ) {
-        val memory = if (randomPool) discoverRandomMemory else discoverMemory
-        memory[category] = fetchedAtEpochMs to items
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            var tmp: File? = null
-            runQuietly {
-                val file = discoverCacheFile(category, randomPool)
-                file.parentFile?.mkdirs()
-                tmp = File(file.parentFile, "${file.name}.${System.nanoTime()}.tmp")
-                tmp.writeText(DiscoverCacheCodec.encode(fetchedAtEpochMs, items))
-                if (!tmp.renameTo(file)) {
-                    file.writeText(tmp.readText())
-                }
-            }
-            tmp?.let { if (it.exists()) runQuietly { it.delete() } }
-        }
-    }
-
-    private fun discoverCacheFile(category: DiscoverCategory, randomPool: Boolean = false): File {
-        val prefix = if (randomPool) "random_" else ""
-        return File(File(cacheDir, "discover"), "$prefix${category.name.lowercase()}.json")
-    }
+    ): DiscoverResult = discoverCacheStore.loadDiscover(category, forceRefresh, nowEpochMs)
 
     companion object {
         internal const val DISCOVER_CACHE_TTL_MS = 4 * 60 * 60 * 1000L
@@ -1315,55 +1195,4 @@ class RepoRepository(
         }
     }
 
-}
-
-/**
- * 按有效发布时间倒序重排（同时间或缺失时间保持原列表相对顺序）：
- * GitHub `/releases` 在并行维护 beta / stable 多分支时，新发布的稳定版可能排在旧 beta 之后；
- * 滚动覆盖型 tag（如 beta / nightly）采用其资产真实更新时间。
- */
-internal fun List<ReleaseRecord>.sortedByPublishedAtDesc(): List<ReleaseRecord> =
-    if (size <= 1 || none { it.effectiveTime != null }) this
-    else withIndex()
-        .sortedWith(
-            compareByDescending<IndexedValue<ReleaseRecord>> { it.value.effectiveTime ?: Instant.MIN }
-                .thenBy { it.index },
-        )
-        .map { it.value }
-
-/**
- * 仅对滚动覆盖型 tag 且资产显著更新的条目按真实更新时间插入到合适位置；
- * 普通正式版保持原始相对顺序，避免旧正式版补传附件被误顶到首位。
- */
-internal fun List<ReleaseRecord>.promoteUpdatedRollingReleases(): List<ReleaseRecord> {
-    if (size <= 1 || none { it.isRollingTag && it.hasUpdatedAssets }) return this
-    val (rolling, regular) = partition { it.isRollingTag && it.hasUpdatedAssets }
-    val sortedRolling = rolling.sortedByDescending { it.effectiveTime ?: Instant.MIN }
-    val result = regular.toMutableList()
-    for (item in sortedRolling) {
-        val t = item.effectiveTime ?: continue
-        val insertIdx = result.indexOfFirst { r -> t > (r.effectiveTime ?: Instant.MIN) }
-        if (insertIdx >= 0) result.add(insertIdx, item) else result.add(item)
-    }
-    return result
-}
-
-/** 空仓库后的第一页全部为新增；找不到上次的锚点时，仅能确定最新一项发生了变化。 */
-private fun List<String>.newerThan(previous: String?): List<String> {
-    if (previous.isNullOrEmpty()) return this
-    val index = indexOf(previous)
-    return if (index >= 0) take(index) else take(1)
-}
-
-/** Bound concurrent repository requests without making fast requests wait for an entire batch. */
-internal suspend fun List<TrackedRepo>.forEachSyncRepo(action: suspend (TrackedRepo) -> Unit) = coroutineScope {
-    val next = AtomicInteger()
-    repeat(minOf(size, 5)) {
-        launch {
-            while (true) {
-                val repo = getOrNull(next.getAndIncrement()) ?: break
-                action(repo)
-            }
-        }
-    }
 }

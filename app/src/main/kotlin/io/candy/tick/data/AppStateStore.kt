@@ -49,13 +49,20 @@ class AppStateStore internal constructor(
     noBackupDir: File,
     private val requireTokenEncryption: Boolean = false,
     private val deferStartupPersist: Boolean = false,
+    database: io.candy.tick.core.data.db.CandyTickDatabase? = null,
 ) {
-    constructor(context: Context) : this(
+    constructor(
+        context: Context,
+        database: io.candy.tick.core.data.db.CandyTickDatabase? = null,
+    ) : this(
         filesDir = context.filesDir,
         noBackupDir = context.noBackupFilesDir,
         requireTokenEncryption = true,
         deferStartupPersist = true,
+        database = database,
     )
+
+    private val dbMirror: CandyTickDbMirror? = database?.let { CandyTickDbMirror(it) }
 
     internal enum class SaveStatus { SAVED, FAILED, RETRYING, RETRY_FAILED }
     internal enum class LoadStatus { READY, FAILED, RETRYING }
@@ -67,6 +74,9 @@ class AppStateStore internal constructor(
     private val restoredBySystem = File(noBackupDir, RESTORE_MARKER)
     private var pendingRestoreId: String? = null
     private val tokenFile = File(noBackupDir, "github_token")
+    private val secretVault = if (requireTokenEncryption) {
+        io.candy.tick.core.data.SecretVault(noBackupDir)
+    } else null
     private val recoveryMarker = File(noBackupDir, RECOVERY_MARKER)
     private val legacyCorrupt = File(filesDir, "$STATE_FILE.corrupt")
     private var savedToken: String? = null
@@ -340,8 +350,19 @@ class AppStateStore internal constructor(
         try {
             val token = state.settings.githubToken.orEmpty()
             if (token != savedToken.orEmpty() || (needsMigration && savedToken == null) || needsTokenEncryption) {
-                val encoded = encodeTokenBytes(token)
-                atomicWrite(tokenFile) { it.write(encoded) }
+                val vault = secretVault
+                if (vault != null) {
+                    val ok = if (token.isEmpty()) {
+                        vault.clear(io.candy.tick.core.data.SecretVault.KEY_GITHUB_TOKEN)
+                    } else {
+                        vault.write(io.candy.tick.core.data.SecretVault.KEY_GITHUB_TOKEN, token)
+                    }
+                    if (!ok) throw IOException("SecretVault token persistence unavailable")
+                    if (tokenFile.isFile) runQuietly { tokenFile.delete() }
+                } else {
+                    val encoded = encodeTokenBytes(token)
+                    atomicWrite(tokenFile) { it.write(encoded) }
+                }
                 savedToken = token
                 needsTokenEncryption = false
             }
@@ -375,6 +396,7 @@ class AppStateStore internal constructor(
                 pendingStartupFinishRecovery = false
             }
             needsMigration = false
+            dbMirror?.syncIfNeeded(state)
             true
         } catch (e: Exception) {
             if (e !is IOException && e !is SecurityException) throw e
@@ -385,16 +407,20 @@ class AppStateStore internal constructor(
     private data class TokenRead(val token: String?, val needsRewrite: Boolean = false)
 
     private fun readTokenFile(): TokenRead {
+        val vault = secretVault
+        if (vault != null && !tokenFile.isFile) {
+            return TokenRead(vault.read(io.candy.tick.core.data.SecretVault.KEY_GITHUB_TOKEN))
+        }
         val raw = try {
             Files.readAllBytes(tokenFile.toPath())
         } catch (_: NoSuchFileException) {
-            return TokenRead(null)
+            return TokenRead(vault?.read(io.candy.tick.core.data.SecretVault.KEY_GITHUB_TOKEN))
         }
-        if (raw.isEmpty()) return TokenRead("")
+        if (raw.isEmpty()) return TokenRead("", needsRewrite = vault != null)
         val hasMagic = raw.size > TOKEN_MAGIC.size + TOKEN_IV_LENGTH &&
             TOKEN_MAGIC.indices.all { raw[it] == TOKEN_MAGIC[it] }
         if (!hasMagic) {
-            // 历史明文 Token：读出后标记平滑升级为 AndroidKeyStore AES-GCM 密文
+            // 历史明文 Token：读出后标记平滑升级为 SecretVault AES-GCM 密文
             val plain = String(raw, Charsets.UTF_8)
             val canEncrypt = plain.isNotBlank() && isAndroidKeyStoreAvailable()
             return TokenRead(plain, needsRewrite = canEncrypt)
@@ -407,9 +433,8 @@ class AppStateStore internal constructor(
             val cipherText = raw.copyOfRange(cipherStart, raw.size)
             val cipher = javax.crypto.Cipher.getInstance(TOKEN_TRANSFORMATION)
             cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key, javax.crypto.spec.GCMParameterSpec(TOKEN_TAG_BITS, iv))
-            TokenRead(String(cipher.doFinal(cipherText), Charsets.UTF_8))
+            TokenRead(String(cipher.doFinal(cipherText), Charsets.UTF_8), needsRewrite = vault != null)
         } catch (e: Exception) {
-            // 仅在明确的密文/密钥永久损坏异常时清空坏密文，避免锁屏/KeyStore 瞬断误删有效 Token
             val permanentCorruption = e is javax.crypto.AEADBadTagException ||
                 e is android.security.keystore.KeyPermanentlyInvalidatedException ||
                 e is java.security.InvalidKeyException ||

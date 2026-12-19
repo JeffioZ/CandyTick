@@ -100,7 +100,7 @@ class Translator(
     cacheDir: File? = null,
     private val onTokensUsed: (Long) -> Unit = {},
     baseClient: OkHttpClient = OkHttpClient(),
-) {
+) : io.candy.tick.core.network.LlmClient {
 
     sealed interface VerifyResult {
         data object Valid : VerifyResult
@@ -407,6 +407,16 @@ class Translator(
             cache.put(targetLang, cfg.model, markdown, joined)
         }
         return MarkdownResult(joined, errorCode = if (done < total) lastErr else null)
+    }
+
+    override suspend fun complete(
+        request: io.candy.tick.core.network.LlmRequest,
+    ): Result<io.candy.tick.core.network.LlmResponse> {
+        val creds = activeCredentials() ?: return Result.failure(IllegalStateException("E-NOKEY"))
+        return when (val outcome = callChatCompletion(creds, request.systemPrompt, request.userPrompt)) {
+            is CallOutcome.Success -> Result.success(io.candy.tick.core.network.LlmResponse(content = outcome.text))
+            is CallOutcome.Failure -> Result.failure(IOException(outcome.code))
+        }
     }
 
     private data class ActiveCreds(val baseUrl: String, val model: String, val apiKey: String)

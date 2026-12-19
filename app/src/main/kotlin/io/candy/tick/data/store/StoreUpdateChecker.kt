@@ -576,20 +576,6 @@ class StoreUpdateChecker(
             record: StoreSignatureRecord?,
             localCertSha256: String,
             candidate: StoreReleaseInfo? = null,
-        ): SignatureVerdict {
-            if (record == null) return SignatureVerdict.UNKNOWN
-            if (candidate != null && (record.versionCode != candidate.versionCode || !candidate.matchesArtifactChecksum(record.checksum) ||
-                    localCertSha256.isBlank() || record.localCertSha256.isBlank())) return SignatureVerdict.UNKNOWN
-            if (localCertSha256.isNotBlank() && record.localCertSha256.isNotBlank() &&
-                !record.localCertSha256.equals(localCertSha256, ignoreCase = true)
-            ) {
-                return SignatureVerdict.UNKNOWN
-            }
-            return when (record.verdict) {
-                "MATCH" -> SignatureVerdict.MATCH
-                "DIFFERENT" -> SignatureVerdict.DIFFERENT
-                else -> SignatureVerdict.UNKNOWN
-            }
-        }
+        ): SignatureVerdict = StoreCatalog.validSignatureVerdict(record, localCertSha256, candidate)
     }
 }

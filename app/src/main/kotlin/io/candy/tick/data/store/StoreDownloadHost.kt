@@ -112,6 +112,8 @@ class StoreDownloadHost(
     private val sources: Map<String, StoreSource>,
     private val isAppVisible: () -> Boolean = { true },
     private val isAppResumed: StateFlow<Boolean> = MutableStateFlow(true),
+    private val networkMonitor: io.candy.tick.core.network.NetworkMonitor =
+        io.candy.tick.core.network.AndroidNetworkMonitor(appContext),
 ) {
     private val _states = MutableStateFlow<Map<String, StoreTaskState>>(emptyMap())
     val states: StateFlow<Map<String, StoreTaskState>> = _states.asStateFlow()
@@ -426,8 +428,12 @@ class StoreDownloadHost(
         if (stateStore.state.value.storeState.downloaded[pkg] != null) return deletedBytes
         val matches = when (previousState) {
             is StoreTaskState.ReadyToInstall -> previousState.fileName == record.fileName
-            is StoreTaskState.Failed -> previousState.storeId == record.store?.sourceId &&
-                previousState.versionCode == record.store.versionCode
+            is StoreTaskState.Failed -> {
+                val store = record.store
+                store != null &&
+                    previousState.storeId == store.sourceId &&
+                    previousState.versionCode == store.versionCode
+            }
             is StoreTaskState.Installing -> true
             else -> false
         }
@@ -696,8 +702,7 @@ class StoreDownloadHost(
             val knownSizes = listOf(spec.exactSizeBytes) + spec.extraParts.map { it.exactSizeBytes }
             val exactTotal = if (knownSizes.all { it != null && it > 0L }) knownSizes.filterNotNull().sum() else null
             val policy = stateStore.state.value.settings.storePrefs.meteredDownloadPolicy
-            val network = appContext.getSystemService(ConnectivityManager::class.java)
-            val metered = runCatching { network?.isActiveNetworkMetered ?: true }.getOrDefault(true)
+            val metered = !networkMonitor.isUnmetered()
             if (!meteredConfirmed && metered && policy.requiresConfirmation(exactTotal)) {
                 showFailureIfCurrent(pkg, gen, release.storeId, release.versionCode, StoreDownloadFailure.METERED_CONFIRMATION)
                 return

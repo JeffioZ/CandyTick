@@ -394,6 +394,7 @@ fun CompactActionButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     tabularDigits: Boolean = false,
+    @DrawableRes leadingIcon: Int? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
     val semantic = LocalCandySemanticColors.current
@@ -465,23 +466,36 @@ fun CompactActionButton(
             contentAlignment = Alignment.Center,
         ) {
             AnimatedContent(
-                targetState = text to tabularDigits,
-                contentKey = { it.first },
+                targetState = Triple(text, tabularDigits, leadingIcon),
+                contentKey = { it.first to it.third },
                 transitionSpec = { statusTextTransition(motion) },
                 contentAlignment = Alignment.Center,
                 label = "compactBtnText",
-            ) { (shownText, shownTnum) ->
-                Text(
-                    text = shownText,
-                    style = MiuixTheme.textStyles.body2.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        lineHeightStyle = OpticalCenterLineHeightStyle,
-                        fontFeatureSettings = if (shownTnum) "tnum" else null,
-                    ),
-                    color = fg,
-                    maxLines = 1,
-                    softWrap = false,
-                )
+            ) { (shownText, shownTnum, shownIcon) ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (shownIcon != null) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(shownIcon),
+                            contentDescription = null,
+                            tint = fg,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                    Text(
+                        text = shownText,
+                        style = MiuixTheme.textStyles.body2.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeightStyle = OpticalCenterLineHeightStyle,
+                            fontFeatureSettings = if (shownTnum) "tnum" else null,
+                        ),
+                        color = fg,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
         }
     }

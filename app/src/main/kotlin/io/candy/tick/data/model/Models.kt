@@ -53,41 +53,6 @@ data class TrackedRepo(
     val preferredAssetPattern: String? = null, // 上次手选/下载的安装包变体特征（同 ABI 多变体自动预选）
 )
 
-@Serializable
-data class DownloadedApk(
-    val fileName: String,
-    val version: String,
-    val packageName: String? = null, // APK 包名（装后广播按此精确匹配清理；旧记录 null 兼容）
-    val assetName: String? = null,
-    val store: StoreApkDetails? = null,
-    val assetUpdatedAt: Instant? = null,
-    val assetSize: Long? = null,
-) {
-    val displayAssetName: String get() = assetName ?: fileName
-
-    /** 校验本地已下载包是否仍对应远端当前资产（防滚动 tag 覆盖后误装旧包）。 */
-    fun matchesAsset(asset: ApkAsset): Boolean {
-        if (displayAssetName != asset.name) return false
-        if (assetUpdatedAt != null && asset.updatedAt != null && asset.updatedAt > assetUpdatedAt) return false
-        if (assetSize != null && asset.size > 0L && assetSize != asset.size) return false
-        return true
-    }
-}
-
-/** Only created after the base APK and every expected split have passed verification. */
-@Serializable
-data class StoreApkDetails(
-    val sourceId: String,
-    val versionCode: Long,
-    val splits: List<String> = emptyList(),
-    val localCertificate: String = "",
-    val warn32Bit: Boolean = false,
-    val sessionId: Int? = null,
-    val verifiedLengths: List<Long> = emptyList(),
-    val signatureVerified: Boolean = false,
-    val checksum: String = "",
-)
-
 /** 本机发现的活动按发布标签 / 提交 SHA 独立确认。浏览较早的版本不会清除随后到达的更新。 */
 @Serializable
 data class RepoActivity(
@@ -314,15 +279,6 @@ data class ReleaseRecord(
 }
 
 @Serializable
-data class ApkAsset(
-    val name: String,
-    val url: String,
-    val size: Long = 0,
-    val updatedAt: Instant? = null,
-    val browserUrl: String? = null,
-)
-
-@Serializable
 data class TranslationConfig(
     val providerId: String = "deepseek",
     val baseUrl: String = "https://api.deepseek.com/v1",
@@ -503,22 +459,4 @@ fun RepoSnapshot.statusAt(now: Instant = Instant.now()): RepoStatus = when {
             else -> RepoStatus.ABANDONED
         }
     }
-}
-
-/** ISO-8601 文本 ↔ Instant（原生 java.time，不引库） */
-object InstantSerializer : KSerializer<Instant> {
-    override val descriptor: SerialDescriptor =
-        PrimitiveSerialDescriptor("Instant", PrimitiveKind.STRING)
-
-    override fun deserialize(decoder: Decoder): Instant =
-        parseInstant(decoder.decodeString()) ?: Instant.EPOCH
-
-    override fun serialize(encoder: Encoder, value: Instant) =
-        encoder.encodeString(value.toString())
-}
-
-/** 宽松解析：优先 Instant（Z 结尾），兜底带偏移的 OffsetDateTime */
-fun parseInstant(source: String?): Instant? = source?.let {
-    runCatching { Instant.parse(it) }.getOrNull()
-        ?: runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull()
 }

@@ -195,6 +195,7 @@ fun StatusPage(
     secondaryActionLabel: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
     secondaryActionEnabled: Boolean = true,
+    @androidx.annotation.DrawableRes actionIcon: Int? = null,
     @androidx.annotation.DrawableRes secondaryActionIcon: Int? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -264,6 +265,7 @@ fun StatusPage(
                     modifier = actionMod,
                     enabled = actionEnabled,
                     busyText = actionBusyText,
+                    leadingIcon = actionIcon,
                 )
             } else {
                 SecondaryButton(
@@ -272,6 +274,7 @@ fun StatusPage(
                     modifier = actionMod,
                     enabled = actionEnabled,
                     busyText = actionBusyText,
+                    leadingIcon = actionIcon,
                 )
             }
         }
@@ -332,8 +335,9 @@ fun ErrorBanner(
     val limited = error as? SourceError.RateLimited
     val isWarningTone = limited != null || hasSavedDetails
     val title = if (limited != null) stringResource(R.string.banner_rate_limit_title) else sourceErrorText(error)
+    val retryAt = limited?.retryAt
     val hint = when {
-        limited?.retryAt != null -> stringResource(R.string.banner_retry_after, relTimeUntilString(limited.retryAt))
+        retryAt != null -> stringResource(R.string.banner_retry_after, relTimeUntilString(retryAt))
         limited != null -> stringResource(R.string.status_error_subtitle)
         hasSavedDetails -> stringResource(R.string.banner_old_data_kept)
         else -> null

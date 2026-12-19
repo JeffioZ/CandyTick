@@ -647,7 +647,8 @@ private fun ZoomableImagePage(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val motion = rememberMotionEnabled()
-    val imageLoader = remember(context) { getMarkdownImageLoader(context) }
+    val sharedHttp = io.candy.tick.core.ui.LocalImageHttpClient.current
+    val imageLoader = remember(context, sharedHttp) { getMarkdownImageLoader(context, sharedHttp) }
 
     var retryNonce by remember(image.url) { mutableIntStateOf(0) }
     val request = remember(context, resources, image.url, retryNonce, motion) {

@@ -1147,12 +1147,13 @@ internal fun LibDetailSheet(
                                 "${elf.zipAlignmentLabel} ($zipStatus)",
                             )
                         }
-                        if (elf.isStripped != null) {
+                        val stripped = elf.isStripped
+                        if (stripped != null) {
                             HorizontalDivider(Modifier.padding(horizontal = 14.dp), CandyStroke.Hairline, sheetDividerColor())
                             LibDetailRow(
                                 stringResource(R.string.inspect_elf_stripped),
                                 stringResource(
-                                    if (elf.isStripped) R.string.inspect_elf_stripped_yes else R.string.inspect_elf_stripped_no,
+                                    if (stripped) R.string.inspect_elf_stripped_yes else R.string.inspect_elf_stripped_no,
                                 ),
                             )
                         }

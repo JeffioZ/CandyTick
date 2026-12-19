@@ -1,28 +1,17 @@
 package io.candy.tick
 
-import io.candy.tick.util.runQuietly
 import android.app.Activity
 import android.app.Application
 import android.content.res.Configuration
-import io.candy.tick.data.Notifications
-import io.candy.tick.data.RepoDownloadState
-import io.candy.tick.data.SelfUpdater
 import io.candy.tick.di.AppContainer
-import io.candy.tick.ui.common.Feedback
+import io.candy.tick.di.AppLifecycleCoordinator
 import io.candy.tick.util.AppIconManager
-import io.candy.tick.util.forAppLanguage
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
+import io.candy.tick.util.runQuietly
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-/** Application，只持 AppContainer */
+/** Application 极薄入口：零 IO 崩溃捕获 + 装配 AppContainer 与 AppLifecycleCoordinator。 */
 class CandyTickApp : Application() {
 
     lateinit var container: AppContainer
@@ -32,6 +21,7 @@ class CandyTickApp : Application() {
     private val visible = MutableStateFlow(false)
     private var resumedActivities = 0
     private val resumed = MutableStateFlow(false)
+
     @Volatile
     private var lastNightMode = Configuration.UI_MODE_NIGHT_UNDEFINED
     private var iconSyncJob: kotlinx.coroutines.Job? = null
@@ -39,7 +29,7 @@ class CandyTickApp : Application() {
     override fun onCreate() {
         super.onCreate()
         lastNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        // 全局崩溃日志：惰性解析外部私有目录，避免冷启动主线程触发 getExternalFilesDir IPC/磁盘检查
+        // 全局崩溃日志：首行零 IO 注册，惰性解析外部私有目录，避免冷启动主线程触发磁盘/IPC
         val crashDirLazy = lazy(LazyThreadSafetyMode.PUBLICATION) { getExternalFilesDir(null) ?: filesDir }
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
@@ -55,166 +45,26 @@ class CandyTickApp : Application() {
                         appendLine()
                         appendLine("=== Full stack ===")
                         appendLine(throwable.stackTraceToString())
-                    }
+                    },
                 )
             }
             defaultHandler?.uncaughtException(thread, throwable)
         }
+
         container = AppContainer(this, isAppVisible = { visible.value }, isAppResumed = resumed)
-        // 后台预热崩溃日志目录（含 Android 10），避免真正崩溃/OOM 时才首次触发 getExternalFilesDir IPC；
-        // Android 11+ 同时把系统记录的最近进程退出原因落到 exit.log，便于无 adb 时排查「闪退但没有日志」
-        container.appScope.launch(Dispatchers.IO) {
-            runQuietly {
-                io.candy.tick.data.DiagnosticLog.init(cacheDir)
-                val crashDir = crashDirLazy.value
+        AppLifecycleCoordinator(
+            appContext = this,
+            container = container,
+            visible = visible,
+        ).start(
+            crashDirLazy = crashDirLazy,
+            onRecordProcessExitReasons = { dir ->
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                    recordProcessExitReasons(crashDir)
+                    recordProcessExitReasons(dir)
                 }
-            }
-        }
-        // 状态文件损坏重置：向用户明说，而不是表现为「订阅悄悄变空」
-        container.appScope.launch {
-            container.appStateStore.corruptResetNotices.collect {
-                runQuietly {
-                    val localized = applicationContext.forAppLanguage(
-                        container.appStateStore.state.value.settings.language,
-                    )
-                    Feedback.show(
-                        localized.getString(io.candy.tick.R.string.state_corrupt_notice),
-                        isError = true,
-                        durationMs = 6_000L,
-                        errorCode = "E-STATE",
-                    )
-                }
-            }
-        }
-        container.appScope.launch(Dispatchers.IO) {
-            val store = container.appStateStore
-            store.awaitLoaded()
-            store.state.map { state -> if (state.settings.notificationsEnabled) state.repos else emptyList() }
-                .distinctUntilChanged()
-                .map { repos -> repos.mapNotNull { repo -> repo.downloadedApk?.let { repo.id to it.fileName } } }
-                .distinctUntilChanged()
-                .collect {
-                    // app 级作用域无兜底 handler：这里抛错会杀进程，收集必须自兜
-                    runCatching { Notifications.reconcileRepoDownloads(this@CandyTickApp, store.state) }
-                        .onFailure { android.util.Log.w("CandyTickApp", "reconcileRepoDownloads failed", it) }
-                }
-        }
-        // 孤儿 APK 回收与启动期延后的迁移落盘（后台线程：避免构造期主线程 fsync 与 KeyStore IPC）
-        container.appScope.launch(Dispatchers.IO) {
-            container.appStateStore.awaitLoaded()
-            container.appStateStore.flushStartupPersist()
-            val restored = container.appStateStore.state.value
-            runQuietly {
-                container.cacheManager.cleanStaleFiles(restored, container.appStateStore.corruptReset)
-                // Android restores the subscription file without the device's downloaded APKs.
-                container.repoRepository.clearMissingDownloads()
-            }
-        }
-        // Scheduling must finish even if the user immediately leaves the settings screen.
-        container.appScope.launch(Dispatchers.IO) {
-            container.appStateStore.awaitLoaded()
-            container.appStateStore.state.map { it.settings }
-                .distinctUntilChanged { old, new ->
-                    old.syncFrequency == new.syncFrequency && old.wifiOnly == new.wifiOnly
-                }
-                .collect { settings ->
-                    try {
-                        container.syncScheduler.apply(settings)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (e: Exception) {
-                        android.util.Log.w("SyncScheduler", "Could not apply sync settings", e)
-                    }
-                }
-        }
-        // 预热本机已装应用快照：开启任一渠道或切换「检查系统应用」时后台扫描，进更新页首帧即就绪
-        container.appScope.launch(Dispatchers.IO) {
-            container.appStateStore.awaitLoaded()
-            container.appStateStore.state
-                .map { it.settings.storePrefs.isActive to it.settings.storePrefs.includeSystemApps }
-                .distinctUntilChanged()
-                .collect { (enabled, includeSystem) ->
-                    if (enabled) {
-                        runQuietly {
-                            val scan = container.installedAppCache.refresh(includeSystem)
-                            container.storeUpdateChecker.reconcileInstalledApps(scan)
-                            container.existingStoreDownloads()?.reconcileFiles()
-                        }
-                    }
-                }
-        }
-        container.appScope.launch(Dispatchers.IO) {
-            container.appStateStore.awaitLoaded()
-            container.installManager.packageInstalled.collect { pkg ->
-                io.candy.tick.ui.common.invalidateAppIconCache(pkg)
-                val prefs = container.appStateStore.state.value.settings.storePrefs
-                if (prefs.isActive) {
-                    runQuietly {
-                        val scan = container.installedAppCache.refresh(prefs.includeSystemApps)
-                        container.storeUpdateChecker.reconcileInstalledApps(scan)
-                    }
-                }
-            }
-        }
-        container.appScope.launch(Dispatchers.IO) {
-            container.appStateStore.awaitLoaded()
-            container.installManager.packageRemoved.collect { pkg ->
-                runQuietly {
-                    io.candy.tick.ui.common.invalidateAppIconCache(pkg)
-                    if (container.storeUpdateChecker.removePackage(pkg)) {
-                        container.existingStoreDownloads()?.onPackageUninstalled(pkg)
-                    }
-                    val prefs = container.appStateStore.state.value.settings.storePrefs
-                    if (prefs.isActive) container.installedAppCache.refresh(prefs.includeSystemApps)
-                }
-            }
-        }
-        container.appScope.launch(Dispatchers.IO) {
-            container.appStateStore.awaitLoaded()
-            combine(
-                container.appStateStore.state.map { Triple(it.settings.notificationsEnabled, it.settings.storePrefs, it.storeState) }
-                    .distinctUntilChanged(),
-                container.installedAppCache.scan,
-            ) { _, _ -> Unit }.collect {
-                runQuietly {
-                    Notifications.reconcileStoreSummary(this@CandyTickApp, container.appStateStore.state, container.installedAppCache.scan)
-                }
-            }
-        }
-        // 关闭「更新通知」总开关时立即撤下仓库更新与自更新残留通知（下载完成与商店汇总已由各自监听即时处理）
-        container.appScope.launch(Dispatchers.IO) {
-            container.appStateStore.awaitLoaded()
-            container.appStateStore.state
-                .map { it.settings.notificationsEnabled }
-                .distinctUntilChanged()
-                .filter { !it }
-                .collect {
-                    runQuietly {
-                        Notifications.reconcileRepoNotifications(this@CandyTickApp, container.appStateStore.state.value)
-                        Notifications.cancelSelfUpdateReady(this@CandyTickApp)
-                    }
-                }
-        }
-        // 「每次打开应用」同步：前后台切换计数，0→1 即回到前台（冷/热启动都覆盖）
-        container.appScope.launch(Dispatchers.IO) {
-            container.appStateStore.awaitLoaded()
-            visible.filter { it }.collect {
-                runQuietly { container.syncScheduler.maybeSyncOnOpen(container.appStateStore.state.value.settings) }
-                runQuietly {
-                    Notifications.reconcileRepoNotifications(this@CandyTickApp, container.appStateStore.state.value)
-                }
-                val prefs = container.appStateStore.state.value.settings.storePrefs
-                if (prefs.isActive) {
-                    runQuietly {
-                        val scan = container.installedAppCache.refreshIfStale(prefs.includeSystemApps)
-                        container.storeUpdateChecker.reconcileInstalledApps(scan)
-                        container.existingStoreDownloads()?.reconcileFiles()
-                    }
-                }
-            }
-        }
+            },
+        )
+
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 if (++startedActivities == 1) visible.value = true
@@ -223,8 +73,6 @@ class CandyTickApp : Application() {
             override fun onActivityStopped(activity: Activity) {
                 if (--startedActivities == 0) {
                     visible.value = false
-                    // 延迟到真正退后台（非旋转/改语言/深浅模式重建）且无进行中下载时再切换桌面图标，
-                    // 避免前台禁用 activity-alias 触发系统杀进程闪退，且不打断后台 APK 下载
                     if (!activity.isChangingConfigurations) {
                         syncLauncherIcon()
                     }
@@ -240,6 +88,7 @@ class CandyTickApp : Application() {
             override fun onActivityPaused(activity: Activity) {
                 if (--resumedActivities == 0) resumed.value = false
             }
+
             override fun onActivityDestroyed(activity: Activity) {}
         })
     }
@@ -249,9 +98,6 @@ class CandyTickApp : Application() {
         val nightMode = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
         if (nightMode != lastNightMode) {
             lastNightMode = nightMode
-            // 不在后台即时切换桌面图标别名：部分 ROM（如 OriginOS）会在桌面入口别名变化时强杀应用进程，
-            // 导致后台切深浅色后回到应用变成冷启动（表现为闪退并回到首页）。
-            // 「跟随系统」图标改为下次使用后退到后台时（onActivityStopped → syncLauncherIcon）再同步。
         }
     }
 
@@ -282,9 +128,11 @@ class CandyTickApp : Application() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         io.candy.tick.ui.common.trimAppIconCache(level)
+        if (::container.isInitialized) {
+            container.trimImageMemoryCache()
+        }
     }
 
-    /** 把系统记录的最近 5 次进程退出原因写入 exit.log（每次启动覆盖，仅作排障参考） */
     @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.R)
     private fun recordProcessExitReasons(dir: java.io.File) {
         val am = getSystemService(android.app.ActivityManager::class.java) ?: return
@@ -317,5 +165,4 @@ class CandyTickApp : Application() {
         }
         java.io.File(dir, "exit.log").writeText(text)
     }
-
 }

@@ -535,10 +535,8 @@ class StoreUpdatesViewModel(
         }
     }
 
-    fun isMeteredNetwork(): Boolean {
-        val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        return runCatching { cm?.isActiveNetworkMetered ?: true }.getOrDefault(true)
-    }
+    fun isMeteredNetwork(): Boolean =
+        !(getApplication<Application>() as io.candy.tick.CandyTickApp).container.networkMonitor.isUnmetered()
 
     fun shouldPromptMetered(sizeBytes: Long): Boolean {
         if (!isMeteredNetwork()) return false

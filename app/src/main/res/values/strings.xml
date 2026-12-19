@@ -16,8 +16,8 @@
     <string name="save_retry_failed">Still couldn’t save changes</string>
     <string name="save_retry_later">Retry later</string>
     <string name="changes_saved">Changes saved</string>
-    <string name="state_load_failed">Can’t read subscriptions and settings</string>
-    <string name="state_load_hint">Check that device storage is available, then retry.</string>
+    <string name="state_load_failed">Couldn’t read local data</string>
+    <string name="state_load_hint">Device storage may be full or unavailable. Check storage and try again.</string>
     <string name="refresh_pull">Pull down to refresh</string>
     <string name="refresh_release">Release to refresh</string>
     <string name="refresh_refreshing">Refreshing</string>
@@ -70,14 +70,17 @@
     <string name="remove_confirm_title">Remove repository?</string>
     <string name="remove_confirm_body">CandyTick will stop checking %1$s for updates.</string>
     <string name="remove_confirm_body_linked">CandyTick will stop checking %1$s for updates. Your installed app won’t be affected.</string>
-    <string name="remove_confirm_body_with_apk">CandyTick will stop checking %1$s for updates. Downloaded packages from this repository will be removed the next time you open CandyTick.</string>
-    <string name="remove_confirm_body_linked_with_apk">CandyTick will stop checking %1$s for updates. Your installed app won’t be affected, and downloaded packages will be removed the next time you open CandyTick.</string>
+    <string name="remove_confirm_body_with_apk">CandyTick will stop checking %1$s for updates. Leftover packages will be cleaned up automatically.</string>
+    <string name="remove_confirm_body_linked_with_apk">CandyTick will stop checking %1$s for updates. Your installed app won’t be affected, and leftover packages will be cleaned up automatically.</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_got_it">Got it</string>
     <string name="action_remove">Remove repository</string>
     <string name="empty_title">No repositories yet</string>
-    <string name="empty_subtitle">Track GitHub activity and app releases</string>
+    <string name="empty_subtitle">Track open-source projects for releases and commits</string>
     <string name="empty_cta">Add or discover repos</string>
+    <string name="filter_all">All</string>
+    <string name="filter_updatable">Updates</string>
+    <string name="filter_unread">Unread</string>
     <string name="empty_store_card_desc">Check 13 app stores for updates</string>
     <string name="banner_old_data_kept">Saved details are still available</string>
     <string name="banner_dismiss">Dismiss notice</string>
@@ -608,19 +611,7 @@
     <string name="store_fdroid_mirror_official">Official server</string>
     <string name="store_fdroid_mirror_official_desc">Direct to f-droid.org</string>
 
-    <string name="store_name_xiaomi">Xiaomi GetApps</string>
-    <string name="store_name_wandoujia">Wandoujia</string>
-    <string name="store_name_tencent">MyApp (Tencent)</string>
-    <string name="store_name_fdroid">F-Droid</string>
-    <string name="store_name_izzyondroid">IzzyOnDroid</string>
-    <string name="store_name_coolapk">CoolApk</string>
-    <string name="store_name_appchina">AppChina</string>
-    <string name="store_name_vivo">vivo App Store</string>
-    <string name="store_name_oppo">OPPO App Market</string>
-    <string name="store_name_samsung">Galaxy Store</string>
-    <string name="store_name_taptap">TapTap</string>
-    <string name="store_name_huawei">Huawei AppGallery</string>
-    <string name="store_name_honor">Honor App Market</string>
+
 
     <string name="store_tag_per_app">Checks apps individually · Slower</string>
     <string name="store_tag_local_index">Checks locally using a synced index</string>
@@ -1086,8 +1077,8 @@
     <!-- Snapshot & Diff -->
     <string name="inspect_snap_empty_title">No snapshots</string>
     <string name="inspect_snap_empty_summary">Save one to track app and component changes</string>
-    <string name="inspect_snap_take_initial">Save current snapshot</string>
-    <string name="inspect_snap_capturing">Saving snapshot…</string>
+    <string name="inspect_snap_take_initial">New snapshot</string>
+    <string name="inspect_snap_capturing">Creating snapshot…</string>
     <string name="inspect_snap_saved_toast">Snapshot saved (%1$d apps)</string>
     <string name="inspect_snap_save_failed">Couldn’t save snapshot. Try again.</string>
     <string name="inspect_snap_baseline_label">Baseline</string>
@@ -1100,7 +1091,7 @@
     <string name="inspect_snap_current_badge">Current</string>
     <string name="inspect_snap_deleted_toast">Snapshot deleted</string>
     <string name="inspect_snap_auto_remove_off">Off</string>
-    <string name="inspect_snap_save_title">Save current snapshot</string>
+    <string name="inspect_snap_save_title">New snapshot</string>
     <string name="inspect_snap_save_ask_summary">Keep the previous snapshot?</string>
     <string name="inspect_snap_save_keep">Keep</string>
     <string name="inspect_snap_save_discard">Discard</string>

@@ -131,7 +131,6 @@ import com.mikepenz.markdown.model.markdownDimens
 import com.mikepenz.markdown.model.markdownExtendedSpans
 import com.mikepenz.markdown.model.markdownPadding
 import com.mikepenz.markdown.model.parseMarkdown
-import io.candy.tick.CandyTickApp
 import io.candy.tick.R
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
@@ -240,13 +239,14 @@ private val InlineSvgLogoDecoderFactory = Decoder.Factory { result, options, ima
 @Volatile
 private var markdownImageLoader: ImageLoader? = null
 
-internal fun getMarkdownImageLoader(context: android.content.Context): ImageLoader =
+internal fun getMarkdownImageLoader(
+    context: android.content.Context,
+    sharedHttp: okhttp3.OkHttpClient? = null,
+): ImageLoader =
     markdownImageLoader ?: synchronized(CandyImageTransformer) {
         val appContext = context.applicationContext
         markdownImageLoader ?: ImageLoader.Builder(appContext)
             .components {
-                // 复用进程唯一根 OkHttpClient 派生的图片客户端（共享连接池与线程池，并叠加 GitHub 图片加速）
-                val sharedHttp = (appContext as? CandyTickApp)?.container?.imageHttpClient
                 if (sharedHttp != null) {
                     add(OkHttpNetworkFetcherFactory(callFactory = { sharedHttp }))
                 }
@@ -337,7 +337,8 @@ private object CandyImageTransformer : ImageTransformer {
     @Composable
     override fun transform(link: String): ImageData {
         val context = LocalPlatformContext.current
-        val imageLoader = remember(context) { getMarkdownImageLoader(context) }
+        val sharedHttp = io.candy.tick.core.ui.LocalImageHttpClient.current
+        val imageLoader = remember(context, sharedHttp) { getMarkdownImageLoader(context, sharedHttp) }
         val widthHintDp = remember(link) { parseWidthHintDp(link) }
         val heightHintDp = remember(link) { parseHeightHintDp(link) }
         val widthPctHint = remember(link) { parseWidthPctHint(link) }
