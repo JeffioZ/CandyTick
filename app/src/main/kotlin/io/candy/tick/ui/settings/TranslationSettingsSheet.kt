@@ -497,6 +497,8 @@ internal fun TranslationSettingsSheet(
                 io.candy.tick.ui.common.CandyExpandableVisibility(
                     visible = advancedOpen,
                     motionEnabled = motion,
+                    expandFrom = Alignment.Top,
+                    shrinkTowards = Alignment.Top,
                     label = "translationAdvanced",
                 ) {
                     Column(

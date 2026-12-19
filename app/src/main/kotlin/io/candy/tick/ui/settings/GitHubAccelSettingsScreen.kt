@@ -247,6 +247,9 @@ fun GitHubAccelSettingsScreen(
             CandyExpandableVisibility(
                 visible = prefs.enabled,
                 motionEnabled = motionEnabled,
+                expandFrom = Alignment.Top,
+                shrinkTowards = Alignment.Top,
+                exitFadeDuration = Motion.PHASE,
                 label = "accelSettingsBody",
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -428,6 +431,9 @@ fun GitHubAccelSettingsScreen(
                                             CandyExpandableVisibility(
                                                 visible = nodesExpanded,
                                                 motionEnabled = motionEnabled,
+                                                expandFrom = Alignment.Top,
+                                                shrinkTowards = Alignment.Top,
+                                                exitFadeDuration = Motion.PHASE,
                                                 label = "accelExtraNodes",
                                             ) {
                                                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -522,7 +528,12 @@ fun GitHubAccelSettingsScreen(
                         }
 
                         // 异常预警条（自动模式全关 / 固定节点不可用）
-                        CandyExpandableVisibility(visible = warnMessage != null, motionEnabled = motionEnabled) {
+                        CandyExpandableVisibility(
+                            visible = warnMessage != null,
+                            motionEnabled = motionEnabled,
+                            expandFrom = Alignment.Top,
+                            shrinkTowards = Alignment.Top,
+                        ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()

@@ -173,6 +173,9 @@ internal fun CandyExpandableVisibility(
     motionEnabled: Boolean = rememberMotionEnabled(),
     expandFrom: Alignment.Vertical = Alignment.Bottom,
     shrinkTowards: Alignment.Vertical = Alignment.Bottom,
+    enterFadeDuration: Int = Motion.MICRO,
+    exitFadeDuration: Int = Motion.PRESS,
+    exitSizeDuration: Int = Motion.PHASE,
     label: String = "CandyExpandableVisibility",
     content: @Composable AnimatedVisibilityScope.() -> Unit,
 ) {
@@ -181,11 +184,11 @@ internal fun CandyExpandableVisibility(
         modifier = modifier,
         enter = if (motionEnabled) {
             expandVertically(tween(Motion.PANEL, easing = Motion.Decelerate), expandFrom = expandFrom) +
-                fadeIn(tween(Motion.MICRO))
+                fadeIn(tween(enterFadeDuration))
         } else EnterTransition.None,
         exit = if (motionEnabled) {
-            shrinkVertically(tween(Motion.PHASE, easing = Motion.Decelerate), shrinkTowards = shrinkTowards) +
-                fadeOut(tween(Motion.PRESS))
+            shrinkVertically(tween(exitSizeDuration, easing = Motion.Decelerate), shrinkTowards = shrinkTowards) +
+                fadeOut(tween(exitFadeDuration))
         } else ExitTransition.None,
         label = label,
         content = content,

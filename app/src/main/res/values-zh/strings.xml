@@ -1049,8 +1049,8 @@
     <string name="inspect_snap_capturing">正在保存当前快照…</string>
     <string name="inspect_snap_saved_toast">快照已保存（%1$d 个应用）</string>
     <string name="inspect_snap_save_failed">保存快照失败，请重试</string>
-    <string name="inspect_snap_current_ts">当前快照时间戳</string>
-    <string name="inspect_snap_count_label">快照应用数 / 当前已装应用数</string>
+    <string name="inspect_snap_baseline_label">基准快照</string>
+    <string name="inspect_snap_count_short">快照 / 当前</string>
     <string name="inspect_snap_no_changes">暂无应用变更</string>
     <string name="inspect_snap_history_title">历史快照</string>
     <string name="inspect_snap_app_count">共 %1$d 个应用</string>

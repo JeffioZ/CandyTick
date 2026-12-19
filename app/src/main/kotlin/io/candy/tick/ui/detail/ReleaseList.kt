@@ -293,6 +293,8 @@ private fun ReleaseCard(
                 io.candy.tick.ui.common.CandyExpandableVisibility(
                     visible = notesExpanded,
                     motionEnabled = motion,
+                    expandFrom = Alignment.Top,
+                    shrinkTowards = Alignment.Top,
                     label = "releaseNotes",
                 ) {
                     Column(
@@ -378,6 +380,8 @@ private fun ReleaseCard(
                 io.candy.tick.ui.common.CandyExpandableVisibility(
                     visible = assetsExpanded,
                     motionEnabled = motion,
+                    expandFrom = Alignment.Top,
+                    shrinkTowards = Alignment.Top,
                     label = "releaseAssets",
                 ) {
                     Column(
@@ -433,6 +437,8 @@ private fun ReleaseCard(
                                 io.candy.tick.ui.common.CandyExpandableVisibility(
                                     visible = otherAssetsExpanded,
                                     motionEnabled = motion,
+                                    expandFrom = Alignment.Top,
+                                    shrinkTowards = Alignment.Top,
                                     label = "releaseOtherAssets",
                                 ) {
                                     OtherAssetsList(

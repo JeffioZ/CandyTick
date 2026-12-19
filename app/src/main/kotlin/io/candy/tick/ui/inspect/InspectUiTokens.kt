@@ -85,33 +85,33 @@ internal fun rememberInspectDiffPalette(): InspectDiffPalette {
     val dark = LocalDarkTheme.current
     return if (dark) {
         InspectDiffPalette(
-            add = Color(0xFF34D399),           // Emerald (156°)
-            addContainer = Color(0xFF133227),
-            remove = Color(0xFFF87171),        // Coral Red (0°)
-            removeContainer = Color(0xFF3A1B20),
+            add = Color(0xFF4DD19D),           // Emerald (aligned with Success dark)
+            addContainer = Color(0xFF142F25),
+            remove = Color(0xFFF57680),        // Coral Red (aligned with Error dark)
+            removeContainer = Color(0xFF3B1B20),
             change = Color(0xFFF6B73C),        // Luminous Amber (38°)
             changeContainer = Color(0xFF382710),
-            move = Color(0xFFA78BFA),          // Mineral Violet (255°, distinct from Cobalt primary)
-            moveContainer = Color(0xFF251E42),
+            move = Color(0xFF58C4F6),          // Mineral Cyan-Blue (aligned with Info dark)
+            moveContainer = Color(0xFF132A3C),
             onBadge = Color(0xFF0B152E),
-            abi64Bg = Color(0xFF133227),
-            abi64Fg = Color(0xFF34D399),
+            abi64Bg = Color(0xFF142F25),
+            abi64Fg = Color(0xFF4DD19D),
             abi32Bg = Color(0xFF382710),
             abi32Fg = Color(0xFFF6B73C),
         )
     } else {
         InspectDiffPalette(
             add = Color(0xFF137A55),           // Emerald (WCAG AA >= 4.5:1 on white)
-            addContainer = Color(0xFFE6F7F0),
+            addContainer = Color(0xFFE5F5EE),
             remove = Color(0xFFC42B37),        // Coral Red (WCAG AA >= 4.5:1 on white)
-            removeContainer = Color(0xFFFDECEC),
+            removeContainer = Color(0xFFFCEBEC),
             change = Color(0xFFB4690E),        // Warm Amber (WCAG AA >= 4.5:1 on white)
             changeContainer = Color(0xFFFEF3DC),
-            move = Color(0xFF6B4EE6),          // Mineral Violet (WCAG AA >= 4.5:1 on white)
-            moveContainer = Color(0xFFF0ECFE),
+            move = Color(0xFF0D70A3),          // Mineral Cyan-Blue (aligned with Info light)
+            moveContainer = Color(0xFFE6F4FC),
             onBadge = Color(0xFFFFFFFF),
-            abi64Bg = Color(0xFFE6F7F0),
-            abi64Fg = Color(0xFF0F7A52),
+            abi64Bg = Color(0xFFE5F5EE),
+            abi64Fg = Color(0xFF137A55),
             abi32Bg = Color(0xFFFEF3DC),
             abi32Fg = Color(0xFFB4690E),
         )
@@ -128,8 +128,8 @@ internal fun InspectDiffPalette.colorFor(kind: DiffKind): Color = when (kind) {
 internal fun DiffKind.symbol(): String = when (this) {
     DiffKind.ADDED -> "+"
     DiffKind.REMOVED -> "−"
-    DiffKind.CHANGED -> "•"
-    DiffKind.MOVED -> "✥"
+    DiffKind.CHANGED -> "~"
+    DiffKind.MOVED -> "⇄"
 }
 
 @Composable

@@ -1084,8 +1084,8 @@
     <string name="inspect_snap_capturing">Saving snapshot…</string>
     <string name="inspect_snap_saved_toast">Snapshot saved (%1$d apps)</string>
     <string name="inspect_snap_save_failed">Couldn’t save snapshot. Try again.</string>
-    <string name="inspect_snap_current_ts">Current snapshot timestamp</string>
-    <string name="inspect_snap_count_label">Snapshot apps / Installed apps</string>
+    <string name="inspect_snap_baseline_label">Baseline</string>
+    <string name="inspect_snap_count_short">Snapshot / Now</string>
     <string name="inspect_snap_no_changes">No app changes</string>
     <string name="inspect_snap_history_title">Snapshot history</string>
     <string name="inspect_snap_app_count">%1$d apps</string>

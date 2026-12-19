@@ -229,7 +229,7 @@ private fun CommitSegmentedRow(
             ),
     ) {
         if (showTopDivider) {
-            SectionDivider(Modifier.padding(horizontal = 14.dp))
+            SectionDivider(Modifier.padding(horizontal = 16.dp))
         }
         Column(
             modifier = Modifier
@@ -244,7 +244,7 @@ private fun CommitSegmentedRow(
                     onLongClick = { copyTextWithFeedback(context, shaLabel, commit.sha) },
                     onClick = { links.openUri("$htmlBase/commit/${commit.sha}") },
                 )
-                .padding(start = 14.dp, top = 11.dp, end = 14.dp, bottom = 5.dp),
+                .padding(start = 16.dp, top = 11.dp, end = 16.dp, bottom = 5.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             // 第一行：提交首行标题（支持一键翻译过渡）
@@ -266,7 +266,7 @@ private fun CommitSegmentedRow(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     style = MiuixTheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
-                    color = scheme.onBackground,
+                    color = scheme.onSurfaceContainer,
                 )
             }
 
@@ -279,7 +279,7 @@ private fun CommitSegmentedRow(
                 Text(
                     text = authorMeta,
                     style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
-                    color = scheme.onBackgroundVariant,
+                    color = scheme.onSurfaceContainerVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -371,6 +371,8 @@ private fun CommitSegmentedRow(
                 io.candy.tick.ui.common.CandyExpandableVisibility(
                     visible = bodyExpanded,
                     motionEnabled = motion,
+                    expandFrom = Alignment.Top,
+                    shrinkTowards = Alignment.Top,
                     label = "commitBody",
                 ) {
                     val translatedBody = translatedTexts[body]

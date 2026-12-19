@@ -30,10 +30,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -43,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.data.model.SyncStatus
 import kotlinx.coroutines.delay
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.PI
 import kotlin.math.cos
@@ -75,7 +76,7 @@ private fun hybridDotIntensity(distance: Float): Float {
  *
  * 尺寸口径：
  * - `12.dp`：紧凑行内（`footnote2` / 卡片副文 / 翻译胶囊）
- * - `13.dp`：`SyncDots` 顶栏槽位（视觉外框精确对齐 `16.dp` Phosphor 勾叉圆圈的 `13.dp` 实际外径）
+ * - `13.dp`：`SyncDots` 顶栏槽位（与结束态无框笔触符号同框同心居中）
  * - `14.dp`（默认）：按钮内联（对齐 `18.dp` 按钮图标墨量）、标准行内与 `16.dp` 行高槽位
  * - `18.dp`：独立等待位点（分页底栏、弹窗/整页居中加载）
  *
@@ -367,28 +368,70 @@ fun SyncDots(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 when (status) {
                     SyncDotGlyph.Idle -> Unit
-                    // 13dp 外框与下方 16dp Phosphor 圆圈图标的实际外径（208/256 * 16 = 13dp）完全等大
+                    // 13dp 外框与结束态无框笔触符号严格同框同心居中
                     SyncDotGlyph.Busy -> LoadingDots(size = 13.dp, contentDescription = null)
                     is SyncDotGlyph.Done -> {
-                        val icon = when {
-                            status.done.allFailed -> R.drawable.ic_close_circle
-                            status.done.failed > 0 -> R.drawable.ic_info
-                            else -> R.drawable.ic_check_circle
-                        }
                         val semantic = io.candy.tick.ui.theme.LocalCandySemanticColors.current
                         val tint = when {
                             status.done.allFailed -> semantic.error
                             status.done.failed > 0 -> semantic.warning
                             else -> scheme.primaryVariant
                         }
-                        Icon(
-                            imageVector = ImageVector.vectorResource(icon),
-                            contentDescription = null,
-                            tint = tint,
-                            // 14→16：带圈字形在 14dp 下内勾仅 ~4.7dp 不易辨；16 与 toast 状态符同口径
-                            //（18dp 槽位留 1dp 呼吸边）
-                            modifier = Modifier.size(16.dp),
-                        )
+                        Canvas(modifier = Modifier.size(13.dp)) {
+                            val box = size.minDimension
+                            when {
+                                status.done.allFailed -> {
+                                    val stroke = box * 0.146f
+                                    val pad = box * 0.185f
+                                    drawLine(
+                                        color = tint,
+                                        start = Offset(pad, pad),
+                                        end = Offset(box - pad, box - pad),
+                                        strokeWidth = stroke,
+                                        cap = StrokeCap.Round,
+                                    )
+                                    drawLine(
+                                        color = tint,
+                                        start = Offset(box - pad, pad),
+                                        end = Offset(pad, box - pad),
+                                        strokeWidth = stroke,
+                                        cap = StrokeCap.Round,
+                                    )
+                                }
+                                status.done.failed > 0 -> {
+                                    val stroke = box * 0.154f
+                                    drawLine(
+                                        color = tint,
+                                        start = Offset(box * 0.5f, box * 0.14f),
+                                        end = Offset(box * 0.5f, box * 0.57f),
+                                        strokeWidth = stroke,
+                                        cap = StrokeCap.Round,
+                                    )
+                                    drawCircle(
+                                        color = tint,
+                                        radius = box * 0.088f,
+                                        center = Offset(box * 0.5f, box * 0.83f),
+                                    )
+                                }
+                                else -> {
+                                    val stroke = box * 0.146f
+                                    val path = Path().apply {
+                                        moveTo(box * 0.123f, box * 0.523f)
+                                        lineTo(box * 0.385f, box * 0.785f)
+                                        lineTo(box * 0.877f, box * 0.231f)
+                                    }
+                                    drawPath(
+                                        path = path,
+                                        color = tint,
+                                        style = Stroke(
+                                            width = stroke,
+                                            cap = StrokeCap.Round,
+                                            join = StrokeJoin.Round,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

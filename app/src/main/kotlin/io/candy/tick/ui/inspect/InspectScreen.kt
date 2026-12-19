@@ -1039,6 +1039,7 @@ private fun InspectAppRowCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SnapshotTabContent(
     state: SnapshotUiState,
@@ -1057,7 +1058,7 @@ private fun SnapshotTabContent(
 ) {
     val scheme = MiuixTheme.colorScheme
     val palette = rememberInspectDiffPalette()
-    val fmt = remember { SimpleDateFormat("yyyy-MM-dd, HH:mm:ss", Locale.getDefault()) }
+    val fmt = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
     val isSearching = searchQuery.isNotBlank()
     val initialLoadPhase = io.candy.tick.ui.common.rememberPassiveLoadingPhase(
         loading = !state.hasLoadedOnce && state.snapshots.isEmpty() && !state.capturing,
@@ -1135,24 +1136,24 @@ private fun SnapshotTabContent(
                 ),
                 verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
             ) {
-                    // Demo-aligned 2-column Snapshot Dashboard Card (Timestamp + Count on left, 4-color legend on right)
+                    // 2A: Stacked Snapshot Dashboard Card (baseline timestamp + baseline/current count on top, dual-coded 4-state legend below)
                     item(key = "snapshot_dashboard") {
                         CandyCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(CandySpacing.CardPadding),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Top,
+                                    .padding(horizontal = CandySpacing.CardPadding, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     val tsInteraction = remember { MutableInteractionSource() }
                                     Column(
                                         modifier = Modifier
+                                            .weight(1f)
                                             .offset(x = (-8).dp)
                                             .heightIn(min = 48.dp)
                                             .then(if (motionEnabled) Modifier.pressable(tsInteraction, SinkFeedback()) else Modifier)
@@ -1167,9 +1168,11 @@ private fun SnapshotTabContent(
                                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                                     ) {
                                         Text(
-                                            text = stringResource(R.string.inspect_snap_current_ts),
+                                            text = stringResource(R.string.inspect_snap_baseline_label),
                                             style = MiuixTheme.textStyles.footnote2,
                                             color = scheme.onSurfaceContainerVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -1194,34 +1197,43 @@ private fun SnapshotTabContent(
                                             )
                                         }
                                     }
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Column(
+                                        horizontalAlignment = Alignment.End,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
                                         Text(
-                                            text = stringResource(R.string.inspect_snap_count_label),
+                                            text = stringResource(R.string.inspect_snap_count_short),
                                             style = MiuixTheme.textStyles.footnote2,
                                             color = scheme.onSurfaceContainerVariant,
+                                            maxLines = 1,
+                                            softWrap = false,
                                         )
                                         Text(
                                             text = "${activeMeta.appCount} / ${state.currentAppCount}",
-                                            style = MiuixTheme.textStyles.body1.copy(
+                                            style = MiuixTheme.textStyles.body2.copy(
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontFeatureSettings = "tnum",
                                             ),
                                             color = scheme.onSurface,
+                                            maxLines = 1,
+                                            softWrap = false,
                                         )
                                     }
                                 }
 
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                                    horizontalAlignment = Alignment.End,
-                                    modifier = Modifier.padding(top = 2.dp),
+                                SectionDivider()
+
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    itemVerticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     LegendRow(stringResource(R.string.inspect_diff_add), "+", palette.add)
                                     LegendRow(stringResource(R.string.inspect_diff_remove), "−", palette.remove)
-                                    LegendRow(stringResource(R.string.inspect_diff_change), "•", palette.change)
-                                    LegendRow(stringResource(R.string.inspect_diff_move), "✥", palette.move)
+                                    LegendRow(stringResource(R.string.inspect_diff_change), "~", palette.change)
+                                    LegendRow(stringResource(R.string.inspect_diff_move), "⇄", palette.move)
                                 }
-                            }
                             }
                         }
                     }
@@ -1304,29 +1316,27 @@ private fun LegendRow(label: String, symbol: String, color: Color) {
     val scheme = MiuixTheme.colorScheme
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(RoundedCornerShape(3.5.dp))
+                .background(color),
+        )
+        Text(
+            text = symbol,
+            style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Bold),
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+        )
         Text(
             text = label,
             style = MiuixTheme.textStyles.footnote2,
             color = scheme.onSurfaceContainerVariant,
-        )
-        Box(
-            modifier = Modifier.width(14.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = symbol,
-                style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Bold),
-                color = scheme.onSurface,
-            )
-        }
-        Box(
-            modifier = Modifier
-                .width(18.dp)
-                .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(color),
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }

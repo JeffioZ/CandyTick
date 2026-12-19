@@ -665,7 +665,7 @@ private fun AllSubscribedPlaceholder() {
             Text(
                 text = stringResource(R.string.add_discover_all_subscribed),
                 style = MiuixTheme.textStyles.footnote1,
-                color = scheme.onBackgroundVariant,
+                color = scheme.onSurfaceContainerVariant,
                 textAlign = TextAlign.Center,
             )
         }

@@ -28,6 +28,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -104,6 +106,7 @@ import io.candy.tick.inspect.PermissionItem
 import io.candy.tick.inspect.RuleType
 import io.candy.tick.inspect.SignatureInfo
 import io.candy.tick.inspect.StaticLibItem
+import io.candy.tick.inspect.engine.androidVersionNameForApi
 import io.candy.tick.inspect.engine.formatBytes
 import io.candy.tick.ui.common.CandySortSheet
 import io.candy.tick.ui.common.Feedback
@@ -895,6 +898,7 @@ internal fun AppDetailScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppDetailIdentityCard(
     data: AppDetailData,
@@ -945,7 +949,7 @@ private fun AppDetailIdentityCard(
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1000,18 +1004,52 @@ private fun AppDetailIdentityCard(
                             value = data.packageName,
                         ),
                     )
-                    val versionSummary = "${data.versionName} (${data.versionCode}) · Target ${data.targetSdk} · ${formatBytes(data.packageSizeBytes, prefs.snapshotUseIecUnit)}"
+                    val versionText = "${data.versionName} (${data.versionCode})"
                     Text(
-                        text = versionSummary,
+                        text = versionText,
                         style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
                         color = scheme.onSurfaceContainerVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.longPressCopy(
                             label = stringResource(R.string.copy_label_version),
-                            value = versionSummary,
+                            value = versionText,
                         ),
                     )
+                    val targetText = if (prefs.showAndroidVersion) {
+                        "Target ${androidVersionNameForApi(data.targetSdk)}"
+                    } else {
+                        "Target ${data.targetSdk}"
+                    }
+                    val sizeText = data.packageSizeBytes.takeIf { it > 0L }
+                        ?.let { formatBytes(it, prefs.snapshotUseIecUnit) }
+                    val metaCopyText = if (sizeText != null) "$targetText · $sizeText" else targetText
+                    FlowRow(
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.dp),
+                        modifier = Modifier.longPressCopy(
+                            label = stringResource(R.string.copy_label_version),
+                            value = metaCopyText,
+                        ),
+                    ) {
+                        Text(
+                            text = targetText,
+                            style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+                            color = scheme.onSurfaceContainerVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        if (sizeText != null) {
+                            Text(
+                                text = sizeText,
+                                style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+                                color = scheme.onSurfaceContainerVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1493,7 +1531,7 @@ private fun NativeLibGroupedCardList(
                                 copyTextWithFeedback(context, lib.name, lib.name)
                             },
                         )
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -1536,7 +1574,7 @@ private fun NativeLibGroupedCardList(
                     }
                 }
                 if (idx < libs.lastIndex) {
-                    SectionDivider(modifier = Modifier.padding(horizontal = 14.dp))
+                    SectionDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 }
             }
         }
@@ -1641,7 +1679,7 @@ private fun ComponentGroupedCardList(
                                 copyTextWithFeedback(context, item.name, item.name)
                             },
                         )
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     Text(
@@ -1673,7 +1711,7 @@ private fun ComponentGroupedCardList(
                     }
                 }
                 if (idx < filtered.lastIndex) {
-                    SectionDivider(modifier = Modifier.padding(horizontal = 14.dp))
+                    SectionDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 }
             }
         }
@@ -1763,7 +1801,7 @@ private fun PermissionGroupedCardList(
                                 copyTextWithFeedback(context, perm.name, perm.name)
                             },
                         )
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -1782,7 +1820,7 @@ private fun PermissionGroupedCardList(
                     )
                 }
                 if (idx < filtered.lastIndex) {
-                    SectionDivider(modifier = Modifier.padding(horizontal = 14.dp))
+                    SectionDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 }
             }
         }
@@ -1870,7 +1908,7 @@ private fun MetadataGroupedCardList(
                             indication = indication,
                             onClick = { onItemClick(meta) },
                         )
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     Text(
@@ -1892,7 +1930,7 @@ private fun MetadataGroupedCardList(
                     }
                 }
                 if (idx < filtered.lastIndex) {
-                    SectionDivider(modifier = Modifier.padding(horizontal = 14.dp))
+                    SectionDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 }
             }
         }
@@ -1986,7 +2024,7 @@ private fun DexGroupedCardList(
                                 copyTextWithFeedback(context, item.name, item.name)
                             },
                         )
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -2006,7 +2044,7 @@ private fun DexGroupedCardList(
                     }
                 }
                 if (idx < filtered.lastIndex) {
-                    SectionDivider(modifier = Modifier.padding(horizontal = 14.dp))
+                    SectionDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 }
             }
         }
@@ -2100,7 +2138,7 @@ private fun StaticLibGroupedCardList(
                                 copyTextWithFeedback(context, item.name, item.name)
                             },
                         )
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     Text(
@@ -2120,7 +2158,7 @@ private fun StaticLibGroupedCardList(
                     }
                 }
                 if (idx < filtered.lastIndex) {
-                    SectionDivider(modifier = Modifier.padding(horizontal = 14.dp))
+                    SectionDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 }
             }
         }
