@@ -70,9 +70,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * - 手动：设置页点「检查更新」调用 [UpdateSheetController.openManual]，
  *   无论当前是常态（浏览本机更新日志 + 检查更新）还是新版/下载/安装相均直接打开。
  */
-/** 进程级标记：CandyMarkdown 首次类加载与 AST 解析完成后置 true，避免热打开重复等待入场。 */
-private var updateMarkdownWarmedUp = false
-
 object UpdateSheetController {
     /** 手动打开请求计数（单调递增，避免布尔标志竞态） */
     var manualOpenNonce by mutableIntStateOf(0)
@@ -139,7 +136,6 @@ fun UpdateSheet(
     var manualChecking by remember { mutableStateOf(false) }
     var recheckingDownloaded by remember { mutableStateOf(false) }
     var lastCheck by remember(show) { mutableStateOf<Pair<SelfUpdater.State.Downloaded, SelfUpdater.State>?>(null) }
-    var sheetContentReady by remember { mutableStateOf(updateMarkdownWarmedUp) }
     // Checking 期间保留上一次「已是最新」状态，避免重查时顶部版本卡右侧文案闪断
     var knownUpToDate by remember { mutableStateOf(state is SelfUpdater.State.UpToDate) }
     if (state !is SelfUpdater.State.Checking) {
@@ -148,14 +144,6 @@ fun UpdateSheet(
     val scope = rememberCoroutineScope()
     val uriHandler = rememberExternalUriHandler()
     val motionEnabled = rememberMotionEnabled()
-
-    // 冷启动首次弹出浮层时先让入场动画落稳，再挂载 CandyMarkdown 正文，避免首次类加载/AST 解析与滑入动画撞车掉帧
-    LaunchedEffect(show) {
-        if (show && !sheetContentReady) {
-            if (motionEnabled) kotlinx.coroutines.delay(200L)
-            sheetContentReady = true
-        }
-    }
 
     val release = state as? SelfUpdater.State.NewVersion
     val downloaded = state as? SelfUpdater.State.Downloaded
@@ -240,9 +228,12 @@ fun UpdateSheet(
         else NotesSlotState.Empty(contentTag)
     } else {
         when (val log = localChangelog) {
-            SelfUpdater.LocalChangelog.Idle,
-            SelfUpdater.LocalChangelog.Loading,
-            -> NotesSlotState.Loading
+            SelfUpdater.LocalChangelog.Loading -> NotesSlotState.Loading
+            SelfUpdater.LocalChangelog.Idle -> if (manualChecking || state is SelfUpdater.State.Checking) {
+                NotesSlotState.Loading
+            } else {
+                NotesSlotState.Empty(localTagLabel.orEmpty())
+            }
             is SelfUpdater.LocalChangelog.Loaded -> NotesSlotState.Loaded(log.tag, log.notes)
             is SelfUpdater.LocalChangelog.Empty -> NotesSlotState.Empty(log.tag)
             is SelfUpdater.LocalChangelog.Failed -> NotesSlotState.Failed(log.error)
@@ -345,21 +336,15 @@ fun UpdateSheet(
                     graceMillis = 200L,
                 )
                 val dwelling = rememberMinDwellBusy(
-                    busy = pastGrace && sheetContentReady,
+                    busy = pastGrace,
                     minDwellMs = if (motionEnabled) 360L else 0L,
                 )
-                show && sheetContentReady && (pastGrace || dwelling)
+                show && (pastGrace || dwelling)
             }
             val renderedNotesSlot = when {
-                !sheetContentReady -> NotesSlotState.Grace
                 showSkeleton -> NotesSlotState.Loading
                 notesSlotState is NotesSlotState.Loading -> NotesSlotState.Grace
                 else -> notesSlotState
-            }
-            LaunchedEffect(show, renderedNotesSlot) {
-                if (show && renderedNotesSlot is NotesSlotState.Loaded) {
-                    updateMarkdownWarmedUp = true
-                }
             }
             val notesBlock: @Composable () -> Unit = {
                 Box(

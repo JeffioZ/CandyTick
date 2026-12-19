@@ -1,5 +1,6 @@
 package io.candy.tick.ui.settings
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,6 +20,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.candy.tick.R
 import io.candy.tick.data.model.SyncFrequency
+import io.candy.tick.ui.common.rememberMotionEnabled
+import io.candy.tick.ui.common.statusTextTransition
 import io.candy.tick.ui.theme.CandyCard
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
@@ -151,6 +154,26 @@ internal fun SettingRow(
 ) {
     val insideMargin = PaddingValues(horizontal = RowSideInset, vertical = 12.dp)
     val useArrow = showArrow ?: (onClick != null && trailing == null)
+    val motionEnabled = rememberMotionEnabled()
+
+    val valueContent: @Composable () -> Unit = {
+        AnimatedContent(
+            targetState = value.orEmpty(),
+            contentAlignment = androidx.compose.ui.Alignment.CenterEnd,
+            transitionSpec = { statusTextTransition(motionEnabled) },
+            label = "settingRowValue",
+        ) { shown ->
+            if (shown.isNotEmpty()) {
+                Text(
+                    text = shown,
+                    style = if (valueMonospace) MonoTokenStyle else MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 
     if (onClick != null && useArrow) {
         ArrowPreference(
@@ -159,16 +182,7 @@ internal fun SettingRow(
             summary = summary,
             startAction = { PrefLeadingIcon(icon = icon, tone = iconTone) },
             endActions = {
-                when {
-                    trailing != null -> trailing()
-                    value != null -> Text(
-                        text = value,
-                        style = if (valueMonospace) MonoTokenStyle else MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                if (trailing != null) trailing() else valueContent()
             },
             onClick = onClick,
             insideMargin = insideMargin,
@@ -183,16 +197,7 @@ internal fun SettingRow(
         startAction = { PrefLeadingIcon(icon = icon, tone = iconTone) },
         endActions = {
             if (trailing != null || value != null) Spacer(Modifier.width(12.dp))
-            when {
-                trailing != null -> trailing()
-                value != null -> Text(
-                    text = value,
-                    style = if (valueMonospace) MonoTokenStyle else MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            if (trailing != null) trailing() else valueContent()
         },
         onClick = onClick,
         insideMargin = insideMargin,

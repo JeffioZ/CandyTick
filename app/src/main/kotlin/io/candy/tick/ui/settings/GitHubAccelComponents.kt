@@ -3,6 +3,9 @@ package io.candy.tick.ui.settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +57,7 @@ import io.candy.tick.ui.common.SheetDestructiveAction
 import io.candy.tick.ui.common.downloadActionTransition
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.sheetDividerColor
+import io.candy.tick.ui.common.statusTextTransition
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.theme.MonoTokenStyle
@@ -75,10 +79,15 @@ internal fun DirectBaselineRow(
 ) {
     val scheme = MiuixTheme.colorScheme
     val semantic = LocalCandySemanticColors.current
+    val motion = rememberMotionEnabled()
     val title = stringResource(R.string.accel_download_direct)
     val shortStatus = accelShortLatencyLabel(probe)
     val readableStatus = accelDetailedStatusLabel(probe)
-    val statusColor = accelStatusColor(probe, semantic, scheme)
+    val statusColor by animateColorAsState(
+        targetValue = accelStatusColor(probe, semantic, scheme),
+        animationSpec = if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap(),
+        label = "directBaselineStatusColor",
+    )
     val rowA11y = stringResource(R.string.accel_direct_a11y, title, readableStatus)
 
     Row(
@@ -104,13 +113,20 @@ internal fun DirectBaselineRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Text(
-            text = shortStatus,
-            style = MonoTokenStyle,
-            color = statusColor,
-            maxLines = 1,
-            softWrap = false,
-        )
+        AnimatedContent(
+            targetState = shortStatus,
+            contentAlignment = Alignment.CenterEnd,
+            transitionSpec = { statusTextTransition(motion) },
+            label = "directBaselineStatus",
+        ) { shown ->
+            Text(
+                text = shown,
+                style = MonoTokenStyle,
+                color = statusColor,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
@@ -134,11 +150,15 @@ internal fun AccelNodeRow(
 ) {
     val scheme = MiuixTheme.colorScheme
     val semantic = LocalCandySemanticColors.current
+    val motion = rememberMotionEnabled()
     val sourceLabel = accelSourceLabel(node.source)
     val shortStatus = accelShortLatencyLabel(probe)
     val readableStatus = accelDetailedStatusLabel(probe)
-    val dotColor = accelStatusColor(probe, semantic, scheme)
-    val latencyColor = accelStatusColor(probe, semantic, scheme)
+    val statusColor by animateColorAsState(
+        targetValue = accelStatusColor(probe, semantic, scheme),
+        animationSpec = if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap(),
+        label = "accelNodeStatusColor",
+    )
 
     val rowA11y = stringResource(R.string.accel_node_a11y, node.host, sourceLabel, readableStatus)
 
@@ -156,7 +176,7 @@ internal fun AccelNodeRow(
             modifier = Modifier
                 .size(6.dp)
                 .clip(CircleShape)
-                .background(dotColor),
+                .background(statusColor),
         )
         Column(
             modifier = Modifier.weight(1f),
@@ -177,13 +197,20 @@ internal fun AccelNodeRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(
-            text = shortStatus,
-            style = MonoTokenStyle,
-            color = latencyColor,
-            maxLines = 1,
-            softWrap = false,
-        )
+        AnimatedContent(
+            targetState = shortStatus,
+            contentAlignment = Alignment.CenterEnd,
+            transitionSpec = { statusTextTransition(motion) },
+            label = "accelNodeStatus",
+        ) { shown ->
+            Text(
+                text = shown,
+                style = MonoTokenStyle,
+                color = statusColor,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
         if (routingMode == AccelRoutingMode.FIXED_NODE) {
             RadioButton(
                 selected = selectedFixed,

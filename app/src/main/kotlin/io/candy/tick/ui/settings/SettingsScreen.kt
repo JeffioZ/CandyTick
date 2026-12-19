@@ -6,6 +6,16 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -349,7 +359,7 @@ fun SettingsScreen(
         }
     }
 
-    val dataGroupIndex = DATA_GROUP_BASE_INDEX + if (attentionItems.isNotEmpty()) 1 else 0
+    val dataGroupIndex = DATA_GROUP_BASE_INDEX + 1
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = if (autoOpenImport) dataGroupIndex else 0,
     )
@@ -540,21 +550,45 @@ fun SettingsScreen(
                 bottom = padding.calculateBottomPadding() + extraBottomPadding,
             ),
         ) {
-            // ── 顶部条件提醒条（仅新版 / 令牌失效 / 缺权限时按需显示）──
-            if (attentionItems.isNotEmpty()) {
-                item(key = "attention") {
-                    AttentionStripCard(
-                        items = attentionItems,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
+            // ── 顶部条件提醒条（常驻槽位 + 平滑收展，仅新版 / 令牌失效 / 缺权限时按需显示）──
+            item(key = "attention") {
+                var lastAttention by remember { mutableStateOf(attentionItems) }
+                if (attentionItems.isNotEmpty()) lastAttention = attentionItems
+                AnimatedVisibility(
+                    visible = attentionItems.isNotEmpty(),
+                    enter = if (motionEnabled) {
+                        expandVertically(
+                            animationSpec = tween(Motion.PANEL, easing = Motion.Decelerate),
+                            expandFrom = Alignment.Top,
+                        ) + fadeIn(tween(Motion.PHASE, easing = Motion.Decelerate))
+                    } else EnterTransition.None,
+                    exit = if (motionEnabled) {
+                        shrinkVertically(
+                            animationSpec = tween(Motion.PANEL, easing = Motion.Decelerate),
+                            shrinkTowards = Alignment.Top,
+                        ) + fadeOut(tween(Motion.MICRO, easing = Motion.Decelerate))
+                    } else ExitTransition.None,
+                    label = "settingsAttentionStrip",
+                ) {
+                    if (lastAttention.isNotEmpty()) {
+                        AttentionStripCard(
+                            items = lastAttention,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
                 }
             }
 
             // ── 1. 外观（5 项全单行）──
             item(key = "appearance") {
+                val appearanceTopPad by animateDpAsState(
+                    targetValue = if (attentionItems.isNotEmpty()) 14.dp else 4.dp,
+                    animationSpec = if (motionEnabled) tween(Motion.PANEL, easing = Motion.Decelerate) else snap(),
+                    label = "settingsAppearanceTopPad",
+                )
                 SettingsGroup(
                     title = stringResource(R.string.settings_appearance),
-                    topPadding = if (attentionItems.isNotEmpty()) 14.dp else 4.dp,
+                    topPadding = appearanceTopPad,
                 ) {
                     val themeEntries = listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK)
                     val themeItems = themeEntries.map { DropdownItem(text = themeModeLabel(it)) }

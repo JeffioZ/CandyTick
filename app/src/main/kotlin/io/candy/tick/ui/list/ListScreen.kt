@@ -873,11 +873,20 @@ fun ListScreen(
                                 state.unreadCount > 0 ||
                                 state.filter != ListViewModel.HomeFilter.ALL
                             )
-                        val listTopPad = if (state.banner == null && !hasHomeFilterBar) {
+                        val targetListTopPad = if (state.banner == null && !hasHomeFilterBar) {
                             (contentTopPad - 4.dp).coerceAtLeast(0.dp)
                         } else {
                             contentTopPad
                         }
+                        val listTopPad by androidx.compose.animation.core.animateDpAsState(
+                            targetValue = targetListTopPad,
+                            animationSpec = if (motionEnabled) {
+                                tween(Motion.PANEL, easing = Motion.Decelerate)
+                            } else {
+                                androidx.compose.animation.core.snap()
+                            },
+                            label = "homeListTopPad",
+                        )
                         LazyColumn(
                             state = listState,
                             overscrollEffect = null,

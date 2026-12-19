@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.anim.DecelerateEasing
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.SinkFeedback
@@ -95,22 +96,23 @@ fun <T> CandyFilterChipBar(
     }
     val renderItems = if (visible) items else lastVisibleItems
 
+    val decelerate = remember { DecelerateEasing() }
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
         enter = if (motionEnabled) {
             expandVertically(
-                animationSpec = tween(220),
+                animationSpec = tween(220, easing = decelerate),
                 expandFrom = Alignment.Top,
-            ) + fadeIn(tween(150))
+            ) + fadeIn(tween(180, easing = decelerate))
         } else {
             EnterTransition.None
         },
         exit = if (motionEnabled) {
             shrinkVertically(
-                animationSpec = tween(200),
+                animationSpec = tween(220, easing = decelerate),
                 shrinkTowards = Alignment.Top,
-            ) + fadeOut(tween(120))
+            ) + fadeOut(tween(180, easing = decelerate))
         } else {
             ExitTransition.None
         },
