@@ -409,6 +409,9 @@
     <string name="settings_language">Language</string>
     <string name="lang_system">System</string>
     <string name="lang_chinese">简体中文</string>
+    <string name="lang_traditional_chinese">繁體中文</string>
+    <string name="lang_japanese">日本語</string>
+    <string name="lang_korean">한국어</string>
     <string name="lang_english">English</string>
     <string name="settings_token_hint">Raises the API rate limit from 60 to 5,000 requests/hr. Stored encrypted on your device.</string>
     <string name="settings_token_test">Verify and save</string>
@@ -575,7 +578,7 @@
     <string name="store_settings_data_note_action">Data info</string>
     <string name="store_settings_data_note_title">Data info</string>
     <string name="store_sources_multi">%1$s · %2$d sources</string>
-    <string name="list_separator">, </string>
+    <string name="list_separator">", "</string>
     <string name="store_settings_behavior_section">Update checks</string>
     <string name="store_settings_system_apps">Check system apps</string>
     <string name="store_settings_system_apps_desc">Filters sources by your device brand</string>
@@ -712,7 +715,7 @@
     <string name="store_use_automatic">Use automatic source selection</string>
     <string name="store_pin_source_toast">Will always use %1$s</string>
     <string name="store_unpin_source_toast">Switched to automatic source</string>
-    <string name="store_pinned_suffix"> (pinned)</string>
+    <string name="store_pinned_suffix">" (pinned)"</string>
     <string name="store_skipped_badge">Ignored</string>
     <string name="store_download_size">Download · %1$s</string>
     <string name="store_confirm_final_size">Confirm mobile data usage to continue.</string>
@@ -738,7 +741,7 @@
         <item quantity="one">Checked %1$s · %2$d app scanned</item>
         <item quantity="other">Checked %1$s · %2$d apps scanned</item>
     </plurals>
-    <string name="store_last_full_check_excluded_suffix"> (%1$d excluded)</string>
+    <string name="store_last_full_check_excluded_suffix">" (%1$d excluded)"</string>
     <string name="store_check_enabled_sources_title">Enabled sources</string>
     <string name="store_check_manage_sources">Manage sources</string>
     <string name="store_check_action_recheck">Check again</string>

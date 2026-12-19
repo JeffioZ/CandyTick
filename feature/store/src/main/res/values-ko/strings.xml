@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="store_name_xiaomi">Xiaomi GetApps</string>
+    <string name="store_name_wandoujia">Wandoujia</string>
+    <string name="store_name_tencent">MyApp (Tencent)</string>
+    <string name="store_name_fdroid">F-Droid</string>
+    <string name="store_name_izzyondroid">IzzyOnDroid</string>
+    <string name="store_name_coolapk">CoolApk</string>
+    <string name="store_name_appchina">AppChina</string>
+    <string name="store_name_vivo">vivo 앱 스토어</string>
+    <string name="store_name_oppo">OPPO 앱 마켓</string>
+    <string name="store_name_samsung">Galaxy Store</string>
+    <string name="store_name_taptap">TapTap</string>
+    <string name="store_name_huawei">Huawei AppGallery</string>
+    <string name="store_name_honor">Honor App Market</string>
+</resources>

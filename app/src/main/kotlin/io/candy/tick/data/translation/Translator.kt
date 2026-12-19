@@ -145,12 +145,22 @@ class Translator(
 
     /** 根据应用内语言设置推导目标语言码 */
     fun resolveTargetLanguage(appLanguage: String): String = when (appLanguage.lowercase(Locale.ROOT)) {
-        "zh" -> "zh-CN"
+        "zh", "zh-cn", "zh-hans" -> "zh-CN"
+        "zh-hant", "zh-tw", "zh-hk", "zh-mo" -> "zh-TW"
+        "ja" -> "ja"
+        "ko" -> "ko"
         "en" -> "en"
         else -> {
-            val sys = (runCatching { android.content.res.Resources.getSystem().configuration.locales[0] }.getOrNull()
-                ?: Locale.getDefault()).language.lowercase(Locale.ROOT)
-            if (sys == "zh") "zh-CN" else sys.ifBlank { "en" }
+            val sysLocale = runCatching { android.content.res.Resources.getSystem().configuration.locales[0] }.getOrNull()
+                ?: Locale.getDefault()
+            val lang = sysLocale.language.lowercase(Locale.ROOT)
+            if (lang == "zh") {
+                val isTraditional = sysLocale.script.equals("Hant", ignoreCase = true) ||
+                    sysLocale.country.uppercase(Locale.ROOT) in setOf("TW", "HK", "MO")
+                if (isTraditional) "zh-TW" else "zh-CN"
+            } else {
+                lang.ifBlank { "en" }
+            }
         }
     }
 
@@ -711,10 +721,17 @@ class Translator(
             return t.substring(firstNl + 1, lastFence).trim()
         }
 
-        private fun languageName(targetLang: String): String = when {
-            targetLang.startsWith("zh", ignoreCase = true) -> "Simplified Chinese"
-            targetLang.startsWith("en", ignoreCase = true) -> "English"
-            else -> targetLang
+        private fun languageName(targetLang: String): String {
+            val lower = targetLang.lowercase(Locale.ROOT)
+            return when {
+                lower == "zh-tw" || lower == "zh-hk" || lower == "zh-mo" || lower.startsWith("zh-hant") ->
+                    "Traditional Chinese"
+                lower.startsWith("zh") -> "Simplified Chinese"
+                lower.startsWith("ja") -> "Japanese"
+                lower.startsWith("ko") -> "Korean"
+                lower.startsWith("en") -> "English"
+                else -> targetLang
+            }
         }
 
         private fun buildMarkdownSystemPrompt(targetLang: String): String = buildString {

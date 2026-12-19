@@ -123,8 +123,8 @@ android {
     }
 
     androidResources {
-        // 应用内只维护中英两语，裁掉依赖库携带的其他语言资源
-        localeFilters += listOf("zh", "en")
+        // 应用内维护简中/繁中/日/韩/英五语，裁掉依赖库携带的其他语言资源
+        localeFilters += listOf("zh", "b+zh+Hant", "zh-rTW", "zh-rHK", "ja", "ko", "en")
         // OkHttp 公共域名后缀库（132KB）：不用 Cookie 纯冗余；OkHttp 惰性加载缺失时静默降级。
         // jar 内 assets 不走 packaging.resources，须在 aapt 资产合并层忽略（保留 aapt 默认排除串）
         ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:!PublicSuffixDatabase.list"

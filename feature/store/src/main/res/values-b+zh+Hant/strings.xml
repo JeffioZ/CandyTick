@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="store_name_xiaomi">小米應用商店</string>
+    <string name="store_name_wandoujia">豌豆莢</string>
+    <string name="store_name_tencent">應用寶</string>
+    <string name="store_name_fdroid">F-Droid</string>
+    <string name="store_name_izzyondroid">IzzyOnDroid</string>
+    <string name="store_name_coolapk">酷安</string>
+    <string name="store_name_appchina">應用匯</string>
+    <string name="store_name_vivo">vivo 應用商店</string>
+    <string name="store_name_oppo">OPPO 軟體商店</string>
+    <string name="store_name_samsung">三星應用商店</string>
+    <string name="store_name_taptap">TapTap</string>
+    <string name="store_name_huawei">華為應用市場</string>
+    <string name="store_name_honor">榮耀應用市場</string>
+</resources>

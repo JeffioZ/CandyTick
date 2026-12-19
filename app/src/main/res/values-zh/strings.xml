@@ -385,6 +385,9 @@
     <string name="settings_language">应用语言</string>
     <string name="lang_system">跟随系统</string>
     <string name="lang_chinese">简体中文</string>
+    <string name="lang_traditional_chinese">繁體中文</string>
+    <string name="lang_japanese">日本語</string>
+    <string name="lang_korean">한국어</string>
     <string name="lang_english">English</string>
     <string name="settings_token_hint">填入后每小时 API 限额从 60 次提升至 5,000 次，令牌仅加密存于本机。</string>
     <string name="settings_token_test">验证并保存</string>

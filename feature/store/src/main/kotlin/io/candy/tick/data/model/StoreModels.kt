@@ -120,11 +120,15 @@ data class StorePreferences(
 }
 
 /**
- * 按系统语言选择默认 F-Droid 镜像（中文环境默认清华镜像，非中文默认官方源）。
+ * 按系统语言选择默认 F-Droid 镜像（简体中文环境默认清华镜像，繁体中文及其他语言默认官方源）。
  * 优先读取系统级 Configuration 语系，避免应用内手动切语言后「恢复默认设置」误按临时应用语系落盘。
  */
-fun defaultFdroidMirror(locale: java.util.Locale = systemDefaultLocale()): FdroidMirror =
-    if (locale.language.equals("zh", ignoreCase = true)) FdroidMirror.TUNA else FdroidMirror.OFFICIAL
+fun defaultFdroidMirror(locale: java.util.Locale = systemDefaultLocale()): FdroidMirror {
+    val isSimplifiedZh = locale.language.equals("zh", ignoreCase = true) &&
+        !locale.script.equals("Hant", ignoreCase = true) &&
+        locale.country.uppercase(java.util.Locale.ROOT) !in setOf("TW", "HK", "MO")
+    return if (isSimplifiedZh) FdroidMirror.TUNA else FdroidMirror.OFFICIAL
+}
 
 private fun systemDefaultLocale(): java.util.Locale =
     runCatching { android.content.res.Resources.getSystem().configuration.locales.get(0) }

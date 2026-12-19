@@ -159,4 +159,25 @@ class TranslatorTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `resolveTargetLanguage maps all supported app languages`() {
+        val dir = Files.createTempDirectory("candytick-tr-lang").toFile()
+        try {
+            val translator = Translator(
+                configProvider = { TranslationConfig() },
+                cacheDir = dir,
+            )
+            assertEquals("zh-CN", translator.resolveTargetLanguage("zh"))
+            assertEquals("zh-CN", translator.resolveTargetLanguage("zh-CN"))
+            assertEquals("zh-TW", translator.resolveTargetLanguage("zh-Hant"))
+            assertEquals("zh-TW", translator.resolveTargetLanguage("zh-TW"))
+            assertEquals("zh-TW", translator.resolveTargetLanguage("zh-HK"))
+            assertEquals("ja", translator.resolveTargetLanguage("ja"))
+            assertEquals("ko", translator.resolveTargetLanguage("ko"))
+            assertEquals("en", translator.resolveTargetLanguage("en"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }
