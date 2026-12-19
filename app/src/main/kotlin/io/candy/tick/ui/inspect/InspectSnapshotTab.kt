@@ -196,54 +196,60 @@ internal fun SnapshotTabContent(
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     val tsInteraction = remember { MutableInteractionSource() }
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .offset(x = (-8).dp)
-                                            .heightIn(min = 48.dp)
-                                            .then(if (motionEnabled) Modifier.pressable(tsInteraction, SinkFeedback()) else Modifier)
-                                            .squircleClip(CandyRadius.Compact)
-                                            .clickable(
-                                                interactionSource = tsInteraction,
-                                                indication = LocalIndication.current,
-                                                role = Role.Button,
-                                                onClick = onOpenHistory,
-                                            )
-                                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                                    // 外层 Box(weight(1f)) 仅约束最大宽度，内层可点 Column 按内容自适应宽度：
+                                    // 确保按压反馈紧贴「基准快照 / 时间戳 + ⌄」四周 8dp 完全对称，绝不向右侧空白拖尾
+                                    Box(
+                                        modifier = Modifier.weight(1f),
+                                        contentAlignment = Alignment.CenterStart,
                                     ) {
-                                        Text(
-                                            text = stringResource(R.string.inspect_snap_baseline_label),
-                                            style = MiuixTheme.textStyles.footnote2,
-                                            color = scheme.onSurfaceContainerVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        Column(
+                                            modifier = Modifier
+                                                .offset(x = (-8).dp)
+                                                .heightIn(min = 48.dp)
+                                                .then(if (motionEnabled) Modifier.pressable(tsInteraction, SinkFeedback()) else Modifier)
+                                                .squircleClip(CandyRadius.Compact)
+                                                .clickable(
+                                                    interactionSource = tsInteraction,
+                                                    indication = LocalIndication.current,
+                                                    role = Role.Button,
+                                                    onClick = onOpenHistory,
+                                                )
+                                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                                         ) {
                                             Text(
-                                                text = fmt.format(Date(activeMeta.timestamp)),
-                                                style = MiuixTheme.textStyles.body2.copy(
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontFeatureSettings = "tnum",
-                                                ),
-                                                color = scheme.onSurface,
+                                                text = stringResource(R.string.inspect_snap_baseline_label),
+                                                style = MiuixTheme.textStyles.footnote2,
+                                                color = scheme.onSurfaceContainerVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false),
                                             )
-                                            Icon(
-                                                imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_down),
-                                                contentDescription = null,
-                                                tint = scheme.onSurfaceContainerVariant,
-                                                modifier = Modifier.size(14.dp),
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                Text(
+                                                    text = fmt.format(Date(activeMeta.timestamp)),
+                                                    style = MiuixTheme.textStyles.body2.copy(
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        fontFeatureSettings = "tnum",
+                                                    ),
+                                                    color = scheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false),
+                                                )
+                                                Icon(
+                                                    imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_down),
+                                                    contentDescription = null,
+                                                    tint = scheme.onSurfaceContainerVariant,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                            }
                                         }
                                     }
                                     Column(
@@ -582,11 +588,7 @@ internal fun SnapshotDiffCardBody(
             if (isSizeChanged && oldSz != null && newSz != null) {
                 val delta = newSz - oldSz
                 val sign = if (delta >= 0) "+" else "-"
-                val pctStr = if (oldSz > 0L) {
-                    String.format(Locale.US, ", %s%.1f%%", sign, kotlin.math.abs(delta).toDouble() / oldSz * 100.0)
-                } else {
-                    ""
-                }
+                val pctStr = io.candy.tick.inspect.engine.formatSignedDeltaPercent(delta, oldSz)
                 val mainPart = "${formatBytes(oldSz, prefs.snapshotUseIecUnit)} → ${formatBytes(newSz, prefs.snapshotUseIecUnit)}"
                 val deltaPart = "$sign${formatBytes(kotlin.math.abs(delta), prefs.snapshotUseIecUnit)}$pctStr"
                 FlowRow(

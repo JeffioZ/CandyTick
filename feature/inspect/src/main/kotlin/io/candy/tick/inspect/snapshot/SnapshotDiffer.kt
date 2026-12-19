@@ -345,9 +345,7 @@ object SnapshotDiffer {
             append(if (delta > 0L) "+" else "-")
             append(formatDelta(abs(delta)))
             if (oldValue != 0L) {
-                append(", ")
-                if (delta > 0L) append("+")
-                append(String.format(Locale.US, "%.1f%%", delta.toDouble() / oldValue * 100.0))
+                append(io.candy.tick.inspect.engine.formatSignedDeltaPercent(delta, oldValue))
             }
         }
     }
@@ -511,11 +509,7 @@ object SnapshotDiffer {
             if (diff.oldPackageSize != null && diff.newPackageSize != null && diff.oldPackageSize != diff.newPackageSize) {
                 val delta = diff.newPackageSize - diff.oldPackageSize
                 val sign = if (delta >= 0L) "+" else "-"
-                val pct = if (diff.oldPackageSize > 0L) {
-                    String.format(Locale.US, ", %s%.1f%%", sign, kotlin.math.abs(delta).toDouble() / diff.oldPackageSize * 100.0)
-                } else {
-                    ""
-                }
+                val pct = io.candy.tick.inspect.engine.formatSignedDeltaPercent(delta, diff.oldPackageSize)
                 appendLine(
                     "Size: ${formatBytes(diff.oldPackageSize, useIec)} -> ${formatBytes(diff.newPackageSize, useIec)} " +
                         "($sign${formatBytes(kotlin.math.abs(delta), useIec)}$pct)",

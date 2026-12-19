@@ -11,22 +11,29 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -65,7 +72,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -84,6 +90,7 @@ import io.candy.tick.ui.common.SecondaryScrollToTopBar
 import io.candy.tick.ui.common.SectionDivider
 import io.candy.tick.ui.common.StatusPage
 import io.candy.tick.ui.common.candyScrollBar
+import io.candy.tick.ui.common.compactTouchHeight
 import io.candy.tick.ui.common.isScrolledPastTop
 import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.scrollToTop
@@ -100,7 +107,9 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.SinkFeedback
 import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.pressable
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -491,11 +500,7 @@ internal fun SnapshotDiffScreen(
                                                 if (sizeChanged && oldSz != null && newSz != null) {
                                                     val delta = newSz - oldSz
                                                     val sign = if (delta >= 0L) "+" else "-"
-                                                    val pctStr = if (oldSz > 0L) {
-                                                        String.format(Locale.US, ", %s%.1f%%", sign, abs(delta).toDouble() / oldSz * 100.0)
-                                                    } else {
-                                                        ""
-                                                    }
+                                                    val pctStr = io.candy.tick.inspect.engine.formatSignedDeltaPercent(delta, oldSz)
                                                     val mainPart = "${formatBytes(oldSz, prefs.snapshotUseIecUnit)} → ${formatBytes(newSz, prefs.snapshotUseIecUnit)}"
                                                     val deltaPart = "$sign${formatBytes(abs(delta), prefs.snapshotUseIecUnit)}$pctStr"
                                                     FlowRow(
@@ -681,119 +686,141 @@ internal fun SnapshotDiffScreen(
                                 }
                             }
                         } else {
-                            sections.forEach { (sectionTitle, rows) ->
+                            sections.forEachIndexed { secIndex, (sectionTitle, rows) ->
                                 val isCollapsed = sectionTitle in collapsedSections
                                 val addCount = rows.count { it.kind == DiffKind.ADDED }
                                 val remCount = rows.count { it.kind == DiffKind.REMOVED }
                                 val chgCount = rows.count { it.kind == DiffKind.CHANGED }
                                 val movCount = rows.count { it.kind == DiffKind.MOVED }
                                 item(key = "sec_$sectionTitle") {
+                                    // 标准手风琴方向：收起朝下 0° (⌄)、展开朝上 180° (⌃)，避免与右侧二级页跳转箭头混淆
                                     val chevronRotation by animateFloatAsState(
-                                        targetValue = if (isCollapsed) -90f else 0f,
-                                        animationSpec = if (motionEnabled) tween(Motion.MICRO, easing = Motion.Decelerate) else snap(),
+                                        targetValue = if (isCollapsed) 0f else 180f,
+                                        animationSpec = if (motionEnabled) tween(Motion.PHASE, easing = Motion.Decelerate) else snap(),
                                         label = "diffSectionChevron",
                                     )
-                                    Row(
+                                    val secPressSrc = remember(sectionTitle) { MutableInteractionSource() }
+                                    Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(top = 8.dp, bottom = 4.dp)
-                                            .squircleClip(CandyRadius.Inner)
-                                            .clickable(
-                                                role = Role.Button,
-                                                onClick = {
-                                                    collapsedSections = if (isCollapsed) {
-                                                        collapsedSections - sectionTitle
-                                                    } else {
-                                                        collapsedSections + sectionTitle
-                                                    }
-                                                },
+                                            .animateItem(
+                                                fadeInSpec = if (motionEnabled) tween(Motion.MICRO) else null,
+                                                placementSpec = if (motionEnabled) tween(Motion.PHASE, easing = Motion.Decelerate) else null,
+                                                fadeOutSpec = if (motionEnabled) tween(Motion.PRESS) else null,
                                             )
-                                            .padding(horizontal = 4.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                            .padding(top = if (secIndex == 0) 8.dp else 14.dp, bottom = 4.dp)
+                                            .compactTouchHeight(32.dp)
+                                            .heightIn(min = 48.dp),
+                                        contentAlignment = Alignment.Center,
                                     ) {
                                         Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            Text(
-                                                text = sectionTitle,
-                                                style = MiuixTheme.textStyles.footnote1.copy(
-                                                    fontWeight = FontWeight.SemiBold,
-                                                ),
-                                                color = scheme.onSurfaceContainerVariant,
-                                            )
-                                            if (addCount > 0) {
-                                                Text(
-                                                    text = "+$addCount",
-                                                    style = MiuixTheme.textStyles.footnote2.copy(
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        fontFeatureSettings = "tnum",
-                                                    ),
-                                                    color = palette.add,
-                                                )
-                                            }
-                                            if (remCount > 0) {
-                                                Text(
-                                                    text = "-$remCount",
-                                                    style = MiuixTheme.textStyles.footnote2.copy(
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        fontFeatureSettings = "tnum",
-                                                    ),
-                                                    color = palette.remove,
-                                                )
-                                            }
-                                            if (chgCount > 0) {
-                                                Text(
-                                                    text = "~$chgCount",
-                                                    style = MiuixTheme.textStyles.footnote2.copy(
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        fontFeatureSettings = "tnum",
-                                                    ),
-                                                    color = palette.change,
-                                                )
-                                            }
-                                            if (movCount > 0) {
-                                                Text(
-                                                    text = "→$movCount",
-                                                    style = MiuixTheme.textStyles.footnote2.copy(
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        fontFeatureSettings = "tnum",
-                                                    ),
-                                                    color = palette.move,
-                                                )
-                                            }
-                                        }
-                                        Icon(
-                                            imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_down),
-                                            contentDescription = null,
-                                            tint = scheme.onSurfaceContainerVariant.copy(alpha = 0.72f),
                                             modifier = Modifier
-                                                .size(16.dp)
-                                                .graphicsLayer { rotationZ = chevronRotation },
-                                        )
+                                                .fillMaxWidth()
+                                                .offset(x = (-6).dp)
+                                                .then(if (motionEnabled) Modifier.pressable(secPressSrc, SinkFeedback()) else Modifier)
+                                                .squircleClip(CandyRadius.Inner)
+                                                .clickable(
+                                                    interactionSource = secPressSrc,
+                                                    indication = LocalIndication.current,
+                                                    role = Role.Button,
+                                                    onClick = {
+                                                        collapsedSections = if (isCollapsed) {
+                                                            collapsedSections - sectionTitle
+                                                        } else {
+                                                            collapsedSections + sectionTitle
+                                                        }
+                                                    },
+                                                )
+                                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Text(
+                                                    text = sectionTitle,
+                                                    style = MiuixTheme.textStyles.footnote1.copy(
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    ),
+                                                    color = scheme.onSurfaceContainerVariant,
+                                                )
+                                                if (addCount > 0) {
+                                                    Text(
+                                                        text = "+$addCount",
+                                                        style = MiuixTheme.textStyles.footnote2.copy(
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            fontFeatureSettings = "tnum",
+                                                        ),
+                                                        color = palette.add,
+                                                    )
+                                                }
+                                                if (remCount > 0) {
+                                                    Text(
+                                                        text = "−$remCount",
+                                                        style = MiuixTheme.textStyles.footnote2.copy(
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            fontFeatureSettings = "tnum",
+                                                        ),
+                                                        color = palette.remove,
+                                                    )
+                                                }
+                                                if (chgCount > 0) {
+                                                    Text(
+                                                        text = "~$chgCount",
+                                                        style = MiuixTheme.textStyles.footnote2.copy(
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            fontFeatureSettings = "tnum",
+                                                        ),
+                                                        color = palette.change,
+                                                    )
+                                                }
+                                                if (movCount > 0) {
+                                                    Text(
+                                                        text = "⇄$movCount",
+                                                        style = MiuixTheme.textStyles.footnote2.copy(
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            fontFeatureSettings = "tnum",
+                                                        ),
+                                                        color = palette.move,
+                                                    )
+                                                }
+                                            }
+                                            Icon(
+                                                imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_down),
+                                                contentDescription = null,
+                                                tint = scheme.onSurfaceContainerVariant.copy(alpha = 0.72f),
+                                                modifier = Modifier
+                                                    .size(16.dp)
+                                                    .graphicsLayer { rotationZ = chevronRotation },
+                                            )
+                                        }
                                     }
                                 }
                                 if (rows.size <= 30) {
                                     item(key = "sec_body_$sectionTitle") {
-                                        androidx.compose.animation.AnimatedVisibility(
+                                        // M1 同步阻尼动效：展开 260ms 柔韧减速 + -6dp 轻滑入场，收起 210ms 透明度与高度同频防空洞
+                                        AnimatedVisibility(
                                             visible = !isCollapsed,
                                             enter = if (motionEnabled) {
-                                                androidx.compose.animation.expandVertically(
-                                                    tween(Motion.PHASE, easing = Motion.Decelerate),
+                                                expandVertically(
+                                                    tween(260, easing = Motion.Decelerate),
                                                     expandFrom = Alignment.Top,
-                                                ) + androidx.compose.animation.fadeIn(
-                                                    tween(Motion.MICRO, easing = Motion.Decelerate),
-                                                )
-                                            } else androidx.compose.animation.EnterTransition.None,
+                                                ) + fadeIn(
+                                                    tween(220, easing = Motion.Decelerate),
+                                                ) + slideInVertically(
+                                                    tween(260, easing = Motion.Decelerate),
+                                                ) { -it / 16 }
+                                            } else EnterTransition.None,
                                             exit = if (motionEnabled) {
-                                                androidx.compose.animation.shrinkVertically(
-                                                    tween(Motion.PHASE, easing = Motion.Decelerate),
+                                                shrinkVertically(
+                                                    tween(210, easing = Motion.Decelerate),
                                                     shrinkTowards = Alignment.Top,
-                                                ) + androidx.compose.animation.fadeOut(
-                                                    tween(Motion.PRESS, easing = Motion.Decelerate),
+                                                ) + fadeOut(
+                                                    tween(170, easing = Motion.Decelerate),
                                                 )
-                                            } else androidx.compose.animation.ExitTransition.None,
+                                            } else ExitTransition.None,
                                         ) {
                                             val indication = LocalIndication.current
                                             val haptics = LocalHapticFeedback.current
@@ -835,7 +862,7 @@ internal fun SnapshotDiffScreen(
                                                         ),
                                                     )
                                                     if (idx < rows.lastIndex) {
-                                                        SectionDivider(modifier = Modifier.padding(horizontal = 14.dp))
+                                                        SectionDivider(modifier = Modifier.padding(start = 15.dp, end = 14.dp))
                                                     }
                                                 }
                                             }
@@ -887,7 +914,7 @@ internal fun SnapshotDiffScreen(
                                                 ),
                                             )
                                             if (idx < rows.lastIndex) {
-                                                SectionDivider(modifier = Modifier.padding(horizontal = 14.dp))
+                                                SectionDivider(modifier = Modifier.padding(start = 15.dp, end = 14.dp))
                                             }
                                         }
                                     }
@@ -945,45 +972,74 @@ private fun DiffRowContent(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
-    val badgeColor = palette.colorFor(row.kind)
+    val accentColor = palette.colorFor(row.kind)
+    val kindLabel = stringResource(
+        when (row.kind) {
+            DiffKind.ADDED -> R.string.inspect_diff_add
+            DiffKind.REMOVED -> R.string.inspect_diff_remove
+            DiffKind.CHANGED -> R.string.inspect_diff_change
+            DiffKind.MOVED -> R.string.inspect_diff_move
+        },
+    )
+    // 方案 D（LibChecker 信息层级 × Miuix 原生 Squircle 卡片）：
+    // 左内缘 3dp 语义色条随外层卡片自然裁切；首行「● 状态 + 规则徽章」，次行等宽类名独享整行，下方为带方向色阶的数值变更行
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .height(IntrinsicSize.Min),
     ) {
-        // Square 4-color diff badge with Light #FFFFFF / Dark #0B152E foreground
         Box(
             modifier = Modifier
-                .size(22.dp)
-                .squircleSurface(
-                    color = badgeColor,
-                    cornerRadius = CandyRadius.Badge,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = row.kind.symbol(),
-                style = MiuixTheme.textStyles.footnote2.copy(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                color = palette.onBadge,
-            )
-        }
+                .width(3.dp)
+                .fillMaxHeight()
+                .background(accentColor),
+        )
         Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 12.dp, end = 14.dp, top = 11.dp, bottom = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(accentColor),
+                    )
+                    Text(
+                        text = kindLabel,
+                        style = MiuixTheme.textStyles.footnote2.copy(
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = accentColor,
+                        maxLines = 1,
+                    )
+                }
+                row.rule?.let { rule ->
+                    SemanticPillBadge(
+                        text = rule.displayLabel(ruleLang),
+                        containerColor = scheme.primaryContainer,
+                        contentColor = scheme.onPrimaryContainer,
+                    )
+                }
+            }
             Text(
                 text = row.name,
                 style = MiuixTheme.textStyles.body2.copy(
                     fontFamily = FontFamily.Monospace,
-                    fontWeight = if (emphasize) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = if (emphasize) FontWeight.SemiBold else FontWeight.Medium,
                 ),
                 color = scheme.onSurface,
-                maxLines = 2,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
             val sub = when (row.kind) {
@@ -997,21 +1053,27 @@ private fun DiffRowContent(
                 DiffKind.REMOVED -> row.oldDetail
             }
             if (!sub.isNullOrBlank()) {
-                Text(
-                    text = sub,
-                    style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
-                    color = scheme.onSurfaceContainerVariant,
-                    maxLines = 5,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                val lines = remember(sub) { sub.split('\n').filter { it.isNotBlank() } }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    lines.forEach { line ->
+                        val lineColor = when {
+                            line.startsWith("+") -> palette.change
+                            line.startsWith("-") || line.startsWith("−") -> palette.add
+                            else -> scheme.onSurfaceContainerVariant
+                        }
+                        Text(
+                            text = line,
+                            style = MiuixTheme.textStyles.footnote2.copy(
+                                fontFeatureSettings = "tnum",
+                                fontWeight = if (lineColor != scheme.onSurfaceContainerVariant) FontWeight.Medium else FontWeight.Normal,
+                            ),
+                            color = lineColor,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
-        }
-        row.rule?.let { rule ->
-            SemanticPillBadge(
-                text = rule.displayLabel(ruleLang),
-                containerColor = scheme.primaryContainer,
-                contentColor = scheme.onPrimaryContainer,
-            )
         }
     }
 }
