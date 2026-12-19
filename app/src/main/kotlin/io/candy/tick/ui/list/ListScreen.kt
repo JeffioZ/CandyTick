@@ -868,7 +868,11 @@ fun ListScreen(
                         topOffset = contentTopPad,
                     ) {
                         io.candy.tick.ui.common.DismissKeyboardOnDrag(listState.interactionSource, enabled = showSearch)
-                        val hasHomeFilterBar = state.query.isBlank() && (state.updatableCount > 0 || state.unreadCount > 0)
+                        val hasHomeFilterBar = state.query.isBlank() && (
+                            state.updatableCount > 0 ||
+                                state.unreadCount > 0 ||
+                                state.filter != ListViewModel.HomeFilter.ALL
+                            )
                         val listTopPad = if (state.banner == null && !hasHomeFilterBar) {
                             (contentTopPad - 4.dp).coerceAtLeast(0.dp)
                         } else {
@@ -933,6 +937,7 @@ fun ListScreen(
                                 val filterUnreadLabel = stringResource(R.string.filter_unread)
                                 val filterItems = remember(
                                     state.query,
+                                    state.filter,
                                     state.totalCount,
                                     state.updatableCount,
                                     state.unreadCount,
@@ -945,10 +950,10 @@ fun ListScreen(
                                     } else {
                                         buildList {
                                             add(io.candy.tick.core.ui.CandyFilterChipItem(ListViewModel.HomeFilter.ALL, filterAllLabel, state.totalCount))
-                                            if (state.updatableCount > 0) {
+                                            if (state.updatableCount > 0 || state.filter == ListViewModel.HomeFilter.UPDATABLE) {
                                                 add(io.candy.tick.core.ui.CandyFilterChipItem(ListViewModel.HomeFilter.UPDATABLE, filterUpdatableLabel, state.updatableCount))
                                             }
-                                            if (state.unreadCount > 0) {
+                                            if (state.unreadCount > 0 || state.filter == ListViewModel.HomeFilter.UNREAD) {
                                                 add(io.candy.tick.core.ui.CandyFilterChipItem(ListViewModel.HomeFilter.UNREAD, filterUnreadLabel, state.unreadCount))
                                             }
                                         }

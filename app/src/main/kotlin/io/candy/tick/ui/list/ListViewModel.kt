@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.job
@@ -362,15 +363,19 @@ class ListViewModel(
         OrderRows(live, if (order.mode.usesSyncData) baseline else live, order, markAllReadReady)
     }
 
-    private val ordered = combine(orderRows, query, homeFilterName, repoErrors) { rows, text, filterName, errors ->
+    private val retainedFilterIds = MutableStateFlow<Set<Long>>(emptySet())
+
+    private val ordered = combine(orderRows, query, homeFilterName, repoErrors, retainedFilterIds) { rows, text, filterName, errors, retainedIds ->
         val allItems = sortedItems(rows, text, errors)
+        val allIds = allItems.mapTo(HashSet()) { it.repo.id }
+        val retained = retainedIds.filterTo(mutableSetOf()) { it in allIds }
         val updatableIds = allItems.filter { it.updateAvailable }.mapTo(mutableSetOf()) { it.repo.id }
         val unreadCount = allItems.count { it.snapshot?.activity?.hasUnread == true }
         val requested = runCatching { HomeFilter.valueOf(filterName) }.getOrDefault(HomeFilter.ALL)
         val effectiveFilter = when {
             text.isNotBlank() -> HomeFilter.ALL
-            requested == HomeFilter.UPDATABLE && updatableIds.isEmpty() -> HomeFilter.ALL
-            requested == HomeFilter.UNREAD && unreadCount == 0 -> HomeFilter.ALL
+            requested == HomeFilter.UPDATABLE && updatableIds.isEmpty() && retained.isEmpty() -> HomeFilter.ALL
+            requested == HomeFilter.UNREAD && unreadCount == 0 && retained.isEmpty() -> HomeFilter.ALL
             else -> requested
         }
         if (effectiveFilter != requested && text.isBlank()) {
@@ -378,8 +383,8 @@ class ListViewModel(
         }
         val visibleItems = when (effectiveFilter) {
             HomeFilter.ALL -> allItems
-            HomeFilter.UPDATABLE -> allItems.filter { it.repo.id in updatableIds }
-            HomeFilter.UNREAD -> allItems.filter { it.snapshot?.activity?.hasUnread == true }
+            HomeFilter.UPDATABLE -> allItems.filter { it.repo.id in updatableIds || it.repo.id in retained }
+            HomeFilter.UNREAD -> allItems.filter { it.snapshot?.activity?.hasUnread == true || it.repo.id in retained }
         }
         UiState(
             items = visibleItems,
@@ -469,6 +474,7 @@ class ListViewModel(
         } else {
             if (!refreshing.compareAndSet(false, true)) return
         }
+        retainedFilterIds.value = emptySet()
         val appContainer = (context.applicationContext as CandyTickApp).container
         if (checkAppUpdates && appContainer.appStateStore.state.value.settings.storePrefs.isActive) {
             // Explicit pulls bypass the store cooldown and run independently of repository sync.
@@ -573,12 +579,18 @@ class ListViewModel(
     }
 
     fun markReleaseSeen(repo: TrackedRepo, tag: String, displayedUnread: Set<String>) {
+        if (homeFilterName.value == HomeFilter.UNREAD.name) {
+            retainedFilterIds.update { it + repo.id }
+        }
         viewModelScope.launch {
             repository.markCardReleaseSeen(repo, tag, displayedUnread)
         }
     }
 
     fun markCommitSeen(item: RepoListItem, sha: String, displayedUnread: Set<String>) {
+        if (homeFilterName.value == HomeFilter.UNREAD.name) {
+            retainedFilterIds.update { it + item.repo.id }
+        }
         val branch = item.repo.branch ?: item.snapshot?.defaultBranch
         viewModelScope.launch {
             repository.markCardCommitSeen(item.repo, branch, sha, displayedUnread)
@@ -587,6 +599,7 @@ class ListViewModel(
 
     fun markAllRead(ids: Set<Long>) {
         if (ids.isEmpty()) return
+        retainedFilterIds.value = emptySet()
         viewModelScope.launch {
             val cleared = repository.markAllActivityRead(ids)
             if (cleared > 0) _events.trySend(Event.MarkedAllRead(cleared))
@@ -618,10 +631,14 @@ class ListViewModel(
     }
 
     fun setQuery(text: String) {
+        if (text.isNotBlank()) {
+            retainedFilterIds.value = emptySet()
+        }
         savedState["query"] = text
     }
 
     fun setFilter(next: HomeFilter) {
+        retainedFilterIds.value = emptySet()
         savedState["home_filter"] = next.name
     }
 
@@ -640,6 +657,10 @@ class ListViewModel(
         if (!next.add(id)) next.remove(id)
         expanded.value = next
         if (id in next) {
+            val currentFilter = homeFilterName.value
+            if (currentFilter == HomeFilter.UNREAD.name || currentFilter == HomeFilter.UPDATABLE.name) {
+                retainedFilterIds.update { it + id }
+            }
             val card = cards.value[id]
             val snapshotHead = repository.state.value.snapshots[id]?.lastCommitSha
             val commitHeadStale = snapshotHead != null && card?.commits?.firstOrNull()?.sha != snapshotHead
