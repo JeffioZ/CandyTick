@@ -727,7 +727,7 @@ fun SettingsScreen(
                         title = stringResource(R.string.settings_inspect_group),
                         value = when {
                             rulesSyncing -> stringResource(R.string.settings_cloud_rules_syncing_short)
-                            rulesStatus.hasLocalDb -> stringResource(R.string.settings_inspect_rules_ver, rulesStatus.dataVersion)
+                            rulesStatus.hasLocalDb -> stringResource(R.string.settings_inspect_rules_downloaded)
                             else -> stringResource(R.string.settings_cloud_rules_not_downloaded)
                         },
                         icon = ImageVector.vectorResource(R.drawable.ic_inspect),

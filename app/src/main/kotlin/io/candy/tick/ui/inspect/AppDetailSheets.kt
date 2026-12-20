@@ -1094,8 +1094,8 @@ internal fun LibDetailSheet(
                             onClick = {
                                 scope.launch {
                                     val res = rulesUpdater.downloadLatest(repo)
-                                    res.onSuccess { (ver, count) ->
-                                        feedback.showMessage(resources.getString(R.string.inspect_rules_updated_toast, ver, count))
+                                    res.onSuccess { (_, count) ->
+                                        feedback.showMessage(resources.getString(R.string.inspect_rules_updated_toast, count))
                                     }.onFailure { err ->
                                         feedback.showMessage(err.message ?: resources.getString(R.string.inspect_lib_cloud_error_desc))
                                     }

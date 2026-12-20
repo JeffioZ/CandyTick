@@ -148,6 +148,7 @@ class RepoRepository(
         linkedPackage: String? = null,
         linkedLabel: String? = null,
         branch: String? = null,
+        initialSnapshot: RepoSnapshot? = null,
     ): AddResult {
         val tracked = TrackedRepo(
             id = info.githubId, owner = info.owner, repo = info.repo, addedAt = Instant.now(),
@@ -162,11 +163,63 @@ class RepoRepository(
                 outcome = AddResult.Added(tracked)
                 s.copy(
                     repos = s.repos + tracked,
-                    snapshots = s.snapshots + (tracked.id to info.toSnapshot()),
+                    snapshots = s.snapshots + (tracked.id to (initialSnapshot ?: info.toSnapshot())),
                 )
             }
         }
         return outcome
+    }
+
+    /** 新订阅或外部导入落库后静默补齐缺失的提交/发布基线（不亮未读、不弹通知）；已有基线的维度直接跳过。 */
+    suspend fun syncInitialBaseline(id: Long) {
+        val tracked = trackedOrNull(id) ?: return
+        val snap = store.state.value.snapshots[id] ?: return
+        val sha = snap.lastCommitSha
+        val needCommitTip = sha == null || (sha.isNotEmpty() && snap.lastCommitDate == null)
+        val needReleases = !snap.anyReleaseBaselineKnown || (tracked.linkedPackage != null && !snap.releaseBaselineKnown)
+        if (!needCommitTip && !needReleases) return
+        coroutineScope {
+            if (needCommitTip) {
+                launch {
+                    val tipBranch = tracked.branch
+                    try {
+                        val latestRepo = store.state.value.repos.firstOrNull { it.id == id } ?: tracked
+                        val tip = provider(latestRepo.provider).commitTipForSync(
+                            latestRepo.owner,
+                            latestRepo.repo,
+                            tipBranch,
+                            etag = null,
+                        )
+                        store.update { s ->
+                            val cur = s.snapshots[id] ?: return@update s
+                            val currentRepo = s.repos.firstOrNull { it.id == id } ?: return@update s
+                            if (currentRepo.branch != tipBranch || currentRepo.addedAt != tracked.addedAt) return@update s
+                            if (cur.lastCommitSha != null && cur.lastCommitDate != null) return@update s
+                            val next = when (tip) {
+                                is SyncCommitTipResult.Tip -> cur.copy(
+                                    lastCommitSha = tip.sha,
+                                    commitsEtag = tip.etag,
+                                    lastCommitDate = tip.date,
+                                    pendingTipSync = false,
+                                    importedCommitBaseline = false,
+                                )
+                                else -> cur.copy(pendingTipSync = false, importedCommitBaseline = false)
+                            }
+                            s.copy(snapshots = s.snapshots + (id to next))
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // 静默兜底：保持现有快照，待后续手动或后台刷新补齐
+                    }
+                }
+            }
+            if (needReleases) {
+                launch {
+                    syncLatestReleaseTag(id, forNotification = false)
+                }
+            }
+        }
     }
 
     data class ExternalImportSummary(
@@ -950,16 +1003,23 @@ class RepoRepository(
      */
     suspend fun warmupUnsyncedAfterImport() {
         val snapshot = store.state.value
-        val unsynced = snapshot.repos.filter { it.id !in snapshot.snapshots }
+        val unsynced = snapshot.repos.filter { repo ->
+            val snap = snapshot.snapshots[repo.id]
+            snap == null || (snap.lastCommitSha == null && !snap.anyReleaseBaselineKnown)
+        }
         if (unsynced.isEmpty()) return
         val limited = unsynced.size > 12
         val targets = if (hasUsableToken() || !limited) unsynced else unsynced.take(10)
         val started = AtomicInteger()
         targets.forEachSyncRepo { tracked ->
             if (started.incrementAndGet() > 10 && limited && !hasUsableToken()) return@forEachSyncRepo
-            val err = refreshRepo(tracked.id)
-            if (err == null || err == SourceError.BranchUnavailable) {
-                syncLatestReleaseTag(tracked.id, forNotification = false)
+            if (tracked.id !in snapshot.snapshots) {
+                val err = refreshRepo(tracked.id)
+                if (err == null || err == SourceError.BranchUnavailable) {
+                    syncLatestReleaseTag(tracked.id, forNotification = false)
+                }
+            } else {
+                syncInitialBaseline(tracked.id)
             }
         }
     }

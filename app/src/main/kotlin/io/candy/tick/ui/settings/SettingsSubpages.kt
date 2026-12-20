@@ -290,7 +290,7 @@ fun InspectSettingsScreen(
                 result.onSuccess { count ->
                     remoteManifest = null
                     feedback.showMessage(
-                        resources.getString(R.string.inspect_rules_updated_toast, manifest.dataVersion, count),
+                        resources.getString(R.string.inspect_rules_updated_toast, count),
                     )
                 }.onFailure { err ->
                     feedback.showMessage(
@@ -318,7 +318,7 @@ fun InspectSettingsScreen(
                 } else {
                     remoteManifest = null
                     feedback.showMessage(
-                        resources.getString(R.string.settings_cloud_rules_up_to_date, rulesStatus.dataVersion),
+                        resources.getString(R.string.settings_cloud_rules_up_to_date),
                     )
                 }
             }.onFailure { err ->
@@ -353,16 +353,20 @@ fun InspectSettingsScreen(
                     } else {
                         stringResource(R.string.settings_cloud_rules_download_ver, manifest.dataVersion)
                     }
-                    rulesStatus.hasLocalDb -> stringResource(R.string.settings_cloud_rules_local_desc, rulesStatus.dataVersion)
+                    rulesStatus.hasLocalDb -> if (rulesStatus.ruleCount > 0) {
+                        stringResource(R.string.settings_cloud_rules_local_desc, rulesStatus.dataVersion, rulesStatus.ruleCount)
+                    } else {
+                        stringResource(R.string.settings_cloud_rules_local_ver_only, rulesStatus.dataVersion)
+                    }
                     else -> stringResource(R.string.settings_cloud_rules_not_downloaded_desc)
                 }
                 val actionText = when {
                     checkingRules -> stringResource(R.string.settings_cloud_rules_checking_short)
                     isDownloading -> stringResource(R.string.settings_cloud_rules_downloading_short)
                     hasUpdate -> if (rulesStatus.hasLocalDb) {
-                        stringResource(R.string.settings_cloud_rules_update_short, manifest.dataVersion)
+                        stringResource(R.string.settings_cloud_rules_update_short)
                     } else {
-                        stringResource(R.string.settings_cloud_rules_download_short, manifest.dataVersion)
+                        stringResource(R.string.settings_cloud_rules_download_short)
                     }
                     else -> stringResource(R.string.settings_cloud_rules_check_short)
                 }

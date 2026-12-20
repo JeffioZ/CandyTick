@@ -13,9 +13,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -352,8 +351,29 @@ internal fun HeaderCard(
             ) { trackedMode ->
                 if (trackedMode) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        if (version != null) {
-                            LinkedVersionSummary(version.tag, version.local, version.comparison)
+                        AnimatedContent(
+                            targetState = version,
+                            modifier = Modifier.fillMaxWidth(),
+                            contentKey = { it != null },
+                            transitionSpec = {
+                                if ((initialState != null) == (targetState != null)) {
+                                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                                } else {
+                                    statusTextTransition(
+                                        motion = motionEnabled,
+                                        sizeTransform = SizeTransform(clip = true) { _, _ ->
+                                            if (motionEnabled) tween(Motion.PHASE, easing = Motion.Decelerate) else snap()
+                                        },
+                                    )
+                                }
+                            },
+                            label = "headerVersionRow",
+                        ) { shownVersion ->
+                            if (shownVersion != null) {
+                                Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                                    LinkedVersionSummary(shownVersion.tag, shownVersion.local, shownVersion.comparison)
+                                }
+                            }
                         }
                         AnimatedContent(
                             targetState = Triple(updateSlotPhase, updatePhase, state.download),
@@ -377,7 +397,7 @@ internal fun HeaderCard(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = if (version != null) 8.dp else 0.dp),
+                                    .padding(bottom = 8.dp),
                             ) {
                                 when (slotPhase) {
                                     "failed" -> InlineErrorRow(
@@ -405,31 +425,25 @@ internal fun HeaderCard(
                                                 if (!actionCurrent) return@PrimaryButton
                                                 if (isInstall) onInstallUpdate() else onDownloadUpdate()
                                             },
-                                            modifier = Modifier.fillMaxWidth(),
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                                             enabled = isInstall || state.download !is RepoDownloadState.Active,
+                                            cornerRadius = CandyRadius.Inner,
                                         )
                                     }
                                 }
                             }
                         }
-                        if (version != null || updateSlotPhase != null) {
-                            Spacer(Modifier.height(8.dp))
-                        }
                         LinkedAppRow(headerApp.link, headerApp.linkIcon, onChangeLinked, onLinkSuggestion, onUnlink)
                     }
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (version != null) {
-                            LinkedVersionSummary(version.tag, version.local, version.comparison)
-                        }
-                        PrimaryButton(
-                            text = stringResource(R.string.add_confirm),
-                            leadingIcon = R.drawable.ic_add,
-                            onClick = onAddSubscription,
-                            busyText = if (state.addingSubscription) stringResource(R.string.add_saving) else null,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                    PrimaryButton(
+                        text = stringResource(R.string.add_confirm),
+                        leadingIcon = R.drawable.ic_add,
+                        onClick = onAddSubscription,
+                        busyText = if (state.addingSubscription) stringResource(R.string.add_saving) else null,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        cornerRadius = CandyRadius.Inner,
+                    )
                 }
             }
         }
@@ -480,7 +494,7 @@ private fun LinkedAppRow(
         ) { (text, isSuggested, isUnlinked) ->
             if (isUnlinked) {
                 Column(
-                    modifier = Modifier.padding(vertical = 6.dp),
+                    modifier = Modifier.padding(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
@@ -494,13 +508,14 @@ private fun LinkedAppRow(
                         text = stringResource(R.string.detail_link_app_subtitle),
                         style = MiuixTheme.textStyles.footnote2,
                         color = scheme.onBackgroundVariant,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             } else {
                 Text(
                     text = text,
+                    modifier = Modifier.padding(vertical = 8.dp),
                     style = MiuixTheme.textStyles.footnote1,
                     color = if (isSuggested) scheme.onPrimaryContainer else scheme.onBackgroundVariant,
                     maxLines = 2,

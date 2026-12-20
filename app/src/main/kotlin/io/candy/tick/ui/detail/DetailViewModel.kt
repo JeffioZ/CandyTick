@@ -20,6 +20,8 @@ import io.candy.tick.data.RepoRepository
 import io.candy.tick.data.SourceError
 import io.candy.tick.data.SourceException
 import io.candy.tick.data.isInaccessible
+import io.candy.tick.data.promoteUpdatedRollingReleases
+import io.candy.tick.data.sortedByPublishedAtDesc
 import io.candy.tick.data.model.ApkAsset
 import io.candy.tick.data.model.ApkPublication
 import io.candy.tick.data.model.BranchInfo
@@ -368,7 +370,7 @@ class DetailViewModel(
                             tracked != null -> s.snapshots[id] ?: it.snapshot
                             else -> s.snapshots[id]
                         },
-                        linkSuggestion = if (it.repo?.repo == tracked?.repo) it.linkSuggestion else null,
+                        linkSuggestion = if ((it.repo?.repo ?: it.previewInfo?.repo) == tracked?.repo) it.linkSuggestion else null,
                     )
                 }
             }
@@ -1168,20 +1170,75 @@ class DetailViewModel(
         }
     }
 
-    /** 预览态一键添加订阅：落库后由 repository.state 自动原地升级为 Tracked 模式 */
+    /** 预览态一键添加订阅：先本地预判应用关联并复用预览已拉取数据，一次写入后后台静默补齐缺失基线 */
     fun addToSubscriptions() {
         val current = _state.value
         if (current.isTracked || current.addingSubscription) return
         val info = current.previewInfo ?: return
         _state.update { it.copy(addingSubscription = true) }
         viewModelScope.launch {
-            val result = repository.addRepo(info, branch = current.previewBranch)
+            val (autoMatch, suggestion) = withContext(Dispatchers.IO) {
+                val auto = io.candy.tick.util.AppMatcher.bestAutoMatch(appContext, info.owner, info.repo)
+                if (auto != null) {
+                    auto to null
+                } else {
+                    val candidate = if (
+                        info.owner.equals(io.candy.tick.data.SelfUpdater.APP_OWNER, ignoreCase = true) &&
+                        info.repo.equals(io.candy.tick.data.SelfUpdater.APP_REPO, ignoreCase = true)
+                    ) {
+                        io.candy.tick.util.AppMatcher.selfCandidate(appContext)
+                    } else {
+                        io.candy.tick.util.AppMatcher.containmentSuggestion(appContext, info.repo)
+                    }
+                    null to candidate
+                }
+            }
+            val latestState = _state.value
+            val initialSnapshot = buildInitialSnapshot(info, latestState)
+            if (autoMatch == null) {
+                suggestionLookup = info.repo to latestState.installEpoch
+                _state.update { it.copy(linkSuggestion = suggestion?.let { app -> app.packageName to app.label }) }
+            }
+            val result = repository.addRepo(
+                info = info,
+                linkedPackage = autoMatch?.packageName,
+                linkedLabel = autoMatch?.label?.takeIf(String::isNotBlank),
+                branch = latestState.previewBranch,
+                initialSnapshot = initialSnapshot,
+            )
             resolvedRepoId.value = info.githubId
             _state.update { it.copy(addingSubscription = false) }
             if (result is RepoRepository.AddResult.Added) {
+                val bgScope = (appContext.applicationContext as? io.candy.tick.CandyTickApp)?.container?.appScope
+                    ?: viewModelScope
+                bgScope.launch { repository.syncInitialBaseline(info.githubId) }
                 _events.send(Event.SubscriptionAdded)
             }
         }
+    }
+
+    private fun buildInitialSnapshot(info: RepoInfo, state: UiState): RepoSnapshot {
+        var snap = info.toSnapshot()
+        if (state.commits.isNotEmpty()) {
+            val first = state.commits.first()
+            snap = snap.copy(lastCommitSha = first.sha, lastCommitDate = first.date)
+        } else if (state.commitsEnd && !state.commitsFailed) {
+            snap = snap.copy(lastCommitSha = "")
+        }
+        if (state.releases.isNotEmpty() || (state.releasesEnd && !state.releasesFailed)) {
+            val eligible = state.releases.filter { it.tagName.isNotEmpty() && !it.prerelease }
+                .promoteUpdatedRollingReleases()
+            val latestAny = eligible.sortedByPublishedAtDesc().firstOrNull()
+            val latestApk = eligible.firstOrNull { it.apkAssets.isNotEmpty() }
+            snap = snap.copy(
+                latestRelease = latestAny?.toPublication(),
+                latestApk = latestApk?.toPublication(),
+                latestReleaseTag = latestApk?.tagName,
+                anyReleaseBaselineKnown = true,
+                releaseBaselineKnown = latestApk != null || state.releasesEnd,
+            )
+        }
+        return snap
     }
 
     fun selectAsset(releaseKey: String, asset: ApkAsset) {

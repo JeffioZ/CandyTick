@@ -34,6 +34,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val LinkActionSize = 48.dp
+private val LinkRowMinHeight = 52.dp
 
 private enum class LinkTrailingMode { CHEVRON, SUGGESTED, CHANGE_ONLY, CHANGE_AND_UNLINK }
 
@@ -78,9 +79,10 @@ internal fun AppLinkRow(
     }
     Row(
         // 圆角同卡内其他色块（版本卡标题行、APK 行、首页展开行）：CandyRadius.Inner (10dp)
+        // 最小高度对齐头卡「添加仓库」按钮（52dp），消除订阅切换时的高度跳变
         modifier.fillMaxWidth()
             .squircleSurface(color = surface, cornerRadius = io.candy.tick.ui.theme.CandyRadius.Inner)
-            .then(rowAction).heightIn(min = LinkActionSize),
+            .then(rowAction).heightIn(min = LinkRowMinHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(LinkActionSize), contentAlignment = Alignment.Center) {

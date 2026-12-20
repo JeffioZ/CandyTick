@@ -134,6 +134,7 @@ fun PrimaryButton(
     enabled: Boolean = true,
     busyText: String? = null,
     @DrawableRes leadingIcon: Int? = null,
+    cornerRadius: Dp = CandyRadius.Control,
 ) {
     val shownBusyText = rememberBusyValue(busyText)
     val scheme = MiuixTheme.colorScheme
@@ -153,7 +154,7 @@ fun PrimaryButton(
         Modifier.squircleBorder(
             width = CandyStroke.Hairline,
             color = disabledStyle.border,
-            cornerRadius = CandyRadius.Control,
+            cornerRadius = cornerRadius,
         )
     } else Modifier
     // 实色主按钮统一走黑色压暗 + Miuix 原生 SinkFeedback 物理下沉
@@ -169,7 +170,7 @@ fun PrimaryButton(
                 .then(sinkModifier)
                 .then(disabledBorderMod),
             enabled = interactive,
-            cornerRadius = CandyRadius.Control,
+            cornerRadius = cornerRadius,
             interactionSource = interactionSource,
             colors = ButtonDefaults.buttonColors(
                 color = bg,
