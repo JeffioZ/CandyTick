@@ -1,5 +1,8 @@
 package io.candy.tick.ui.inspect
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.interaction.MutableInteractionSource
+
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -810,44 +813,81 @@ internal fun LibDetailSheet(
         val foundDetail = (fetchResult as? CloudDetailFetchResult.Found)?.detail
         val motionEnabled = rememberMotionEnabled()
         val isDark = LocalDarkTheme.current
-        // 锁定稳定视口高度（与 AppInfoSheet 同策略）：外层 GlassBottomSheet 从首帧起高度恒定，
-        // 彻底消除液态玻璃浮层在加载展开/语言栏出现时反复重绘顶缘玻璃面造成的明显闪烁
+        // 三档视口策略：
+        // - 有 ELF 或已知命中本地规则/缓存时首帧锁定稳定高度，杜绝液态玻璃顶缘在加载展开时闪烁；
+        // - 无 ELF 且未命中本地规则（大概率私有/未收录库）改用紧凑自适应高度 + animateContentSize，消除底部大片空白。
         val screenHeight = LocalWindowInfo.current.containerDpSize.height
         val hasElf = currentTarget.elfInfo?.isElf == true
-        val viewportHeight = if (hasElf) {
-            (screenHeight * 0.56f).coerceIn(360.dp, 480.dp)
-        } else {
-            (screenHeight * 0.44f).coerceIn(260.dp, 360.dp)
+        val initialExpectRich = hasElf || currentTarget.rule != null || initialCached is CloudDetailFetchResult.Found
+        val maxCompactHeight = (screenHeight * 0.44f).coerceIn(260.dp, 360.dp)
+        val viewportModifier = when {
+            hasElf -> Modifier.height((screenHeight * 0.56f).coerceIn(360.dp, 480.dp))
+            initialExpectRich -> Modifier.height((screenHeight * 0.40f).coerceIn(280.dp, 340.dp))
+            else -> Modifier
+                .heightIn(min = 148.dp, max = maxCompactHeight)
+                .then(
+                    if (motionEnabled) {
+                        Modifier.animateContentSize(tween(Motion.PHASE, easing = Motion.Decelerate))
+                    } else {
+                        Modifier
+                    },
+                )
         }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(viewportHeight)
+                .then(viewportModifier)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val haptics = LocalHapticFeedback.current
-            Text(
-                text = currentTarget.name,
-                style = MiuixTheme.textStyles.body2.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Medium,
-                ),
-                color = scheme.onSurfaceContainerVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .combinedClickable(
-                        interactionSource = null,
-                        indication = null,
-                        onClick = {},
-                        onLongClickLabel = stringResource(R.string.action_copy),
-                        onLongClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            copyTextWithFeedback(context, "libName", currentTarget.name)
-                        },
-                    ),
-            )
+            val copyLibName: (Boolean) -> Unit = { isLongPress ->
+                haptics.performHapticFeedback(
+                    if (isLongPress) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove,
+                )
+                copyTextWithFeedback(context, "libName", currentTarget.name)
+            }
+            val nameInteraction = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 36.dp)
+                        .squircleClip(CandyRadius.Compact)
+                        .combinedClickable(
+                            interactionSource = nameInteraction,
+                            indication = LocalIndication.current,
+                            onClickLabel = stringResource(R.string.action_copy),
+                            onClick = { copyLibName(false) },
+                            onLongClickLabel = stringResource(R.string.action_copy),
+                            onLongClick = { copyLibName(true) },
+                        )
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = currentTarget.name,
+                        style = MiuixTheme.textStyles.body2.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        color = scheme.onSurfaceContainerVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_clipboard),
+                        contentDescription = null,
+                        tint = scheme.onSurfaceContainerVariant.copy(alpha = 0.72f),
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
 
             // 仅命中云端详情时平滑展开语言切换栏（位于固定高度视口内，不抖动外层浮层）
             androidx.compose.animation.AnimatedVisibility(
