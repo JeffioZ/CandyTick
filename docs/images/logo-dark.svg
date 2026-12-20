@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 108 108" fill="none" shape-rendering="geometricPrecision">
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 108 108" fill="none">
   <defs>
     <linearGradient id="bg" x1="22" y1="14" x2="88" y2="96" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#222836"/>
@@ -28,15 +28,11 @@
       <stop offset="48%" stop-color="#C9E9FF"/>
       <stop offset="100%" stop-color="#85C5FA"/>
     </radialGradient>
-    <clipPath id="plate">
-      <rect x="3" y="3" width="102" height="102" rx="26"/>
-    </clipPath>
   </defs>
-  <g clip-path="url(#plate)">
-    <rect x="0" y="0" width="108" height="108" fill="url(#bg)"/>
-    <rect x="0" y="0" width="108" height="108" fill="url(#sky)"/>
-    <rect x="0" y="0" width="108" height="108" fill="url(#cyan)"/>
-    <g transform="translate(54,54) scale(1.38) translate(-54,-54)">
+  <rect x="3" y="3" width="102" height="102" rx="26" fill="url(#bg)"/>
+  <rect x="3" y="3" width="102" height="102" rx="26" fill="url(#sky)"/>
+  <rect x="3" y="3" width="102" height="102" rx="26" fill="url(#cyan)"/>
+  <g transform="translate(54,54) scale(1.38) translate(-54,-54)">
       <g transform="translate(0,2.8)" opacity="0.14">
         <path d="M72.02,51.47 A18.2,18.2 0 1,1 56.53,35.98" stroke="#02050D" stroke-width="6.6" stroke-linecap="round"/>
         <circle cx="54" cy="54" r="7.7" fill="#02050D"/>
@@ -58,7 +54,6 @@
       <ellipse cx="51.7" cy="51.4" rx="1.7" ry="1.05" transform="rotate(-30 51.7 51.4)" fill="#FFFFFF" fill-opacity="0.76"/>
       <circle cx="66.87" cy="41.13" r="3.3" fill="url(#dot)"/>
       <circle cx="65.90" cy="40.10" r="0.82" fill="#FFFFFF" fill-opacity="0.45"/>
-    </g>
   </g>
-  <rect x="3.75" y="3.75" width="100.5" height="100.5" rx="25.25" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="1.5"/>
+  <rect x="3.5" y="3.5" width="101" height="101" rx="25.5" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="1"/>
 </svg>

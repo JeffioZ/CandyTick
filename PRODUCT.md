@@ -17,7 +17,7 @@ android
 
 ## Product Purpose
 
-CandyTick 是一款专注 Android 原生体验的**开源仓库追踪、多商店更新与应用分析工具**。它轻量、无需绑定账号、数据保存在本地，在同一个应用内涵盖仓库追踪、文档阅读、更新安装与应用分析。
+CandyTick 是作者借助 AI 开发的个人项目，定位为专注 Android 原生体验的**开源仓库追踪、多商店更新与应用分析工具**，用来满足将这三类小众日常需求合在一个轻量应用里的自用场景。它无需绑定账号，数据保存在本地，在同一个应用内涵盖仓库追踪、文档阅读、更新安装与应用分析。
 
 ## Positioning
 
@@ -54,7 +54,7 @@ CandyTick 是一款专注 Android 原生体验的**开源仓库追踪、多商�
 - **硬性技术约束：**
   - 详情页 README 与更新日志采用原生 Compose Markdown 渲染器（`multiplatform-markdown-renderer` + Coil 3 图片/SVG/动图解码），不再依赖 `WebView`。
   - 液态玻璃（`miuix-glass` / `miuix-blur`）为 API 33+ 可选视觉增强（设置 → 外观，默认开启），由 `isRuntimeShaderSupported()` 判定；关闭或 API 29–32 一律回退统一的实底表面体系。
-  - 技术栈：Kotlin + Jetpack Compose + `miuix-nav` + `miuix 0.9.5-rc06`（`miuix-ui` / `miuix-preference` / `miuix-nav` / `miuix-material` / `miuix-blur` / `miuix-glass`）+ `androidx.core:core-splashscreen`。
+  - 技术栈与模块划分：Kotlin + Jetpack Compose + `miuix-nav` + `miuix 0.9.5-rc06`（`miuix-ui` / `miuix-preference` / `miuix-nav` / `miuix-material` / `miuix-blur` / `miuix-glass`）+ `androidx.core:core-splashscreen`；Gradle 多模块拆分为 `:app`、`:core:{common,data,network,download,ui}` 与 `:feature:{repos,store,inspect}`。
 - **核心工程约束（不可退化）：**
   - **保守版本比较原则：** 双方都能解析出数字基线才比较，否则返回「不可比」，绝不退化为字符串不等即报更新。
   - **多 APK 自动选择：** 仅识别 `.apk` / `.apks` / `.xapk` / `.apkm`，按文件名 ABI 别名表（`arm64-v8a`/`aarch64`、`armeabi-v7a`、`x86_64`、`universal`/`all`）自动预选并保留完整列表手选，不引入正则配置复杂度。

@@ -10,7 +10,7 @@
 ## 1. 架构与视觉硬约束
 
 ### 1.1 产品定位与扩展边界
-CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应用商店更新聚合工具，具备持续迭代与多源扩展定位。所有 UI 改版必须尊重以下架构边界，**严禁将扩展入口或状态逻辑写死/删减**：
+CandyTick 是专注 Android 移动端体验的开源仓库版本追踪、多应用商店更新与应用分析工具，具备持续迭代与多源扩展定位。所有 UI 改版必须尊重以下架构边界，**严禁将扩展入口或状态逻辑写死/删减**：
 - **路由与大屏容器（`AppNavHost`）：** 完整保留 miuix-nav 路由（`RouteHome`、`RouteAdd`、`RouteDetail`、`RoutePreview`、`RouteStoreUpdates`、`RouteStoreSettings`、`RouteSettings`、`RouteInspectSettings`、`RouteDownloadSettings`、`RouteDiagnosticsSettings`、`RouteTabOrderSettings`、`RouteGitHubAccelSettings`、`RouteOpenSourceLicenses`、`RouteAppDetail`、`RouteSnapshotDiff`），维持全局 640dp 内容列居中策略，保证手机、折叠屏与平板自动获得舒适行长。
 - **多源扩展槽位：** 保留 `SourceProvider`（`provider` 字段）与 `StoreCatalog`（13 家应用商店协议与优先级配置）的 UI 展示与筛选扩展能力。
 - **核心交互能力：** 保留多语言热切换（简/繁/英/日/韩，不重建 Activity）、三档桌面图标切换、首页五种排序/置顶/内联搜索/滑删撤销、详情三 Tab（README/Releases/Commits）及流式翻译、全局自更新浮层（`UpdateSheet`）与顶层反馈宿主（`FeedbackHost`）。
@@ -215,6 +215,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
   - 系统裁剪视口 `72×72dp`；**核心图形严格控制在居中 `66dp` 直径安全圆内**（半径 `≤ 33dp`，距画布边 `≥ 21dp`），确保在圆形、方圆（Squircle）、圆角矩形、水滴等所有 OEM 桌面遮罩下均无裁切。
   - **三层完整配置：** `<background>`（浅色海蓝宝石釉底 `#4585FF → #295EE0 → #1C44BA` 配左上天光与右下青碧折光；深色炭墨极夜 `#222836 → #151922 → #0D1017` 配克制蓝调天光与青碧微折光，去外环避免 OEM 方圆贴边）、`<foreground>`（P1 黄金比例 `r=18.2 / sw=5.2 / core=7.0 / dot=3.3` 的深浅同源霜白浮雕刻度环 + 冰透琉璃核 + 冰白蓝韵 1:30 节拍点 + S1 三层洁净下投影）、`<monochrome>`（同比例纯白剪影用于 Android 13+ 桌面主题图标），并配套 `mipmap-mdpi` 至 `mipmap-xxxhdpi` 4× 超采样抗锯齿兼容位图（`mipmap-xxxhdpi` 为 `384×384` 并覆盖浅/深三套）。
 - **三档可切换桌面图标兼容：** 保留 `AndroidManifest.xml` 中 `LauncherLight`（Manifest 默认启用以兼容 1.x 升级，避免老用户丢快捷方式或出双图标）、`LauncherDark`、`LauncherSystem` 三个 `activity-alias` 入口；业务默认偏好为「跟随系统」，运行期按系统深浅在 `LauncherLight` 与 `LauncherDark` 间原子切换。
+- **文档与网页 SVG 徽标：** `docs/images/logo-light.svg` 与 `docs/images/logo-dark.svg` 采用 `320×320`（展示尺寸 `80×80` 的 4× 整数倍）并直接以圆角 `<rect rx="26">` 绘制底板，避免使用 `<clipPath>` 导致浏览器渲染圆角锯齿。
 
 ### 6.2 启动屏衔接（SplashScreen）
 - 依托 `androidx.core:core-splashscreen:1.2.0`（`Theme.CandyTick.Splash`）。

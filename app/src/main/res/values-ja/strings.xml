@@ -606,7 +606,7 @@
     <string name="store_home_combined_status">%1$s · %2$s</string>
 
     <string name="store_tab_updatable_name">更新あり</string>
-    <string name="store_tab_all_name">インストール済み</string>
+    <string name="store_tab_all_name">導入済み</string>
     <string name="store_tab_skipped_name">スキップ済み</string>
     <string name="store_checking_progress">確認中（%1$d/%2$d）…</string>
     <string name="store_checking_progress_names">確認中（%1$d/%2$d）：%3$s…</string>
@@ -649,7 +649,7 @@
     <string name="store_unskip_version">スキップを解除</string>
     <string name="store_exclude_app">このアプリを除外</string>
     <string name="store_skipped_toast">このバージョンをスキップしました</string>
-    <string name="store_excluded_toast">除外しました。「インストール済み」のフィルターから復元できます</string>
+    <string name="store_excluded_toast">除外しました。「導入済み」のフィルターから復元できます</string>
     <string name="store_excluded_status">除外済み</string>
     <string name="store_excluded_hint">除外済みのため更新チェックの対象外です</string>
     <string name="store_unexclude_action">更新チェックを復元</string>
@@ -1091,9 +1091,9 @@
     <string name="settings_attention_view">表示</string>
     <string name="settings_attention_token_rejected">GitHub トークンが無効です</string>
     <string name="settings_attention_reconfigure">再設定</string>
-    <string name="settings_attention_perm_notif">システム通知権限がありません</string>
-    <string name="settings_attention_perm_install">アプリインストール権限がありません</string>
-    <string name="settings_attention_perm_both">通知とインストール権限がありません</string>
+    <string name="settings_attention_perm_notif">通知権限が未許可</string>
+    <string name="settings_attention_perm_install">インストール権限が未許可</string>
+    <string name="settings_attention_perm_both">通知・インストール権限が未許可</string>
     <string name="settings_attention_grant">許可設定へ</string>
     <string name="settings_inspect_rules_downloaded">ルール取得済み</string>
     <string name="settings_token_invalid_badge">無効</string>
