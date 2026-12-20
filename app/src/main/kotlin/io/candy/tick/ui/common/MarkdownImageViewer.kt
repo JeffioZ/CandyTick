@@ -938,7 +938,7 @@ private fun ZoomableImagePage(
             ) {
                 LoadingDots(
                     size = 22.dp,
-                    color = if (lightCanvas) Color(0xFF2658D6) else Color(0xFF6FA0FF),
+                    color = MiuixTheme.colorScheme.primary,
                     contentDescription = null,
                 )
             }

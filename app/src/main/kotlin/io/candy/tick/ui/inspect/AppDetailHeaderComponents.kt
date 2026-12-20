@@ -1,5 +1,8 @@
 package io.candy.tick.ui.inspect
 
+import androidx.compose.foundation.indication
+import io.candy.tick.ui.common.compactTouchHeight
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -324,7 +327,7 @@ internal fun FeaturePillChip(
     val (iconRes, label, bg, fg) = when (badge.kind) {
         FeatureKind.APP_INFO -> Quad(
             R.drawable.ic_info,
-            stringResource(R.string.inspect_app_info_title),
+            stringResource(io.candy.tick.feature.inspect.R.string.inspect_app_info_title),
             scheme.surfaceContainerHigh,
             scheme.onSurface,
         )
@@ -352,33 +355,41 @@ internal fun FeaturePillChip(
         FeatureKind.PWA -> Quad(R.drawable.ic_globe, "PWA", scheme.surfaceContainerHigh, scheme.onSurface)
     }
 
-    Row(
+    Box(
         modifier = Modifier
-            .then(if (motionEnabled) Modifier.pressable(interactionSource, SinkFeedback()) else Modifier)
-            .squircleSurface(color = bg, cornerRadius = CandyRadius.Inner)
-            .squircleClip(CandyRadius.Inner)
+            .compactTouchHeight(28.dp)
+            .heightIn(min = 48.dp)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Button,
                 onClick = onClick,
-            )
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = ImageVector.vectorResource(iconRes),
-            contentDescription = null,
-            tint = fg,
-            modifier = Modifier.size(14.dp),
-        )
-        Text(
-            text = label,
-            style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
-            color = fg,
-            maxLines = 1,
-        )
+        Row(
+            modifier = Modifier
+                .then(if (motionEnabled) Modifier.pressable(interactionSource, SinkFeedback()) else Modifier)
+                .squircleSurface(color = bg, cornerRadius = CandyRadius.Inner)
+                .squircleClip(CandyRadius.Inner)
+                .indication(interactionSource, LocalIndication.current)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                imageVector = ImageVector.vectorResource(iconRes),
+                contentDescription = null,
+                tint = fg,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = label,
+                style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
+                color = fg,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -412,7 +423,7 @@ internal fun DetailSubToolbar(
     ) {
         // 左侧统一显示「共 X 项」（原生库下对应当前选中 ABI 目录项数）
         Text(
-            text = stringResource(R.string.inspect_detail_item_count, itemCount),
+            text = androidx.compose.ui.res.pluralStringResource(R.plurals.inspect_detail_item_count, itemCount, itemCount),
             style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
             color = scheme.onSurfaceContainerVariant,
             maxLines = 1,
@@ -486,7 +497,7 @@ internal fun DetailSubToolbar(
                             .overScrollHorizontal(isEnabled = { motionEnabled })
                             .scrollEndHaptic()
                             .horizontalScroll(abiScrollState, overscrollEffect = null),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         nativeDirs.forEach { dir ->
@@ -527,40 +538,48 @@ internal fun DetailSubToolbar(
         val sortA11y = "${stringResource(R.string.sort_title)}: $sortLabel, $sortDirLabel"
         Box(
             modifier = Modifier
-                .heightIn(min = 34.dp)
-                .graphicsLayer { alpha = sortAlpha }
+                .compactTouchHeight(34.dp)
+                .heightIn(min = 48.dp)
                 .semantics(mergeDescendants = true) { contentDescription = sortA11y }
-                .then(if (motionEnabled && canSort) Modifier.pressable(sortInteraction, SinkFeedback()) else Modifier)
-                .squircleSurface(color = scheme.surfaceContainerHigh, cornerRadius = CandyRadius.Pill)
-                .squircleClip(CandyRadius.Pill)
                 .clickable(
                     enabled = canSort,
                     interactionSource = sortInteraction,
-                    indication = LocalIndication.current,
+                    indication = null,
                     role = Role.Button,
                     onClick = onSortClick,
-                )
-                .padding(horizontal = 11.dp, vertical = 6.dp),
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 34.dp)
+                    .graphicsLayer { alpha = sortAlpha }
+                    .then(if (motionEnabled && canSort) Modifier.pressable(sortInteraction, SinkFeedback()) else Modifier)
+                    .squircleSurface(color = scheme.surfaceContainerHigh, cornerRadius = CandyRadius.Pill)
+                    .squircleClip(CandyRadius.Pill)
+                    .indication(sortInteraction, LocalIndication.current)
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_sort),
-                    contentDescription = null,
-                    tint = scheme.onSurfaceContainerVariant,
-                    modifier = Modifier
-                        .size(13.dp)
-                        .graphicsLayer { rotationX = if (sortAscending) 180f else 0f },
-                )
-                Text(
-                    text = sortLabel,
-                    style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
-                    color = scheme.onSurfaceContainerVariant,
-                    maxLines = 1,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_sort),
+                        contentDescription = null,
+                        tint = scheme.onSurfaceContainerVariant,
+                        modifier = Modifier
+                            .size(13.dp)
+                            .graphicsLayer { rotationX = if (sortAscending) 180f else 0f },
+                    )
+                    Text(
+                        text = sortLabel,
+                        style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
+                        color = scheme.onSurfaceContainerVariant,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

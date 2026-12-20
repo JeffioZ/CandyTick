@@ -87,7 +87,7 @@ jobs:
 
       - name: Test and build release APK
         # 禁用 configuration-cache，避免配置期读取的明文签名密码被序列化写入 .gradle/configuration-cache/
-        run: bash gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon --no-configuration-cache "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS"
+        run: bash gradlew testDebugUnitTest :core:common:test :app:assembleRelease --no-daemon --no-configuration-cache "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS"
 
       - name: Clean up signing files
         if: always()
@@ -98,7 +98,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-test-reports
-          path: app/build/reports/tests/
+          path: "**/build/reports/tests/"
           if-no-files-found: ignore
           retention-days: 7
 

@@ -49,20 +49,18 @@ class AppStateStore internal constructor(
     noBackupDir: File,
     private val requireTokenEncryption: Boolean = false,
     private val deferStartupPersist: Boolean = false,
-    database: io.candy.tick.core.data.db.CandyTickDatabase? = null,
+    sharedSecretVault: io.candy.tick.core.data.SecretVault? = null,
 ) {
     constructor(
         context: Context,
-        database: io.candy.tick.core.data.db.CandyTickDatabase? = null,
+        sharedSecretVault: io.candy.tick.core.data.SecretVault? = null,
     ) : this(
         filesDir = context.filesDir,
         noBackupDir = context.noBackupFilesDir,
         requireTokenEncryption = true,
         deferStartupPersist = true,
-        database = database,
+        sharedSecretVault = sharedSecretVault,
     )
-
-    private val dbMirror: CandyTickDbMirror? = database?.let { CandyTickDbMirror(it) }
 
     internal enum class SaveStatus { SAVED, FAILED, RETRYING, RETRY_FAILED }
     internal enum class LoadStatus { READY, FAILED, RETRYING }
@@ -75,7 +73,7 @@ class AppStateStore internal constructor(
     private var pendingRestoreId: String? = null
     private val tokenFile = File(noBackupDir, "github_token")
     private val secretVault = if (requireTokenEncryption) {
-        io.candy.tick.core.data.SecretVault(noBackupDir)
+        sharedSecretVault ?: io.candy.tick.core.data.SecretVault(noBackupDir)
     } else null
     private val recoveryMarker = File(noBackupDir, RECOVERY_MARKER)
     private val legacyCorrupt = File(filesDir, "$STATE_FILE.corrupt")
@@ -396,7 +394,6 @@ class AppStateStore internal constructor(
                 pendingStartupFinishRecovery = false
             }
             needsMigration = false
-            dbMirror?.syncIfNeeded(state)
             true
         } catch (e: Exception) {
             if (e !is IOException && e !is SecurityException) throw e

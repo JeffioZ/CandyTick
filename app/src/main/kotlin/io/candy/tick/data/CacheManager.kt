@@ -164,6 +164,14 @@ class CacheManager(private val context: Context, private val protectedStorePacka
                 }
             }
         }
+        context.cacheDir.listFiles()?.forEach { entry ->
+            if (entry.lastModified() >= startedAt) return@forEach
+            if (entry.isFile && entry.name.startsWith("inspect_apk_") && entry.name.endsWith(".apk")) {
+                entry.delete()
+            } else if (entry.isDirectory && entry.name.startsWith("bundle-install-")) {
+                entry.deleteRecursively()
+            }
+        }
     }
 
     private fun File.isDownloadPart(): Boolean = name.endsWith(".part") || name.substringAfterLast(".part-", "").toLongOrNull() != null

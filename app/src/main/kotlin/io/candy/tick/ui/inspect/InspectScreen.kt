@@ -1,5 +1,9 @@
 package io.candy.tick.ui.inspect
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.ime
+
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -226,7 +230,7 @@ internal fun InspectScreen(
         vm.captureAndSaveSnapshot(
             keepPrevious = keepPrevious,
             onDone = { count ->
-                feedback.showMessage(resources.getString(R.string.inspect_snap_saved_toast, count))
+                feedback.showMessage(resources.getQuantityString(R.plurals.inspect_snap_saved_toast, count, count))
             },
             onError = {
                 feedback.showMessage(snapSaveFailedMsg, isError = true)
@@ -484,6 +488,10 @@ internal fun InspectScreen(
         },
     ) { innerPadding ->
         val contentTopPad = innerPadding.calculateTopPadding()
+        val imeBottomPad = WindowInsets.ime
+            .asPaddingValues()
+            .calculateBottomPadding()
+        val effectiveBottomPad = maxOf(contentBottomPadding, imeBottomPad)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -523,7 +531,7 @@ internal fun InspectScreen(
                             listState = appsListState,
                             motionEnabled = motionEnabled,
                             topPadding = contentTopPad,
-                            bottomPadding = contentBottomPadding,
+                            bottomPadding = effectiveBottomPad,
                             onClearSearch = { vm.setAppsSearchQuery("") },
                             onResetFilters = {
                                 vm.updatePrefs {
@@ -549,7 +557,7 @@ internal fun InspectScreen(
                             listState = snapListState,
                             motionEnabled = motionEnabled,
                             topPadding = contentTopPad,
-                            bottomPadding = contentBottomPadding,
+                            bottomPadding = effectiveBottomPad,
                             onClearSearch = { vm.setSnapshotSearchQuery("") },
                             onTakeInitialSnapshot = onSaveSnapshotClick,
                             onOpenHistory = { showSnapHistorySheet = true },

@@ -239,7 +239,7 @@
     <string name="add_rate_limit_hint">匿名每小时限 60 次\n配置令牌可升至 5,000 次</string>
     <string name="detail_translate_menu">翻译页面</string>
     <string name="detail_include_prerelease">包含预发布版</string>
-    <string name="detail_include_prerelease_summary">同步并提醒测试版更新</string>
+    <string name="detail_include_prerelease_summary">同步并提醒预发布版更新</string>
     <string name="install_perm_dialog_title">需要安装权限</string>
     <string name="install_perm_dialog_body">需先在系统设置中允许 CandyTick 安装应用，授权后返回即可继续。</string>
     <string name="install_perm_dialog_action">前往授权</string>
@@ -552,7 +552,9 @@
     <string name="store_settings_other_stores_section">其他应用商店</string>
     <string name="store_settings_data_note_action">数据说明</string>
     <string name="store_settings_data_note_title">数据说明</string>
-    <string name="store_sources_multi">%1$s 等 %2$d 个来源</string>
+    <plurals name="store_sources_multi">
+        <item quantity="other">%1$s 等 %2$d 个来源</item>
+    </plurals>
     <string name="list_separator">、</string>
     <string name="store_settings_behavior_section">检查设置</string>
     <string name="store_settings_system_apps">检查系统应用</string>
@@ -613,7 +615,7 @@
     <string name="store_empty_updatable_desc">检查范围仅包括已启用的更新源</string>
     <string name="store_recheck_now">检查更新</string>
     <string name="store_check_start_hint">下拉刷新，或点此查看检查详情</string>
-    <string name="store_empty_skipped_desc">在更新弹窗中忽略的版本会显示在这里</string>
+    <string name="store_empty_skipped_desc">在更新详情中忽略的版本会显示在这里</string>
     <string name="store_action_check_single">检查此应用更新</string>
     <string name="store_current_version_label">当前版本</string>
     <string name="store_open_app_info">应用信息</string>
@@ -656,7 +658,7 @@
     <string name="store_metered_confirm_unknown">当前正在使用移动数据，下载将消耗流量，是否继续？</string>
     <string name="store_metered_confirm_all">当前正在使用移动数据，所选更新共约 %1$s，是否继续下载？</string>
     <string name="store_metered_continue">继续下载</string>
-    <string name="store_32bit_warning">该安装包为 32 位版本，性能与兼容性可能不如 64 位。如仍需更新，请点击「安装」。</string>
+    <string name="store_32bit_warning">该安装包为 32 位版本，性能与兼容性可能不如 64 位。如仍需更新，请点按「安装」。</string>
     <string name="store_err_signature_mismatch">来自 %1$s 的安装包与已安装应用签名不一致，无法覆盖更新，请切换其他更新源。</string>
     <string name="store_err_verify_hash">安装包下载不完整或已损坏，请重试。</string>
     <string name="store_err_verify_archive">安装包无效，或未高于当前版本，请尝试其他更新源。</string>
@@ -664,7 +666,7 @@
     <string name="store_err_download_failed">下载失败，请检查网络后重试。</string>
     <string name="store_err_download_restricted">%1$s 限制外部直接下载，请前往商店更新或切换其他更新源。</string>
     <string name="store_open_in_store">商店查看</string>
-    <string name="store_open_in_named_store">在%1$s中打开</string>
+    <string name="store_open_in_named_store">在 %1$s 中打开</string>
     <string name="store_open_market_unavailable">未找到可打开的应用商店</string>
 
     <string name="store_notif_title">发现商店应用更新</string>
@@ -690,13 +692,13 @@
     <string name="store_permission_grant">授予权限</string>
     <string name="branch_unavailable">找不到当前跟踪的分支</string>
     <string name="branch_use_default">切换到默认分支</string>
-    <string name="store_failed_sources">暂时无法从%1$s获取完整的更新信息。</string>
+    <string name="store_failed_sources">暂时无法从 %1$s 获取完整的更新信息。</string>
     <string name="store_check_complete">检查完成</string>
     <string name="store_available_count">%1$d 个应用可更新</string>
     <string name="store_incomplete_source_count">%1$d 个来源未查完</string>
     <string name="store_check_details">检查详情</string>
     <string name="store_check_view_details">查看检查详情</string>
-    <string name="store_check_incomplete_single_source">%1$s请求失败，请检查网络后重试</string>
+    <string name="store_check_incomplete_single_source">%1$s 请求失败，请检查网络后重试</string>
     <string name="store_check_incomplete_multi_sources">%1$d 个商店请求失败，请检查网络后重试</string>
     <string name="store_check_incomplete_generic">部分商店请求失败，请检查网络后重试</string>
     <string name="store_permission_open_settings">前往设置</string>
@@ -917,9 +919,11 @@
 
     <!-- 应用详情页 -->
     <string name="inspect_detail_title">应用详情</string>
-    <string name="inspect_detail_load_failed">无法读取应用信息</string>
+    <string name="inspect_detail_load_failed">无法读取应用信息，该应用可能已卸载或文件已损坏</string>
     <string name="inspect_detail_search_hint">在当前应用组件与库中搜索</string>
-    <string name="inspect_detail_item_count">共 %1$d 项</string>
+    <plurals name="inspect_detail_item_count">
+        <item quantity="other">共 %1$d 项</item>
+    </plurals>
     <string name="inspect_detail_empty_tab">暂无数据</string>
     <string name="inspect_detail_empty_tab_named">此应用暂无%1$s</string>
     <string name="inspect_sort_by_size">文件体积</string>
@@ -946,8 +950,6 @@
     <string name="inspect_launch_alternatives">其他启动入口</string>
     <string name="inspect_no_launch_entry">此应用没有可启动的入口</string>
     <string name="inspect_launch_failed">启动应用失败</string>
-    <string name="inspect_app_info_title">应用信息</string>
-    <string name="inspect_app_info_summary">查看应用属性与语言资源</string>
     <string name="inspect_tab_install_source_short">来源</string>
     <string name="inspect_app_props_tab">应用属性</string>
     <string name="inspect_app_locales_tab">语言资源 (%1$d)</string>
@@ -990,77 +992,31 @@
     <string name="inspect_perm_level_signature">签名</string>
     <string name="inspect_perm_level_other">其他</string>
     <string name="inspect_feature_open_doc">查看官方文档</string>
-    <string name="inspect_feature_install_source">安装来源</string>
-    <string name="inspect_feature_installer_name">安装器名称</string>
-    <string name="inspect_feature_installer_pkg">安装器包名</string>
-    <string name="inspect_feature_16kb_title">16 KB 页对齐</string>
-    <string name="inspect_feature_16kb_ok">全部 64 位原生库已对齐 16 KB，支持 16 KB 内存页设备</string>
-    <string name="inspect_feature_16kb_partial">部分 64 位原生库未对齐 16 KB（%1$d / %2$d）</string>
-    <string name="inspect_feature_16kb_total">64 位原生库</string>
-    <string name="inspect_feature_16kb_aligned">已对齐 16 KB</string>
-    <string name="inspect_feature_16kb_count">%1$d 个</string>
-    <string name="inspect_feature_16kb_status">兼容状态</string>
-    <string name="inspect_feature_16kb_compat_yes">完全兼容</string>
-    <string name="inspect_feature_16kb_compat_no">未完全兼容</string>
-    <string name="inspect_feature_split_base">base.apk（主包）</string>
-    <string name="inspect_feature_split_summary">共 %1$d 个安装包（含主包与 %2$d 个拆分包）</string>
-    <string name="inspect_feature_split_abi">原生架构</string>
-    <string name="inspect_feature_split_dpi">屏幕密度</string>
-    <string name="inspect_feature_split_locale">语言资源</string>
-    <string name="inspect_feature_kotlin_ver_summary">使用 Kotlin %1$s 构建</string>
-    <string name="inspect_feature_kotlin_detected">检测到 Kotlin 运行时特征</string>
-    <string name="inspect_feature_kotlin_ver">Kotlin 版本</string>
-    <string name="inspect_feature_compose_ver_summary">使用 Jetpack Compose %1$s 构建 UI</string>
-    <string name="inspect_feature_compose_detected">检测到 Jetpack Compose 组件</string>
-    <string name="inspect_feature_compose_ver">Compose 版本</string>
-    <string name="inspect_feature_evidence">识别依据</string>
-    <string name="inspect_feature_agp_summary">由 Android Gradle Plugin %1$s 打包构建</string>
-    <string name="inspect_feature_agp_ver">AGP 版本</string>
-    <string name="inspect_feature_xposed_title">Xposed 模块</string>
-    <string name="inspect_feature_xposed_summary">该应用声明为 Xposed / LSPosed 模块</string>
-    <string name="inspect_feature_xposed_min_api">最低 API 版本</string>
-    <string name="inspect_feature_xposed_decl">声明方式</string>
-    <string name="inspect_feature_xposed_modern">现代 Xposed API (META-INF/xposed)</string>
-    <string name="inspect_feature_xposed_classic">经典 Manifest meta-data</string>
-    <string name="inspect_feature_play_sign_summary">含 Google Play 托管分发签名戳</string>
-    <string name="inspect_feature_play_sign_issuer">签发来源</string>
-    <string name="inspect_feature_play_sign_type">签名类型</string>
-    <string name="inspect_feature_pwa_summary">基于浏览器生成的渐进式 Web 应用封装包</string>
-    <string name="inspect_feature_pwa_start_url">起始地址</string>
-    <string name="inspect_feature_pwa_shell">封装框架</string>
-    <string name="inspect_prop_pkg_name">包名</string>
-    <string name="inspect_prop_ver_name">版本名称</string>
-    <string name="inspect_prop_ver_code">版本号</string>
-    <string name="inspect_prop_process">进程名</string>
-    <string name="inspect_prop_data_dir">数据目录</string>
-    <string name="inspect_prop_apk_path">安装包路径</string>
-    <string name="inspect_prop_apk_size">安装包体积</string>
-    <string name="inspect_prop_debuggable">调试模式</string>
-    <string name="inspect_prop_allow_backup">允许备份</string>
-    <string name="inspect_prop_large_heap">大堆内存</string>
     <string name="inspect_perm_granted">已授予</string>
-    <string name="inspect_yes">是</string>
-    <string name="inspect_no">否</string>
 
     <!-- 快照与差异页 -->
     <string name="inspect_snap_empty_title">暂无快照</string>
     <string name="inspect_snap_empty_summary">保存后即可追踪应用与组件变化</string>
     <string name="inspect_snap_take_initial">新建快照</string>
     <string name="inspect_snap_capturing">正在新建快照…</string>
-    <string name="inspect_snap_saved_toast">快照已保存（%1$d 个应用）</string>
+    <plurals name="inspect_snap_saved_toast">
+        <item quantity="other">快照已保存（%1$d 个应用）</item>
+    </plurals>
     <string name="inspect_snap_save_failed">保存快照失败，请重试</string>
     <string name="inspect_snap_baseline_label">基准快照</string>
     <string name="inspect_snap_count_short">快照 / 当前</string>
     <string name="inspect_snap_no_changes">暂无应用变更</string>
     <string name="inspect_snap_history_title">历史快照</string>
-    <string name="inspect_snap_app_count">共 %1$d 个应用</string>
+    <plurals name="inspect_snap_app_count">
+        <item quantity="other">共 %1$d 个应用</item>
+    </plurals>
     <string name="inspect_snap_auto_remove_title">只保留最近的快照</string>
     <string name="inspect_snap_auto_remove_summary">保存新快照超出数量上限时，自动清理最早的历史快照</string>
     <string name="inspect_snap_current_badge">当前</string>
     <string name="inspect_snap_deleted_toast">已删除历史快照</string>
     <string name="inspect_snap_auto_remove_off">关闭</string>
     <string name="inspect_snap_save_title">新建快照</string>
-    <string name="inspect_snap_save_ask_summary">是否保留上一张快照？</string>
+    <string name="inspect_snap_save_ask_summary">是否保留上一份快照？</string>
     <string name="inspect_snap_save_keep">保留</string>
     <string name="inspect_snap_save_discard">丢弃</string>
     <string name="inspect_snap_opt_update_time">显示更新时间</string>
@@ -1100,7 +1056,7 @@
     <string name="settings_cloud_rules_repo_label">规则来源</string>
     <string name="settings_cloud_rules_checking">正在检查…</string>
     <string name="settings_cloud_rules_downloading">正在下载规则…</string>
-    <string name="settings_cloud_rules_download_ver">已获取最新规则（第 %1$d 版）</string>
+    <string name="settings_cloud_rules_download_ver">可下载最新规则（第 %1$d 版）</string>
     <string name="settings_cloud_rules_auto_update_title">自动更新规则</string>
     <string name="settings_inspect_group">应用分析</string>
     <string name="settings_apk_analytics_title">外部 APK 分析</string>
@@ -1115,9 +1071,11 @@
     <string name="settings_snap_backup_export">导出快照备份</string>
     <string name="settings_snap_backup_import">导入快照备份</string>
     <string name="settings_snap_backup_export_ok">快照备份已导出</string>
-    <string name="settings_snap_backup_export_fail">导出快照备份失败</string>
-    <string name="settings_snap_backup_import_ok">已导入 %1$d 份历史快照</string>
-    <string name="settings_snap_backup_import_fail">导入快照备份失败</string>
+    <string name="settings_snap_backup_export_fail">导出快照备份失败，请检查存储空间后重试</string>
+    <plurals name="settings_snap_backup_import_ok">
+        <item quantity="other">已导入 %1$d 份历史快照</item>
+    </plurals>
+    <string name="settings_snap_backup_import_fail">导入失败，请确认所选为有效的 CandyTick 快照备份文件</string>
     <string name="settings_reload_apps_title">重载应用列表</string>
     <string name="settings_reload_apps_summary">商店或分析列表异常时重新扫描</string>
     <string name="settings_reload_apps_confirm_title">重载应用列表？</string>
@@ -1188,16 +1146,16 @@
     <string name="image_viewer_toggle_bg_light">切换为浅色背景</string>
     <string name="image_viewer_toggle_bg_dark">切换为深色背景</string>
     <string name="image_viewer_saved">图片已保存到相册</string>
-    <string name="image_viewer_save_failed">图片保存失败</string>
+    <string name="image_viewer_save_failed">图片保存失败，请检查存储空间后重试</string>
     <string name="image_viewer_share_failed">无法分享图片</string>
-    <string name="image_viewer_load_failed">图片加载失败</string>
+    <string name="image_viewer_load_failed">图片加载失败，请检查网络后重试</string>
     <string name="image_viewer_action_save">保存</string>
     <string name="image_viewer_action_share">分享</string>
     <string name="image_viewer_action_copy">复制</string>
     <string name="image_viewer_action_open">原图</string>
     <string name="image_viewer_reset_zoom">恢复原始大小</string>
     <string name="settings_tab_order">页签顺序</string>
-    <string name="tab_order_intro">拖动调整顺序，排在第一的默认显示。</string>
+    <string name="tab_order_intro">按住拖动可调整各页面页签顺序，每组首位将作为默认展示页。</string>
     <string name="tab_order_group_bottom_nav">底部导航</string>
     <string name="tab_order_group_detail">仓库详情</string>
     <string name="tab_order_group_store">商店更新</string>
@@ -1211,8 +1169,8 @@
     <string name="settings_github_accel">GitHub 加速</string>
     <string name="accel_entry_auto_ms">自动 · %1$d ms</string>
     <string name="accel_master_title">启用 GitHub 加速</string>
-    <string name="accel_master_summary_off">开启后可加速下载安装包、更新规则库和加载图片</string>
-    <string name="accel_master_summary_on">加速安装包、规则库与图片，令牌与 API 始终直连</string>
+    <string name="accel_master_summary_off">加速安装包下载、规则库更新与仓库图片加载</string>
+    <string name="accel_master_summary_on">加速安装包、规则库与图片；令牌和 API 始终直连</string>
     <string name="accel_master_summary_on_downloads">仅加速安装包下载，其余请求保持直连</string>
     <string name="accel_group_connection">连接方式</string>
     <string name="accel_scope_title">加速范围</string>
@@ -1231,7 +1189,9 @@
     <string name="accel_test_speed">测速</string>
     <string name="accel_testing_progress">%1$d/%2$d · 停止</string>
     <string name="accel_nodes_empty">暂无加速节点</string>
-    <string name="accel_show_more_nodes">展开其余 %1$d 个节点</string>
+    <plurals name="accel_show_more_nodes">
+        <item quantity="other">展开其余 %1$d 个节点</item>
+    </plurals>
     <string name="accel_collapse_nodes">收起</string>
     <string name="accel_source_builtin">内置</string>
     <string name="accel_source_custom">自定义</string>
@@ -1242,13 +1202,13 @@
     <string name="accel_status_cooling">冷却中</string>
     <string name="accel_detail_available">可用 · %1$d ms</string>
     <string name="accel_detail_timeout">连接超时（5 秒）</string>
-    <string name="accel_detail_blocked">返回异常网页，已自动拦截</string>
-    <string name="accel_detail_cooling">近期下载失败，已暂停使用（测速可恢复）</string>
+    <string name="accel_detail_blocked">节点返回了异常网页，已自动跳过</string>
+    <string name="accel_detail_cooling">近期下载失败，暂时跳过；重新测速可恢复</string>
     <string name="accel_detail_untested">尚未测速</string>
     <string name="accel_node_a11y">%1$s，%2$s，%3$s</string>
     <string name="accel_direct_a11y">%1$s，%2$s</string>
-    <string name="accel_warn_all_disabled">未启用任何节点，当前将直接连接 GitHub</string>
-    <string name="accel_warn_fixed_unavailable">当前固定节点不可用，建议切换其他节点或开启回退直连</string>
+    <string name="accel_warn_all_disabled">未启用任何节点，当前直连 GitHub</string>
+    <string name="accel_warn_fixed_unavailable">已选固定节点不可用，请切换节点或开启「失败时回退直连」</string>
     <string name="accel_group_manage">节点管理</string>
     <string name="accel_add_nodes">添加节点</string>
     <string name="accel_add_placeholder">每行或逗号分隔一条 https:// 地址</string>
@@ -1256,26 +1216,34 @@
     <string name="accel_import_file">从文件导入</string>
     <string name="accel_import_file_failed">无法读取所选文件</string>
     <string name="accel_add_invalid_inline">未识别到新的有效 https:// 地址</string>
-    <string name="accel_added">已添加 %1$d 个节点</string>
-    <string name="accel_added_with_skip">已添加 %1$d 个节点，跳过 %2$d 项</string>
+    <plurals name="accel_added">
+        <item quantity="other">已添加 %1$d 个节点</item>
+    </plurals>
+    <plurals name="accel_added_with_skip">
+        <item quantity="other">已添加 %1$d 个节点，跳过 %2$d 项</item>
+    </plurals>
     <string name="accel_remote_sub">远程订阅</string>
-    <string name="accel_remote_sub_count">%1$d 个节点</string>
-    <string name="accel_remote_sub_desc">仅解析 JSON 并校验 HTTPS 域名，不执行脚本</string>
+    <plurals name="accel_remote_sub_count">
+        <item quantity="other">%1$d 个节点</item>
+    </plurals>
+    <string name="accel_remote_sub_desc">从远程 JSON 订阅节点列表，仅接受 HTTPS 地址</string>
     <string name="accel_remote_sub_placeholder">https://example.com/nodes.json</string>
     <string name="accel_remote_sub_update">更新节点</string>
     <string name="accel_remote_sub_updating">更新中…</string>
     <string name="accel_remote_sub_remove">移除订阅</string>
-    <string name="accel_sub_updated">已从订阅同步 %1$d 个节点</string>
-    <string name="accel_sub_fetch_failed">无法获取订阅源，请检查网络或 JSON 格式</string>
+    <plurals name="accel_sub_updated">
+        <item quantity="other">已从订阅同步 %1$d 个节点</item>
+    </plurals>
+    <string name="accel_sub_fetch_failed">无法获取节点订阅，请检查网络或确认链接返回有效 JSON</string>
     <string name="accel_sub_removed">已移除远程订阅</string>
     <string name="accel_restore_defaults">恢复默认节点</string>
-    <string name="accel_already_default">预置节点已是默认状态</string>
+    <string name="accel_already_default">内置节点已是默认状态</string>
     <string name="accel_restore_confirm_title">恢复默认节点？</string>
-    <string name="accel_restore_confirm_summary">恢复全部预置节点并开启，自定义节点会保留</string>
+    <string name="accel_restore_confirm_summary">将恢复并启用全部内置节点，不影响自定义节点</string>
     <string name="accel_restore_confirm_action">恢复默认</string>
     <string name="accel_restored">已恢复默认节点</string>
     <string name="accel_security_footer">公共节点由社区维护，稳定性可能变化；安装包仍会在本机校验签名</string>
-    <string name="accel_node_url_label">节点前缀</string>
+    <string name="accel_node_url_label">节点地址</string>
     <string name="accel_node_status_label">节点状态</string>
     <string name="accel_test_single">单独测速</string>
     <string name="accel_testing_single">测速中…</string>
@@ -1287,10 +1255,12 @@
     <string name="accel_node_updated">已更新节点地址</string>
     <string name="accel_delete_node">删除节点</string>
     <string name="accel_node_removed">已删除节点</string>
-    <string name="accel_builtin_hint">内置节点不支持删除，停用请关闭右侧开关</string>
+    <string name="accel_builtin_hint">内置节点无法删除，如不使用可关闭其开关</string>
     <string name="accel_sub_node_hint">该节点由远程订阅维护，停用请关闭开关或移除订阅</string>
-    <string name="accel_test_done_available">测速完成，%1$d 个节点可用</string>
-    <string name="accel_test_done_none">暂无可用节点，将回退直连</string>
+    <plurals name="accel_test_done_available">
+        <item quantity="other">测速完成，%1$d 个节点可用</item>
+    </plurals>
+    <string name="accel_test_done_none">测速完成，暂无可用节点</string>
     <string name="accel_download_via">经 %1$s 加速</string>
     <string name="accel_download_direct">GitHub 直连</string>
 </resources>

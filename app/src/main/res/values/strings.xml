@@ -121,7 +121,7 @@
     <string name="version_local_current">Up to date</string>
     <string name="version_release_label">Latest release</string>
     <string name="version_installed_label">Installed</string>
-    <string name="version_local_newer">Newer than release</string>
+    <string name="version_local_newer">Local newer</string>
     <string name="version_order_unknown">Can’t compare</string>
 
     <!-- 失败分类文案 -->
@@ -433,7 +433,7 @@
     <string name="settings_notifications">Update notifications</string>
 
     <!-- 权限 -->
-    <string name="settings_perm_install_unknown">App installation permission</string>
+    <string name="settings_perm_install_unknown">Install permission</string>
     <string name="settings_perm_notifications">Notification permission</string>
     <string name="perm_granted">Granted</string>
     <string name="perm_not_granted">Not granted</string>
@@ -577,7 +577,10 @@
     <string name="store_settings_other_stores_section">Other app stores</string>
     <string name="store_settings_data_note_action">Data info</string>
     <string name="store_settings_data_note_title">Data info</string>
-    <string name="store_sources_multi">%1$s · %2$d sources</string>
+    <plurals name="store_sources_multi">
+        <item quantity="one">%1$s · %2$d source</item>
+        <item quantity="other">%1$s · %2$d sources</item>
+    </plurals>
     <string name="list_separator">", "</string>
     <string name="store_settings_behavior_section">Update checks</string>
     <string name="store_settings_system_apps">Check system apps</string>
@@ -770,7 +773,7 @@
         <item quantity="one">Canceled %1$d download</item>
         <item quantity="other">Canceled %1$d downloads</item>
     </plurals>
-    <string name="store_skip_all">Ignore all updates</string>
+    <string name="store_skip_all">Ignore all</string>
     <plurals name="store_skip_all_toast">
         <item quantity="one">Ignored %1$d update</item>
         <item quantity="other">Ignored %1$d updates</item>
@@ -954,7 +957,10 @@
     <string name="inspect_detail_title">App details</string>
     <string name="inspect_detail_load_failed">Unable to load app details</string>
     <string name="inspect_detail_search_hint">Search components and libraries</string>
-    <string name="inspect_detail_item_count">%1$d items</string>
+    <plurals name="inspect_detail_item_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <string name="inspect_detail_empty_tab">No items</string>
     <string name="inspect_detail_empty_tab_named">No %1$s in this app</string>
     <string name="inspect_sort_by_size">File size</string>
@@ -981,8 +987,6 @@
     <string name="inspect_launch_alternatives">Alternative launch entries</string>
     <string name="inspect_no_launch_entry">No launchable activity found</string>
     <string name="inspect_launch_failed">Failed to launch app</string>
-    <string name="inspect_app_info_title">App info</string>
-    <string name="inspect_app_info_summary">View app properties and locale resources</string>
     <string name="inspect_tab_install_source_short">Source</string>
     <string name="inspect_app_props_tab">Properties</string>
     <string name="inspect_app_locales_tab">Locales (%1$d)</string>
@@ -1025,70 +1029,26 @@
     <string name="inspect_perm_level_signature">Signature</string>
     <string name="inspect_perm_level_other">Other</string>
     <string name="inspect_feature_open_doc">Open documentation</string>
-    <string name="inspect_feature_install_source">Install source</string>
-    <string name="inspect_feature_installer_name">Installer</string>
-    <string name="inspect_feature_installer_pkg">Installer package</string>
-    <string name="inspect_feature_16kb_title">16 KB page alignment</string>
-    <string name="inspect_feature_16kb_ok">All 64-bit native libraries are 16 KB aligned</string>
-    <string name="inspect_feature_16kb_partial">Some 64-bit native libraries are not 16 KB aligned (%1$d / %2$d)</string>
-    <string name="inspect_feature_16kb_total">64-bit native libs</string>
-    <string name="inspect_feature_16kb_aligned">16 KB aligned</string>
-    <string name="inspect_feature_16kb_count">%1$d</string>
-    <string name="inspect_feature_16kb_status">Compatibility</string>
-    <string name="inspect_feature_16kb_compat_yes">Fully compatible</string>
-    <string name="inspect_feature_16kb_compat_no">Not fully compatible</string>
-    <string name="inspect_feature_split_base">base.apk (Base)</string>
-    <string name="inspect_feature_split_summary">%1$d APKs total (base + %2$d splits)</string>
-    <string name="inspect_feature_split_abi">ABI</string>
-    <string name="inspect_feature_split_dpi">Density</string>
-    <string name="inspect_feature_split_locale">Locale</string>
-    <string name="inspect_feature_kotlin_ver_summary">Built with Kotlin %1$s</string>
-    <string name="inspect_feature_kotlin_detected">Kotlin runtime detected</string>
-    <string name="inspect_feature_kotlin_ver">Kotlin version</string>
-    <string name="inspect_feature_compose_ver_summary">UI built with Jetpack Compose %1$s</string>
-    <string name="inspect_feature_compose_detected">Jetpack Compose detected</string>
-    <string name="inspect_feature_compose_ver">Compose version</string>
-    <string name="inspect_feature_evidence">Evidence</string>
-    <string name="inspect_feature_agp_summary">Packaged with Android Gradle Plugin %1$s</string>
-    <string name="inspect_feature_agp_ver">AGP version</string>
-    <string name="inspect_feature_xposed_title">Xposed module</string>
-    <string name="inspect_feature_xposed_summary">Declared as an Xposed / LSPosed module</string>
-    <string name="inspect_feature_xposed_min_api">Minimum API</string>
-    <string name="inspect_feature_xposed_decl">Declaration</string>
-    <string name="inspect_feature_xposed_modern">Modern Xposed API (META-INF/xposed)</string>
-    <string name="inspect_feature_xposed_classic">Classic Manifest meta-data</string>
-    <string name="inspect_feature_play_sign_summary">Signed with a Google Play App Signing stamp</string>
-    <string name="inspect_feature_play_sign_issuer">Issuer</string>
-    <string name="inspect_feature_play_sign_type">Stamp type</string>
-    <string name="inspect_feature_pwa_summary">Progressive Web App wrapper generated by browser</string>
-    <string name="inspect_feature_pwa_start_url">Start URL</string>
-    <string name="inspect_feature_pwa_shell">Shell</string>
-    <string name="inspect_prop_pkg_name">Package name</string>
-    <string name="inspect_prop_ver_name">Version name</string>
-    <string name="inspect_prop_ver_code">Version code</string>
-    <string name="inspect_prop_process">Process</string>
-    <string name="inspect_prop_data_dir">Data directory</string>
-    <string name="inspect_prop_apk_path">APK path</string>
-    <string name="inspect_prop_apk_size">Package size</string>
-    <string name="inspect_prop_debuggable">Debuggable</string>
-    <string name="inspect_prop_allow_backup">Allow backup</string>
-    <string name="inspect_prop_large_heap">Large heap</string>
     <string name="inspect_perm_granted">Granted</string>
-    <string name="inspect_yes">Yes</string>
-    <string name="inspect_no">No</string>
 
     <!-- Snapshot & Diff -->
     <string name="inspect_snap_empty_title">No snapshots</string>
     <string name="inspect_snap_empty_summary">Save one to track app and component changes</string>
     <string name="inspect_snap_take_initial">New snapshot</string>
     <string name="inspect_snap_capturing">Creating snapshot…</string>
-    <string name="inspect_snap_saved_toast">Snapshot saved (%1$d apps)</string>
+    <plurals name="inspect_snap_saved_toast">
+        <item quantity="one">Snapshot saved (%1$d app)</item>
+        <item quantity="other">Snapshot saved (%1$d apps)</item>
+    </plurals>
     <string name="inspect_snap_save_failed">Couldn’t save snapshot. Try again.</string>
     <string name="inspect_snap_baseline_label">Baseline</string>
     <string name="inspect_snap_count_short">Snapshot / Now</string>
     <string name="inspect_snap_no_changes">No app changes</string>
     <string name="inspect_snap_history_title">Snapshot history</string>
-    <string name="inspect_snap_app_count">%1$d apps</string>
+    <plurals name="inspect_snap_app_count">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
     <string name="inspect_snap_auto_remove_title">Max snapshots to keep</string>
     <string name="inspect_snap_auto_remove_summary">Automatically remove oldest snapshots when exceeding this limit</string>
     <string name="inspect_snap_current_badge">Current</string>
@@ -1135,7 +1095,7 @@
     <string name="settings_cloud_rules_repo_label">Rules source</string>
     <string name="settings_cloud_rules_checking">Checking…</string>
     <string name="settings_cloud_rules_downloading">Downloading rules…</string>
-    <string name="settings_cloud_rules_download_ver">Latest rules ready (Rev %1$d)</string>
+    <string name="settings_cloud_rules_download_ver">Latest rules available (Rev %1$d)</string>
     <string name="settings_cloud_rules_auto_update_title">Auto-update rules</string>
     <string name="settings_inspect_group">App inspection</string>
     <string name="settings_apk_analytics_title">External APK analysis</string>
@@ -1151,7 +1111,10 @@
     <string name="settings_snap_backup_import">Import snapshot backup</string>
     <string name="settings_snap_backup_export_ok">Snapshot backup exported</string>
     <string name="settings_snap_backup_export_fail">Failed to export snapshot backup</string>
-    <string name="settings_snap_backup_import_ok">Imported %1$d snapshots</string>
+    <plurals name="settings_snap_backup_import_ok">
+        <item quantity="one">Imported %1$d snapshot</item>
+        <item quantity="other">Imported %1$d snapshots</item>
+    </plurals>
     <string name="settings_snap_backup_import_fail">Failed to import snapshot backup</string>
     <string name="settings_reload_apps_title">Reload app list</string>
     <string name="settings_reload_apps_summary">Rescan apps if Store or Inspect lists look wrong</string>
@@ -1232,11 +1195,11 @@
     <string name="image_viewer_action_open">Open</string>
     <string name="image_viewer_reset_zoom">Reset zoom</string>
     <string name="settings_tab_order">Tab order</string>
-    <string name="tab_order_intro">Drag to reorder. The first item opens by default.</string>
+    <string name="tab_order_intro">Drag to reorder tabs. The first item in each group opens by default.</string>
     <string name="tab_order_group_bottom_nav">Bottom navigation</string>
     <string name="tab_order_group_detail">Repository detail</string>
     <string name="tab_order_group_store">Store updates</string>
-    <string name="tab_order_group_inspect">App inspect</string>
+    <string name="tab_order_group_inspect">App inspection</string>
     <string name="tab_order_default_badge">Default</string>
     <string name="tab_order_off_badge">Off</string>
     <string name="tab_order_reset_group">Reset</string>
@@ -1266,7 +1229,10 @@
     <string name="accel_test_speed">Test</string>
     <string name="accel_testing_progress">%1$d/%2$d · Stop</string>
     <string name="accel_nodes_empty">No acceleration nodes</string>
-    <string name="accel_show_more_nodes">Show %1$d more nodes</string>
+    <plurals name="accel_show_more_nodes">
+        <item quantity="one">Show %1$d more node</item>
+        <item quantity="other">Show %1$d more nodes</item>
+    </plurals>
     <string name="accel_collapse_nodes">Collapse</string>
     <string name="accel_source_builtin">Built-in</string>
     <string name="accel_source_custom">Custom</string>
@@ -1277,8 +1243,8 @@
     <string name="accel_status_cooling">Cooling</string>
     <string name="accel_detail_available">Available · %1$d ms</string>
     <string name="accel_detail_timeout">Timed out (5s)</string>
-    <string name="accel_detail_blocked">Returned HTML page (blocked)</string>
-    <string name="accel_detail_cooling">Paused after recent download failure (test to restore)</string>
+    <string name="accel_detail_blocked">Returned an HTML page instead of file data; skipped</string>
+    <string name="accel_detail_cooling">Paused after recent download failure; re-test to restore</string>
     <string name="accel_detail_untested">Not tested yet</string>
     <string name="accel_node_a11y">%1$s, %2$s, %3$s</string>
     <string name="accel_direct_a11y">%1$s, %2$s</string>
@@ -1291,16 +1257,28 @@
     <string name="accel_import_file">Import file</string>
     <string name="accel_import_file_failed">Couldn’t read selected file</string>
     <string name="accel_add_invalid_inline">No new valid https:// URLs found</string>
-    <string name="accel_added">Added %1$d nodes</string>
-    <string name="accel_added_with_skip">Added %1$d nodes (%2$d skipped)</string>
+    <plurals name="accel_added">
+        <item quantity="one">Added %1$d node</item>
+        <item quantity="other">Added %1$d nodes</item>
+    </plurals>
+    <plurals name="accel_added_with_skip">
+        <item quantity="one">Added %1$d node (%2$d skipped)</item>
+        <item quantity="other">Added %1$d nodes (%2$d skipped)</item>
+    </plurals>
     <string name="accel_remote_sub">Remote subscription</string>
-    <string name="accel_remote_sub_count">%1$d nodes</string>
-    <string name="accel_remote_sub_desc">Parses JSON and validates HTTPS hosts only; never runs scripts.</string>
+    <plurals name="accel_remote_sub_count">
+        <item quantity="one">%1$d node</item>
+        <item quantity="other">%1$d nodes</item>
+    </plurals>
+    <string name="accel_remote_sub_desc">Sync a node list from a remote HTTPS JSON file.</string>
     <string name="accel_remote_sub_placeholder">https://example.com/nodes.json</string>
     <string name="accel_remote_sub_update">Update</string>
     <string name="accel_remote_sub_updating">Updating…</string>
     <string name="accel_remote_sub_remove">Remove</string>
-    <string name="accel_sub_updated">Synced %1$d nodes from subscription</string>
+    <plurals name="accel_sub_updated">
+        <item quantity="one">Synced %1$d node from subscription</item>
+        <item quantity="other">Synced %1$d nodes from subscription</item>
+    </plurals>
     <string name="accel_sub_fetch_failed">Failed to fetch subscription. Check network or JSON format.</string>
     <string name="accel_sub_removed">Subscription removed</string>
     <string name="accel_restore_defaults">Restore default nodes</string>
@@ -1310,7 +1288,7 @@
     <string name="accel_restore_confirm_action">Restore</string>
     <string name="accel_restored">Default nodes restored</string>
     <string name="accel_security_footer">Public nodes are community-run and may change. Packages are still verified locally.</string>
-    <string name="accel_node_url_label">Prefix</string>
+    <string name="accel_node_url_label">Node URL</string>
     <string name="accel_node_status_label">Node status</string>
     <string name="accel_test_single">Test node</string>
     <string name="accel_testing_single">Testing…</string>
@@ -1324,8 +1302,11 @@
     <string name="accel_node_removed">Node removed</string>
     <string name="accel_builtin_hint">Built-in nodes stay in the list. Turn off the switch to disable.</string>
     <string name="accel_sub_node_hint">Managed by remote subscription. Toggle off or remove the subscription.</string>
-    <string name="accel_test_done_available">Done, %1$d nodes available</string>
-    <string name="accel_test_done_none">No node available, using direct</string>
+    <plurals name="accel_test_done_available">
+        <item quantity="one">Done, %1$d node available</item>
+        <item quantity="other">Done, %1$d nodes available</item>
+    </plurals>
+    <string name="accel_test_done_none">Test complete, no nodes available</string>
     <string name="accel_download_via">Via %1$s</string>
     <string name="accel_download_direct">GitHub Direct</string>
 </resources>

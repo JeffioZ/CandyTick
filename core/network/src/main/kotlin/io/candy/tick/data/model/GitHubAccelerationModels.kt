@@ -141,6 +141,33 @@ fun defaultBuiltInAccelNodes(): List<AccelNode> = BUILT_IN_ACCEL_URLS.mapIndexed
     )
 }
 
+/** 校验加速节点或订阅源主机名是否为非本地公网地址（拒绝 localhost、内网/回环/链路本地 IP）。 */
+fun isPublicAccelHost(rawHost: String): Boolean {
+    val host = rawHost.trim().lowercase(Locale.US).removePrefix("[").removeSuffix("]")
+    if (host.isEmpty()) return false
+    if (host == "localhost" || host.endsWith(".local") || host.endsWith(".localhost")) return false
+    // IPv6 字面量（含回环 ::1、ULA fc00::/7、链路本地 fe80::/10、IPv4 映射 ::ffff:...）
+    if (':' in host) {
+        if (host == "::" || host == "::1" || host.startsWith("fe80:") ||
+            host.startsWith("fc") || host.startsWith("fd") || host.startsWith("::ffff:")
+        ) return false
+        return true
+    }
+    if (!host.contains('.')) return false
+    // IPv4 字面量
+    val parts = host.split('.')
+    if (parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 }) {
+        val a = parts[0].toInt()
+        val b = parts[1].toInt()
+        if (a == 0 || a == 10 || a == 127) return false
+        if (a == 169 && b == 254) return false
+        if (a == 172 && b in 16..31) return false
+        if (a == 192 && b == 168) return false
+        if (a == 100 && b in 64..127) return false
+    }
+    return true
+}
+
 /**
  * 校验并规范化加速节点前缀 URL：
  * - 仅接受 https:// 与合法非本地公网主机名；
@@ -154,8 +181,7 @@ fun normalizeAccelNodeUrl(raw: String): String? {
     if (!uri.scheme.equals("https", ignoreCase = true)) return null
     if (!uri.userInfo.isNullOrEmpty() || !uri.query.isNullOrEmpty() || !uri.fragment.isNullOrEmpty()) return null
     val host = uri.host?.lowercase(Locale.US)?.takeIf { it.isNotBlank() } ?: return null
-    if (host == "localhost" || host.endsWith(".local") || host == "127.0.0.1" || host == "::1") return null
-    if (!host.contains('.')) return null
+    if (!isPublicAccelHost(host)) return null
     val portPart = if (uri.port in 1..65535 && uri.port != 443) ":${uri.port}" else ""
     val rawPath = uri.rawPath.orEmpty()
     val normalizedPath = when {

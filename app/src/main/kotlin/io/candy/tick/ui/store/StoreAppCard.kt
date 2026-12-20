@@ -492,7 +492,7 @@ internal fun StoreAppCard(
                         val storeName = StoreCatalog.descriptorOf(sourceId)?.let { stringResource(it.nameRes) } ?: sourceId
                         val sourceCount = row.update?.candidates?.size ?: 1
                         val sourceLabel = if (task == null && sourceCount > 1) {
-                            stringResource(R.string.store_sources_multi, storeName, sourceCount)
+                            androidx.compose.ui.res.pluralStringResource(R.plurals.store_sources_multi, sourceCount, storeName, sourceCount)
                         } else storeName
                         Text(
                             text = "${row.local.versionName} → $version",

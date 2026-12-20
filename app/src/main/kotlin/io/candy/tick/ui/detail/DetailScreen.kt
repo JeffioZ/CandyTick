@@ -838,7 +838,7 @@ fun DetailScreen(
                             if (!showPreviewAdd) return@TopBarIconButton
                             vm.addToSubscriptions()
                         },
-                        enabled = !state.addingSubscription,
+                        busy = state.addingSubscription,
                         contentDescription = stringResource(R.string.add_confirm),
                         containerColor = scheme.primaryContainer,
                     ) {

@@ -1,5 +1,8 @@
 package io.candy.tick.ui.settings
 
+import io.candy.tick.ui.common.Motion
+import io.candy.tick.ui.common.rememberMotionEnabled
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -282,7 +285,20 @@ private fun TabOrderGroupCard(
                     )
                 }
             }
-            if (canReset) {
+            val resetMotion = rememberMotionEnabled()
+            androidx.compose.animation.AnimatedVisibility(
+                visible = canReset,
+                enter = if (resetMotion) {
+                    androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(Motion.MICRO))
+                } else {
+                    androidx.compose.animation.EnterTransition.None
+                },
+                exit = if (resetMotion) {
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(Motion.PRESS))
+                } else {
+                    androidx.compose.animation.ExitTransition.None
+                },
+            ) {
                 CompactTextAction(
                     onClick = onReset,
                     alignment = Alignment.CenterEnd,

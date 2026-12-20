@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[2.0.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v2.0.0
 [1.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v1.1.0
 [1.0.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v1.0.0
 [0.9.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.9.0
@@ -29,6 +30,36 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [2.0.0] - 2026-12-20
+
+### 新增
+
+- **GitHub 加速与预览直接下载**：在「设置 → GitHub 加速」中支持通过社区节点、自定义地址或节点订阅来加速下载安装包、规则库与仓库图片；支持一键测速、自动选用最快节点，节点不可用时可自动切换或回退直连，账号令牌始终直连，安装包仍在本机完成校验。未订阅的仓库在预览页也可以直接下载安装包。
+- **自定义页签顺序**：在「设置 → 外观 → 页签顺序」中可按住拖动调整底部导航栏，以及仓库详情、商店更新、应用分析内的页签顺序，每组排在首位的会成为默认打开页，随时可恢复默认。
+- **新增三种界面语言**：新增繁體中文、日本語与 한국어，现共支持 5 种语言并可在应用内即时切换。
+- **更完整的版本追踪**：支持追踪滚动更新的预发布版本，并能更准确地识别带构建后缀、渠道前缀或提交记录的版本号差异。
+- **首页筛选与快捷操作**：首页新增按需显示的「全部 / 可更新 / 未读」筛选栏，顶栏支持「全部收起」与「全部已读」。
+
+### 优化
+
+- **启动速度、内存与界面体验**：加快冷启动并优化图片内存回收；改进快照差异对比、折叠区块与仓库详情页头的过渡效果；默认桌面图标偏好调整为「跟随系统」；完善「分析」与应用详情页搜索时的键盘避让、小按钮点按区域、浅色对比度与读屏体验。
+- **文案与多语言细节**：润色 GitHub 加速、页签顺序、快照对比与云端规则库的说明和错误提示，修正多语言用词与英文单复数。
+
+### 修复
+
+- 修复导出诊断日志时部分翻译密钥和链接凭据未被脱敏的问题。
+- 修复应用分析部分兼容性检测不准确的问题，避免解析异常外部 APK 时占用过多内存。
+- 修复首页筛选时展开卡片偶发收起或顶部留白跳动，以及返回首页时同步状态未及时更新的问题。
+
+### English summary
+
+- **GitHub Acceleration & Preview Downloads**: Added optional GitHub acceleration under Settings → GitHub acceleration using community nodes, custom addresses, or node subscriptions for packages, rule databases, and repository images, with speed testing, automatic fastest-node selection, and direct fallback (tokens stay direct and packages are verified locally). Unsubscribed repositories can also be downloaded directly from Preview.
+- **Customizable Tab Order**: Added drag-to-reorder customization under Settings → Appearance → Tab order for the bottom bar and inner tabs across Detail, Stores, and Inspect, with one-tap reset per group.
+- **Three New Interface Languages**: Added Traditional Chinese, Japanese, and Korean alongside English and Simplified Chinese with instant in-app switching.
+- **Better Version Tracking**: Added tracking for rolling pre-releases and improved comparison for versions with build suffixes, channel prefixes, or commit tags.
+- **Home Filters & Quick Actions**: Added contextual All / Updatable / Unread filter chips on Home, plus quick Collapse all and Mark all read actions in the top bar.
+- **Polish & Fixes**: Faster cold start and better image memory cleanup; refined snapshot diff rows, collapsible sections, and detail header transitions; set the default launcher icon preference to Follow system; improved keyboard clearance during search, small touch targets, light-mode contrast, screen-reader announcements, and multi-language copy; fixed missing redaction for some API keys and URL credentials in diagnostic logs, external APK compatibility and memory safeguards, and Home filter/sync-state glitches.
 
 ## [1.1.0] - 2026-12-17
 

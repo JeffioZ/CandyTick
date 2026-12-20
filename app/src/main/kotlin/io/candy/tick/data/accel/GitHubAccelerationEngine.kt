@@ -104,12 +104,14 @@ class GitHubAccelerationEngine internal constructor(
         .writeTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .callTimeout(PROBE_TIMEOUT_MS + 1_000L, TimeUnit.MILLISECONDS)
         .followRedirects(true)
+        .followSslRedirects(false)
         .build()
 
     private val subscriptionClient: OkHttpClient = baseClient.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .callTimeout(20, TimeUnit.SECONDS)
+        .followSslRedirects(false)
         .build()
 
     private val _runtime = MutableStateFlow(AccelRuntimeState())
@@ -375,33 +377,41 @@ class GitHubAccelerationEngine internal constructor(
 
     /** 拉取远程 JSON 订阅源（仅解析结构化 JSON 并校验 HTTPS 域名，绝不执行脚本）。 */
     suspend fun fetchRemoteSubscription(rawUrl: String): Result<List<AccelNode>> = withContext(Dispatchers.IO) {
-        runCatching {
+        io.candy.tick.util.runCatchingCancellable {
             val trimmed = rawUrl.trim()
             require(trimmed.startsWith("https://", ignoreCase = true)) { "Subscription URL must use HTTPS" }
             val parsedUrl = trimmed.toHttpUrlOrNull() ?: throw IllegalArgumentException("Invalid subscription URL")
+            require(parsedUrl.username.isEmpty() && parsedUrl.password.isEmpty()) { "Subscription URL must not contain credentials" }
+            require(io.candy.tick.data.model.isPublicAccelHost(parsedUrl.host)) { "Subscription host is not allowed" }
             val request = Request.Builder().url(parsedUrl).get().build()
-            subscriptionClient.newCall(request).execute().use { response ->
-                require(response.isSuccessful) { "HTTP ${response.code}" }
-                val contentType = response.header("Content-Type").orEmpty()
-                require(!contentType.startsWith("text/html", ignoreCase = true)) { "Unexpected HTML response" }
-                val contentLength = response.body.contentLength()
-                require(contentLength <= MAX_SUBSCRIPTION_BYTES) { "Subscription payload too large" }
-                val bodyBytes = readBoundedBytes(response.body.byteStream(), MAX_SUBSCRIPTION_BYTES)
-                    ?: throw IllegalArgumentException("Subscription payload too large")
-                val bodyText = bodyBytes.toString(Charsets.UTF_8)
-                val urls = parseAccelJsonUrls(bodyText)
-                    ?.mapNotNull(::normalizeAccelNodeUrl)
-                    ?.distinct()
-                    .orEmpty()
-                require(urls.isNotEmpty()) { "No valid HTTPS nodes in JSON" }
-                urls.map { url ->
-                    AccelNode(
-                        id = "sub_${UUID.nameUUIDFromBytes(url.toByteArray(Charsets.UTF_8))}",
-                        url = url,
-                        source = AccelNodeSource.SUBSCRIPTION,
-                        enabled = true,
-                    )
+            val call = subscriptionClient.newCall(request)
+            val handle = kotlin.coroutines.coroutineContext[Job]?.invokeOnCompletion { call.cancel() }
+            try {
+                call.execute().use { response ->
+                    require(response.isSuccessful) { "HTTP ${response.code}" }
+                    val contentType = response.header("Content-Type").orEmpty()
+                    require(!contentType.startsWith("text/html", ignoreCase = true)) { "Unexpected HTML response" }
+                    val contentLength = response.body.contentLength()
+                    require(contentLength <= MAX_SUBSCRIPTION_BYTES) { "Subscription payload too large" }
+                    val bodyBytes = readBoundedBytes(response.body.byteStream(), MAX_SUBSCRIPTION_BYTES)
+                        ?: throw IllegalArgumentException("Subscription payload too large")
+                    val bodyText = bodyBytes.toString(Charsets.UTF_8)
+                    val urls = parseAccelJsonUrls(bodyText)
+                        ?.mapNotNull(::normalizeAccelNodeUrl)
+                        ?.distinct()
+                        .orEmpty()
+                    require(urls.isNotEmpty()) { "No valid HTTPS nodes in JSON" }
+                    urls.map { url ->
+                        AccelNode(
+                            id = "sub_${UUID.nameUUIDFromBytes(url.toByteArray(Charsets.UTF_8))}",
+                            url = url,
+                            source = AccelNodeSource.SUBSCRIPTION,
+                            enabled = true,
+                        )
+                    }
                 }
+            } finally {
+                handle?.dispose()
             }
         }
     }
@@ -542,8 +552,11 @@ class GitHubAccelerationEngine internal constructor(
 
         /** 读取探针响应前缀：若服务端仍保留 Content-Encoding: gzip 未解压，则透明用 GZIPInputStream 兜底解压。 */
         internal fun readProbePayload(input: InputStream, gzipEncoded: Boolean, maxBytes: Int): ByteArray = try {
-            val stream = if (gzipEncoded) GZIPInputStream(input) else input
-            readPrefixBytes(stream, maxBytes)
+            if (gzipEncoded) {
+                GZIPInputStream(input).use { gzip -> readPrefixBytes(gzip, maxBytes) }
+            } else {
+                readPrefixBytes(input, maxBytes)
+            }
         } catch (_: ZipException) {
             ByteArray(0)
         }

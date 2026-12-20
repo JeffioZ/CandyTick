@@ -81,6 +81,7 @@ data class GhAsset(
     val browser_download_url: String = "",
     val size: Long = 0,
     val updated_at: String? = null,
+    val digest: String? = null,
 )
 
 @Serializable

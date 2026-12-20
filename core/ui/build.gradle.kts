@@ -44,8 +44,6 @@ dependencies {
     api(libs.compose.ui)
     api(libs.compose.foundation)
     api(libs.bundles.miuix)
-    api(libs.markdown.renderer)
-    api(libs.markdown.renderer.coil3)
     api(libs.coil.compose)
     api(libs.coil.network.okhttp)
     api(libs.coil.svg)

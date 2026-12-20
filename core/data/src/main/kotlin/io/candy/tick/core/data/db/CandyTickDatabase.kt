@@ -138,13 +138,15 @@ class CandyTickDatabase(
     ): T {
         val db = writableDatabase
         db.beginTransactionNonExclusive()
+        var committed = false
         return try {
             val result = block(db)
             db.setTransactionSuccessful()
+            committed = true
             result
         } finally {
             db.endTransaction()
-            if (affectedTables.isNotEmpty()) {
+            if (committed && affectedTables.isNotEmpty()) {
                 changeBus.notifyChanged(*affectedTables)
             }
         }

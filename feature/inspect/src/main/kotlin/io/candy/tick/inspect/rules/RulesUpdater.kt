@@ -228,7 +228,7 @@ class RulesUpdater(
         manifest: RemoteV5Manifest,
     ): Result<Int> = installMutex.withLock {
         withContext(Dispatchers.IO) {
-            runCatching {
+            io.candy.tick.util.runCatchingCancellable {
             val artifact = manifest.validatedAndroidArtifact()
             val url = v5Root(repo) + artifact.path
             val dir = rulesDatabase.storageDir
@@ -241,29 +241,36 @@ class RulesUpdater(
             val archiveFile = File(stagingDir, "android-v5.zip")
             try {
                 val request = Request.Builder().url(url).get().build()
-                httpClient.newCall(request).execute().use { response ->
-                    require(response.isSuccessful) { "HTTP ${response.code}" }
-                    val digest = MessageDigest.getInstance("SHA-256")
-                    var totalBytes = 0L
-                    response.body.byteStream().use { input ->
-                        FileOutputStream(archiveFile).use { output ->
-                            val buf = ByteArray(16 * 1024)
-                            while (true) {
-                                val read = input.read(buf)
-                                if (read <= 0) break
-                                totalBytes += read
-                                require(totalBytes <= RemoteV5Manifest.MAX_ARCHIVE_BYTES) {
-                                    "Rule archive exceeds 32 MiB limit"
+                val call = httpClient.newCall(request)
+                val cancelHandle = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+                    ?.invokeOnCompletion { call.cancel() }
+                try {
+                    call.execute().use { response ->
+                        require(response.isSuccessful) { "HTTP ${response.code}" }
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        var totalBytes = 0L
+                        response.body.byteStream().use { input ->
+                            FileOutputStream(archiveFile).use { output ->
+                                val buf = ByteArray(16 * 1024)
+                                while (true) {
+                                    val read = input.read(buf)
+                                    if (read <= 0) break
+                                    totalBytes += read
+                                    require(totalBytes <= RemoteV5Manifest.MAX_ARCHIVE_BYTES) {
+                                        "Rule archive exceeds 32 MiB limit"
+                                    }
+                                    digest.update(buf, 0, read)
+                                    output.write(buf, 0, read)
                                 }
-                                digest.update(buf, 0, read)
-                                output.write(buf, 0, read)
+                                output.fd.sync()
                             }
-                            output.fd.sync()
                         }
+                        require(totalBytes == artifact.size) { "Archive size mismatch" }
+                        val shaHex = digest.digest().joinToString("") { "%02x".format(it) }
+                        require(shaHex == artifact.sha256) { "Archive SHA-256 mismatch" }
                     }
-                    require(totalBytes == artifact.size) { "Archive size mismatch" }
-                    val shaHex = digest.digest().joinToString("") { "%02x".format(it) }
-                    require(shaHex == artifact.sha256) { "Archive SHA-256 mismatch" }
+                } finally {
+                    cancelHandle?.dispose()
                 }
 
                 val extractedDb = File(stagingDir, "rules.db")
@@ -356,6 +363,11 @@ class RulesUpdater(
         }
 
         val (categoryDir, pathName, cacheKey) = cloudDetailKey(libName, ruleType, rule)
+        if (pathName.isBlank() || pathName.contains("..") || pathName.contains('\\') ||
+            pathName.contains('?') || pathName.contains('#') || pathName.startsWith("/")
+        ) {
+            return@withContext CloudDetailFetchResult.NotFound
+        }
         detailCache[cacheKey]?.let { return@withContext it }
 
         val alternateRepo = if (repo == RulesRepo.GITLAB) RulesRepo.GITHUB else RulesRepo.GITLAB
@@ -363,25 +375,45 @@ class RulesUpdater(
         var lastError: Throwable? = null
         for (candidate in listOf(repo, alternateRepo)) {
             val url = v4Root(candidate) + "$categoryDir/$pathName.json"
-            val attempt = runCatching {
+            val attempt = io.candy.tick.util.runCatchingCancellable {
                 val request = Request.Builder().url(url).get().build()
-                httpClient.newCall(request).execute().use { response ->
-                    if (response.code == 404) return@runCatching null
-                    require(response.isSuccessful) { "HTTP ${response.code}" }
-                    val parsed = json.decodeFromString<RemoteLibDetailResponse>(response.body.string())
-                    CloudLibDetail(
-                        uuid = parsed.uuid,
-                        entries = parsed.data.map { item ->
-                            CloudLibDetailEntry(
-                                locale = item.locale,
-                                label = item.data.label,
-                                devTeam = item.data.devTeam,
-                                ruleContributors = item.data.ruleContributors,
-                                description = item.data.description,
-                                relativeUrl = item.data.relativeUrl,
-                            )
-                        },
-                    )
+                val call = httpClient.newCall(request)
+                val cancelHandle = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+                    ?.invokeOnCompletion { call.cancel() }
+                try {
+                    call.execute().use { response ->
+                        if (response.code == 404) return@runCatchingCancellable null
+                        require(response.isSuccessful) { "HTTP ${response.code}" }
+                        val maxDetailBytes = 256 * 1024
+                        val out = java.io.ByteArrayOutputStream()
+                        response.body.byteStream().use { input ->
+                            val buf = ByteArray(8192)
+                            var total = 0
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                total += read
+                                require(total <= maxDetailBytes) { "Cloud detail payload too large" }
+                                out.write(buf, 0, read)
+                            }
+                        }
+                        val parsed = json.decodeFromString<RemoteLibDetailResponse>(out.toString(Charsets.UTF_8.name()))
+                        CloudLibDetail(
+                            uuid = parsed.uuid,
+                            entries = parsed.data.map { item ->
+                                CloudLibDetailEntry(
+                                    locale = item.locale,
+                                    label = item.data.label,
+                                    devTeam = item.data.devTeam,
+                                    ruleContributors = item.data.ruleContributors,
+                                    description = item.data.description,
+                                    relativeUrl = item.data.relativeUrl,
+                                )
+                            },
+                        )
+                    }
+                } finally {
+                    cancelHandle?.dispose()
                 }
             }
             if (attempt.isSuccess) {

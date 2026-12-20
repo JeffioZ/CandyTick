@@ -54,7 +54,7 @@ jobs:
           { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
 
       - name: Test and lint
-        run: bash gradlew :app:testDebugUnitTest :app:lintDebug --no-daemon "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS"
+        run: bash gradlew testDebugUnitTest :core:common:test lintDebug --no-daemon "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS"
 
       - name: Upload test and lint reports on failure
         if: failure()
@@ -62,8 +62,8 @@ jobs:
         with:
           name: ci-check-reports
           path: |
-            app/build/reports/tests/
-            app/build/reports/lint-results-debug.*
+            **/build/reports/tests/
+            **/build/reports/lint-results-debug.*
           if-no-files-found: ignore
           retention-days: 7
 

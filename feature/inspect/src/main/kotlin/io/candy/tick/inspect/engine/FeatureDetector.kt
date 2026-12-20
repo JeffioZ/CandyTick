@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
-import io.candy.tick.R
+import io.candy.tick.feature.inspect.R
 import io.candy.tick.inspect.FeatureBadge
 import io.candy.tick.inspect.FeatureKind
 import io.candy.tick.inspect.NativeLibItem
@@ -350,7 +350,19 @@ object FeatureDetector {
 
     private fun readTinyText(zip: ZipFile, entry: java.util.zip.ZipEntry): String? = runCatching {
         if (entry.size > 4096) return null
-        zip.getInputStream(entry).bufferedReader().use { it.readText().trim().takeIf(String::isNotEmpty) }
+        val out = java.io.ByteArrayOutputStream()
+        zip.getInputStream(entry).use { input ->
+            val buf = ByteArray(1024)
+            var total = 0
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                total += read
+                if (total > 4096) return null
+                out.write(buf, 0, read)
+            }
+        }
+        out.toString(Charsets.UTF_8.name()).trim().takeIf(String::isNotEmpty)
     }.getOrNull()
 
     private fun hasXposedMeta(packageInfo: PackageInfo): Boolean {

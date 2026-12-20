@@ -215,25 +215,22 @@ object ElfAnalyzer {
             }
             return parseElfBytes(head.copyOf(total), zipAlignment)
         }
-        if (entrySize < 0L) {
-            // Unknown ZIP entry size: read bounded up to MAX_ELF_PARSE_BYTES so huge streams never OOM
-            val out = java.io.ByteArrayOutputStream()
-            val buf = ByteArray(16 * 1024)
-            var total = 0
-            while (true) {
-                val read = input.read(buf)
-                if (read <= 0) break
-                total += read
-                if (total > MAX_ELF_PARSE_BYTES) {
-                    val full = out.toByteArray()
-                    return parseElfBytes(full.copyOf(minOf(full.size, 64 * 1024)), zipAlignment)
-                }
-                out.write(buf, 0, read)
+        val out = java.io.ByteArrayOutputStream(
+            if (entrySize in 1..MAX_ELF_PARSE_BYTES) entrySize.toInt() else 64 * 1024,
+        )
+        val buf = ByteArray(16 * 1024)
+        var total = 0L
+        while (true) {
+            val read = input.read(buf)
+            if (read <= 0) break
+            total += read
+            if (total > MAX_ELF_PARSE_BYTES) {
+                val full = out.toByteArray()
+                return parseElfBytes(full.copyOf(minOf(full.size, 64 * 1024)), zipAlignment)
             }
-            return parseElfBytes(out.toByteArray(), zipAlignment)
+            out.write(buf, 0, read)
         }
-        val bytes = input.readBytes()
-        return parseElfBytes(bytes, zipAlignment)
+        return parseElfBytes(out.toByteArray(), zipAlignment)
     }
 
     fun resolvePrimaryAbi(packageInfo: PackageInfo, isExternalApk: Boolean = false): Int {

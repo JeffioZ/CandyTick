@@ -347,7 +347,7 @@ internal fun AppInfoSheet(
     }
     CandyDialog(
         show = show,
-        title = stringResource(R.string.inspect_app_info_title),
+        title = stringResource(io.candy.tick.feature.inspect.R.string.inspect_app_info_title),
         onDismissRequest = onDismiss,
     ) {
         val scheme = MiuixTheme.colorScheme
@@ -1277,7 +1277,11 @@ internal fun PermissionDetailSheet(
             HorizontalDivider(Modifier.padding(horizontal = 14.dp), CandyStroke.Hairline, sheetDividerColor())
             LibDetailRow(
                 stringResource(R.string.inspect_permission_granted),
-                if (item.granted) stringResource(R.string.inspect_yes) else stringResource(R.string.inspect_no),
+                if (item.granted) {
+                    stringResource(io.candy.tick.feature.inspect.R.string.inspect_yes)
+                } else {
+                    stringResource(io.candy.tick.feature.inspect.R.string.inspect_no)
+                },
             )
             HorizontalDivider(Modifier.padding(horizontal = 14.dp), CandyStroke.Hairline, sheetDividerColor())
             LibDetailRow(stringResource(R.string.inspect_permission_level), permissionLevelLabel(item.protectionLevel))

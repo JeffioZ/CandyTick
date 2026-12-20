@@ -381,7 +381,7 @@ fun UpdateSheet(
                                         fadeOut(tween(Motion.PRESS))
                                 }
                                 else -> {
-                                    fadeIn(tween(Motion.PHASE, delayMillis = Motion.PRESS, easing = Motion.Decelerate)) togetherWith
+                                    fadeIn(tween(Motion.PHASE, easing = Motion.Decelerate)) togetherWith
                                         fadeOut(tween(Motion.PRESS))
                                 }
                             }

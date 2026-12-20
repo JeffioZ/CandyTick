@@ -38,7 +38,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -122,9 +124,58 @@ fun <T> CandyFilterChipBar(
     ) {
         val scrollState = rememberScrollState()
         val scheme = MiuixTheme.colorScheme
+        val canScrollLeft by remember { androidx.compose.runtime.derivedStateOf { scrollState.value > 0 } }
+        val canScrollRight by remember {
+            androidx.compose.runtime.derivedStateOf {
+                val max = scrollState.maxValue
+                max in 1 until Int.MAX_VALUE && scrollState.value < max
+            }
+        }
+        val hasOverflow by remember {
+            androidx.compose.runtime.derivedStateOf {
+                scrollState.maxValue in 1 until Int.MAX_VALUE
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (hasOverflow) {
+                        Modifier
+                            .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
+                            .drawWithContent {
+                                drawContent()
+                                val featherPx = 20.dp.toPx().coerceAtMost(size.width * 0.25f)
+                                if (canScrollLeft && featherPx > 0f) {
+                                    drawRect(
+                                        brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                            colors = listOf(Color.Transparent, Color.Black),
+                                            startX = 0f,
+                                            endX = featherPx,
+                                        ),
+                                        topLeft = androidx.compose.ui.geometry.Offset.Zero,
+                                        size = androidx.compose.ui.geometry.Size(featherPx, size.height),
+                                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                                    )
+                                }
+                                if (canScrollRight && featherPx > 0f) {
+                                    val startX = (size.width - featherPx).coerceAtLeast(0f)
+                                    drawRect(
+                                        brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                            colors = listOf(Color.Black, Color.Transparent),
+                                            startX = startX,
+                                            endX = size.width,
+                                        ),
+                                        topLeft = androidx.compose.ui.geometry.Offset(startX, 0f),
+                                        size = androidx.compose.ui.geometry.Size(featherPx, size.height),
+                                        blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                                    )
+                                }
+                            }
+                    } else {
+                        Modifier
+                    },
+                )
                 .overScrollHorizontal(isEnabled = { motionEnabled })
                 .scrollEndHaptic()
                 .horizontalScroll(scrollState, overscrollEffect = null)
@@ -181,7 +232,7 @@ fun <T> CandyFilterChipBar(
                                 text = item.label,
                                 color = fg,
                                 style = MiuixTheme.textStyles.footnote1.copy(
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    fontWeight = FontWeight.Medium,
                                 ),
                                 maxLines = 1,
                             )

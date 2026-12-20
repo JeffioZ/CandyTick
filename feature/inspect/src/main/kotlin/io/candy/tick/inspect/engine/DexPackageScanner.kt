@@ -68,7 +68,19 @@ object DexPackageScanner {
                         if (entry.size <= MIN_DEX_HEADER_SIZE || entry.size > MAX_DEX_ENTRY_BYTES) continue
                         scannedDexCount++
                         val bytes = runCatching {
-                            zip.getInputStream(entry).use { it.readBytes() }
+                            zip.getInputStream(entry).use { input ->
+                                val out = java.io.ByteArrayOutputStream()
+                                val buf = ByteArray(16 * 1024)
+                                var total = 0L
+                                while (true) {
+                                    val read = input.read(buf)
+                                    if (read <= 0) break
+                                    total += read
+                                    if (total > MAX_DEX_ENTRY_BYTES) return@use null
+                                    out.write(buf, 0, read)
+                                }
+                                out.toByteArray()
+                            }
                         }.getOrNull() ?: continue
                         extractPackagesFromDexBytes(bytes, ownPrefix, packages)
                     }

@@ -1,5 +1,7 @@
 package io.candy.tick.ui.inspect
 
+import androidx.compose.foundation.layout.ime
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
@@ -200,7 +202,10 @@ internal fun AppDetailScreen(
             )
         },
     ) { innerPadding ->
-        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val navBarBottom = maxOf(
+            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+            WindowInsets.ime.asPaddingValues().calculateBottomPadding(),
+        )
         Box(
             modifier = Modifier
                 .fillMaxSize()

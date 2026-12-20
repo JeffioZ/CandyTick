@@ -987,12 +987,18 @@ class GitHubApi(
             // 只收 Android 安装包格式：.apk（标准）/ .apks（split）/ .xapk / .apkm
             // 桌面资产（AppImage/msi/zip）不混入 apkAssets，单列于 otherAssets 供次级展示
             apkAssets = packageAssets.map { a ->
+                val sha256 = a.digest
+                    ?.takeIf { it.startsWith("sha256:", ignoreCase = true) }
+                    ?.substringAfter(':')
+                    ?.trim()
+                    ?.takeIf { it.length == 64 }
                 ApkAsset(
                     name = a.name,
                     url = if (useApiAssetUrl) a.url ?: a.browser_download_url else a.browser_download_url,
                     size = a.size,
                     updatedAt = parseInstant(a.updated_at),
                     browserUrl = a.browser_download_url.takeIf { it.isNotBlank() },
+                    sha256 = sha256,
                 )
             },
             otherAssets = remainingAssets

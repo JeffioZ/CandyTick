@@ -251,6 +251,21 @@ class RepoDownloadHost(
                         } else states
                     }
                     if (asset.size > 0 && part.length() != asset.size) throw IncompleteDownload()
+                    val expectedHash = asset.sha256?.takeIf { it.isNotBlank() }?.let {
+                        io.candy.tick.data.download.ExpectedHash(
+                            algorithm = io.candy.tick.data.download.HashAlgorithm.SHA256,
+                            hex = it,
+                        )
+                    }
+                    if (expectedHash != null &&
+                        io.candy.tick.data.download.ApkVerifier.verifyFileIntegrity(
+                            file = part,
+                            expectedSize = asset.size,
+                            expectedHash = expectedHash,
+                        ) != null
+                    ) {
+                        throw IncompleteDownload()
+                    }
                     if (!part.renameTo(dest)) throw SaveFailed()
                     val pkg = if (extension == "apk") {
                         val info = appContext.packageManager.getPackageArchiveInfo(

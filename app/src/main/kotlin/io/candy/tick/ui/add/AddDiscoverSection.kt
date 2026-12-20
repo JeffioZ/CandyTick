@@ -212,7 +212,7 @@ private fun DiscoverCategoryPage(
                     fadeIn(tween(microDuration, easing = Motion.Decelerate)) togetherWith ExitTransition.None
                 }
                 else -> {
-                    fadeIn(tween(phaseDuration, delayMillis = fadeOutDuration, easing = Motion.Decelerate)) togetherWith
+                    fadeIn(tween(phaseDuration, easing = Motion.Decelerate)) togetherWith
                         fadeOut(tween(fadeOutDuration))
                 }
             }

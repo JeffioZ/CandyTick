@@ -1,5 +1,8 @@
 package io.candy.tick.ui.inspect
 
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
@@ -106,7 +109,7 @@ internal fun rememberInspectDiffPalette(): InspectDiffPalette {
             addContainer = Color(0xFFE5F5EE),
             remove = Color(0xFFC42B37),        // Coral Red (WCAG AA >= 4.5:1 on white)
             removeContainer = Color(0xFFFCEBEC),
-            change = Color(0xFFB4690E),        // Warm Amber (WCAG AA >= 4.5:1 on white)
+            change = Color(0xFF965405),        // Warm Amber (DESIGN.md Warning light, WCAG AA >= 4.5:1)
             changeContainer = Color(0xFFFEF3DC),
             move = Color(0xFF0D70A3),          // Mineral Cyan-Blue (aligned with Info light)
             moveContainer = Color(0xFFE6F4FC),
@@ -114,7 +117,7 @@ internal fun rememberInspectDiffPalette(): InspectDiffPalette {
             abi64Bg = Color(0xFFE5F5EE),
             abi64Fg = Color(0xFF137A55),
             abi32Bg = Color(0xFFFEF3DC),
-            abi32Fg = Color(0xFFB4690E),
+            abi32Fg = Color(0xFF965405),
         )
     }
 }
@@ -211,6 +214,7 @@ internal fun SoftCapsuleChip(
         modifier = modifier
             .compactTouchHeight(34.dp)
             .heightIn(min = 48.dp)
+            .semantics { this.selected = selected }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -236,7 +240,7 @@ internal fun SoftCapsuleChip(
             Text(
                 text = text,
                 style = MiuixTheme.textStyles.footnote1.copy(
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    fontWeight = FontWeight.Medium,
                 ),
                 color = fg,
                 maxLines = 1,

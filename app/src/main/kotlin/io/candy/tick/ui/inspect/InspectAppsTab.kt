@@ -239,7 +239,7 @@ internal fun AppsTabContent(
                 }
                 item(key = "apps_footer") {
                     Text(
-                        text = stringResource(R.string.inspect_snap_app_count, apps.size),
+                        text = androidx.compose.ui.res.pluralStringResource(R.plurals.inspect_snap_app_count, apps.size, apps.size),
                         style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
                         color = MiuixTheme.colorScheme.onSurfaceContainerVariant,
                         textAlign = TextAlign.Center,

@@ -1,5 +1,8 @@
 package io.candy.tick
 
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.AnimatorSet
@@ -207,7 +210,10 @@ class MainActivity : ComponentActivity() {
         window.decorView.setBackgroundColor(
             (if (initialDark) io.candy.tick.ui.theme.DarkBackground else io.candy.tick.ui.theme.LightBackground).toArgb(),
         )
-        val settingsFlow = container.appStateStore.state.map { it.settings }.distinctUntilChanged()
+        val settingsFlow = flow {
+            val store = withContext(Dispatchers.IO) { container.appStateStore }
+            emitAll(store.state.map { it.settings })
+        }.distinctUntilChanged()
         setContent {
             val settings by settingsFlow.collectAsStateWithLifecycle(initialValue = initialSettings)
             // 语言切换（不 recreate）：ContextWrapper 包住 Activity，只覆写 getResources()

@@ -18,7 +18,9 @@ object DiagnosticLog {
     private val timeFmt = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss").withZone(ZoneOffset.UTC)
 
     private val bearerRegex = Regex("""(?i)\b(bearer|token)\s+[A-Za-z0-9._\-+=/]{8,}""")
-    private val secretTokenRegex = Regex("""\b(?:ghp|gho|ghu|ghs|ghr|github_pat|sk)_[A-Za-z0-9_\-]{8,}""")
+    private val secretTokenRegex = Regex("""\b(?:(?:ghp|gho|ghu|ghs|ghr|github_pat)_|sk[-_])[A-Za-z0-9_\-]{8,}""")
+    private val querySecretRegex = Regex("""(?i)([?&](?:api[_-]?key|access[_-]?token|token|key)=)[^&\s#]+""")
+    private val urlUserinfoRegex = Regex("""(https?://)([^/\s@:]+(?::[^/\s@]*)?)@""")
 
     @Volatile
     private var logFile: File? = null
@@ -57,6 +59,8 @@ object DiagnosticLog {
     fun redact(raw: String): String = raw
         .replace(bearerRegex, "$1 [REDACTED]")
         .replace(secretTokenRegex, "[REDACTED]")
+        .replace(querySecretRegex, "$1[REDACTED]")
+        .replace(urlUserinfoRegex, "$1[REDACTED]@")
 
     fun exportReport(
         appVersion: String?,

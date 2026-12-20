@@ -182,7 +182,7 @@ fun GitHubAccelSettingsScreen(
                     runtime.effectiveProbe(node.id).status == AccelProbeStatus.AVAILABLE
             }
             feedback.showMessage(
-                if (okCount > 0) resources.getString(R.string.accel_test_done_available, okCount)
+                if (okCount > 0) resources.getQuantityString(R.plurals.accel_test_done_available, okCount, okCount)
                 else resources.getString(R.string.accel_test_done_none),
             )
             announceTestDone = false
@@ -322,9 +322,7 @@ fun GitHubAccelSettingsScreen(
 
                     // 3. 加速节点
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .semantics { liveRegion = LiveRegionMode.Polite },
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
                             modifier = Modifier
@@ -485,7 +483,7 @@ fun GitHubAccelSettingsScreen(
                                                     text = if (nodesExpanded) {
                                                         stringResource(R.string.accel_collapse_nodes)
                                                     } else {
-                                                        stringResource(R.string.accel_show_more_nodes, tailNodes.size)
+                                                        androidx.compose.ui.res.pluralStringResource(R.plurals.accel_show_more_nodes, tailNodes.size, tailNodes.size)
                                                     },
                                                     style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
                                                     color = scheme.primaryVariant,
@@ -538,6 +536,7 @@ fun GitHubAccelSettingsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = 10.dp)
+                                    .semantics { liveRegion = LiveRegionMode.Polite }
                                     .squircleSurface(
                                         color = semantic.warningContainer,
                                         cornerRadius = CandyRadius.Control,
@@ -564,7 +563,7 @@ fun GitHubAccelSettingsScreen(
                         SettingRow(
                             title = stringResource(R.string.accel_remote_sub),
                             value = if (prefs.subscriptionUrl.isNotBlank()) {
-                                stringResource(R.string.accel_remote_sub_count, subNodesCount)
+                                androidx.compose.ui.res.pluralStringResource(R.plurals.accel_remote_sub_count, subNodesCount, subNodesCount)
                             } else {
                                 stringResource(R.string.token_unset)
                             },
@@ -675,8 +674,8 @@ fun GitHubAccelSettingsScreen(
             updateAccel { cur -> cur.copy(nodes = newNodes + cur.nodes) }
             showAddSheet = false
             feedback.showMessage(
-                if (skippedCount > 0) resources.getString(R.string.accel_added_with_skip, newNodes.size, skippedCount)
-                else resources.getString(R.string.accel_added, newNodes.size),
+                if (skippedCount > 0) resources.getQuantityString(R.plurals.accel_added_with_skip, newNodes.size, newNodes.size, skippedCount)
+                else resources.getQuantityString(R.plurals.accel_added, newNodes.size, newNodes.size),
             )
         },
     )
@@ -709,7 +708,7 @@ fun GitHubAccelSettingsScreen(
                     )
                 }
                 showSubSheet = false
-                feedback.showMessage(resources.getString(R.string.accel_sub_updated, syncedCount))
+                feedback.showMessage(resources.getQuantityString(R.plurals.accel_sub_updated, syncedCount, syncedCount))
                 null
             } else {
                 resources.getString(R.string.accel_sub_fetch_failed)

@@ -17,8 +17,11 @@ import io.candy.tick.R
 import io.candy.tick.data.model.MeteredDownloadPolicy
 import io.candy.tick.util.CountFormat
 
-fun isMeteredNetwork(context: Context): Boolean =
-    !io.candy.tick.core.network.AndroidNetworkMonitor(context).isUnmetered()
+fun isMeteredNetwork(context: Context): Boolean {
+    val monitor = (context.applicationContext as? io.candy.tick.CandyTickApp)?.container?.networkMonitor
+        ?: io.candy.tick.core.network.AndroidNetworkMonitor(context)
+    return !monitor.isUnmetered()
+}
 
 fun shouldPromptMeteredDownload(
     context: Context,

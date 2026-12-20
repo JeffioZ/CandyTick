@@ -1,5 +1,10 @@
 package io.candy.tick.ui.settings
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import io.candy.tick.ui.common.rememberMotionEnabled
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -162,16 +167,25 @@ private fun StatusPillBadge(
     containerColor: Color,
     contentColor: Color,
     enabled: Boolean = true,
+    busy: Boolean = false,
 ) {
     val pillShape = RoundedCornerShape(CandyRadius.Pill)
-    Box(
-        contentAlignment = Alignment.Center,
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         modifier = Modifier
-            .alpha(if (enabled) 1f else 0.55f)
+            .alpha(if (enabled || busy) 1f else 0.55f)
             .clip(pillShape)
             .background(containerColor)
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
+        if (busy) {
+            io.candy.tick.ui.common.LoadingDots(
+                size = 10.dp,
+                color = contentColor,
+                contentDescription = null,
+            )
+        }
         Text(
             text = text,
             style = MiuixTheme.textStyles.footnote2.copy(
@@ -267,12 +281,14 @@ fun InspectSettingsScreen(
                 app.container.snapshotDatabase.importBackupJson(raw).getOrThrow()
             }
             result.onSuccess { count ->
-                feedback.showMessage(resources.getString(R.string.settings_snap_backup_import_ok, count))
+                feedback.showMessage(resources.getQuantityString(R.plurals.settings_snap_backup_import_ok, count, count))
             }.onFailure {
                 feedback.showMessage(resources.getString(R.string.settings_snap_backup_import_fail), isError = true)
             }
         }
     }
+
+    val motionEnabled = rememberMotionEnabled()
 
     fun handleRulesAction() {
         val busy = checkingRules || downloadingRules || rulesSyncing
@@ -281,9 +297,15 @@ fun InspectSettingsScreen(
         val hasUpdate = manifest != null && (!rulesStatus.hasLocalDb || manifest.dataVersion > rulesStatus.dataVersion)
         if (hasUpdate) {
             scope.launch {
+                val startedAt = android.os.SystemClock.elapsedRealtime()
                 downloadingRules = true
                 val result = try {
-                    app.container.rulesUpdater.downloadAndInstall(inspectPrefs.rulesRepo, manifest)
+                    val r = app.container.rulesUpdater.downloadAndInstall(inspectPrefs.rulesRepo, manifest)
+                    if (motionEnabled) {
+                        val remain = 400L - (android.os.SystemClock.elapsedRealtime() - startedAt)
+                        if (remain > 0L) delay(remain)
+                    }
+                    r
                 } finally {
                     downloadingRules = false
                 }
@@ -306,8 +328,10 @@ fun InspectSettingsScreen(
             checkingRules = true
             val res = try {
                 val r = app.container.rulesUpdater.fetchManifest(inspectPrefs.rulesRepo)
-                val remain = 450L - (android.os.SystemClock.elapsedRealtime() - startedAt)
-                if (remain > 0L) delay(remain)
+                if (motionEnabled) {
+                    val remain = 450L - (android.os.SystemClock.elapsedRealtime() - startedAt)
+                    if (remain > 0L) delay(remain)
+                }
                 r
             } finally {
                 checkingRules = false
@@ -377,12 +401,19 @@ fun InspectSettingsScreen(
                     icon = ImageVector.vectorResource(R.drawable.ic_inspect),
                     onClick = ::handleRulesAction,
                     trailing = {
-                        StatusPillBadge(
-                            text = actionText,
-                            containerColor = if (hasUpdate) scheme.primary else scheme.primaryContainer,
-                            contentColor = if (hasUpdate) scheme.onPrimary else scheme.onPrimaryContainer,
-                            enabled = !isBusy,
-                        )
+                        Box(
+                            modifier = Modifier.semantics {
+                                liveRegion = LiveRegionMode.Polite
+                            },
+                        ) {
+                            StatusPillBadge(
+                                text = actionText,
+                                containerColor = if (hasUpdate) scheme.primary else scheme.primaryContainer,
+                                contentColor = if (hasUpdate) scheme.onPrimary else scheme.onPrimaryContainer,
+                                enabled = !isBusy,
+                                busy = isBusy,
+                            )
+                        }
                     },
                 )
                 RowDivider()

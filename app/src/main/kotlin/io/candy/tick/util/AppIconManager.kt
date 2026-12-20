@@ -11,8 +11,8 @@ import io.candy.tick.data.model.AppIconMode
 /**
  * 动态切换桌面图标（跟随系统 / 固定浅色 / 固定深色）。
  * 融合策略：
- * - Manifest 与资源层默认启用 `LauncherSystem` + `mipmap-night-anydpi-v26`，保障新装与系统应用信息页天然跟随深浅；
- * - 桌面运行期「跟随系统」按当前系统深浅自动解析到 `LauncherLight` / `LauncherDark`，通过原子别名切换强制 OEM 桌面（如 HyperOS）刷新图标缓存；
+ * - Manifest 固定保持 `LauncherLight` 默认启用（绝不翻转已发版 alias 的 Manifest 默认值，避免 1.x 升级丢快捷方式或 API 29–32 出现双图标）；
+ * - 桌面运行期默认「跟随系统」按当前系统深浅自动解析到 `LauncherLight` / `LauncherDark`，通过原子别名切换强制 OEM 桌面（如 HyperOS）刷新图标缓存；
  * - 校验全部 3 个 alias 唯一生效态避免重复调用或双图标残留，API 33+ 使用原子批量 `setComponentEnabledSettings` 单次提交。
  */
 object AppIconManager {
@@ -45,7 +45,7 @@ object AppIconManager {
     }
 
     private fun isAliasEnabled(pm: PackageManager, context: Context, alias: String): Boolean {
-        val defaultEnabled = alias == ALIAS_SYSTEM
+        val defaultEnabled = alias == ALIAS_LIGHT
         return when (pm.getComponentEnabledSetting(ComponentName(context, alias))) {
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED -> false

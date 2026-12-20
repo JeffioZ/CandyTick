@@ -1,5 +1,8 @@
 package io.candy.tick.ui.inspect
 
+import androidx.compose.foundation.indication
+import io.candy.tick.ui.common.compactTouchHeight
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -254,35 +257,42 @@ internal fun AppsAdvancedMenuSheet(
                         }
                     },
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    SoftCapsuleChip(
-                        text = stringResource(R.string.inspect_filter_system),
-                        selected = prefs.showSystemApps,
-                        onClick = { onUpdate { it.copy(showSystemApps = !it.showSystemApps) } },
-                    )
-                    SoftCapsuleChip(
-                        text = stringResource(R.string.inspect_filter_framework),
-                        selected = prefs.showSystemFrameworkApps,
-                        onClick = { onUpdate { it.copy(showSystemFrameworkApps = !it.showSystemFrameworkApps) } },
-                    )
-                    SoftCapsuleChip(
-                        text = stringResource(R.string.inspect_filter_overlays),
-                        selected = prefs.showOverlays,
-                        onClick = { onUpdate { it.copy(showOverlays = !it.showOverlays) } },
-                    )
-                    SoftCapsuleChip(
-                        text = stringResource(R.string.inspect_filter_64bit),
-                        selected = prefs.show64BitApps,
-                        onClick = { onUpdate { it.copy(show64BitApps = !it.show64BitApps) } },
-                    )
-                    SoftCapsuleChip(
-                        text = stringResource(R.string.inspect_filter_32bit),
-                        selected = prefs.show32BitApps,
-                        onClick = { onUpdate { it.copy(show32BitApps = !it.show32BitApps) } },
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SoftCapsuleChip(
+                            text = stringResource(R.string.inspect_filter_system),
+                            selected = prefs.showSystemApps,
+                            onClick = { onUpdate { it.copy(showSystemApps = !it.showSystemApps) } },
+                        )
+                        SoftCapsuleChip(
+                            text = stringResource(R.string.inspect_filter_framework),
+                            selected = prefs.showSystemFrameworkApps,
+                            onClick = { onUpdate { it.copy(showSystemFrameworkApps = !it.showSystemFrameworkApps) } },
+                        )
+                        SoftCapsuleChip(
+                            text = stringResource(R.string.inspect_filter_overlays),
+                            selected = prefs.showOverlays,
+                            onClick = { onUpdate { it.copy(showOverlays = !it.showOverlays) } },
+                        )
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SoftCapsuleChip(
+                            text = stringResource(R.string.inspect_filter_64bit),
+                            selected = prefs.show64BitApps,
+                            onClick = { onUpdate { it.copy(show64BitApps = !it.show64BitApps) } },
+                        )
+                        SoftCapsuleChip(
+                            text = stringResource(R.string.inspect_filter_32bit),
+                            selected = prefs.show32BitApps,
+                            onClick = { onUpdate { it.copy(show32BitApps = !it.show32BitApps) } },
+                        )
+                    }
                 }
             }
         }
@@ -619,7 +629,7 @@ internal fun SnapshotHistorySheet(
                                         )
                                     }
                                     Text(
-                                        text = stringResource(R.string.inspect_snap_app_count, meta.appCount),
+                                        text = androidx.compose.ui.res.pluralStringResource(R.plurals.inspect_snap_app_count, meta.appCount, meta.appCount),
                                         style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
                                         color = scheme.onSurfaceContainerVariant,
                                         maxLines = 1,
@@ -732,33 +742,41 @@ private fun SheetSectionHeader(
             } else ExitTransition.None,
         ) {
             val resetInteraction = remember { MutableInteractionSource() }
-            Row(
+            Box(
                 modifier = Modifier
-                    .then(if (motionEnabled) Modifier.pressable(resetInteraction, SinkFeedback()) else Modifier)
-                    .squircleSurface(color = scheme.primaryContainer, cornerRadius = CandyRadius.Pill)
-                    .squircleClip(CandyRadius.Pill)
+                    .compactTouchHeight(24.dp)
+                    .heightIn(min = 48.dp)
                     .clickable(
                         interactionSource = resetInteraction,
                         indication = null,
                         role = Role.Button,
                         onClick = onReset,
-                    )
-                    .padding(horizontal = 9.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_refresh),
-                    contentDescription = null,
-                    tint = scheme.onPrimaryContainer,
-                    modifier = Modifier.size(12.dp),
-                )
-                Text(
-                    text = resetLabel,
-                    style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
-                    color = scheme.onPrimaryContainer,
-                    maxLines = 1,
-                )
+                Row(
+                    modifier = Modifier
+                        .then(if (motionEnabled) Modifier.pressable(resetInteraction, SinkFeedback()) else Modifier)
+                        .squircleSurface(color = scheme.primaryContainer, cornerRadius = CandyRadius.Pill)
+                        .squircleClip(CandyRadius.Pill)
+                        .indication(resetInteraction, androidx.compose.foundation.LocalIndication.current)
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_refresh),
+                        contentDescription = null,
+                        tint = scheme.onPrimaryContainer,
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Text(
+                        text = resetLabel,
+                        style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Medium),
+                        color = scheme.onPrimaryContainer,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

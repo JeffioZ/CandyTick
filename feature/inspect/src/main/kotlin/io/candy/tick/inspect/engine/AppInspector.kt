@@ -45,31 +45,30 @@ class AppInspector(
     private val componentReader = PackageComponentReader(context, rulesDatabase)
     private val cacheFile: File = File(context.applicationContext.filesDir, "inspect_apps_cache.json")
     private val cacheJson = Json { ignoreUnknownKeys = true }
+    private val cacheStoreLazy = lazy {
+        io.candy.tick.core.data.AtomicJsonStore(
+            file = cacheFile,
+            serializer = kotlinx.serialization.builtins.ListSerializer(InspectAppItem.serializer()),
+            defaultValue = { emptyList() },
+            ioDispatcher = Dispatchers.IO,
+            json = cacheJson,
+        )
+    }
+    private val cacheStore by cacheStoreLazy
 
     suspend fun loadCachedApps(): List<InspectAppItem> = withContext(Dispatchers.IO) {
         if (!cacheFile.isFile) return@withContext emptyList()
-        runCatching {
-            cacheJson.decodeFromString<List<InspectAppItem>>(cacheFile.readText())
-        }.getOrDefault(emptyList())
+        cacheStore.current
     }
 
     suspend fun saveCachedApps(items: List<InspectAppItem>) = withContext(Dispatchers.IO) {
-        var tmp: File? = null
-        runCatching {
-            val dir = cacheFile.parentFile ?: context.applicationContext.filesDir
-            val created = File.createTempFile("inspect_apps_cache_", ".tmp", dir)
-            tmp = created
-            created.writeText(cacheJson.encodeToString(items))
-            if (!created.renameTo(cacheFile)) {
-                created.copyTo(cacheFile, overwrite = true)
-                created.delete()
-            }
-        }.onFailure {
-            tmp?.delete()
-        }
+        cacheStore.update { items }
     }
 
     suspend fun clearCachedApps() = withContext(Dispatchers.IO) {
+        if (cacheStoreLazy.isInitialized()) {
+            cacheStore.update { emptyList() }
+        }
         runCatching { cacheFile.delete() }
     }
 
@@ -338,10 +337,12 @@ class AppInspector(
     }
 
     private fun copyUriToTempApk(uriString: String): File? {
+        val maxApkBytes = 1024L * 1024L * 1024L // 1 GiB upper bound
         val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return null
         if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
             val direct = File(uri.path!!)
             if (direct.isFile && direct.canRead()) {
+                if (direct.length() > maxApkBytes) return null
                 val copy = runCatching { File.createTempFile("inspect_apk_", ".apk", context.cacheDir) }.getOrNull()
                     ?: return null
                 return runCatching { direct.copyTo(copy, overwrite = true) }
@@ -354,7 +355,15 @@ class AppInspector(
         return runCatching {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(dest).use { output ->
-                    input.copyTo(output)
+                    val buf = ByteArray(16 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > maxApkBytes) error("External APK exceeds 1 GiB limit")
+                        output.write(buf, 0, read)
+                    }
                 }
             } ?: run {
                 dest.delete()

@@ -13,6 +13,7 @@ data class ApkAsset(
     val size: Long = 0,
     val updatedAt: Instant? = null,
     val browserUrl: String? = null,
+    val sha256: String? = null,
 )
 
 @Serializable

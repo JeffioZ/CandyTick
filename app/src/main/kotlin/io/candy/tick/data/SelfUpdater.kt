@@ -97,7 +97,7 @@ class SelfUpdater(
     @Volatile private var activeDownloadJob: Job? = null
     /** 本进程内静默安装失败过的 tag：worker 不再对其反复补装（每次失败都会发一次「点击安装」通知） */
     @Volatile private var installFailedTag: String? = null
-    private val _state = MutableStateFlow<State>(savedDownload() ?: State.Idle)
+    private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state.asStateFlow()
     private val _releaseMeta = MutableStateFlow<ReleaseMeta?>(null)
     val releaseMeta: StateFlow<ReleaseMeta?> = _releaseMeta.asStateFlow()

@@ -32,7 +32,7 @@ CandyTick 是一款专注 Android 原生体验的**开源仓库追踪、多商�
   - 每日快速扫一眼首页卡片，判断哪些仓库有新发布或新动态，以及商店更新汇总数量。
   - 从系统更新通知直接冷启动或热跳到对应仓库的指定 Release 或商店更新页。
   - 在详情页三个页签（README / Releases / Commits）间高频切换，并拉起底部浮层执行分支切换、应用关联、下载确认或翻译开关。
-  - 在设置中管理同步周期、网络/流量下载策略、外观主题、桌面图标与中英文切换。
+  - 在设置中管理同步周期、网络/流量下载策略、GitHub 加速节点、外观主题、页签顺序、桌面图标与多语言热切换（简/繁/英/日/韩）。
 
 ## Capabilities and Constraints
 
@@ -45,12 +45,12 @@ CandyTick 是一款专注 Android 原生体验的**开源仓库追踪、多商�
   - `RouteInspect` / `RouteAppDetail` / `RouteSnapshotDiff`（应用分析列表与快照 Tab、单应用/外部 APK 组件与原生库详情、快照差异对比与差异报告）
   - `RouteStoreSettings`（总开关、商店开关、小米灰度更新探测、优先级排序、系统应用扫描策略；六大 OEM 新装默认开启总开关与本机厂商商店，其他品牌默认关闭）
   - `RouteSettings`（顶部条件提醒条 + 5 组全单行：外观、核心服务、同步更新、数据管理、关于；同步频率默认每 12 小时）
-  - `RouteInspectSettings` / `RouteDownloadSettings` / `RouteDiagnosticsSettings`（应用分析、安装设置、故障排查二级页）
+  - `RouteInspectSettings` / `RouteDownloadSettings` / `RouteDiagnosticsSettings` / `RouteTabOrderSettings` / `RouteGitHubAccelSettings`（应用分析、安装设置、故障排查、页签顺序、GitHub 加速二级页）
   - `RouteOpenSourceLicenses`（一站式「关于 CandyTick」：品牌头、GitHub 仓库、GPL-3.0 协议、开源库与致谢）
 - **持续扩展边界（不可写死或删减）：**
   - `SourceProvider`（当前默认 `PROVIDER_GITHUB`，预留多代码托管平台扩展）。
   - `StoreCatalog` 与 `StoreSource` 协议层（当前接入 13 家商店，支持持续增减商店源与优先级编排）。
-  - 应用内中英文热切换（不 `recreate` Activity）、三档可切换桌面图标（跟随系统 `LauncherSystem` / 浅色 `LauncherLight` / 深色 `LauncherDark`）、自更新链路（`SelfUpdater` + `UpdateSheet`）。
+  - 应用内五种语言热切换（简体中文 / 繁體中文 / English / 日本語 / 한국어，不 `recreate` Activity）、三档可切换桌面图标（默认偏好「跟随系统」，Manifest 保持 `LauncherLight` 兼容 1.x 升级，运行期按系统深浅在 `LauncherLight` / `LauncherDark` 间切换）、自更新链路（`SelfUpdater` + `UpdateSheet`）。
 - **硬性技术约束：**
   - 详情页 README 与更新日志采用原生 Compose Markdown 渲染器（`multiplatform-markdown-renderer` + Coil 3 图片/SVG/动图解码），不再依赖 `WebView`。
   - 液态玻璃（`miuix-glass` / `miuix-blur`）为 API 33+ 可选视觉增强（设置 → 外观，默认开启），由 `isRuntimeShaderSupported()` 判定；关闭或 API 29–32 一律回退统一的实底表面体系。
@@ -64,7 +64,7 @@ CandyTick 是一款专注 Android 原生体验的**开源仓库追踪、多商�
 
 ## Brand Commitments
 
-- **应用名称：** CandyTick（支持中英文双语界面）。
+- **应用名称：** CandyTick（支持简/繁/英/日/韩五种界面语言）。
 - **设计模式：** 主界面为 `Operate`（操作与信息扫描效率优先），详情文档/发布说明区为 `Read`（长文可读性与版式节奏优先）。
 - **视觉体系基线：** Mineral Cobalt 实底色阶体系，Android 13+ 支持可选液态玻璃增强（配色、排版、实底层级、动效与品牌标识规范以根目录 `DESIGN.md` 为唯一权威）。
 
