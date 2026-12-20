@@ -214,7 +214,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪与多应�
   - 画布固定 `108×108dp`（`viewportWidth="108"`, `viewportHeight="108"`）。
   - 系统裁剪视口 `72×72dp`；**核心图形严格控制在居中 `66dp` 直径安全圆内**（半径 `≤ 33dp`，距画布边 `≥ 21dp`），确保在圆形、方圆（Squircle）、圆角矩形、水滴等所有 OEM 桌面遮罩下均无裁切。
   - **三层完整配置：** `<background>`（浅色海蓝宝石釉底 `#4585FF → #295EE0 → #1C44BA` 配左上天光与右下青碧折光；深色炭墨极夜 `#222836 → #151922 → #0D1017` 配克制蓝调天光与青碧微折光，去外环避免 OEM 方圆贴边）、`<foreground>`（P1 黄金比例 `r=18.2 / sw=5.2 / core=7.0 / dot=3.3` 的深浅同源霜白浮雕刻度环 + 冰透琉璃核 + 冰白蓝韵 1:30 节拍点 + S1 三层洁净下投影）、`<monochrome>`（同比例纯白剪影用于 Android 13+ 桌面主题图标），并配套 `mipmap-mdpi` 至 `mipmap-xxxhdpi` 4× 超采样抗锯齿兼容位图（`mipmap-xxxhdpi` 为 `384×384` 并覆盖浅/深三套）。
-- **三档可切换桌面图标兼容：** 保留 `AndroidManifest.xml` 中 `LauncherLight`（默认启用，海蓝宝石浅色满底）、`LauncherDark`（炭墨极夜深色满底）、`LauncherSystem`（跟随系统深浅）三个 `activity-alias` 入口。
+- **三档可切换桌面图标兼容：** 保留 `AndroidManifest.xml` 中 `LauncherSystem`（默认启用，跟随系统深浅）、`LauncherLight`（海蓝宝石浅色满底）、`LauncherDark`（炭墨极夜深色满底）三个 `activity-alias` 入口。
 
 ### 6.2 启动屏衔接（SplashScreen）
 - 依托 `androidx.core:core-splashscreen:1.2.0`（`Theme.CandyTick.Splash`）。

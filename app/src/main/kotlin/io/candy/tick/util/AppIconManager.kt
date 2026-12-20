@@ -9,10 +9,10 @@ import android.util.Log
 import io.candy.tick.data.model.AppIconMode
 
 /**
- * 动态切换桌面图标（默认固定浅色 / 固定深色 / 跟随系统）。
+ * 动态切换桌面图标（跟随系统 / 固定浅色 / 固定深色）。
  * 融合策略：
- * - Manifest 默认启用 `LauncherLight` 且 `application` 图标指向 `@mipmap/ic_launcher_light`，保障新装及系统应用信息页默认呈现稳定浅色图标；
- * - 保留 `LauncherSystem` + `mipmap-night-anydpi-v26` 兼容历史别名，运行期「跟随系统」按当前系统深浅自动解析到 `LauncherLight` / `LauncherDark`，通过原子别名切换强制 OEM 桌面（如 HyperOS）刷新图标缓存；
+ * - Manifest 与资源层默认启用 `LauncherSystem` + `mipmap-night-anydpi-v26`，保障新装与系统应用信息页天然跟随深浅；
+ * - 桌面运行期「跟随系统」按当前系统深浅自动解析到 `LauncherLight` / `LauncherDark`，通过原子别名切换强制 OEM 桌面（如 HyperOS）刷新图标缓存；
  * - 校验全部 3 个 alias 唯一生效态避免重复调用或双图标残留，API 33+ 使用原子批量 `setComponentEnabledSettings` 单次提交。
  */
 object AppIconManager {
@@ -45,7 +45,7 @@ object AppIconManager {
     }
 
     private fun isAliasEnabled(pm: PackageManager, context: Context, alias: String): Boolean {
-        val defaultEnabled = alias == ALIAS_LIGHT
+        val defaultEnabled = alias == ALIAS_SYSTEM
         return when (pm.getComponentEnabledSetting(ComponentName(context, alias))) {
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
             PackageManager.COMPONENT_ENABLED_STATE_DISABLED -> false

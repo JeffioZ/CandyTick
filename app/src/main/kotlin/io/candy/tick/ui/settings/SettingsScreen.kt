@@ -618,7 +618,7 @@ fun SettingsScreen(
                         icon = ImageVector.vectorResource(R.drawable.ic_globe),
                     )
                     RowDivider()
-                    val iconEntries = listOf(AppIconMode.LIGHT, AppIconMode.DARK, AppIconMode.SYSTEM)
+                    val iconEntries = listOf(AppIconMode.SYSTEM, AppIconMode.LIGHT, AppIconMode.DARK)
                     val iconItems = iconEntries.map { DropdownItem(text = appIconModeLabel(it)) }
                     CandyDropdownRow(
                         title = stringResource(R.string.settings_app_icon),
