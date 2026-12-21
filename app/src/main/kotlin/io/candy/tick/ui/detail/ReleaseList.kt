@@ -527,6 +527,7 @@ private fun ReleaseDownloadActionArea(
                         verifying = active.verifying,
                         channelHost = active.accelHost,
                         showChannel = active.showChannel,
+                        channelPending = active.channelPending,
                         onCancel = { if (current) onCancelDownload() },
                     )
                 }

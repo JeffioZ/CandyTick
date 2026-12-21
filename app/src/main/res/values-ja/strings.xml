@@ -1261,6 +1261,7 @@
         <item quantity="other">速度テスト完了、%1$d 個のノードが利用可能です</item>
     </plurals>
     <string name="accel_test_done_none">速度テスト完了、利用可能なノードはありません</string>
+    <string name="accel_download_connecting">高速化ノードに接続中…</string>
     <string name="accel_download_via">%1$s 経由で高速化</string>
     <string name="accel_download_direct">GitHub 直接接続</string>
 </resources>

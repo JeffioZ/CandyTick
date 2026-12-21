@@ -167,6 +167,7 @@ fun PrimaryButton(
         Button(
             onClick = onClick,
             modifier = modifier
+                .heightIn(min = 48.dp)
                 .then(sinkModifier)
                 .then(disabledBorderMod),
             enabled = interactive,
@@ -231,6 +232,7 @@ fun SecondaryButton(
     Button(
         onClick = onClick,
         modifier = modifier
+            .heightIn(min = 48.dp)
             .then(sinkModifier)
             .squircleBorder(
                 width = io.candy.tick.ui.theme.CandyStroke.Hairline,
@@ -519,7 +521,9 @@ fun DangerButton(
     CompositionLocalProvider(LocalIndication provides buttonIndication) {
         Button(
             onClick = onClick,
-            modifier = modifier.then(sinkModifier),
+            modifier = modifier
+                .heightIn(min = 48.dp)
+                .then(sinkModifier),
             cornerRadius = CandyRadius.Control,
             interactionSource = interactionSource,
             colors = ButtonDefaults.buttonColors(color = semantic.error, contentColor = semantic.onError),

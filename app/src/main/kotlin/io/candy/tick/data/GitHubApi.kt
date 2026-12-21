@@ -81,6 +81,9 @@ class GitHubApi(
     private val _rateLimit = MutableStateFlow<RateLimitInfo?>(null)
     val rateLimit: StateFlow<RateLimitInfo?> = _rateLimit.asStateFlow()
 
+    /** 当前 GitHub 加速开关是否开启（供下载宿主第 0 帧预占位通道行，消除中途硬切跳动） */
+    val isAccelEnabled: Boolean get() = accelEngine?.currentPrefs()?.enabled == true
+
     /** 换新 Token 验证通过后清除降级标记 */
     fun clearTokenRejected() {
         rejected.value = false

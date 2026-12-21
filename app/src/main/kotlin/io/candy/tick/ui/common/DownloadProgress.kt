@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -69,6 +70,7 @@ internal fun DownloadProgress(
     verifying: Boolean = false,
     channelHost: String? = null,
     showChannel: Boolean = false,
+    channelPending: Boolean = false,
     onCancel: (() -> Unit)? = null,
     cancelEnabled: Boolean = true,
     onSheet: Boolean = false,
@@ -170,7 +172,7 @@ internal fun DownloadProgress(
             modifier = Modifier
                 .weight(1f)
                 .semantics(mergeDescendants = true) {},
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(if (showChannel) 4.dp else 6.dp),
         ) {
             AnimatedContent(
                 targetState = phaseKey,
@@ -263,35 +265,59 @@ internal fun DownloadProgress(
             )
 
             if (showChannel) {
-                val accelerated = !channelHost.isNullOrBlank()
-                val channelColor = if (accelerated) scheme.primaryVariant else scheme.onBackgroundVariant
-                Row(
+                val channelState = when {
+                    channelPending -> "pending"
+                    !channelHost.isNullOrBlank() -> "accel:$channelHost"
+                    else -> "direct"
+                }
+                AnimatedContent(
+                    targetState = channelState,
+                    contentAlignment = Alignment.CenterStart,
+                    transitionSpec = { statusTextTransition(motion) },
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(
-                            if (accelerated) R.drawable.ic_rocket else R.drawable.ic_globe,
-                        ),
-                        contentDescription = null,
-                        tint = channelColor,
-                        modifier = Modifier.size(13.dp),
-                    )
-                    Text(
-                        text = if (accelerated) {
-                            stringResource(R.string.accel_download_via, channelHost)
-                        } else {
-                            stringResource(R.string.accel_download_direct)
-                        },
-                        style = MiuixTheme.textStyles.footnote2.copy(
-                            fontFeatureSettings = "tnum",
-                            lineHeightStyle = OpticalCenterLineHeightStyle,
-                        ),
-                        color = channelColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    label = "downloadChannelRow",
+                ) { stateKey ->
+                    val isPending = stateKey == "pending"
+                    val isAccel = stateKey.startsWith("accel:")
+                    val host = if (isAccel) stateKey.removePrefix("accel:") else null
+                    val iconTint = when {
+                        isPending -> scheme.onBackgroundVariant.copy(alpha = 0.72f)
+                        isAccel -> scheme.primaryVariant
+                        else -> scheme.onBackgroundVariant
+                    }
+                    val textColor = if (isPending) {
+                        scheme.onBackgroundVariant.copy(alpha = 0.72f)
+                    } else {
+                        scheme.onBackgroundVariant
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(
+                                if (isPending || isAccel) R.drawable.ic_rocket else R.drawable.ic_globe,
+                            ),
+                            contentDescription = null,
+                            tint = iconTint,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Text(
+                            text = when {
+                                isPending -> stringResource(R.string.accel_download_connecting)
+                                host != null -> stringResource(R.string.accel_download_via, host)
+                                else -> stringResource(R.string.accel_download_direct)
+                            },
+                            style = MiuixTheme.textStyles.footnote2.copy(
+                                fontFeatureSettings = "tnum",
+                                lineHeightStyle = OpticalCenterLineHeightStyle,
+                            ),
+                            color = textColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -321,6 +347,7 @@ internal fun DownloadProgress(
             ) {
                 Box(
                     modifier = Modifier
+                        .offset(x = 6.dp)
                         .squircleClip(io.candy.tick.ui.theme.CandyRadius.Compact)
                         .indication(cancelPressSrc, indication)
                         .padding(horizontal = 6.dp, vertical = 5.dp),

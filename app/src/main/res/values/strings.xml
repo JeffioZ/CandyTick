@@ -1307,6 +1307,7 @@
         <item quantity="other">Done, %1$d nodes available</item>
     </plurals>
     <string name="accel_test_done_none">Test complete, no nodes available</string>
+    <string name="accel_download_connecting">Connecting accelerator…</string>
     <string name="accel_download_via">Via %1$s</string>
     <string name="accel_download_direct">GitHub Direct</string>
 </resources>

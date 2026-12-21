@@ -53,4 +53,12 @@ class HomeTitleSyncTest {
         assertFalse(nextMarkAllReadReady(previous = true, hasAnyUnread = false, syncInProgress = false))
         assertFalse(nextMarkAllReadReady(previous = true, hasAnyUnread = false, syncInProgress = true))
     }
+
+    @Test fun filterChipReadyWaitsForActiveSyncUnlessAlreadyUnlocked() {
+        assertFalse(nextFilterChipReady(previous = false, hasMatches = true, syncInProgress = true))
+        assertTrue(nextFilterChipReady(previous = false, hasMatches = true, syncInProgress = false))
+        assertTrue(nextFilterChipReady(previous = true, hasMatches = true, syncInProgress = true))
+        assertFalse(nextFilterChipReady(previous = true, hasMatches = false, syncInProgress = false))
+        assertFalse(nextFilterChipReady(previous = true, hasMatches = false, syncInProgress = true))
+    }
 }

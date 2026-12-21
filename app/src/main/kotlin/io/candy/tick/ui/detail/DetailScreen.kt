@@ -376,6 +376,10 @@ fun DetailScreen(
         val prefix = if (commitsTab) "commits:" else "releases:"
         try {
             snapshotFlow {
+                val atPageTop = !detailListState.canScrollBackward
+                if (notificationTarget == null && atPageTop) {
+                    return@snapshotFlow emptySet<String>() to false
+                }
                 val visible = detailListState.layoutInfo.visibleItemsInfo
                 val ids = visible.mapNotNullTo(mutableSetOf()) { item ->
                     val key = item.key as? String ?: return@mapNotNullTo null

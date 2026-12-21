@@ -14,7 +14,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -413,6 +412,7 @@ internal fun HeaderCard(
                                             verifying = active.verifying,
                                             channelHost = active.accelHost,
                                             showChannel = active.showChannel,
+                                            channelPending = active.channelPending,
                                             onCancel = { if (actionCurrent) onCancelDownload() },
                                         )
                                     }
@@ -425,7 +425,7 @@ internal fun HeaderCard(
                                                 if (!actionCurrent) return@PrimaryButton
                                                 if (isInstall) onInstallUpdate() else onDownloadUpdate()
                                             },
-                                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                                            modifier = Modifier.fillMaxWidth(),
                                             enabled = isInstall || state.download !is RepoDownloadState.Active,
                                             cornerRadius = CandyRadius.Inner,
                                         )
@@ -441,7 +441,7 @@ internal fun HeaderCard(
                         leadingIcon = R.drawable.ic_add,
                         onClick = onAddSubscription,
                         busyText = if (state.addingSubscription) stringResource(R.string.add_saving) else null,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         cornerRadius = CandyRadius.Inner,
                     )
                 }
@@ -494,7 +494,7 @@ private fun LinkedAppRow(
         ) { (text, isSuggested, isUnlinked) ->
             if (isUnlinked) {
                 Column(
-                    modifier = Modifier.padding(vertical = 8.dp),
+                    modifier = Modifier.padding(vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(

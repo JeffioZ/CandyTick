@@ -95,6 +95,17 @@ internal fun nextMarkAllReadReady(
     else -> previous
 }
 
+/** 同步中不提前为新发现的未读/可更新解锁筛选胶囊；本轮开始前已解锁则保持稳定不闪灭。 */
+internal fun nextFilterChipReady(
+    previous: Boolean,
+    hasMatches: Boolean,
+    syncInProgress: Boolean,
+): Boolean = when {
+    !hasMatches -> false
+    !syncInProgress -> true
+    else -> previous
+}
+
 class ListViewModel(
     private val repository: RepoRepository,
     private val downloadHost: RepoDownloadHost,
@@ -160,6 +171,8 @@ class ListViewModel(
         val totalCount: Int = 0,
         val updatableCount: Int = 0,
         val unreadCount: Int = 0,
+        val updatableChipReady: Boolean = false,
+        val unreadChipReady: Boolean = false,
         val banner: SourceError? = null,
         val expanded: Set<Long> = emptySet(),
         val updatableIds: Set<Long> = emptySet(), // 有可比新版的仓库（折叠卡直显标识）
@@ -320,6 +333,8 @@ class ListViewModel(
         val forSorting: Map<Long, RepoListItem>,
         val order: SortOrder,
         val markAllReadReady: Boolean,
+        val updatableChipReady: Boolean,
+        val unreadChipReady: Boolean,
     )
 
     private fun rows(
@@ -336,6 +351,8 @@ class ListViewModel(
      * against the last settled batch until both manual refresh and automatic sync have finished. */
     @Volatile private var settledRows: Map<Long, RepoListItem>? = null
     @Volatile private var markAllReadUnlocked: Boolean = false
+    @Volatile private var updatableChipUnlocked: Boolean = false
+    @Volatile private var unreadChipUnlocked: Boolean = false
     private val batchRunning get() = refreshing.value || bannerRetrying.value || syncStatus.value is SyncStatus.Running
     private val orderRows = combine(
         repository.state,
@@ -354,13 +371,33 @@ class ListViewModel(
         val baseline = if (running) settledRows ?: live else live
         settledRows = baseline
         val hasAnyUnread = stored.repos.any { stored.snapshots[it.id]?.activity?.hasUnread == true }
+        val hasAnyUpdatable = live.values.any { it.updateAvailable }
         val markAllReadReady = nextMarkAllReadReady(
             previous = markAllReadUnlocked,
             hasAnyUnread = hasAnyUnread,
             syncInProgress = running,
         )
+        val updatableChipReady = nextFilterChipReady(
+            previous = updatableChipUnlocked,
+            hasMatches = hasAnyUpdatable,
+            syncInProgress = running,
+        )
+        val unreadChipReady = nextFilterChipReady(
+            previous = unreadChipUnlocked,
+            hasMatches = hasAnyUnread,
+            syncInProgress = running,
+        )
         markAllReadUnlocked = markAllReadReady
-        OrderRows(live, if (order.mode.usesSyncData) baseline else live, order, markAllReadReady)
+        updatableChipUnlocked = updatableChipReady
+        unreadChipUnlocked = unreadChipReady
+        OrderRows(
+            live = live,
+            forSorting = if (order.mode.usesSyncData) baseline else live,
+            order = order,
+            markAllReadReady = markAllReadReady,
+            updatableChipReady = updatableChipReady,
+            unreadChipReady = unreadChipReady,
+        )
     }
 
     private val retainedFilterIds = MutableStateFlow<Set<Long>>(emptySet())
@@ -394,6 +431,8 @@ class ListViewModel(
             totalCount = allItems.size,
             updatableCount = updatableIds.size,
             unreadCount = unreadCount,
+            updatableChipReady = rows.updatableChipReady,
+            unreadChipReady = rows.unreadChipReady,
             updatableIds = updatableIds,
             markAllReadReady = rows.markAllReadReady,
         )
@@ -421,11 +460,28 @@ class ListViewModel(
             hasAnyUnread = hasAnyUnread,
             syncInProgress = batchRunning,
         )
+        // 本地快照中原本已有的未读直接首帧就位，避免先隐藏再展开推挤列表
+        val initialUnreadChipReady = hasAnyUnread
         markAllReadUnlocked = markAllReadReady
+        unreadChipUnlocked = initialUnreadChipReady
+        val initialOrderRows = OrderRows(
+            live = live,
+            forSorting = live,
+            order = order,
+            markAllReadReady = markAllReadReady,
+            updatableChipReady = false,
+            unreadChipReady = initialUnreadChipReady,
+        )
+        val initialItems = sortedItems(initialOrderRows, query.value, emptyMap())
+        val initialUnreadCount = initialItems.count { it.snapshot?.activity?.hasUnread == true }
         return UiState(
-            items = sortedItems(OrderRows(live, live, order, markAllReadReady), query.value, emptyMap()),
+            items = initialItems,
             query = query.value,
             sortOrder = order,
+            totalCount = initialItems.size,
+            unreadCount = initialUnreadCount,
+            updatableChipReady = false,
+            unreadChipReady = initialUnreadChipReady,
             markAllReadReady = markAllReadReady,
         )
     }

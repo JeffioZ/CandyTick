@@ -111,6 +111,30 @@ internal fun clearDetailHistoryCache() {
     DetailHistoryCache.clear()
 }
 
+internal fun isHistoryStaleAgainstSnapshot(
+    tab: DetailViewModel.DetailTab,
+    state: DetailViewModel.UiState,
+): Boolean {
+    val snapshot = state.snapshot ?: return false
+    return when (tab) {
+        DetailViewModel.DetailTab.RELEASES -> {
+            if (state.releases.isEmpty()) return false
+            val loadedTags = state.releases.mapTo(HashSet(state.releases.size)) { it.tagName }
+            if (snapshot.activity.unreadReleaseTags.any { it !in loadedTags }) return true
+            val trackedTag = snapshot.trackedReleaseTag(state.repo?.linkedPackage != null)
+            trackedTag != null && trackedTag !in loadedTags
+        }
+        DetailViewModel.DetailTab.COMMITS -> {
+            if (state.commits.isEmpty()) return false
+            val loadedShas = state.commits.mapTo(HashSet(state.commits.size)) { it.sha }
+            if (snapshot.activity.unreadCommitShas.any { it !in loadedShas }) return true
+            val headSha = snapshot.lastCommitSha
+            headSha != null && headSha !in loadedShas
+        }
+        DetailViewModel.DetailTab.README -> false
+    }
+}
+
 internal fun <T, K> mergePage(previous: List<T>, page: Int, received: List<T>?, key: (T) -> K): List<T> {
     if (received == null) return previous
     return (if (page == 1) received else previous + received).distinctBy(key)

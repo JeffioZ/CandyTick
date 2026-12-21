@@ -2,6 +2,10 @@ package io.candy.tick.ui.detail
 
 import io.candy.tick.data.RepoInfo
 import io.candy.tick.data.model.BranchInfo
+import io.candy.tick.data.model.CommitRecord
+import io.candy.tick.data.model.ReleaseRecord
+import io.candy.tick.data.model.RepoActivity
+import io.candy.tick.data.model.RepoSnapshot
 import io.candy.tick.ui.common.computeElasticRowWidths
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -194,5 +198,48 @@ class DetailPagesTest {
         val a = DetailTarget.Preview(owner = "CandyOrg", repo = "CandyApp")
         val b = DetailTarget.Preview(owner = "candyorg", repo = "candyapp", repoId = 99L)
         assertEquals(a.routeKey, b.routeKey)
+    }
+
+    @Test fun staleHistoryDetectionFlagsMissingUnreadReleaseOrCommit() {
+        val baseSnapshot = RepoSnapshot(
+            stars = 10,
+            pushedAt = null,
+            archived = false,
+            description = null,
+            lastSyncAt = Instant.EPOCH,
+            etag = null,
+        )
+        val staleReleaseState = DetailViewModel.UiState(
+            snapshot = baseSnapshot.copy(
+                activity = RepoActivity(unreadReleaseTags = setOf("v1.1")),
+            ),
+            releases = listOf(ReleaseRecord(tagName = "v1.0", name = "v1.0", body = "", publishedAt = null)),
+        )
+        assertTrue(isHistoryStaleAgainstSnapshot(DetailViewModel.DetailTab.RELEASES, staleReleaseState))
+
+        val freshReleaseState = staleReleaseState.copy(
+            releases = listOf(
+                ReleaseRecord(tagName = "v1.1", name = "v1.1", body = "", publishedAt = null),
+                ReleaseRecord(tagName = "v1.0", name = "v1.0", body = "", publishedAt = null),
+            ),
+        )
+        assertFalse(isHistoryStaleAgainstSnapshot(DetailViewModel.DetailTab.RELEASES, freshReleaseState))
+
+        val staleCommitState = DetailViewModel.UiState(
+            snapshot = baseSnapshot.copy(
+                lastCommitSha = "sha2",
+                activity = RepoActivity(unreadCommitShas = setOf("sha2")),
+            ),
+            commits = listOf(CommitRecord(sha = "sha1", message = "init", author = "dev", date = null)),
+        )
+        assertTrue(isHistoryStaleAgainstSnapshot(DetailViewModel.DetailTab.COMMITS, staleCommitState))
+        assertFalse(
+            isHistoryStaleAgainstSnapshot(
+                DetailViewModel.DetailTab.COMMITS,
+                staleCommitState.copy(
+                    commits = listOf(CommitRecord(sha = "sha2", message = "new", author = "dev", date = null)),
+                ),
+            ),
+        )
     }
 }

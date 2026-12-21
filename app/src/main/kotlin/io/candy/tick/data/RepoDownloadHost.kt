@@ -40,6 +40,7 @@ sealed interface RepoDownloadState {
         val verifying: Boolean = false,
         val accelHost: String? = null,
         val showChannel: Boolean = false,
+        val channelPending: Boolean = false,
     ) : RepoDownloadState
 
     /** 下载链路上本地环节的失败：界面按资源出文案，不透出异常原文 */
@@ -199,6 +200,7 @@ class RepoDownloadHost(
         val dest = File(initialDir, "$fileId.$extension")
         val part = File(initialDir, "$fileId.part")
         val initialTotal = asset.size.coerceAtLeast(0L)
+        val accelEnabled = githubApi.isAccelEnabled
         val active = RepoDownloadState.Active(
             releaseKey = release.tagName,
             assetName = asset.name,
@@ -206,6 +208,8 @@ class RepoDownloadHost(
             fromHeader = fromHeader,
             bytesRead = 0L,
             totalBytes = initialTotal,
+            showChannel = accelEnabled,
+            channelPending = accelEnabled,
         )
         val job: Job
         synchronized(jobs) {
@@ -224,9 +228,9 @@ class RepoDownloadHost(
                             _states.update { states ->
                                 val cur = states[repoId] as? RepoDownloadState.Active
                                 if (jobGens[repoId] == gen && cur != null &&
-                                    (cur.accelHost != host || cur.showChannel != visible)
+                                    (cur.accelHost != host || cur.showChannel != visible || cur.channelPending)
                                 ) {
-                                    states + (repoId to cur.copy(accelHost = host, showChannel = visible))
+                                    states + (repoId to cur.copy(accelHost = host, showChannel = visible, channelPending = false))
                                 } else states
                             }
                         },

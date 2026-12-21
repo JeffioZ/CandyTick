@@ -59,6 +59,7 @@ class SelfUpdater(
             val verifying: Boolean = false,
             val accelHost: String? = null,
             val showChannel: Boolean = false,
+            val channelPending: Boolean = false,
         ) : State
         data class Downloaded(val tag: String, val file: File) : State
         data class Failed(
@@ -388,11 +389,14 @@ class SelfUpdater(
         activeDownloadJob = job
         return try {
             val initialTotal = asset.size.coerceAtLeast(0L)
+            val accelEnabled = githubApi.isAccelEnabled
             _state.value = State.Downloading(
                 tag = available.tag,
                 progress = if (initialTotal > 0L) 0f else null,
                 bytesRead = 0L,
                 totalBytes = initialTotal,
+                showChannel = accelEnabled,
+                channelPending = accelEnabled,
             )
             updateDir.mkdirs()
             val temp = File.createTempFile("update-", ".part", updateDir)
@@ -402,8 +406,8 @@ class SelfUpdater(
                 dest = temp,
                 onChannel = { host, visible ->
                     val cur = _state.value as? State.Downloading
-                    if (cur != null && (cur.accelHost != host || cur.showChannel != visible)) {
-                        _state.value = cur.copy(accelHost = host, showChannel = visible)
+                    if (cur != null && (cur.accelHost != host || cur.showChannel != visible || cur.channelPending)) {
+                        _state.value = cur.copy(accelHost = host, showChannel = visible, channelPending = false)
                     }
                 },
             ) { p ->
@@ -416,6 +420,7 @@ class SelfUpdater(
                     totalBytes = effectiveTotal,
                     accelHost = cur?.accelHost,
                     showChannel = cur?.showChannel == true,
+                    channelPending = cur?.channelPending == true,
                 )
             }
             val doneBytes = temp.length()

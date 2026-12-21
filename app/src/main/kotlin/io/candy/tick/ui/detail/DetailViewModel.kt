@@ -763,8 +763,9 @@ class DetailViewModel(
         val current = _state.value
         val cursor = if (tab == DetailTab.COMMITS) commitCursor else releaseCursor
         val reloading = if (tab == DetailTab.COMMITS) current.commitsReloading else current.releasesReloading
-        cursor.readingIds = if (reloading && !current.manualRefresh) ids else emptySet()
-        cursor.headerInView = headerInView
+        val allowProtect = reloading && !current.manualRefresh && !isHistoryStaleAgainstSnapshot(tab, current)
+        cursor.readingIds = if (allowProtect) ids else emptySet()
+        cursor.headerInView = allowProtect && headerInView
     }
 
     /** A notification or a package selection can target a release outside the loaded history. */
@@ -1096,7 +1097,9 @@ class DetailViewModel(
                 cache.commits = data.take(COMMITS_PER_PAGE)
             }
             updateHistory {
-                val result = commitCursor.accept(it.commits, it.commitsEnd, page, data, it.commitsReloading && !it.manualRefresh)
+                val allowHold = it.commitsReloading && !it.manualRefresh &&
+                    !isHistoryStaleAgainstSnapshot(DetailTab.COMMITS, it)
+                val result = commitCursor.accept(it.commits, it.commitsEnd, page, data, allowHold)
                 it.copy(
                     commits = result.rows,
                     commitsLoading = false, commitsReloading = false,
@@ -1150,7 +1153,9 @@ class DetailViewModel(
                 cache.releases = data.take(RELEASES_PER_PAGE)
             }
             updateHistory {
-                val result = releaseCursor.accept(it.releases, it.releasesEnd, page, data, it.releasesReloading && !it.manualRefresh)
+                val allowHold = it.releasesReloading && !it.manualRefresh &&
+                    !isHistoryStaleAgainstSnapshot(DetailTab.RELEASES, it)
+                val result = releaseCursor.accept(it.releases, it.releasesEnd, page, data, allowHold)
                 val nextSnapshot = if (it.isPreview && page == 1 && !data.isNullOrEmpty() && it.snapshot != null) {
                     val latest = data.firstOrNull { r -> r.tagName.isNotEmpty() }
                     if (latest != null) {

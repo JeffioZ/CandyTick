@@ -541,6 +541,7 @@ fun UpdateSheet(
                                 verifying = phase.verifying,
                                 channelHost = phase.accelHost,
                                 showChannel = phase.showChannel,
+                                channelPending = phase.channelPending,
                                 onCancel = { selfUpdater.cancelDownload() },
                                 onSheet = true,
                             )

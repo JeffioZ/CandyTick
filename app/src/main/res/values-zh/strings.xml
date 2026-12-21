@@ -1261,6 +1261,7 @@
         <item quantity="other">测速完成，%1$d 个节点可用</item>
     </plurals>
     <string name="accel_test_done_none">测速完成，暂无可用节点</string>
+    <string name="accel_download_connecting">正在连接加速节点…</string>
     <string name="accel_download_via">经 %1$s 加速</string>
     <string name="accel_download_direct">GitHub 直连</string>
 </resources>
