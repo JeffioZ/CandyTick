@@ -1,5 +1,12 @@
 package io.candy.tick.ui.inspect
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -858,21 +865,31 @@ internal fun EmptyDetailTabPlaceholder(
     isSearching: Boolean = false,
     onClearSearch: (() -> Unit)? = null,
 ) {
-    StatusPage(
-        icon = ImageVector.vectorResource(if (isSearching) R.drawable.ic_search else R.drawable.ic_package),
-        title = when {
-            isSearching -> stringResource(R.string.inspect_search_empty_title)
-            tabLabel.isNotBlank() -> stringResource(R.string.inspect_detail_empty_tab_named, tabLabel)
-            else -> stringResource(R.string.inspect_detail_empty_tab)
-        },
-        actionLabel = if (isSearching && onClearSearch != null) stringResource(R.string.inspect_search_clear_action) else null,
-        onAction = if (isSearching) onClearSearch else null,
-        compact = true,
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .navigationBarsPadding()
-            .padding(bottom = 32.dp),
-    )
+            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
+    ) {
+        val opticalBottom = if (maxHeight >= 320.dp) {
+            (maxHeight * 0.14f).coerceIn(48.dp, 88.dp)
+        } else {
+            16.dp
+        }
+        StatusPage(
+            icon = ImageVector.vectorResource(if (isSearching) R.drawable.ic_search else R.drawable.ic_package),
+            title = when {
+                isSearching -> stringResource(R.string.inspect_search_empty_title)
+                tabLabel.isNotBlank() -> stringResource(R.string.inspect_detail_empty_tab_named, tabLabel)
+                else -> stringResource(R.string.inspect_detail_empty_tab)
+            },
+            actionLabel = if (isSearching && onClearSearch != null) stringResource(R.string.inspect_search_clear_action) else null,
+            onAction = if (isSearching) onClearSearch else null,
+            compact = true,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = opticalBottom),
+        )
+    }
 }
 
 internal fun tabItemCount(data: AppDetailData, tab: DetailTab): Int = when (tab) {

@@ -6,12 +6,16 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -49,6 +53,7 @@ internal fun AppLinkRow(
     appIcon: ImageBitmap?,
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    splitLeadingClick: Boolean = false,
     suggested: Boolean = false,
     iconPending: Boolean = false,
     onChangeApp: (() -> Unit)? = null,
@@ -60,10 +65,18 @@ internal fun AppLinkRow(
     val duration = if (motionEnabled) Motion.PHASE else 0
     val surface = if (suggested) scheme.tertiaryContainer else scheme.surfaceContainerHigh
     val indication = LocalIndication.current
-    val rowAction = if (onClick == null) Modifier else Modifier.clickable(
+    val wholeRowClickable = onClick != null && !splitLeadingClick
+    val rowAction = if (!wholeRowClickable) Modifier else Modifier.clickable(
         interactionSource = null,
         indication = indication,
         role = Role.Button,
+        onClick = onClick,
+    )
+    val leadingAction = if (!splitLeadingClick || onClick == null) Modifier else Modifier.clickable(
+        interactionSource = null,
+        indication = indication,
+        role = Role.Button,
+        onClickLabel = stringResource(R.string.nav_inspect),
         onClick = onClick,
     )
     val leadingState = when {
@@ -85,23 +98,48 @@ internal fun AppLinkRow(
             .then(rowAction).heightIn(min = LinkRowMinHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(LinkActionSize), contentAlignment = Alignment.Center) {
-            AnimatedContent(
-                targetState = leadingState,
-                contentAlignment = Alignment.Center,
-                transitionSpec = {
-                    (fadeIn(tween(duration)) togetherWith fadeOut(tween(duration / 2))).using(null)
-                },
-                label = "linkLeadingIcon",
-            ) { state ->
-                when (state) {
-                    is LinkLeadingState.App -> AppIconImage(state.bitmap, 22.dp, 6.dp)
-                    LinkLeadingState.Pending -> Box(Modifier.size(22.dp))
-                    LinkLeadingState.Placeholder -> LinkGlyph(R.drawable.ic_link)
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = LinkRowMinHeight)
+                .then(leadingAction),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(LinkActionSize), contentAlignment = Alignment.Center) {
+                AnimatedContent(
+                    targetState = leadingState,
+                    contentAlignment = Alignment.Center,
+                    transitionSpec = {
+                        (fadeIn(tween(duration)) togetherWith fadeOut(tween(duration / 2))).using(null)
+                    },
+                    label = "linkLeadingIcon",
+                ) { state ->
+                    when (state) {
+                        is LinkLeadingState.App -> AppIconImage(state.bitmap, 22.dp, 6.dp)
+                        LinkLeadingState.Pending -> Box(Modifier.size(22.dp))
+                        LinkLeadingState.Placeholder -> LinkGlyph(R.drawable.ic_link)
+                    }
                 }
             }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { label() }
+            if (splitLeadingClick && onClick != null) {
+                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = scheme.onBackgroundVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.padding(end = 10.dp).size(14.dp),
+                )
+            }
         }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) { label() }
+        if (splitLeadingClick && onClick != null && trailingMode != LinkTrailingMode.CHEVRON) {
+            val isDark = io.candy.tick.ui.theme.LocalDarkTheme.current
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(14.dp)
+                    .background(scheme.onSurface.copy(alpha = if (isDark) 0.22f else 0.18f)),
+            )
+        }
         AnimatedContent(
             targetState = trailingMode,
             contentAlignment = Alignment.CenterEnd,

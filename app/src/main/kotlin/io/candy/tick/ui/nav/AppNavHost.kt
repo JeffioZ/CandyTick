@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -167,6 +169,20 @@ fun AppNavHost(
             backStack.add(target)
         }
     }
+    var pendingStoreToken by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var pendingStorePackage by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<Pair<Int, String>?>(null)
+    }
+    fun openStoreForPackage(pkg: String) {
+        val homeIdx = backStack.indexOfLast { it == RouteHome }
+        if (homeIdx >= 0) {
+            while (backStack.lastIndex > homeIdx) backStack.removeLastOrNull()
+        } else {
+            backStack.add(RouteHome)
+        }
+        pendingStoreToken += 1
+        pendingStorePackage = pendingStoreToken to pkg
+    }
     val motionEnabled = rememberMotionEnabled()
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
@@ -234,6 +250,8 @@ fun AppNavHost(
                         onOpenSnapshotDiff = { ts, pkg -> openFromHome(RouteSnapshotDiff(ts, pkg)) },
                         onOpenTokenSettings = onOpenTokenSettings,
                         onOpenImport = onOpenImport,
+                        pendingStorePackage = pendingStorePackage,
+                        onConsumePendingStorePackage = { pendingStorePackage = null },
                     )
                 }
             }
@@ -327,6 +345,19 @@ fun AppNavHost(
                                 backStack.add(RouteAppDetail(packageName = pkg))
                             }
                         },
+                        onOpenStoreForPackage = { pkg ->
+                            if (backStack.lastOrNull() == k) openStoreForPackage(pkg)
+                        },
+                        onOpenRepoDetail = { repoId ->
+                            if (backStack.lastOrNull() == k) {
+                                val existing = backStack.indexOfLast { it is RouteDetail && it.repoId == repoId }
+                                if (existing >= 0) {
+                                    while (backStack.lastIndex > existing) backStack.removeLastOrNull()
+                                } else {
+                                    backStack.add(RouteDetail(repoId))
+                                }
+                            }
+                        },
                     )
                 }
             }
@@ -347,6 +378,9 @@ fun AppNavHost(
                     StoreUpdatesScreen(
                         onBack = { goBackFrom(k) },
                         onOpenStoreSettings = { openOrPopTo(RouteStoreSettings) },
+                        onOpenAppDetail = { pkg ->
+                            if (backStack.lastOrNull() == k) backStack.add(RouteAppDetail(packageName = pkg))
+                        },
                         isTopRoute = backStack.lastOrNull() == k,
                     )
                 }
@@ -367,6 +401,9 @@ fun AppNavHost(
                         onBack = { goBackFrom(k) },
                         onOpenTokenSettings = onOpenTokenSettings,
                         onOpenTranslationSettings = onOpenTranslationSettings,
+                        onOpenAppDetail = { pkg ->
+                            if (backStack.lastOrNull() == k) backStack.add(RouteAppDetail(packageName = pkg))
+                        },
                         onRemoved = {
                             backStack.removeAll {
                                 (it is RouteDetail && it.repoId == k.repoId) ||
@@ -390,6 +427,9 @@ fun AppNavHost(
                         onBack = { goBackFrom(k) },
                         onOpenTokenSettings = onOpenTokenSettings,
                         onOpenTranslationSettings = onOpenTranslationSettings,
+                        onOpenAppDetail = { pkg ->
+                            if (backStack.lastOrNull() == k) backStack.add(RouteAppDetail(packageName = pkg))
+                        },
                         onRemoved = {
                             backStack.removeAll {
                                 it == k || (k.repoId > 0L && it is RouteDetail && it.repoId == k.repoId)

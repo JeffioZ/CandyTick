@@ -1,5 +1,11 @@
 package io.candy.tick.ui.store
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.border
+import androidx.compose.foundation.indication
+import androidx.compose.ui.graphics.compositeOver
+import top.yukonga.miuix.kmp.utils.pressable
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -120,6 +126,7 @@ internal fun StoreSheetAppHeader(
     icon: ImageBitmap?,
     displayName: String,
     packageName: String,
+    onInspect: (() -> Unit)? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
     Row(
@@ -152,6 +159,64 @@ internal fun StoreSheetAppHeader(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.longPressCopy(stringResource(R.string.copy_label_package_name), packageName),
             )
+        }
+        if (onInspect != null) {
+            val motion = rememberMotionEnabled()
+            val pressSrc = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val isGlassSheet = io.candy.tick.ui.common.isGlassSheetSurface()
+            val isDark = io.candy.tick.ui.theme.LocalDarkTheme.current
+            val pillBg = when {
+                isGlassSheet -> io.candy.tick.ui.common.sheetCardColor()
+                isDark -> scheme.onSurface.copy(alpha = 0.08f).compositeOver(scheme.surfaceContainerHighest)
+                else -> scheme.secondary
+            }
+            val pillBorder = when {
+                isGlassSheet -> io.candy.tick.ui.common.sheetCardBorderColor()
+                isDark -> scheme.onSurface.copy(alpha = 0.14f)
+                else -> scheme.outline
+            }
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .clickable(
+                        interactionSource = pressSrc,
+                        indication = null,
+                        role = androidx.compose.ui.semantics.Role.Button,
+                        onClick = onInspect,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .then(
+                            if (motion) {
+                                Modifier.pressable(pressSrc, top.yukonga.miuix.kmp.utils.SinkFeedback())
+                            } else Modifier,
+                        )
+                        .heightIn(min = 32.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(pillBg, androidx.compose.foundation.shape.CircleShape)
+                        .border(CandyStroke.Hairline, pillBorder, androidx.compose.foundation.shape.CircleShape)
+                        .indication(pressSrc, LocalIndication.current)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_inspect),
+                        contentDescription = null,
+                        tint = scheme.onSurfaceContainerVariant,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.nav_inspect),
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = scheme.onSurfaceContainer,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
         }
     }
 }
@@ -257,6 +322,7 @@ private fun StoreInstalledAppActions(
     onOpenSystemInfo: () -> Unit,
     onExcludeApp: () -> Unit,
     onUnexcludeApp: () -> Unit,
+    onInspectApp: (() -> Unit)? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
     val canDeleteDownloaded = item.downloadedBytes > 0L && item.task !is StoreTaskState.Downloading &&
@@ -268,7 +334,7 @@ private fun StoreInstalledAppActions(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        StoreSheetAppHeader(icon, item.local.displayName, item.local.packageName)
+        StoreSheetAppHeader(icon, item.local.displayName, item.local.packageName, onInspect = onInspectApp)
         io.candy.tick.ui.common.SheetCard {
             Column(
                 modifier = Modifier
@@ -434,6 +500,7 @@ internal fun StoreUpdateSheet(
     onExcludeApp: () -> Unit,
     onUnexcludeApp: () -> Unit = {},
     onClearSignature: (String) -> Unit = {},
+    onInspectApp: (() -> Unit)? = null,
 ) {
     // 退场动画期间保留最后一次展示的应用与图标，防止下滑瞬间内容变空
     var cachedItem by remember { mutableStateOf(item) }
@@ -477,6 +544,7 @@ internal fun StoreUpdateSheet(
                     onUnexcludeApp()
                     onDismiss()
                 },
+                onInspectApp = onInspectApp,
             )
             return@CandyDialog
         }
@@ -532,11 +600,12 @@ internal fun StoreUpdateSheet(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-            // 1. 头部：应用图标 + 名称 + 包名
+            // 1. 头部：应用图标 + 名称 + 包名 + 轻量化分析入口
             StoreSheetAppHeader(
                 icon = displayIcon,
                 displayName = current.local.displayName,
                 packageName = current.local.packageName,
+                onInspect = onInspectApp,
             )
 
             // 2. 核心版本 + 更新日志单卡

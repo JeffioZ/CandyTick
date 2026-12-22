@@ -113,6 +113,7 @@ fun DetailScreen(
     onRemoved: () -> Unit,
     onOpenTokenSettings: (() -> Unit)? = null,
     onOpenTranslationSettings: (() -> Unit)? = null,
+    onOpenAppDetail: ((String) -> Unit)? = null,
 ) {
     val stateKey = target.routeKey
     val app = LocalContext.current.applicationContext as CandyTickApp
@@ -1094,6 +1095,7 @@ fun DetailScreen(
                             localVersion = localVersion,
                             onSelectBranch = { showBranchSheet = true },
                             onChangeLinked = { showAppPicker = true },
+                            onInspectLinked = onOpenAppDetail,
                             onUnlink = {
                                 // 不出胶囊：头卡关联行当场消失，视觉已确认
                                 vm.setLinkedApp(null)

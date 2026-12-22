@@ -1,5 +1,7 @@
 package io.candy.tick.ui.inspect
 
+import androidx.compose.ui.semantics.Role
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.interaction.MutableInteractionSource
 
@@ -131,6 +133,9 @@ internal fun FurtherActionsSheet(
     show: Boolean,
     detail: AppDetailData,
     onLaunchClick: () -> Unit,
+    onCheckStoreUpdate: (() -> Unit)? = null,
+    linkedRepoLabel: String? = null,
+    onOpenLinkedRepo: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -193,8 +198,74 @@ internal fun FurtherActionsSheet(
                 )
                 if (detail.isExternalApk) {
                     Spacer(Modifier.weight(2f))
+                } else if (onCheckStoreUpdate != null) {
+                    ActionGridTile(
+                        label = stringResource(R.string.inspect_action_check_update),
+                        iconRes = R.drawable.ic_store,
+                        circleBg = sheetCardColor(),
+                        borderColor = sheetCardBorderColor(),
+                        iconTint = scheme.onSurface,
+                        onClick = {
+                            onDismiss()
+                            onCheckStoreUpdate()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                 } else {
                     Spacer(Modifier.weight(1f))
+                }
+            }
+
+            if (!detail.isExternalApk && linkedRepoLabel != null && onOpenLinkedRepo != null) {
+                HorizontalDivider(
+                    thickness = CandyStroke.Hairline,
+                    color = sheetDividerColor(),
+                )
+                SheetCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(
+                                role = Role.Button,
+                                onClick = {
+                                    onDismiss()
+                                    onOpenLinkedRepo()
+                                },
+                            )
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_book_open),
+                            contentDescription = null,
+                            tint = scheme.primaryVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.inspect_linked_repo_title),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        Text(
+                            text = linkedRepoLabel,
+                            style = io.candy.tick.ui.theme.MonoTokenStyle,
+                            color = scheme.onSurfaceContainerVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_right),
+                            contentDescription = null,
+                            tint = scheme.onSurfaceContainerVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
                 }
             }
 

@@ -148,9 +148,12 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 fun StoreUpdatesScreen(
     onBack: (() -> Unit)? = null,
     onOpenStoreSettings: () -> Unit,
+    onOpenAppDetail: ((String) -> Unit)? = null,
     isTopRoute: Boolean = true,
     reselectSignal: Int = 0,
     jumpToUpdatableSignal: Int = 0,
+    pendingOpenPackage: Pair<Int, String>? = null,
+    onPendingOpenPackageHandled: () -> Unit = {},
     extraBottomPadding: Dp = 0.dp,
 ) {
     val context = LocalContext.current
@@ -301,6 +304,34 @@ fun StoreUpdatesScreen(
             if (pagerState.currentPage != idx) {
                 pagerState.scrollToPage(idx)
             }
+        }
+    }
+    var lastHandledOpenPkgToken by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(pendingOpenPackage, state.installedLoaded, state.allInstalled, orderedTabs) {
+        val (token, pkg) = pendingOpenPackage ?: return@LaunchedEffect
+        if (token <= lastHandledOpenPkgToken) {
+            onPendingOpenPackageHandled()
+            return@LaunchedEffect
+        }
+        val matched = state.allInstalled.firstOrNull { it.local.packageName == pkg }
+        if (matched != null) {
+            lastHandledOpenPkgToken = token
+            val targetTab = when {
+                state.updatable.any { it.local.packageName == pkg } -> StoreFilterTab.UPDATABLE
+                state.skipped.any { it.local.packageName == pkg } -> StoreFilterTab.SKIPPED
+                else -> StoreFilterTab.ALL_INSTALLED
+            }
+            activeTab = targetTab
+            val idx = orderedTabs.indexOf(targetTab).coerceAtLeast(0)
+            if (pagerState.currentPage != idx) {
+                pagerState.scrollToPage(idx)
+            }
+            sheetPackage = pkg
+            onPendingOpenPackageHandled()
+        } else if (state.installedLoaded) {
+            lastHandledOpenPkgToken = token
+            onPendingOpenPackageHandled()
+            feedback.showMessage(resources.getString(R.string.store_inspect_pkg_unavailable))
         }
     }
     val updatableListState = rememberLazyListState()
@@ -1594,6 +1625,13 @@ fun StoreUpdatesScreen(
             val pkg = sheetItem?.local?.packageName ?: return@StoreUpdateSheet
             vm.clearSignatureVerdict(pkg, storeId)
             feedback.showMessage(resources.getString(R.string.store_reverify_signature_toast))
+        },
+        onInspectApp = onOpenAppDetail?.let { open ->
+            {
+                val pkg = sheetItem?.local?.packageName ?: return@let
+                sheetPackage = null
+                open(pkg)
+            }
         },
     )
 

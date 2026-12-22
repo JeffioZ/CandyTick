@@ -1041,7 +1041,11 @@
     <string name="inspect_snap_diff_no_comp_title">구성 요소 변경 없음</string>
     <string name="inspect_snap_diff_no_comp_sub">기본 패키지 정보만 변경되었어요</string>
     <string name="inspect_snap_diff_new_install_title">새로 설치된 앱</string>
-    <string name="inspect_snap_diff_new_install_sub">위 카드를 탭하면 전체 상세 정보를 볼 수 있어요</string>
+    <string name="inspect_snap_diff_new_install_sub">이번 스냅샷에 처음 기록되어 비교할 변경 내역이 없습니다</string>
+    <string name="inspect_snap_diff_view_detail">앱 상세 보기</string>
+    <string name="inspect_action_check_update">업데이트 확인</string>
+    <string name="inspect_linked_repo_title">연결된 저장소</string>
+    <string name="store_inspect_pkg_unavailable">이 앱은 스토어 업데이트 확인을 지원하지 않습니다</string>
     <string name="inspect_snap_diff_deleted_title">제거된 앱</string>
     <string name="inspect_snap_badge_new">신규</string>
     <string name="inspect_snap_badge_deleted">제거됨</string>

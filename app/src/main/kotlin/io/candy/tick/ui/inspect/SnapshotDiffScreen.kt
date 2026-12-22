@@ -276,23 +276,25 @@ internal fun SnapshotDiffScreen(
                             val diffMetricWeight = if (prefs.snapshotDiffEmphasis) FontWeight.SemiBold else FontWeight.Normal
                             CandyCard(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                                 Column(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (!data.isDeleted) {
+                                                Modifier.clickable(
+                                                    interactionSource = null,
+                                                    indication = indication,
+                                                    role = Role.Button,
+                                                    onClickLabel = stringResource(R.string.inspect_detail_title),
+                                                    onClick = { onOpenAppDetail(packageName) },
+                                                )
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
                                 ) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .then(
-                                                if (!data.isDeleted) {
-                                                    Modifier.clickable(
-                                                        interactionSource = null,
-                                                        indication = indication,
-                                                        role = Role.Button,
-                                                        onClick = { onOpenAppDetail(packageName) },
-                                                    )
-                                                } else {
-                                                    Modifier
-                                                },
-                                            )
                                             .padding(horizontal = CandySpacing.CardPadding, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -680,6 +682,15 @@ internal fun SnapshotDiffScreen(
                                                 text = emptySub,
                                                 style = MiuixTheme.textStyles.footnote1,
                                                 color = scheme.onSurfaceContainerVariant.copy(alpha = 0.72f),
+                                            )
+                                        }
+                                        if (data.isNewInstalled) {
+                                            io.candy.tick.ui.common.CompactActionButton(
+                                                text = stringResource(R.string.inspect_snap_diff_view_detail),
+                                                tone = io.candy.tick.ui.common.CompactActionTone.SECONDARY,
+                                                leadingIcon = R.drawable.ic_inspect,
+                                                onClick = { onOpenAppDetail(packageName) },
+                                                modifier = Modifier.padding(top = 6.dp),
                                             )
                                         }
                                     }

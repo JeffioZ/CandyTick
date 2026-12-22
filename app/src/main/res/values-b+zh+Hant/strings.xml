@@ -1041,7 +1041,11 @@
     <string name="inspect_snap_diff_no_comp_title">無元件變更</string>
     <string name="inspect_snap_diff_no_comp_sub">僅安裝檔基礎資訊有變化</string>
     <string name="inspect_snap_diff_new_install_title">新安裝應用程式</string>
-    <string name="inspect_snap_diff_new_install_sub">點按上方卡片檢視完整詳情</string>
+    <string name="inspect_snap_diff_new_install_sub">此次快照首次收錄，暫無歷史差異</string>
+    <string name="inspect_snap_diff_view_detail">檢視應用程式詳情</string>
+    <string name="inspect_action_check_update">檢查更新</string>
+    <string name="inspect_linked_repo_title">已關聯倉庫</string>
+    <string name="store_inspect_pkg_unavailable">目前應用程式暫不支援商店檢查更新</string>
     <string name="inspect_snap_diff_deleted_title">應用程式已解除安裝</string>
     <string name="inspect_snap_badge_new">新安裝</string>
     <string name="inspect_snap_badge_deleted">已解除安裝</string>

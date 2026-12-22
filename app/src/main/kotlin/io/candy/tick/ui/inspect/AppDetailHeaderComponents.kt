@@ -1,5 +1,10 @@
 package io.candy.tick.ui.inspect
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import io.candy.tick.ui.theme.CandyStroke
+
 import androidx.compose.foundation.indication
 import io.candy.tick.ui.common.compactTouchHeight
 
@@ -120,15 +125,15 @@ internal fun AppDetailIdentityCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Unified 48dp/12dp Squircle app icon (matches IconDecodeCeiling = 48dp, zero upscaling)
+                // 右下角极轻 16dp 圆形角标提示图标可点击打开「进一步操作」浮层
                 Box(
                     modifier = Modifier
                         .then(if (motionEnabled) Modifier.pressable(iconInteraction, SinkFeedback()) else Modifier)
-                        .squircleClip(io.candy.tick.ui.common.AppIconSpec.CardCorner)
                         .clickable(
                             interactionSource = iconInteraction,
                             indication = null,
                             role = Role.Button,
-                            onClickLabel = stringResource(R.string.store_more_actions),
+                            onClickLabel = stringResource(R.string.inspect_further_actions),
                             onClick = onIconClick,
                         ),
                 ) {
@@ -137,6 +142,22 @@ internal fun AppDetailIdentityCard(
                         size = io.candy.tick.ui.common.AppIconSpec.CardSize,
                         corner = io.candy.tick.ui.common.AppIconSpec.CardCorner,
                     )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(16.dp)
+                            .clip(CircleShape)
+                            .background(scheme.surfaceContainerHigh, CircleShape)
+                            .border(CandyStroke.Hairline, scheme.outline, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_more),
+                            contentDescription = null,
+                            tint = scheme.onSurfaceContainerVariant,
+                            modifier = Modifier.size(10.dp),
+                        )
+                    }
                 }
 
                 Column(

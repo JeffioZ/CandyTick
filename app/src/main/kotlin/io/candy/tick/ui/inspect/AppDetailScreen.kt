@@ -1,5 +1,8 @@
 package io.candy.tick.ui.inspect
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+
 import androidx.compose.foundation.layout.ime
 
 import android.content.ClipData
@@ -107,6 +110,8 @@ internal fun AppDetailScreen(
     apkUri: String?,
     onBack: () -> Unit,
     onOpenAppDetail: ((String) -> Unit)? = null,
+    onOpenStoreForPackage: ((String) -> Unit)? = null,
+    onOpenRepoDetail: ((Long) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val feedback = rememberFeedbackController()
@@ -126,6 +131,31 @@ internal fun AppDetailScreen(
         },
     )
     val uiState by vm.state.collectAsStateWithLifecycle()
+    val crossLinks by remember(container, packageName, apkUri) {
+        container.appStateStore.state
+            .map { st ->
+                val enabled = st.settings.storePrefs.enabled
+                val repo = if (apkUri != null) {
+                    null
+                } else {
+                    st.repos.firstOrNull { it.linkedPackage == packageName }?.let { it.id to "${it.owner}/${it.repo}" }
+                }
+                enabled to repo
+            }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(
+        initialValue = remember(container, packageName, apkUri) {
+            val st = container.appStateStore.state.value
+            val repo = if (apkUri != null) {
+                null
+            } else {
+                st.repos.firstOrNull { it.linkedPackage == packageName }?.let { it.id to "${it.owner}/${it.repo}" }
+            }
+            st.settings.storePrefs.enabled to repo
+        },
+    )
+    val storeEnabled = crossLinks.first
+    val linkedRepo = crossLinks.second
     val prefs = uiState.prefs
     val loading = uiState.loading
     val detail = uiState.detail
@@ -155,8 +185,18 @@ internal fun AppDetailScreen(
     val glassEnabled = LocalGlassEffectEnabled.current
     val backdrop = rememberOptionalGlassBackdrop(enabled = glassEnabled)
     val scheme = MiuixTheme.colorScheme
-    val topBarTitle = detail?.label ?: packageName.ifBlank { stringResource(R.string.inspect_detail_title) }
-    val showDetailLoading = io.candy.tick.ui.common.rememberMinDwellBusy(busy = loading)
+    val cachedLabel = remember(context, container, packageName, apkUri) {
+        if (!apkUri.isNullOrBlank() || packageName.isBlank()) {
+            null
+        } else {
+            container.installedAppCache.scan.value?.apps
+                ?.firstOrNull { it.packageName == packageName }
+                ?.displayName
+                ?: io.candy.tick.util.labelOf(context, packageName)
+        }
+    }
+    val topBarTitle = detail?.label ?: cachedLabel ?: packageName.ifBlank { stringResource(R.string.inspect_detail_title) }
+    val loadPhase = io.candy.tick.ui.common.rememberPassiveLoadingPhase(loading = loading)
     val pagerState = rememberPagerState(pageCount = { DetailTab.entries.size })
     val pagerJump = io.candy.tick.ui.common.rememberPagerTabJumpController(pagerState, DetailTab.entries.size)
     val tabListStates = remember(packageName, apkUri) {
@@ -214,7 +254,10 @@ internal fun AppDetailScreen(
                 .padding(top = innerPadding.calculateTopPadding()),
         ) {
             when {
-                showDetailLoading -> {
+                loadPhase == io.candy.tick.ui.common.PassiveLoadPhase.GRACE -> {
+                    Box(Modifier.fillMaxSize())
+                }
+                loadPhase == io.candy.tick.ui.common.PassiveLoadPhase.LOADING -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         LoadingDots()
                     }
@@ -408,6 +451,18 @@ internal fun AppDetailScreen(
                             (currentTabCount > 0 || (currentTab == DetailTab.NATIVE && nativeDirs.size > 1))
                         val isNativeTab = currentTab == DetailTab.NATIVE
                         val currentSortAscending = if (isNativeTab) nativeSortAscending else nameSortAscending
+                        var frozenSubTab by remember(data.packageName, apkUri) { mutableStateOf(currentTab) }
+                        var frozenSubCount by remember(data.packageName, apkUri) {
+                            androidx.compose.runtime.mutableIntStateOf(currentTabCount)
+                        }
+                        var frozenSubDir by remember(data.packageName, apkUri) { mutableStateOf(selectedNativeDir) }
+                        var frozenSubSortAsc by remember(data.packageName, apkUri) { mutableStateOf(currentSortAscending) }
+                        if (showSubToolbar) {
+                            frozenSubTab = currentTab
+                            frozenSubCount = currentTabCount
+                            frozenSubDir = selectedNativeDir
+                            frozenSubSortAsc = currentSortAscending
+                        }
                         AnimatedVisibility(
                             visible = showSubToolbar,
                             enter = if (motionEnabled) {
@@ -420,13 +475,13 @@ internal fun AppDetailScreen(
                             } else ExitTransition.None,
                         ) {
                             DetailSubToolbar(
-                                currentTab = currentTab,
+                                currentTab = frozenSubTab,
                                 nativeDirs = nativeDirs,
-                                selectedNativeDir = selectedNativeDir,
+                                selectedNativeDir = frozenSubDir,
                                 nativeLibsByDir = data.nativeLibsByDir,
-                                itemCount = currentTabCount,
+                                itemCount = frozenSubCount,
                                 libSortMode = prefs.libSortMode,
-                                sortAscending = currentSortAscending,
+                                sortAscending = frozenSubSortAsc,
                                 motionEnabled = motionEnabled,
                                 onSelectNativeDir = { selectedNativeDir = it },
                                 onSortClick = {
@@ -790,6 +845,13 @@ internal fun AppDetailScreen(
                                 else -> showLaunchAlternatives = true
                             }
                         },
+                        onCheckStoreUpdate = if (!data.isExternalApk && storeEnabled && onOpenStoreForPackage != null) {
+                            { onOpenStoreForPackage(data.packageName) }
+                        } else null,
+                        linkedRepoLabel = if (data.isExternalApk) null else linkedRepo?.second,
+                        onOpenLinkedRepo = if (!data.isExternalApk && linkedRepo != null && onOpenRepoDetail != null) {
+                            { onOpenRepoDetail(linkedRepo.first) }
+                        } else null,
                         onDismiss = { showFurtherActions = false },
                     )
                     LaunchAlternativesSheet(

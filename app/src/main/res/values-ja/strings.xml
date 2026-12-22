@@ -1041,7 +1041,11 @@
     <string name="inspect_snap_diff_no_comp_title">コンポーネント変更なし</string>
     <string name="inspect_snap_diff_no_comp_sub">パッケージの基本情報のみ変更されています</string>
     <string name="inspect_snap_diff_new_install_title">新規インストール</string>
-    <string name="inspect_snap_diff_new_install_sub">上のカードをタップして詳細を確認</string>
+    <string name="inspect_snap_diff_new_install_sub">このスナップショットで初記録のため差分はありません</string>
+    <string name="inspect_snap_diff_view_detail">アプリ詳細を見る</string>
+    <string name="inspect_action_check_update">更新確認</string>
+    <string name="inspect_linked_repo_title">関連リポジトリ</string>
+    <string name="store_inspect_pkg_unavailable">このアプリはストアでの更新確認に対応していません</string>
     <string name="inspect_snap_diff_deleted_title">アンインストール済み</string>
     <string name="inspect_snap_badge_new">新規</string>
     <string name="inspect_snap_badge_deleted">削除済み</string>

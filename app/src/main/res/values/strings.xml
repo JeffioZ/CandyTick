@@ -1080,7 +1080,11 @@
     <string name="inspect_snap_diff_no_comp_title">No component changes</string>
     <string name="inspect_snap_diff_no_comp_sub">Only basic package info changed</string>
     <string name="inspect_snap_diff_new_install_title">Newly installed app</string>
-    <string name="inspect_snap_diff_new_install_sub">Tap the card above for full details</string>
+    <string name="inspect_snap_diff_new_install_sub">First recorded in this snapshot, no prior diff yet</string>
+    <string name="inspect_snap_diff_view_detail">View app details</string>
+    <string name="inspect_action_check_update">Updates</string>
+    <string name="inspect_linked_repo_title">Linked repo</string>
+    <string name="store_inspect_pkg_unavailable">This app is not available for store update checks</string>
     <string name="inspect_snap_diff_deleted_title">App uninstalled</string>
     <string name="inspect_snap_badge_new">New</string>
     <string name="inspect_snap_badge_deleted">Removed</string>

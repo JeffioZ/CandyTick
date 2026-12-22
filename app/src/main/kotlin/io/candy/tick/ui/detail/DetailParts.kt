@@ -164,6 +164,7 @@ internal fun HeaderCard(
     localVersion: String?,
     onSelectBranch: () -> Unit,
     onChangeLinked: () -> Unit,
+    onInspectLinked: ((String) -> Unit)? = null,
     onUnlink: () -> Unit,
     onLinkSuggestion: () -> Unit,
     onDownloadUpdate: () -> Unit,
@@ -433,7 +434,15 @@ internal fun HeaderCard(
                                 }
                             }
                         }
-                        LinkedAppRow(headerApp.link, headerApp.linkIcon, onChangeLinked, onLinkSuggestion, onUnlink)
+                        LinkedAppRow(
+                            link = headerApp.link,
+                            icon = headerApp.linkIcon,
+                            canInspect = headerApp.version != null && onInspectLinked != null,
+                            onInspect = onInspectLinked,
+                            onChangeLinked = onChangeLinked,
+                            onLinkSuggestion = onLinkSuggestion,
+                            onUnlink = onUnlink,
+                        )
                     }
                 } else {
                     PrimaryButton(
@@ -454,6 +463,8 @@ internal fun HeaderCard(
 private fun LinkedAppRow(
     link: LinkRow?,
     icon: AppIconResult?,
+    canInspect: Boolean,
+    onInspect: ((String) -> Unit)?,
     onChangeLinked: () -> Unit,
     onLinkSuggestion: () -> Unit,
     onUnlink: () -> Unit,
@@ -462,6 +473,9 @@ private fun LinkedAppRow(
     val linkedMotion = rememberMotionEnabled()
     val suggested = link?.suggested == true
     val linked = link != null && !suggested
+    val inspectAction = if (linked && canInspect && onInspect != null) {
+        { onInspect(link.packageName) }
+    } else null
     val rowText = when {
         link == null -> stringResource(R.string.detail_link_app)
         suggested -> stringResource(R.string.detail_auto_link_hint, link.label)
@@ -471,10 +485,11 @@ private fun LinkedAppRow(
         appIcon = icon?.bitmap,
         iconPending = link != null && icon == null,
         onClick = when {
-            linked -> null
+            linked -> inspectAction
             suggested -> onLinkSuggestion
             else -> onChangeLinked
         },
+        splitLeadingClick = inspectAction != null,
         suggested = suggested,
         onChangeApp = if (link == null) null else onChangeLinked,
         onUnlink = if (linked) onUnlink else null,

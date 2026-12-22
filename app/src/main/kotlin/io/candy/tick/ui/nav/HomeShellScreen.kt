@@ -128,6 +128,8 @@ internal fun HomeShellScreen(
     onOpenSnapshotDiff: (Long, String) -> Unit = { _, _ -> },
     onOpenTokenSettings: () -> Unit = {},
     onOpenImport: () -> Unit = {},
+    pendingStorePackage: Pair<Int, String>? = null,
+    onConsumePendingStorePackage: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as CandyTickApp
@@ -142,6 +144,7 @@ internal fun HomeShellScreen(
     var reposReselect by rememberSaveable { mutableIntStateOf(0) }
     var storeReselect by rememberSaveable { mutableIntStateOf(0) }
     var storeJumpUpdatable by rememberSaveable { mutableIntStateOf(0) }
+    var activeStoreOpenPkg by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var inspectReselect by rememberSaveable { mutableIntStateOf(0) }
     var settingsReselect by rememberSaveable { mutableIntStateOf(0) }
     val stateHolder = rememberSaveableStateHolder()
@@ -187,6 +190,14 @@ internal fun HomeShellScreen(
         if (!storeEnabled && selectedTab == HomeNavTab.STORE) {
             selectedTab = homeTab
         }
+    }
+    LaunchedEffect(pendingStorePackage, storeEnabled) {
+        val req = pendingStorePackage ?: return@LaunchedEffect
+        if (storeEnabled) {
+            selectedTab = HomeNavTab.STORE
+            activeStoreOpenPkg = req
+        }
+        onConsumePendingStorePackage()
     }
     val installedScan by app.container.installedAppCache.scan.collectAsStateWithLifecycle()
     val storeBadgeCount = remember(storeSlice, installedScan) {
@@ -349,9 +360,12 @@ internal fun HomeShellScreen(
                             HomeNavTab.STORE -> StoreUpdatesScreen(
                                 onBack = null,
                                 onOpenStoreSettings = currentOnOpenStoreSettings,
+                                onOpenAppDetail = currentOnOpenAppDetail,
                                 isTopRoute = topRoute,
                                 reselectSignal = storeReselect,
                                 jumpToUpdatableSignal = storeJumpUpdatable,
+                                pendingOpenPackage = activeStoreOpenPkg,
+                                onPendingOpenPackageHandled = { activeStoreOpenPkg = null },
                                 extraBottomPadding = bottomPadding,
                             )
                             HomeNavTab.INSPECT -> InspectScreen(
