@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[2.0.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v2.0.1
 [2.0.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v2.0.0
 [1.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v1.1.0
 [1.0.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v1.0.0
@@ -30,6 +31,28 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [2.0.1] - 2026-12-22
+
+### 新增
+
+- **跨模块应用入口打通**：在商店应用详情浮层右上角新增「分析」入口，点击可直接查看应用详情；在仓库详情页点按已关联应用的名称行即可进入应用分析，右侧由细竖线隔开保留更换与解绑操作；在应用分析详情页点按应用图标打开「进一步操作」，新增「检查更新」（跳转商店并定位到该应用）以及条件显示的「已关联仓库」直达入口。
+
+### 优化
+
+- **快照差异页与应用分析体验**：快照差异页的顶部应用卡片改为整卡可点，新安装应用的空态页直接提供「查看应用详情」按钮；进入应用分析详情时顶栏立即显示应用名，不再先闪包名，快速加载时不再闪出多余的加载动画；切换至空标签页时不再先闪出「共 0 项」再收起，各标签页空态按屏幕高度光学居中并更好避让软键盘。
+- **下载状态与首页筛选稳定性**：统一操作按钮、关联行与下载进度条高度，切换下载状态时页面不再上下跳动；开启 GitHub 加速时首帧即预留加速节点行并平滑切换；首页筛选栏在首帧即显示已有未读计数，同步过程中不再中途弹出新的筛选标签，「全部已读」图标更换为更直观的已读信封。
+
+### 修复
+
+- 修复仓库详情页的 Releases 与 Commits 列表在本地缓存落后于最新快照或处于页面顶部时，未及时刷新出新内容的问题。
+
+### English summary
+
+- **Cross-Module App Links**: Added an Inspect pill in the store app sheet header, enabled tapping the linked-app row in Repository Detail to open App Inspect (separated by a hairline divider from change/unlink actions), and added Check updates (jumps to Stores focused on that app) plus a conditional Linked repo shortcut inside App Detail's Further actions sheet.
+- **Snapshot Diff & App Inspect Polish**: Made the entire header card in Snapshot Diff tappable and added an inline View app details action on the new-install empty state; App Detail now shows the app name immediately instead of flashing the package name, avoids brief loading flashes on fast loads, freezes the sub-toolbar count while collapsing on empty tabs, and optically centers empty tab states with proper keyboard clearance.
+- **Download & Home Filter Stability**: Unified action buttons, linked-app rows, and download progress to a consistent height so download transitions never jump; reserved the GitHub acceleration channel row from frame 0 with smooth updates; populated initial Home filter counts on frame 0 without popping in new chips mid-sync, and updated Mark all read to an open-envelope icon.
+- **Fix**: Fixed stale Releases and Commits caches in Repository Detail not refreshing promptly when behind the latest snapshot or positioned at the top of the page.
 
 ## [2.0.0] - 2026-12-20
 
