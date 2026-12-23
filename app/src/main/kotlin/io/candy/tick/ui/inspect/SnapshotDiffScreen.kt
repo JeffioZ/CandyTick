@@ -451,46 +451,6 @@ internal fun SnapshotDiffScreen(
                                             }
                                         }
 
-                                        // SDK（逐项展示 Target / Min / Compile，仅高亮/加粗发生变化的单项）
-                                        val sdkEntries = listOf(
-                                            Triple("Target", data.oldTargetSdk, data.newTargetSdk),
-                                            Triple("Min", data.oldMinSdk, data.newMinSdk),
-                                            Triple("Compile", data.oldCompileSdk, data.newCompileSdk),
-                                        ).filter { (_, oldV, newV) ->
-                                            val shown = if (data.isDeleted) oldV else (newV ?: oldV)
-                                            (shown ?: 0) > 0
-                                        }
-                                        if (sdkEntries.isNotEmpty()) {
-                                            DiffMetaSlotRow(label = stringResource(R.string.inspect_snap_meta_sdk)) {
-                                                FlowRow(
-                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                    verticalArrangement = Arrangement.spacedBy(1.dp),
-                                                ) {
-                                                    sdkEntries.forEach { (prefix, oldSdk, newSdk) ->
-                                                        val changed = !isNewOrDeleted &&
-                                                            oldSdk != null && newSdk != null &&
-                                                            oldSdk > 0 && newSdk > 0 && oldSdk != newSdk
-                                                        val text = if (changed) {
-                                                            "$prefix $oldSdk → $newSdk"
-                                                        } else {
-                                                            val cur = if (data.isDeleted) oldSdk else (newSdk ?: oldSdk)
-                                                            "$prefix $cur"
-                                                        }
-                                                        Text(
-                                                            text = text,
-                                                            style = MiuixTheme.textStyles.footnote2.copy(
-                                                                fontFeatureSettings = "tnum",
-                                                                fontWeight = if (changed) diffMetricWeight else FontWeight.Normal,
-                                                            ),
-                                                            color = if (changed) diffMetricColor else scheme.onSurfaceContainerVariant,
-                                                            maxLines = 1,
-                                                            softWrap = false,
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-
                                         // 体积（含变化百分比，长文本在增量块前智能折行）
                                         val sizeChanged = !isNewOrDeleted &&
                                             data.oldPackageSize != null && data.newPackageSize != null && data.oldPackageSize != data.newPackageSize
@@ -532,6 +492,46 @@ internal fun SnapshotDiffScreen(
                                                         style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
                                                         color = scheme.onSurfaceContainerVariant,
                                                     )
+                                                }
+                                            }
+                                        }
+
+                                        // SDK（逐项展示 Target / Min / Compile，仅高亮/加粗发生变化的单项）
+                                        val sdkEntries = listOf(
+                                            Triple("Target", data.oldTargetSdk, data.newTargetSdk),
+                                            Triple("Min", data.oldMinSdk, data.newMinSdk),
+                                            Triple("Compile", data.oldCompileSdk, data.newCompileSdk),
+                                        ).filter { (_, oldV, newV) ->
+                                            val shown = if (data.isDeleted) oldV else (newV ?: oldV)
+                                            (shown ?: 0) > 0
+                                        }
+                                        if (sdkEntries.isNotEmpty()) {
+                                            DiffMetaSlotRow(label = stringResource(R.string.inspect_snap_meta_sdk)) {
+                                                FlowRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                                                ) {
+                                                    sdkEntries.forEach { (prefix, oldSdk, newSdk) ->
+                                                        val changed = !isNewOrDeleted &&
+                                                            oldSdk != null && newSdk != null &&
+                                                            oldSdk > 0 && newSdk > 0 && oldSdk != newSdk
+                                                        val text = if (changed) {
+                                                            "$prefix $oldSdk → $newSdk"
+                                                        } else {
+                                                            val cur = if (data.isDeleted) oldSdk else (newSdk ?: oldSdk)
+                                                            "$prefix $cur"
+                                                        }
+                                                        Text(
+                                                            text = text,
+                                                            style = MiuixTheme.textStyles.footnote2.copy(
+                                                                fontFeatureSettings = "tnum",
+                                                                fontWeight = if (changed) diffMetricWeight else FontWeight.Normal,
+                                                            ),
+                                                            color = if (changed) diffMetricColor else scheme.onSurfaceContainerVariant,
+                                                            maxLines = 1,
+                                                            softWrap = false,
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
