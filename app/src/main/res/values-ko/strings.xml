@@ -222,8 +222,6 @@
     <!-- 详情页 -->
     <string name="detail_commits">커밋 기록</string>
     <string name="detail_releases">릴리스 기록</string>
-    <string name="detail_commits_short">커밋</string>
-    <string name="detail_releases_short">릴리스</string>
     <string name="detail_no_commits">아직 커밋 기록이 없어요</string>
     <string name="detail_history_changed">기록이 변경되었어요. 당겨서 새로고침해 주세요</string>
     <string name="detail_no_releases">아직 릴리스가 없어요</string>
@@ -378,7 +376,6 @@
     <string name="settings_sync_frequency">동기화 주기</string>
     <string name="settings_sync_wifi_only">Wi-Fi에서만 동기화</string>
     <string name="settings_token_row">GitHub 토큰</string>
-    <string name="settings_token_hint_short">익명 시간당 60회, 설정 시 5,000회로 확대</string>
     <string name="token_input_hint">개인 액세스 토큰</string>
     <string name="token_set">설정됨</string>
     <string name="token_unset">설정 안 됨</string>
@@ -409,14 +406,12 @@
     <string name="settings_notifications">업데이트 알림</string>
 
     <!-- 权限 -->
-    <string name="settings_perm_install_unknown">앱 설치 권한</string>
     <string name="settings_perm_notifications">알림 권한</string>
     <string name="perm_granted">허용됨</string>
     <string name="perm_not_granted">허용 안 됨</string>
     <string name="system_settings_unavailable">시스템 설정을 열 수 없어요</string>
     <string name="share_unavailable">공유 메뉴를 열 수 없어요</string>
     <string name="file_picker_unavailable">파일 선택기를 열 수 없어요</string>
-    <string name="settings_app_updates">업데이트 및 설치</string>
     <string name="settings_current_version_title">업데이트 확인</string>
     <string name="settings_version_and_updates">업데이트 확인</string>
     <string name="settings_version_up_to_date">최신 버전</string>
@@ -443,7 +438,6 @@
     <string name="changelog_empty">이 버전의 변경 로그가 없어요</string>
     <string name="changelog_load_failed">변경 로그를 불러올 수 없어요</string>
     <string name="settings_github_repo">GitHub 저장소</string>
-    <string name="settings_license">오픈소스 라이선스</string>
     <string name="licenses_group_libraries">사용된 오픈소스 프로젝트</string>
     <string name="licenses_group_credits">감사</string>
     <string name="licenses_open_project_home">프로젝트 홈페이지 열기</string>
@@ -520,8 +514,6 @@
     <string name="token_quota_anon_mode">익명 모드</string>
     <string name="token_quota_auth_mode">인증됨</string>
     <string name="token_quota_rejected_mode">토큰 만료 · 익명 모드</string>
-    <string name="token_quota_rejected_short">토큰 만료 · 현재 익명 한도 사용 중</string>
-    <string name="token_quota_summary">남음 %2$,d / %3$,d · 사용 %1$,d</string>
     <string name="token_quota_detail">남음 %2$,d / %3$,d · 사용 %1$,d</string>
     <string name="token_quota_reset">%1$s 초기화</string>
     <string name="token_quota_loading">한도 조회 중…</string>
@@ -544,7 +536,6 @@
     <!-- 商店更新 -->
     <string name="store_updates_title">스토어 업데이트</string>
     <string name="store_settings_title">스토어 업데이트</string>
-    <string name="store_settings_entry_summary">앱 스토어를 통해 업데이트 확인</string>
     <string name="store_settings_off">꺼짐</string>
     <string name="store_settings_enabled_count">%1$d개 스토어 사용 중</string>
     <string name="store_settings_privacy_note">• 로컬 카탈로그 비교: F-Droid와 IzzyOnDroid는 인덱스를 다운로드해 기기 내에서만 버전을 비교해요.\n\n• 온라인 API 조회: 나머지 스토어는 앱 패키지명을 전송하며, 일부 출처에는 설치 버전, 서명 해시 또는 기기 정보가 함께 전달돼요.</string>
@@ -603,7 +594,6 @@
     <plurals name="repos_home_updatable">
         <item quantity="other">구독 %1$d개에 새 버전 있음</item>
     </plurals>
-    <string name="store_home_combined_status">%1$s · %2$s</string>
 
     <string name="store_tab_updatable_name">업데이트</string>
     <string name="store_tab_all_name">설치됨</string>
@@ -613,7 +603,6 @@
     <string name="store_checking_empty_title">업데이트 확인 중…</string>
     <string name="store_empty_updatable_title">사용 가능한 업데이트가 없어요</string>
     <string name="store_empty_updatable_desc">사용 중인 업데이트 출처만 확인했어요</string>
-    <string name="store_recheck_now">업데이트 확인</string>
     <string name="store_check_start_hint">당겨서 새로고침하거나 탭하여 확인 세부 정보 보기</string>
     <string name="store_empty_skipped_desc">업데이트 창에서 무시한 버전이 여기에 표시돼요</string>
     <string name="store_action_check_single">이 앱 업데이트 확인</string>
@@ -818,7 +807,6 @@
     <string name="readme_download_resolving">해당 설치 파일 찾는 중…</string>
     <string name="readme_download_not_found">릴리스에서 해당 파일을 찾지 못해 브라우저로 열었어요</string>
     <string name="settings_translation_row">번역 서비스</string>
-    <string name="settings_translation_summary_unset">소개, README 및 릴리스 노트 번역</string>
     <string name="settings_translation_hint">OpenAI 호환 API 키를 입력하면 소개, README 및 릴리스 노트를 번역할 수 있어요. 키는 기기에 암호화되어 저장되며 백업에는 포함되지 않아요.</string>
     <string name="translation_key_hint">API 키</string>
     <string name="translation_base_url_hint">API 주소 (Base URL)</string>
@@ -1179,7 +1167,6 @@
     <string name="settings_github_repo_summary">github.com/JeffioZ/CandyTick</string>
     <string name="settings_open_source_license">오픈소스 라이선스</string>
     <string name="markdown_copy_code">코드 복사</string>
-    <string name="markdown_code_copied">복사됨</string>
     <string name="copy_label_code">코드</string>
     <string name="copy_label_image_link">이미지 링크</string>
     <string name="image_viewer_close">미리보기 닫기</string>

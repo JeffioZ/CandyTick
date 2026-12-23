@@ -238,8 +238,6 @@
     <!-- 详情页 -->
     <string name="detail_commits">Commit history</string>
     <string name="detail_releases">Release history</string>
-    <string name="detail_commits_short">Commits</string>
-    <string name="detail_releases_short">Releases</string>
     <string name="detail_no_commits">No commits yet</string>
     <string name="detail_history_changed">History has changed. Pull to refresh.</string>
     <string name="detail_no_releases">No releases yet</string>
@@ -402,7 +400,6 @@
     <string name="settings_sync_frequency">Sync frequency</string>
     <string name="settings_sync_wifi_only">Wi-Fi only sync</string>
     <string name="settings_token_row">GitHub token</string>
-    <string name="settings_token_hint_short">60/hr anonymously, 5,000/hr with token</string>
     <string name="token_input_hint">Personal access token</string>
     <string name="token_set">Set</string>
     <string name="token_unset">Not set</string>
@@ -433,14 +430,12 @@
     <string name="settings_notifications">Update notifications</string>
 
     <!-- 权限 -->
-    <string name="settings_perm_install_unknown">Install permission</string>
     <string name="settings_perm_notifications">Notification permission</string>
     <string name="perm_granted">Granted</string>
     <string name="perm_not_granted">Not granted</string>
     <string name="system_settings_unavailable">Couldn’t open system settings</string>
     <string name="share_unavailable">Couldn’t open the share menu</string>
     <string name="file_picker_unavailable">Couldn’t open the file picker</string>
-    <string name="settings_app_updates">Updates &amp; installation</string>
     <string name="settings_current_version_title">Check for updates</string>
     <string name="settings_version_and_updates">Check for updates</string>
     <string name="settings_version_up_to_date">Up to date</string>
@@ -467,7 +462,6 @@
     <string name="changelog_empty">No changelog available for this version</string>
     <string name="changelog_load_failed">Couldn’t load changelog</string>
     <string name="settings_github_repo">GitHub repository</string>
-    <string name="settings_license">Licenses</string>
     <string name="licenses_group_libraries">Open source projects</string>
     <string name="licenses_group_credits">Credits</string>
     <string name="licenses_open_project_home">Open project homepage</string>
@@ -545,8 +539,6 @@
     <string name="token_quota_anon_mode">Anonymous</string>
     <string name="token_quota_auth_mode">Authenticated</string>
     <string name="token_quota_rejected_mode">Token rejected · Anonymous</string>
-    <string name="token_quota_rejected_short">Token rejected · Using anonymous quota</string>
-    <string name="token_quota_summary">%2$,d / %3$,d left · %1$,d used</string>
     <string name="token_quota_detail">%2$,d / %3$,d left · %1$,d used</string>
     <string name="token_quota_reset">Resets %1$s</string>
     <string name="token_quota_loading">Checking quota…</string>
@@ -569,7 +561,6 @@
     <!-- Store updates -->
     <string name="store_updates_title">Store updates</string>
     <string name="store_settings_title">Store updates</string>
-    <string name="store_settings_entry_summary">Check for updates via app stores</string>
     <string name="store_settings_off">Off</string>
     <string name="store_settings_enabled_count">%1$d enabled</string>
     <string name="store_settings_privacy_note">• Local catalog: F-Droid and IzzyOnDroid download their index for on-device version checks.\n\n• Online sources: Other stores receive app package names, and some also receive installed versions, signing hashes, or device info.</string>
@@ -632,7 +623,6 @@
         <item quantity="one">%1$d subscription has an update</item>
         <item quantity="other">%1$d subscriptions have updates</item>
     </plurals>
-    <string name="store_home_combined_status">%1$s · %2$s</string>
 
     <string name="store_tab_updatable_name">Updates</string>
     <string name="store_tab_all_name">Installed</string>
@@ -642,7 +632,6 @@
     <string name="store_checking_empty_title">Checking for updates…</string>
     <string name="store_empty_updatable_title">No available updates found</string>
     <string name="store_empty_updatable_desc">Only enabled sources were checked</string>
-    <string name="store_recheck_now">Check for updates</string>
     <string name="store_check_start_hint">Pull to refresh, or tap for check details</string>
     <string name="store_empty_skipped_desc">Versions you ignore from an app’s update details will appear here</string>
     <string name="store_action_check_single">Check for update</string>
@@ -854,7 +843,6 @@
     <string name="readme_download_resolving">Finding release package…</string>
     <string name="readme_download_not_found">Package not found in releases. Opening in browser…</string>
     <string name="settings_translation_row">Translation service</string>
-    <string name="settings_translation_summary_unset">Translate README, description &amp; release notes</string>
     <string name="settings_translation_hint">Add an OpenAI-compatible API key to translate descriptions, READMEs, and release notes. Stored encrypted on your device and excluded from backups.</string>
     <string name="translation_key_hint">API key</string>
     <string name="translation_base_url_hint">Base URL</string>
@@ -1219,7 +1207,6 @@
     <string name="settings_github_repo_summary">github.com/JeffioZ/CandyTick</string>
     <string name="settings_open_source_license">License</string>
     <string name="markdown_copy_code">Copy code</string>
-    <string name="markdown_code_copied">Copied</string>
     <string name="copy_label_code">code</string>
     <string name="copy_label_image_link">image link</string>
     <string name="image_viewer_close">Close viewer</string>

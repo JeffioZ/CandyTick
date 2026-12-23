@@ -222,8 +222,6 @@
     <!-- 詳情頁 -->
     <string name="detail_commits">提交歷史</string>
     <string name="detail_releases">版本歷史</string>
-    <string name="detail_commits_short">提交</string>
-    <string name="detail_releases_short">版本</string>
     <string name="detail_no_commits">暫無提交紀錄</string>
     <string name="detail_history_changed">歷史紀錄已更新，下拉重新整理可繼續瀏覽</string>
     <string name="detail_no_releases">尚未發布版本</string>
@@ -378,7 +376,6 @@
     <string name="settings_sync_frequency">同步頻率</string>
     <string name="settings_sync_wifi_only">僅 Wi-Fi 同步</string>
     <string name="settings_token_row">GitHub 權杖</string>
-    <string name="settings_token_hint_short">匿名限 60 次/時，設定後升至 5,000 次</string>
     <string name="token_input_hint">個人存取權杖</string>
     <string name="token_set">已設定</string>
     <string name="token_unset">未設定</string>
@@ -409,14 +406,12 @@
     <string name="settings_notifications">更新通知</string>
 
     <!-- 權限 -->
-    <string name="settings_perm_install_unknown">安裝權限</string>
     <string name="settings_perm_notifications">通知權限</string>
     <string name="perm_granted">已授權</string>
     <string name="perm_not_granted">未授權</string>
     <string name="system_settings_unavailable">無法開啟系統設定</string>
     <string name="share_unavailable">無法開啟分享選單</string>
     <string name="file_picker_unavailable">無法開啟檔案選擇器</string>
-    <string name="settings_app_updates">更新與安裝</string>
     <string name="settings_current_version_title">檢查更新</string>
     <string name="settings_version_and_updates">檢查更新</string>
     <string name="settings_version_up_to_date">已是最新</string>
@@ -443,7 +438,6 @@
     <string name="changelog_empty">暫無目前版本的更新日誌</string>
     <string name="changelog_load_failed">無法載入更新日誌</string>
     <string name="settings_github_repo">GitHub 儲存庫</string>
-    <string name="settings_license">開源授權</string>
     <string name="licenses_group_libraries">使用的開源專案</string>
     <string name="licenses_group_credits">致謝</string>
     <string name="licenses_open_project_home">造訪專案首頁</string>
@@ -520,8 +514,6 @@
     <string name="token_quota_anon_mode">匿名模式</string>
     <string name="token_quota_auth_mode">已驗證</string>
     <string name="token_quota_rejected_mode">權杖已失效 · 匿名模式</string>
-    <string name="token_quota_rejected_short">權杖已失效 · 目前使用匿名額度</string>
-    <string name="token_quota_summary">剩餘 %2$,d / %3$,d · 已用 %1$,d</string>
     <string name="token_quota_detail">剩餘 %2$,d / %3$,d · 已用 %1$,d</string>
     <string name="token_quota_reset">%1$s重設</string>
     <string name="token_quota_loading">正在取得額度…</string>
@@ -544,7 +536,6 @@
     <!-- 商店更新 -->
     <string name="store_updates_title">商店更新</string>
     <string name="store_settings_title">商店更新</string>
-    <string name="store_settings_entry_summary">透過應用程式商店檢查更新</string>
     <string name="store_settings_off">未開啟</string>
     <string name="store_settings_enabled_count">已啟用 %1$d 家商店</string>
     <string name="store_settings_privacy_note">• 本機目錄比對：F-Droid 與 IzzyOnDroid 下載索引後僅在本機比對版本。\n\n• 線上介面查詢：其餘商店會接收應用程式套件名稱，部分來源還會收到已安裝版本、簽章摘要或裝置資訊。</string>
@@ -603,7 +594,6 @@
     <plurals name="repos_home_updatable">
         <item quantity="other">%1$d 個訂閱有新版本</item>
     </plurals>
-    <string name="store_home_combined_status">%1$s · %2$s</string>
 
     <string name="store_tab_updatable_name">可更新</string>
     <string name="store_tab_all_name">已安裝</string>
@@ -613,7 +603,6 @@
     <string name="store_checking_empty_title">正在檢查更新…</string>
     <string name="store_empty_updatable_title">未發現可用更新</string>
     <string name="store_empty_updatable_desc">檢查範圍僅包括已啟用的更新來源</string>
-    <string name="store_recheck_now">檢查更新</string>
     <string name="store_check_start_hint">下拉重新整理，或點擊此處檢視檢查詳情</string>
     <string name="store_empty_skipped_desc">在更新詳情中忽略的版本會顯示在這裡</string>
     <string name="store_action_check_single">檢查此應用程式更新</string>
@@ -818,7 +807,6 @@
     <string name="readme_download_resolving">正在尋找對應安裝檔…</string>
     <string name="readme_download_not_found">未在發布紀錄中找到該檔案，已改用瀏覽器開啟</string>
     <string name="settings_translation_row">翻譯服務</string>
-    <string name="settings_translation_summary_unset">翻譯簡介、README 與更新日誌</string>
     <string name="settings_translation_hint">填入 OpenAI 相容介面金鑰，即可翻譯簡介、README 與更新日誌。金鑰僅加密儲存於本機，不隨備份匯出。</string>
     <string name="translation_key_hint">API 金鑰</string>
     <string name="translation_base_url_hint">介面位址（Base URL）</string>
@@ -1179,7 +1167,6 @@
     <string name="settings_github_repo_summary">github.com/JeffioZ/CandyTick</string>
     <string name="settings_open_source_license">開源授權條款</string>
     <string name="markdown_copy_code">複製程式碼</string>
-    <string name="markdown_code_copied">已複製</string>
     <string name="copy_label_code">程式碼</string>
     <string name="copy_label_image_link">圖片連結</string>
     <string name="image_viewer_close">關閉預覽</string>
