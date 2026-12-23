@@ -44,6 +44,19 @@ internal data class HomeListOrder(
         val reading = previous.ids.filter { it in kept }.iterator()
         return copy(ids = ids.map { if (it in kept) reading.next() else it })
     }
+
+    /**
+     * 离开首页（非 RESUMED）期间暂缓插入新订阅的仓库，等返回落稳后再合入并播放下让动画；
+     * 已删除项立即滤除（防止 live lookup 缺失），空态→首条或排序/搜索变化时不延迟。
+     */
+    fun deferNewcomersWhilePaused(previous: HomeListOrder): HomeListOrder {
+        if (previous.ids.isEmpty() || sort != previous.sort || query != previous.query) return this
+        val liveIds = ids.toSet()
+        val kept = previous.ids.filter { it in liveIds }
+        if (kept.isEmpty()) return this
+        val keptSet = kept.toSet()
+        return copy(ids = kept, pinned = pinned.filterTo(mutableSetOf()) { it in keptSet })
+    }
 }
 
 /** 归一化进度（1f→0f）专用无回弹弹簧：0.001f 阈值避免长距离末尾 3~4px 跳停 */
@@ -96,6 +109,7 @@ private class HomeRowPlacement(
     spec: FiniteAnimationSpec<Float> = tween(Motion.PANEL, easing = Motion.Decelerate),
     private val allowPartial: Boolean = false,
     private val fadeNewcomers: Boolean = false,
+    private val staggerNewcomers: Boolean = false,
     private val lastCardId: Long? = null,
 ) : HomeRowMotion(spec = spec, handlesFade = fadeNewcomers) {
     private val distances by derivedStateOf {
@@ -138,8 +152,15 @@ private class HomeRowPlacement(
             return if (fadeNewcomers) {
                 Modifier.graphicsLayer {
                     val r = if (listState.isScrollInProgress) 0f else remaining.value
-                    alpha = 1f - 0.65f * r
-                    translationY = 10.dp.toPx() * r
+                    if (staggerNewcomers) {
+                        // 前 30% 进度让原首卡先向下让出空间，后 70% 平滑淡入并轻微落位，避免首帧新旧卡重叠
+                        val reveal = ((1f - r - 0.30f) / 0.70f).coerceIn(0f, 1f)
+                        alpha = reveal
+                        translationY = -8.dp.toPx() * (1f - reveal)
+                    } else {
+                        alpha = 1f - 0.65f * r
+                        translationY = 10.dp.toPx() * r
+                    }
                 }
             } else Modifier
         }
@@ -187,12 +208,13 @@ internal fun rememberHomeRows(
         }
     }
     val useLatest = resumed && atTop && !keepReadingOrder
-    val order = remember(vm, ranked, useLatest, holdOrder) {
+    val order = remember(vm, ranked, useLatest, holdOrder, resumed, motionEnabled) {
         val previous = vm.displayedHomeOrder
         when {
             previous == null -> ranked
             // Keep rendering fresh card data while the sheet owns the sorting interaction.
             holdOrder -> ranked.copy(sort = previous.sort).whileReading(previous)
+            !resumed && motionEnabled -> ranked.deferNewcomersWhilePaused(previous)
             useLatest -> ranked
             else -> ranked.whileReading(previous)
         }
@@ -292,12 +314,16 @@ internal fun rememberHomeRows(
                 }
             }
         } else emptyMap()
+        val hasNewcomers = pin == null && membershipChanged && order.ids.any { it !in previous.ids }
         OrderChange(
             motion = if (oldTops.isEmpty()) null else HomeRowPlacement(
                 listState = listState,
                 oldTops = oldTops,
                 raisedId = pin?.raisedId,
+                spec = if (hasNewcomers) ReorderSpringSpec else tween(Motion.PANEL, easing = Motion.Decelerate),
                 allowPartial = allowPartial,
+                fadeNewcomers = hasNewcomers,
+                staggerNewcomers = hasNewcomers,
                 lastCardId = if (pin == null && membershipChanged) order.ids.lastOrNull() else null,
             ),
             anchorIndex = pin?.anchorIndex ?: if (atTop) 0 else null,

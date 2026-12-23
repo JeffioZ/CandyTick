@@ -146,7 +146,15 @@ class AppContainer(
 
     val selfUpdater: SelfUpdater by selfUpdaterLazy
 
-    val syncScheduler: SyncScheduler by lazy { SyncScheduler(context) }
+    val syncScheduler: SyncScheduler by lazy {
+        SyncScheduler(
+            context = appContext,
+            appScope = appScope,
+            networkMonitor = networkMonitor,
+            isSyncBusy = { fullSyncMutex.isLocked || syncStatus.value is SyncStatus.Running },
+            runOnOpenSync = { io.candy.tick.worker.SyncRunner.run(appContext, this) },
+        )
+    }
     val cacheManager: CacheManager by lazy {
         CacheManager(context, protectedStorePackages = { existingStoreDownloads()?.busyPackages().orEmpty() })
     }

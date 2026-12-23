@@ -4,27 +4,38 @@ import android.app.job.JobInfo
 import android.app.job.JobScheduler
 import android.content.ComponentName
 import android.content.Context
-import android.os.Build
 import android.os.PersistableBundle
 import android.os.SystemClock
+import io.candy.tick.core.network.NetworkMonitor
 import io.candy.tick.data.model.Settings
 import io.candy.tick.data.model.SyncFrequency
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
  * 同步与自更新后台调度（原生 JobScheduler，minSdk 29）：
- * 周期频率（含「每次打开应用」模式）+ 非计费网络约束（按设置）；设置变更即重排。
+ * 周期频率走系统 JobScheduler；「每次打开应用」模式在进程内直接启动同步，避免 Android 12+ 加急 Job 配额或 ROM 管控静默丢弃。
  */
-class SyncScheduler(private val context: Context) {
+class SyncScheduler(
+    private val context: Context,
+    private val appScope: CoroutineScope,
+    private val networkMonitor: NetworkMonitor,
+    private val isSyncBusy: () -> Boolean,
+    private val runOnOpenSync: suspend () -> Unit,
+) {
 
     private val scheduling = Mutex()
     private val legacyCleaned = AtomicBoolean(false)
     private var lastOnOpenSync = -1L
+    private var onOpenSyncJob: Job? = null
 
     private fun jobScheduler(): JobScheduler =
         context.getSystemService(JobScheduler::class.java)
@@ -44,7 +55,9 @@ class SyncScheduler(private val context: Context) {
                 if (settings.syncFrequency == SyncFrequency.ON_OPEN) {
                     scheduler.cancel(JOB_ID_SYNC)
                     resetAttempts(context, JOB_ID_SYNC)
-                    scheduleOnOpen(scheduler, networkType, enqueueIfMissing = false)
+                    // 清理旧版可能遗留的 on-open Job，前台同步统一由进程内协程接管
+                    scheduler.cancel(JOB_ID_SYNC_ON_OPEN)
+                    resetAttempts(context, JOB_ID_SYNC_ON_OPEN)
                 } else {
                     scheduler.cancel(JOB_ID_SYNC_ON_OPEN)
                     resetAttempts(context, JOB_ID_SYNC_ON_OPEN)
@@ -76,41 +89,26 @@ class SyncScheduler(private val context: Context) {
     }
 
     /**
-     * 「每次打开应用」模式：前台切换（冷/热启动）触发一次同步。
-     * 节流 60 秒，避免快速切换前后台反复排队。
+     * 「每次打开应用」模式：前台切换（冷/热启动）直接在进程内触发同步。
+     * 节流 60 秒；网络不满足或已有同步运行中时直接跳过，不消耗冷却时间。
      */
     suspend fun maybeSyncOnOpen(settings: Settings): Unit = scheduling.withLock {
         if (settings.syncFrequency != SyncFrequency.ON_OPEN) return@withLock
+        if (!networkMonitor.isConnected()) return@withLock
+        if (settings.wifiOnly && !networkMonitor.isUnmetered()) return@withLock
+        if (onOpenSyncJob?.isActive == true || isSyncBusy()) return@withLock
         val now = SystemClock.elapsedRealtime()
         if (lastOnOpenSync >= 0 && now - lastOnOpenSync < ON_OPEN_THROTTLE_MS) return@withLock
-        scheduleOnOpen(jobScheduler(), networkTypeFor(settings), enqueueIfMissing = true)
         lastOnOpenSync = now
-    }
-
-    private fun scheduleOnOpen(scheduler: JobScheduler, networkType: Int, enqueueIfMissing: Boolean) {
-        val existing = scheduler.getPendingJob(JOB_ID_SYNC_ON_OPEN)
-        if (existing == null && !enqueueIfMissing) return
-        val running = SyncJobService.isRunning(JOB_ID_SYNC_ON_OPEN)
-        val sameConstraint = existing?.extras?.getInt(EXTRA_NETWORK_TYPE, -1) == networkType
-        // 仅在旧任务确实正在运行、或仅调整网络约束且约束未变时跳过；
-        // 若旧任务卡在等待退避重试，回到前台时直接重排立即触发
-        if (sameConstraint && (!enqueueIfMissing || running)) return
-
-        resetAttempts(context, JOB_ID_SYNC_ON_OPEN)
-        val builder = JobInfo.Builder(
-            JOB_ID_SYNC_ON_OPEN,
-            ComponentName(context, SyncJobService::class.java),
-        )
-            .setRequiredNetworkType(networkType)
-            .setExtras(networkExtras(networkType))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // Android 12+ 加急任务禁止同时显式 setBackoffCriteria（会抛 IllegalArgumentException），
-            // 退避重试时系统自动沿用默认指数退避
-            builder.setExpedited(true)
-        } else {
-            builder.setBackoffCriteria(BACKOFF_MS, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+        onOpenSyncJob = appScope.launch {
+            try {
+                runOnOpenSync()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                android.util.Log.w("SyncScheduler", "Foreground on-open sync failed", e)
+            }
         }
-        scheduler.schedule(builder.build())
     }
 
     /** 自身更新自动下载（一次性，全网络，退避重试——包仅 ~3MB，开关本身即用户同意） */
