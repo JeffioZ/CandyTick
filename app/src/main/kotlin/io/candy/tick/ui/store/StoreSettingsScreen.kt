@@ -131,6 +131,7 @@ fun StoreSettingsScreen(
 
     var showPrioritySheet by remember { mutableStateOf(false) }
     var showPrivacySheet by remember { mutableStateOf(false) }
+    var showCoverageSheet by remember { mutableStateOf(false) }
 
     val scheme = MiuixTheme.colorScheme
     val listState = rememberLazyListState()
@@ -430,6 +431,15 @@ fun StoreSettingsScreen(
                                     )
                                 }
                             }
+                            if (prefs.isActive) {
+                                RowDivider()
+                                SettingRow(
+                                    title = stringResource(R.string.store_coverage_title),
+                                    summary = stringResource(R.string.store_coverage_entry_summary),
+                                    icon = ImageVector.vectorResource(R.drawable.ic_inspect),
+                                    onClick = { showCoverageSheet = true },
+                                )
+                            }
                         }
                     }
                 }
@@ -471,6 +481,20 @@ fun StoreSettingsScreen(
                 }
             }
         },
+    )
+
+    StoreCoverageSheet(
+        show = showCoverageSheet,
+        enabledStores = prefs.enabledStores,
+        includeSystemApps = prefs.includeSystemApps,
+        excludedPackages = prefs.excludedPackages,
+        installedCache = installedCache,
+        downloadHost = appContainer.storeDownloadHost,
+        shouldPromptMetered = { bytes ->
+            !appContainer.networkMonitor.isUnmetered() &&
+                stateStore.state.value.settings.storePrefs.meteredDownloadPolicy.requiresConfirmation(bytes)
+        },
+        onDismiss = { showCoverageSheet = false },
     )
 
     io.candy.tick.ui.common.CandyConfirmDialog(

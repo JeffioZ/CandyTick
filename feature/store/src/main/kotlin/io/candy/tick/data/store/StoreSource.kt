@@ -86,6 +86,13 @@ interface StoreSource {
     suspend fun checkBatch(apps: List<LocalInstalledApp>): StoreQueryResult =
         StoreQueryResult(checkUpdates(apps))
 
+    /**
+     * 查询单个应用在该商店的最新版本（不要求高于本机当前版本）。
+     * 默认以 versionCode = 1 探测现有协议；本地索引等特殊源可覆写以避免覆盖常规扫描缓存。
+     */
+    suspend fun fetchLatest(app: LocalInstalledApp): StoreQueryResult =
+        checkBatch(listOf(app.copy(versionCode = 1L)))
+
     suspend fun resolveDownload(
         app: LocalInstalledApp,
         release: StoreReleaseInfo,

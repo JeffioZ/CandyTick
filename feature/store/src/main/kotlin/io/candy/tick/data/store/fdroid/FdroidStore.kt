@@ -67,6 +67,25 @@ class FdroidStore(
         return syncMutex.withLock { readIndex(repoBase, installed) }
     }
 
+    override suspend fun fetchLatest(app: LocalInstalledApp): StoreQueryResult {
+        val repoBase = FdroidProtocol.repoBaseUrl(id, mirrorProvider())
+        val dir = File(cacheDir, "store-index/$id")
+        val indexFile = File(dir, "index-v2.json")
+        val urlFile = File(dir, "index-v2.url")
+        val sameBase = urlFile.isFile && runCatching { urlFile.readText().trim() == repoBase }.getOrDefault(false)
+        if (sameBase && indexFile.isFile) {
+            return syncMutex.withLock {
+                val probe = app.copy(versionCode = 1L)
+                val unconfirmed = mutableSetOf<String>()
+                val updates = indexFile.inputStream().use {
+                    FdroidProtocol.scanUpdates(it, id, repoBase, mapOf(probe.packageName to probe), unconfirmed = unconfirmed)
+                }
+                StoreQueryResult(updates, unconfirmed, error = "InvalidIndexEntry".takeIf { unconfirmed.isNotEmpty() })
+            }
+        }
+        return checkBatch(listOf(app.copy(versionCode = 1L)))
+    }
+
     override suspend fun resolveDownload(
         app: LocalInstalledApp,
         release: StoreReleaseInfo,

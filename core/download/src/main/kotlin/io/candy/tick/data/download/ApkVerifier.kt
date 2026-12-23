@@ -120,6 +120,7 @@ object ApkVerifier {
         requireSignatureMatch: Boolean = true,
         expectedVersionCode: Long? = null,
         requireInstalled: Boolean = false,
+        allowSameVersion: Boolean = false,
     ): VerificationResult {
         verifyFileIntegrity(file, expectedSize, expectedHash)?.let {
             return VerificationResult.Failed(it)
@@ -163,6 +164,7 @@ object ApkVerifier {
             deviceSupportedAbis = Build.SUPPORTED_ABIS.toList(),
             requireSignatureMatch = requireSignatureMatch,
             requireInstalled = requireInstalled,
+            allowSameVersion = allowSameVersion,
         )
     }
 
@@ -174,6 +176,7 @@ object ApkVerifier {
         deviceSupportedAbis: List<String> = emptyList(),
         requireSignatureMatch: Boolean = true,
         requireInstalled: Boolean = false,
+        allowSameVersion: Boolean = false,
     ): VerificationResult {
         if (expectedPackage != null && archive.packageName != expectedPackage) {
             return VerificationResult.Failed(VerificationFailure.PACKAGE_MISMATCH)
@@ -181,7 +184,12 @@ object ApkVerifier {
         if (archive.certSha256s.isEmpty()) {
             return VerificationResult.Failed(VerificationFailure.INVALID_ARCHIVE)
         }
-        if (installedVersionCode != null && archive.versionCode <= installedVersionCode) {
+        val versionInvalid = installedVersionCode != null && if (allowSameVersion) {
+            archive.versionCode < installedVersionCode
+        } else {
+            archive.versionCode <= installedVersionCode
+        }
+        if (versionInvalid) {
             return VerificationResult.Failed(VerificationFailure.VERSION_NOT_NEWER)
         }
         val sig = if (installedCertSha256s.size == 1 && archive.certSha256s.size == 1 &&

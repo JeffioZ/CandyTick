@@ -23,6 +23,8 @@ import io.candy.tick.data.store.StoreSystemAppPolicy
 import io.candy.tick.data.store.StoreCheckSummary
 import io.candy.tick.data.store.SingleStoreCheckResult
 import io.candy.tick.data.store.StoreCheckProgress
+import io.candy.tick.data.store.ManualDownloadState
+import io.candy.tick.data.store.ManualLookupResult
 import io.candy.tick.data.store.StoreDownloadHost
 import io.candy.tick.data.store.StoreTaskState
 import io.candy.tick.data.store.StoreUpdateChecker
@@ -149,6 +151,7 @@ class StoreUpdatesViewModel(
     /** 独立暴露检查进度流，避免每完成一家商店就重算整个百行应用列表并触发整页重组。 */
     val checkProgress: StateFlow<StoreCheckProgress?> = checker.progress
     val checking: StateFlow<Boolean> = checker.checking
+    val manualDownloadState: StateFlow<ManualDownloadState> = downloadHost.manualState
     /** 与 refresh() 主线程同步更新，供下拉刷新头同步回读，避免 uiState 异步合流导致刷新头先收起再重弹。 */
     val refreshing: StateFlow<Boolean> = refreshingFlow.asStateFlow()
     private val installedRefreshingFlow = MutableStateFlow(false)
@@ -392,6 +395,18 @@ class StoreUpdatesViewModel(
     }
 
     fun cancelDownload(packageName: String) = downloadHost.cancel(packageName)
+
+    suspend fun lookupManualLatest(local: LocalInstalledApp, storeId: String): ManualLookupResult =
+        downloadHost.lookupLatest(local, storeId)
+
+    fun startManualDownload(local: LocalInstalledApp, release: StoreReleaseInfo, meteredConfirmed: Boolean): Boolean =
+        downloadHost.startManualDownload(local, release, meteredConfirmed)
+
+    fun installManualReady(packageName: String) = downloadHost.installManualReady(packageName)
+
+    fun cancelManualDownload() = downloadHost.cancelManualDownload()
+
+    fun clearManualFailure() = downloadHost.clearManualFailure()
 
     fun clearFailure(packageName: String) = downloadHost.clearFailure(packageName)
 

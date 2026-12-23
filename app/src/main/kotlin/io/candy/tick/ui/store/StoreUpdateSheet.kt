@@ -10,6 +10,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.snap
@@ -18,6 +19,9 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -47,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -67,6 +72,8 @@ import io.candy.tick.data.download.SignatureVerdict
 import io.candy.tick.data.model.StoreReleaseInfo
 import io.candy.tick.data.model.StoreSignatureRecord
 import io.candy.tick.data.store.LocalInstalledApp
+import io.candy.tick.data.store.ManualDownloadState
+import io.candy.tick.data.store.ManualLookupResult
 import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.data.store.StoreDownloadFailure
 import io.candy.tick.data.store.StoreTaskState
@@ -323,6 +330,7 @@ private fun StoreInstalledAppActions(
     onExcludeApp: () -> Unit,
     onUnexcludeApp: () -> Unit,
     onInspectApp: (() -> Unit)? = null,
+    onOpenManualDownload: (() -> Unit)? = null,
 ) {
     val scheme = MiuixTheme.colorScheme
     val canDeleteDownloaded = item.downloadedBytes > 0L && item.task !is StoreTaskState.Downloading &&
@@ -395,14 +403,27 @@ private fun StoreInstalledAppActions(
                     )
                 }
                 else -> {
-                    PrimaryButton(
-                        text = stringResource(R.string.store_action_check_single),
-                        busyText = if (checkingThisApp) stringResource(R.string.store_checking_empty_title) else null,
-                        leadingIcon = R.drawable.ic_refresh,
-                        onClick = onCheckSingle,
-                        enabled = !singleChecking && item.sourceChecks.isNotEmpty(),
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                    )
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        PrimaryButton(
+                            text = stringResource(R.string.store_action_check_single),
+                            busyText = if (checkingThisApp) stringResource(R.string.store_checking_empty_title) else null,
+                            leadingIcon = R.drawable.ic_refresh,
+                            onClick = onCheckSingle,
+                            enabled = !singleChecking && item.sourceChecks.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (item.sourceChecks.isNotEmpty() && onOpenManualDownload != null) {
+                            SecondaryButton(
+                                text = stringResource(R.string.store_manual_download),
+                                leadingIcon = R.drawable.ic_download,
+                                onClick = onOpenManualDownload,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
                 }
             }
             AnimatedDeleteDownloadedApkRow(
@@ -501,6 +522,12 @@ internal fun StoreUpdateSheet(
     onUnexcludeApp: () -> Unit = {},
     onClearSignature: (String) -> Unit = {},
     onInspectApp: (() -> Unit)? = null,
+    manualDownloadState: ManualDownloadState = ManualDownloadState.Idle,
+    onLookupManualLatest: suspend (LocalInstalledApp, String) -> ManualLookupResult = { _, _ -> ManualLookupResult.NotFound },
+    onStartManualDownload: (LocalInstalledApp, StoreReleaseInfo, Boolean) -> Boolean = { _, _, _ -> false },
+    onInstallManualReady: (String) -> Unit = {},
+    onCancelManualDownload: () -> Unit = {},
+    onClearManualFailure: () -> Unit = {},
 ) {
     // 退场动画期间保留最后一次展示的应用与图标，防止下滑瞬间内容变空
     var cachedItem by remember { mutableStateOf(item) }
@@ -522,30 +549,91 @@ internal fun StoreUpdateSheet(
         val candidates = remember(current.local.packageName, current.update?.candidates) {
             current.update?.candidates.orEmpty().sortedByDescending { it.versionCode }
         }
-        if (candidates.isEmpty()) {
-            StoreInstalledAppActions(
-                item = current,
-                icon = displayIcon,
-                singleChecking = singleChecking,
-                checkingThisApp = checkingThisApp,
-                onCheckSingle = onCheckSingle,
-                onOpenInSystemMarket = {
-                    onOpenInSystemMarket()
-                    onDismiss()
+        var showManualPicker by remember(current.local.packageName) { mutableStateOf(false) }
+        val sheetMotion = rememberMotionEnabled()
+        androidx.compose.runtime.LaunchedEffect(show) {
+            if (!show) {
+                showManualPicker = false
+                if (manualDownloadState.packageName == current.local.packageName &&
+                    manualDownloadState !is ManualDownloadState.Idle
+                ) {
+                    onCancelManualDownload()
+                }
+            }
+        }
+        if (showManualPicker || candidates.isEmpty()) {
+            AnimatedContent(
+                targetState = showManualPicker,
+                transitionSpec = {
+                    if (!sheetMotion) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        val forward = targetState
+                        val enterOffset = { fullWidth: Int -> if (forward) fullWidth / 12 else -fullWidth / 12 }
+                        val exitOffset = { fullWidth: Int -> if (forward) -fullWidth / 12 else fullWidth / 12 }
+                        (fadeIn(tween(Motion.PHASE, easing = Motion.Decelerate)) +
+                            slideInHorizontally(tween(Motion.PANEL, easing = Motion.Decelerate), initialOffsetX = enterOffset)) togetherWith
+                            (fadeOut(tween(Motion.PRESS, easing = Motion.Decelerate)) +
+                                slideOutHorizontally(tween(Motion.PHASE, easing = Motion.Decelerate), targetOffsetX = exitOffset)) using
+                            SizeTransform(clip = false) { _, _ -> tween(Motion.PANEL, easing = Motion.Decelerate) }
+                    }
                 },
-                onUnskipVersion = {
-                    onUnskipVersion()
-                    onDismiss()
-                },
-                onDeleteDownloaded = onDeleteDownloaded,
-                onOpenSystemInfo = onOpenSystemInfo,
-                onExcludeApp = onExcludeApp,
-                onUnexcludeApp = {
-                    onUnexcludeApp()
-                    onDismiss()
-                },
-                onInspectApp = onInspectApp,
-            )
+                label = "installedSheetManualTransition",
+            ) { inManual ->
+                if (inManual) {
+                    StoreManualDownloadView(
+                        item = current,
+                        signatures = signatures,
+                        manualState = manualDownloadState,
+                        shouldPromptMetered = shouldPromptMetered,
+                        onBack = {
+                            if (manualDownloadState.packageName == current.local.packageName &&
+                                manualDownloadState !is ManualDownloadState.Idle
+                            ) {
+                                onCancelManualDownload()
+                            }
+                            showManualPicker = false
+                        },
+                        onLookupLatest = onLookupManualLatest,
+                        onStartDownload = onStartManualDownload,
+                        onInstallReady = onInstallManualReady,
+                        onCancelDownload = onCancelManualDownload,
+                        onClearFailure = onClearManualFailure,
+                        onOpenInMarket = { storeId ->
+                            onOpenInMarket(storeId)
+                            onDismiss()
+                        },
+                    )
+                } else {
+                    StoreInstalledAppActions(
+                        item = current,
+                        icon = displayIcon,
+                        singleChecking = singleChecking,
+                        checkingThisApp = checkingThisApp,
+                        onCheckSingle = onCheckSingle,
+                        onOpenInSystemMarket = {
+                            onOpenInSystemMarket()
+                            onDismiss()
+                        },
+                        onUnskipVersion = {
+                            onUnskipVersion()
+                            onDismiss()
+                        },
+                        onDeleteDownloaded = onDeleteDownloaded,
+                        onOpenSystemInfo = onOpenSystemInfo,
+                        onExcludeApp = onExcludeApp,
+                        onUnexcludeApp = {
+                            onUnexcludeApp()
+                            onDismiss()
+                        },
+                        onInspectApp = onInspectApp,
+                        onOpenManualDownload = {
+                            onClearManualFailure()
+                            showManualPicker = true
+                        },
+                    )
+                }
+            }
             return@CandyDialog
         }
         fun resolveInitialStoreId(): String {
@@ -975,6 +1063,547 @@ internal fun StoreUpdateSheet(
                 add(stringResource(R.string.store_exclude_app) to excludeAction)
             }
             StoreSheetLinkRow(actions = bottomActions)
+        }
+    }
+}
+
+@Composable
+private fun StoreManualDownloadView(
+    item: StoreUpdateRowItem,
+    signatures: Map<String, StoreSignatureRecord>,
+    manualState: ManualDownloadState,
+    shouldPromptMetered: (Long) -> Boolean,
+    onBack: () -> Unit,
+    onLookupLatest: suspend (LocalInstalledApp, String) -> ManualLookupResult,
+    onStartDownload: (LocalInstalledApp, StoreReleaseInfo, Boolean) -> Boolean,
+    onInstallReady: (String) -> Unit,
+    onCancelDownload: () -> Unit,
+    onClearFailure: () -> Unit,
+    onOpenInMarket: (String) -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val semantic = LocalCandySemanticColors.current
+    val motion = rememberMotionEnabled()
+    val feedback = rememberFeedbackController()
+    val resources = LocalResources.current
+    val eligibleStores = remember(item.local.packageName, item.sourceChecks) {
+        item.sourceChecks.keys.toList()
+    }
+    var selectedStoreId by remember(item.local.packageName, eligibleStores) {
+        mutableStateOf(eligibleStores.firstOrNull().orEmpty())
+    }
+    var retrySeq by remember { mutableStateOf(0) }
+    val lookupCache = remember(item.local.packageName) {
+        androidx.compose.runtime.mutableStateMapOf<String, ManualLookupResult>()
+    }
+    var lookupLoading by remember(selectedStoreId, retrySeq) {
+        mutableStateOf(selectedStoreId !in lookupCache)
+    }
+    var lookupResult by remember(selectedStoreId, retrySeq) {
+        mutableStateOf(lookupCache[selectedStoreId])
+    }
+    var askMeteredConfirm by remember(selectedStoreId, retrySeq) { mutableStateOf(false) }
+
+    val activeForApp = manualState.takeIf { it.packageName == item.local.packageName && it.storeId == selectedStoreId }
+    val activeBusy = activeForApp is ManualDownloadState.Downloading ||
+        activeForApp is ManualDownloadState.Verifying ||
+        activeForApp is ManualDownloadState.Installing
+
+    androidx.compose.runtime.LaunchedEffect(item.local.packageName, selectedStoreId, retrySeq) {
+        if (selectedStoreId.isBlank()) {
+            lookupLoading = false
+            lookupResult = ManualLookupResult.NotFound
+            return@LaunchedEffect
+        }
+        val cached = lookupCache[selectedStoreId]
+        if (cached != null) {
+            lookupLoading = false
+            lookupResult = cached
+            return@LaunchedEffect
+        }
+        lookupLoading = true
+        lookupResult = null
+        val res = onLookupLatest(item.local, selectedStoreId)
+        lookupCache[selectedStoreId] = res
+        lookupResult = res
+        lookupLoading = false
+    }
+
+    val selectedStoreName = StoreCatalog.descriptorOf(selectedStoreId)?.let { stringResource(it.nameRes) } ?: selectedStoreId
+    val foundRelease = (lookupResult as? ManualLookupResult.Found)?.release
+    val sigVerdict = remember(foundRelease, signatures, item.local.signatureSha256) {
+        if (foundRelease == null) {
+            SignatureVerdict.UNKNOWN
+        } else {
+            val cached = io.candy.tick.data.store.StoreUpdateChecker.validSignatureVerdict(
+                signatures["${item.local.packageName}|${foundRelease.storeId}"],
+                item.local.signatureSha256,
+                foundRelease,
+            )
+            if (cached != SignatureVerdict.UNKNOWN) {
+                cached
+            } else if (item.local.signatureSha256.isNotBlank() && foundRelease.signerSha256s.size == 1) {
+                io.candy.tick.data.download.ApkVerifier.compareSignatures(
+                    item.local.signatureSha256.split('+').toSet(),
+                    foundRelease.signerSha256s.toSet(),
+                )
+            } else {
+                SignatureVerdict.UNKNOWN
+            }
+        }
+    }
+    val failedState = activeForApp as? ManualDownloadState.Failed
+    val isMeteredPrompt = failedState?.reason == StoreDownloadFailure.METERED_CONFIRMATION
+    androidx.compose.runtime.LaunchedEffect(isMeteredPrompt) {
+        if (isMeteredPrompt) askMeteredConfirm = true
+    }
+    val isRestricted = failedState?.reason == StoreDownloadFailure.STORE_RESTRICTED
+    val isOlder = foundRelease != null && foundRelease.versionCode < item.local.versionCode
+    val isSigMismatch = sigVerdict == SignatureVerdict.DIFFERENT ||
+        failedState?.reason == StoreDownloadFailure.SIGNATURE_MISMATCH
+    val isSameVersion = foundRelease != null && foundRelease.versionCode == item.local.versionCode
+    val sizeText = foundRelease?.sizeBytes?.takeIf { it > 0L }?.let { CountFormat.formatBytes(it) }.orEmpty()
+    val sizeForConsent = foundRelease?.exactSizeBytes?.takeIf { it > 0L } ?: 0L
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.72f),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Symmetric centered header aligned with CandyDialog title/summary rhythm
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .size(48.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .clickable(
+                            role = Role.Button,
+                            onClick = {
+                                if (activeBusy) {
+                                    feedback.showMessage(resources.getString(R.string.store_manual_cancelled))
+                                }
+                                onBack()
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_right),
+                        contentDescription = stringResource(R.string.back),
+                        tint = scheme.onSurfaceContainer,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .graphicsLayer { rotationZ = 180f },
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.store_manual_download),
+                    style = MiuixTheme.textStyles.title3,
+                    color = scheme.onSurfaceContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 52.dp),
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(horizontal = 16.dp),
+            ) {
+                StoreAppIconSlot(
+                    icon = io.candy.tick.ui.common.rememberAppIcon(item.local.packageName),
+                    size = 20.dp,
+                    corner = 6.dp,
+                )
+                Text(
+                    text = "${item.local.displayName} · ${stringResource(R.string.store_sheet_current_ver, item.local.versionName)}",
+                    style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
+                    color = scheme.onSurfaceContainerVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Store selector: single-store skips radio list
+            if (eligibleStores.size > 1) {
+                io.candy.tick.ui.common.SheetCard(
+                    modifier = Modifier.selectableGroup(),
+                ) {
+                    eligibleStores.forEachIndexed { idx, storeId ->
+                        if (idx > 0) {
+                            top.yukonga.miuix.kmp.basic.HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                                thickness = CandyStroke.Hairline,
+                                color = sheetDividerColor(),
+                            )
+                        }
+                        val isSelected = storeId == selectedStoreId
+                        val storeName = StoreCatalog.descriptorOf(storeId)?.let { stringResource(it.nameRes) } ?: storeId
+                        val titleColor by animateColorAsState(
+                            targetValue = if (isSelected) scheme.primaryVariant else scheme.onSurfaceContainer,
+                            animationSpec = if (motion) tween(Motion.MICRO) else snap(),
+                            label = "manualStoreTitle",
+                        )
+                        val cachedEntry = lookupCache[storeId]
+                        val cachedRelease = (cachedEntry as? ManualLookupResult.Found)?.release
+                        val subText = when (cachedEntry) {
+                            is ManualLookupResult.Found -> buildString {
+                                append(cachedRelease!!.versionName)
+                                append(" (")
+                                append(cachedRelease.versionCode)
+                                append(")")
+                                if (cachedRelease.sizeBytes > 0L) {
+                                    append(" · ")
+                                    append(CountFormat.formatBytes(cachedRelease.sizeBytes))
+                                }
+                            }
+                            is ManualLookupResult.NotFound -> stringResource(R.string.store_manual_not_found)
+                            is ManualLookupResult.Failed -> stringResource(R.string.store_manual_query_failed)
+                            null -> if (isSelected && lookupLoading) stringResource(R.string.store_manual_querying_short) else null
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectable(
+                                    selected = isSelected,
+                                    enabled = !activeBusy,
+                                    interactionSource = null,
+                                    indication = LocalIndication.current,
+                                    role = Role.RadioButton,
+                                ) {
+                                    if (storeId != selectedStoreId) {
+                                        onClearFailure()
+                                        selectedStoreId = storeId
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                                .heightIn(min = 42.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = storeName,
+                                    style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                                    color = titleColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (subText != null) {
+                                    Text(
+                                        text = subText,
+                                        style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+                                        color = if (cachedEntry is ManualLookupResult.Failed) semantic.error else scheme.onSurfaceContainerVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
+                                    contentDescription = null,
+                                    tint = scheme.primaryVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                io.candy.tick.ui.common.SheetCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = selectedStoreName,
+                            style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                            color = scheme.onSurfaceContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (sizeText.isNotEmpty() && !lookupLoading) {
+                            Text(
+                                text = sizeText,
+                                style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+                                color = scheme.onBackgroundVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Status / version comparison card
+            val hasNonRestrictedFailure = failedState != null && !isRestricted && !isSigMismatch && !isMeteredPrompt
+            val targetStatusBg = when {
+                lookupLoading -> scheme.surfaceContainerHigh
+                isSigMismatch || hasNonRestrictedFailure || lookupResult is ManualLookupResult.Failed -> semantic.errorContainer
+                isOlder || isRestricted -> semantic.warningContainer
+                foundRelease != null && !isSameVersion -> semantic.infoContainer
+                else -> scheme.surfaceContainerHigh
+            }
+            val targetStatusFg = when {
+                lookupLoading -> scheme.onSurfaceContainerVariant
+                isSigMismatch || hasNonRestrictedFailure || lookupResult is ManualLookupResult.Failed -> semantic.error
+                isOlder || isRestricted -> semantic.warning
+                foundRelease != null && !isSameVersion -> semantic.info
+                else -> scheme.onSurfaceContainerVariant
+            }
+            val statusBg by animateColorAsState(
+                targetValue = targetStatusBg,
+                animationSpec = if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap(),
+                label = "manualStatusBg",
+            )
+            val statusFg by animateColorAsState(
+                targetValue = targetStatusFg,
+                animationSpec = if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap(),
+                label = "manualStatusFg",
+            )
+            val statusKey = when {
+                lookupLoading -> "loading:$selectedStoreId"
+                lookupResult is ManualLookupResult.Failed -> "failed:$selectedStoreId"
+                lookupResult is ManualLookupResult.NotFound || foundRelease == null -> "notfound:$selectedStoreId"
+                isRestricted -> "restricted:$selectedStoreId:${foundRelease.versionCode}"
+                isSigMismatch -> "sigdiff:$selectedStoreId:${foundRelease.versionCode}"
+                hasNonRestrictedFailure -> "dlfail:$selectedStoreId:${failedState.reason}"
+                isOlder -> "older:$selectedStoreId:${foundRelease.versionCode}"
+                isSameVersion -> "same:$selectedStoreId:${foundRelease.versionCode}:$sigVerdict"
+                else -> "newer:$selectedStoreId:${foundRelease.versionCode}:$sigVerdict"
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 64.dp)
+                    .squircleSurface(color = statusBg, cornerRadius = CandyRadius.Inner)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                AnimatedContent(
+                    targetState = statusKey,
+                    transitionSpec = {
+                        if (!motion) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
+                            fadeIn(tween(Motion.PHASE, easing = Motion.Decelerate)) togetherWith
+                                fadeOut(tween(Motion.PRESS, easing = Motion.Decelerate)) using
+                                SizeTransform(clip = false) { _, _ -> tween(Motion.PHASE, easing = Motion.Decelerate) }
+                        }
+                    },
+                    label = "manualStatusContent",
+                ) { _ ->
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                    ) {
+                        when {
+                            lookupLoading -> {
+                                Text(
+                                    text = stringResource(R.string.store_manual_querying, selectedStoreName),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = statusFg,
+                                )
+                            }
+                            lookupResult is ManualLookupResult.Failed -> {
+                                Text(
+                                    text = stringResource(R.string.store_manual_query_failed),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = statusFg,
+                                )
+                            }
+                            lookupResult is ManualLookupResult.NotFound || foundRelease == null -> {
+                                Text(
+                                    text = stringResource(R.string.store_manual_not_found_desc),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = statusFg,
+                                )
+                            }
+                            else -> {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "${item.local.versionName} (${item.local.versionCode}) → ${foundRelease.versionName} (${foundRelease.versionCode})",
+                                        style = MiuixTheme.textStyles.footnote1.copy(
+                                            fontWeight = FontWeight.Medium,
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                        color = statusFg,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    val badge = when {
+                                        isRestricted -> stringResource(R.string.store_manual_tag_restricted)
+                                        isSigMismatch -> stringResource(R.string.store_manual_tag_sig_mismatch)
+                                        isOlder -> stringResource(R.string.store_manual_tag_older)
+                                        isSameVersion -> stringResource(R.string.store_current_version_label)
+                                        else -> stringResource(R.string.store_manual_tag_newer)
+                                    }
+                                    Text(
+                                        text = badge,
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = statusFg,
+                                        modifier = Modifier.padding(start = 8.dp),
+                                    )
+                                }
+                                val note = when {
+                                    isRestricted -> stringResource(R.string.store_manual_restricted_desc)
+                                    isSigMismatch -> stringResource(R.string.store_manual_sig_mismatch_desc)
+                                    failedState?.reason == StoreDownloadFailure.VERIFY_HASH -> stringResource(R.string.store_err_verify_hash)
+                                    failedState?.reason == StoreDownloadFailure.VERIFY_ARCHIVE -> stringResource(R.string.store_err_verify_archive)
+                                    failedState?.reason == StoreDownloadFailure.INSTALL_FAILED -> stringResource(R.string.store_err_install_failed)
+                                    failedState?.reason == StoreDownloadFailure.BUNDLE_INSTALLER_REQUIRED -> stringResource(R.string.bundle_installer_required)
+                                    failedState?.reason == StoreDownloadFailure.NETWORK -> stringResource(R.string.store_manual_query_failed)
+                                    isOlder -> stringResource(R.string.store_manual_older_desc)
+                                    sigVerdict == SignatureVerdict.MATCH -> stringResource(R.string.store_manual_sig_match_desc)
+                                    else -> stringResource(R.string.store_sig_verify_after_download)
+                                }
+                                Text(
+                                    text = note,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = statusFg,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        io.candy.tick.ui.common.CandyExpandableVisibility(
+            visible = askMeteredConfirm && !lookupLoading && foundRelease != null,
+            motionEnabled = motion,
+            label = "manualMeteredConfirm",
+        ) {
+            val confirmText = if (sizeForConsent > 0L && sizeText.isNotBlank()) {
+                stringResource(R.string.store_metered_confirm, sizeText)
+            } else {
+                stringResource(R.string.store_metered_confirm_unknown)
+            }
+            Text(
+                text = confirmText,
+                style = MiuixTheme.textStyles.footnote1,
+                color = semantic.warning,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+
+        val activeDl = activeForApp as? ManualDownloadState.Downloading
+        val activeVerify = activeForApp as? ManualDownloadState.Verifying
+        val activeReady = activeForApp as? ManualDownloadState.Ready
+        val activeInstalling = activeForApp as? ManualDownloadState.Installing
+        val actionPhase = when {
+            activeDl != null || activeVerify != null -> "progress"
+            isRestricted -> "restricted"
+            else -> "button"
+        }
+
+        AnimatedContent(
+            targetState = Triple(actionPhase, activeDl, activeVerify),
+            contentKey = { it.first },
+            transitionSpec = { downloadActionTransition(duration = if (motion) Motion.PHASE else 0, clip = true) },
+            modifier = Modifier.fillMaxWidth(),
+            label = "manualSheetPrimaryAction",
+        ) { (phase, dl, verifying) ->
+            when (phase) {
+                "progress" -> DownloadProgress(
+                    progress = if (dl != null && !dl.resolving) dl.fraction else null,
+                    bytesRead = dl?.bytesRead ?: 0L,
+                    totalBytes = dl?.totalBytes?.takeIf { it > 0L } ?: (foundRelease?.sizeBytes ?: 0L),
+                    resolving = dl?.resolving == true,
+                    verifying = verifying != null,
+                    onCancel = {
+                        onCancelDownload()
+                        feedback.showMessage(resources.getString(R.string.store_manual_cancelled))
+                    },
+                    onSheet = true,
+                )
+                "restricted" -> SecondaryButton(
+                    text = stringResource(R.string.store_open_in_named_store, selectedStoreName),
+                    onClick = { onOpenInMarket(selectedStoreId) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                else -> {
+                    val isError = !lookupLoading && lookupResult is ManualLookupResult.Failed
+                    val isNotFound = !lookupLoading && (lookupResult is ManualLookupResult.NotFound || foundRelease == null)
+                    val btnText = when {
+                        lookupLoading -> stringResource(R.string.store_manual_querying_short)
+                        activeReady != null -> stringResource(R.string.store_install_now)
+                        isError -> stringResource(R.string.retry)
+                        isOlder || isSigMismatch -> stringResource(R.string.store_manual_cannot_install)
+                        isNotFound -> stringResource(R.string.store_manual_not_found)
+                        askMeteredConfirm -> stringResource(R.string.store_metered_continue)
+                        sizeText.isNotBlank() -> stringResource(R.string.store_download_and_install_size, sizeText)
+                        else -> stringResource(R.string.store_download_and_install)
+                    }
+                    val btnEnabled = when {
+                        lookupLoading || activeInstalling != null -> false
+                        isError || activeReady != null -> true
+                        isOlder || isSigMismatch || isNotFound -> false
+                        else -> true
+                    }
+                    val btnIcon = when {
+                        lookupLoading -> null
+                        activeReady != null -> R.drawable.ic_package
+                        isError -> R.drawable.ic_refresh
+                        isOlder || isSigMismatch || isNotFound -> null
+                        else -> R.drawable.ic_download
+                    }
+                    PrimaryButton(
+                        text = btnText,
+                        busyText = if (activeInstalling != null) stringResource(R.string.store_installing) else null,
+                        leadingIcon = btnIcon,
+                        enabled = btnEnabled,
+                        onClick = {
+                            when {
+                                activeReady != null -> onInstallReady(item.local.packageName)
+                                isError -> {
+                                    lookupCache.remove(selectedStoreId)
+                                    onClearFailure()
+                                    retrySeq++
+                                }
+                                foundRelease != null -> {
+                                    if (!askMeteredConfirm && shouldPromptMetered(sizeForConsent)) {
+                                        askMeteredConfirm = true
+                                    } else {
+                                        val confirmed = askMeteredConfirm
+                                        askMeteredConfirm = false
+                                        onStartDownload(item.local, foundRelease, confirmed).let { }
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
         }
     }
 }

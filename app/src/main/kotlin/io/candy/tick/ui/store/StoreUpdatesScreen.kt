@@ -171,6 +171,7 @@ fun StoreUpdatesScreen(
     }
     val state by vm.uiState.collectAsStateWithLifecycle()
     val checkRunning by vm.checking.collectAsStateWithLifecycle()
+    val manualDownloadState by vm.manualDownloadState.collectAsStateWithLifecycle()
     val checking = state.refreshing || checkRunning
     val initialStoreTabs = remember(app) {
         io.candy.tick.data.model.TabOrderPreferences.resolveOrder(
@@ -1633,6 +1634,19 @@ fun StoreUpdatesScreen(
                 open(pkg)
             }
         },
+        manualDownloadState = manualDownloadState,
+        onLookupManualLatest = vm::lookupManualLatest,
+        onStartManualDownload = vm::startManualDownload,
+        onInstallManualReady = { pkg ->
+            if (installer.canRequestInstalls()) {
+                vm.installManualReady(pkg)
+            } else {
+                pendingInstallPermDialog = true
+                sheetPackage = null
+            }
+        },
+        onCancelManualDownload = vm::cancelManualDownload,
+        onClearManualFailure = vm::clearManualFailure,
     )
 
     StoreCheckDetailsSheet(

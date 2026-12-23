@@ -96,6 +96,61 @@ sealed interface StoreTaskState {
     ) : StoreTaskState
 }
 
+sealed interface ManualLookupResult {
+    data class Found(val release: StoreReleaseInfo) : ManualLookupResult
+    data object NotFound : ManualLookupResult
+    data class Failed(val errorCode: String? = null) : ManualLookupResult
+}
+
+sealed interface ManualDownloadState {
+    val packageName: String? get() = null
+    val storeId: String? get() = null
+
+    data object Idle : ManualDownloadState
+    data class Downloading(
+        override val packageName: String,
+        override val storeId: String,
+        val bytesRead: Long,
+        val totalBytes: Long,
+        val fraction: Float?,
+        val resolving: Boolean = false,
+    ) : ManualDownloadState
+    data class Verifying(
+        override val packageName: String,
+        override val storeId: String,
+    ) : ManualDownloadState
+    data class Ready(
+        override val packageName: String,
+        override val storeId: String,
+        val versionName: String,
+        val versionCode: Long,
+        val displayName: String,
+        val files: List<File>,
+        val is32BitWarning: Boolean = false,
+    ) : ManualDownloadState
+    data class Installing(
+        override val packageName: String,
+        override val storeId: String,
+    ) : ManualDownloadState
+    data class Failed(
+        override val packageName: String,
+        override val storeId: String,
+        val reason: StoreDownloadFailure,
+        val errorCode: String? = null,
+    ) : ManualDownloadState
+}
+
+data class ManualBatchState(
+    val running: Boolean = false,
+    val completed: Int = 0,
+    val skipped: Int = 0,
+    val total: Int = 0,
+    val currentAppName: String = "",
+    val currentFraction: Float? = null,
+    val currentPhase: String = "", // "resolving" / "downloading" / "verifying" / "installing"
+    val results: Map<String, String> = emptyMap(), // packageName -> "done" / "skipped_sig" / "skipped_err"
+)
+
 /**
  * 商店 APK 下载与安装宿主（App 级）：
  * - 复用 [ApkDownloader] 与 [ApkVerifier]；
@@ -117,6 +172,16 @@ class StoreDownloadHost(
 ) {
     private val _states = MutableStateFlow<Map<String, StoreTaskState>>(emptyMap())
     val states: StateFlow<Map<String, StoreTaskState>> = _states.asStateFlow()
+
+    private val _manualState = MutableStateFlow<ManualDownloadState>(ManualDownloadState.Idle)
+    val manualState: StateFlow<ManualDownloadState> = _manualState.asStateFlow()
+    private val _manualBatchState = MutableStateFlow(ManualBatchState())
+    val manualBatchState: StateFlow<ManualBatchState> = _manualBatchState.asStateFlow()
+    private var manualBatchJob: Job? = null
+    private var manualJob: Job? = null
+    private val manualGenSeq = AtomicLong(0L)
+    @Volatile
+    private var manualActiveGen = 0L
 
     private val jobs = ConcurrentHashMap<String, Job>()
     private val jobGens = ConcurrentHashMap<String, Long>()
@@ -925,4 +990,511 @@ class StoreDownloadHost(
 
     private fun storeApkDir(packageName: String, create: Boolean = false): File =
         File(appContext.filesDir, "apks/store/$packageName").apply { if (create) mkdirs() }
+
+    private fun manualApkDir(packageName: String, create: Boolean = false): File =
+        File(appContext.filesDir, "apks/manual/$packageName").apply { if (create) mkdirs() }
+
+    private fun clearManualDir(packageName: String?) {
+        if (packageName.isNullOrBlank() || !safeName(packageName)) return
+        try {
+            manualApkDir(packageName).deleteRecursively()
+        } catch (_: Exception) {
+        }
+    }
+
+    @Synchronized
+    fun cancelManualBatch() {
+        val prev = _manualBatchState.value
+        manualBatchJob?.cancel()
+        manualBatchJob = null
+        _manualBatchState.value = prev.copy(running = false, currentAppName = "", currentFraction = null, currentPhase = "")
+        try {
+            File(appContext.filesDir, "apks/manual").deleteRecursively()
+        } catch (_: Exception) {
+        }
+    }
+
+    @Synchronized
+    fun clearManualBatchResults() {
+        if (!_manualBatchState.value.running) {
+            _manualBatchState.value = ManualBatchState()
+        }
+    }
+
+    /** 串行批量下载、校验并调起安装（不写入常规更新状态，校验失败或签名不一致自动跳过）。 */
+    @Synchronized
+    fun startManualBatch(targets: List<Pair<LocalInstalledApp, StoreReleaseInfo>>) {
+        val valid = targets.filter { (app, rel) -> safeName(app.packageName) && rel.versionCode >= app.versionCode }
+        if (valid.isEmpty()) return
+        cancelManualBatch()
+        cancelManualDownload()
+        _manualBatchState.value = ManualBatchState(running = true, total = valid.size)
+        manualBatchJob = scope.launch(Dispatchers.IO) {
+            val results = mutableMapOf<String, String>()
+            var completed = 0
+            var skipped = 0
+            try {
+                for ((app, release) in valid) {
+                    kotlin.coroutines.coroutineContext.ensureActive()
+                    val pkg = app.packageName
+                    val source = sources[release.storeId]
+                    if (source == null) {
+                        skipped++
+                        results[pkg] = "skipped_err"
+                        _manualBatchState.update { it.copy(skipped = skipped, results = results.toMap()) }
+                        continue
+                    }
+                    _manualBatchState.update {
+                        it.copy(
+                            completed = completed,
+                            skipped = skipped,
+                            currentAppName = app.displayName,
+                            currentFraction = null,
+                            currentPhase = "resolving",
+                            results = results.toMap(),
+                        )
+                    }
+                    val outcome = runManualBatchItem(app, release, source)
+                    if (outcome == "done") completed++ else skipped++
+                    results[pkg] = outcome
+                    _manualBatchState.update {
+                        it.copy(
+                            completed = completed,
+                            skipped = skipped,
+                            currentFraction = null,
+                            results = results.toMap(),
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                _manualBatchState.update {
+                    it.copy(running = false, currentAppName = "", currentFraction = null, currentPhase = "")
+                }
+                manualBatchJob = null
+            }
+        }
+    }
+
+    private suspend fun awaitPendingUserInstall(packageName: String) {
+        val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+        kotlinx.coroutines.coroutineScope {
+            val pkgWatch = launch {
+                installManager.packageInstalled.first { it == packageName }
+                done.complete(Unit)
+            }
+            val resumeWatch = launch {
+                val leftApp = withTimeoutOrNull(1_500L) { isAppResumed.first { !it } } != null
+                if (leftApp) isAppResumed.first { it }
+                done.complete(Unit)
+            }
+            done.await()
+            pkgWatch.cancel()
+            resumeWatch.cancel()
+        }
+    }
+
+    private suspend fun runManualBatchItem(
+        app: LocalInstalledApp,
+        release: StoreReleaseInfo,
+        source: StoreSource,
+    ): String {
+        val pkg = app.packageName
+        clearManualDir(pkg)
+        val dir = manualApkDir(pkg, create = true)
+        val fileId = UUID.randomUUID().toString()
+        val createdFiles = mutableListOf<File>()
+        try {
+            val spec = source.resolveDownload(app, release)
+            val urlExt = ApkPicker.packageExtension(spec.url.substringBefore('?').substringBefore('#').substringAfterLast('/'))
+            val isBundleArchive = spec.extraParts.isEmpty() && urlExt != null && urlExt != "apk"
+            val fileExt = if (isBundleArchive) urlExt else "apk"
+            val dest = File(dir, "$fileId.$fileExt")
+            val allTotalBytes = (spec.sizeBytes.coerceAtLeast(0L) + spec.extraParts.sumOf { it.sizeBytes.coerceAtLeast(0L) })
+                .takeIf { it > 0L && spec.sizeBytes > 0L && spec.extraParts.all { p -> p.sizeBytes > 0L } }
+                ?: if (spec.extraParts.isEmpty()) spec.sizeBytes else 0L
+            var completedBytes = 0L
+
+            suspend fun downloadOne(url: String, target: File, expectedSize: Long) {
+                val part = File(dir, "${target.name}.part")
+                createdFiles += part
+                createdFiles += target
+                downloader.download(
+                    url = url,
+                    dest = part,
+                    expectedSize = expectedSize,
+                    headers = spec.headers,
+                    onProgress = { p ->
+                        val read = completedBytes + p.bytesRead
+                        val total = if (allTotalBytes > 0L) allTotalBytes else if (spec.extraParts.isEmpty()) p.totalBytes else 0L
+                        val frac = if (total > 0L) (read.toFloat() / total).coerceIn(0f, 1f) else null
+                        _manualBatchState.update { it.copy(currentFraction = frac, currentPhase = "downloading") }
+                    },
+                )
+                if (!part.renameTo(target)) {
+                    part.copyTo(target, overwrite = true)
+                    part.delete()
+                }
+                completedBytes += target.length()
+            }
+
+            _manualBatchState.update { it.copy(currentPhase = "downloading", currentFraction = 0f) }
+            downloadOne(spec.url, dest, spec.exactSizeBytes ?: 0L)
+            val extraFiles = mutableListOf<File>()
+            spec.extraParts.forEachIndexed { idx, extra ->
+                val splitDest = File(dir, "${fileId}_split_${idx + 1}.apk")
+                downloadOne(extra.url, splitDest, extra.exactSizeBytes ?: 0L)
+                extraFiles += splitDest
+            }
+            kotlin.coroutines.coroutineContext.ensureActive()
+            _manualBatchState.update { it.copy(currentPhase = "verifying", currentFraction = null) }
+
+            if (isBundleArchive) {
+                if (ApkVerifier.verifyPackageBundle(dest, spec.exactSizeBytes ?: 0L, spec.expectedHash) != null) {
+                    return "skipped_err"
+                }
+            } else {
+                val verify = ApkVerifier.verifyApk(
+                    context = appContext,
+                    file = dest,
+                    expectedPackage = pkg,
+                    expectedVersionCode = release.versionCode,
+                    requireInstalled = true,
+                    expectedSize = spec.exactSizeBytes ?: 0L,
+                    expectedHash = spec.expectedHash,
+                    requireSignatureMatch = true,
+                    allowSameVersion = true,
+                )
+                if (verify is VerificationResult.Failed) {
+                    return if (verify.reason == VerificationFailure.SIGNATURE_MISMATCH) "skipped_sig" else "skipped_err"
+                }
+                for (i in extraFiles.indices) {
+                    val extra = spec.extraParts[i]
+                    if (ApkVerifier.verifyFileIntegrity(extraFiles[i], extra.exactSizeBytes ?: 0L, extra.expectedHash) != null) {
+                        return "skipped_err"
+                    }
+                }
+            }
+
+            _manualBatchState.update { it.copy(currentPhase = "installing", currentFraction = null) }
+            val result = installManager.installStoreFiles(
+                files = listOf(dest) + extraFiles,
+                key = DownloadKey.Store(pkg),
+                displayName = "${app.displayName}-${release.versionName}.$fileExt",
+                beforeCommit = { isAppVisible() },
+            )
+            if (result == InstallManager.InstallResult.PendingUserAction) {
+                awaitPendingUserInstall(pkg)
+                checker.reconcilePackage(pkg)
+                return "done"
+            }
+            return when (result) {
+                InstallManager.InstallResult.Success -> {
+                    checker.reconcilePackage(pkg)
+                    "done"
+                }
+                is InstallManager.InstallResult.Failed -> {
+                    if (result.signatureMismatch) "skipped_sig" else "skipped_err"
+                }
+                else -> "skipped_err"
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return "skipped_err"
+        } finally {
+            createdFiles.forEach { it.delete() }
+            clearManualDir(pkg)
+        }
+    }
+
+    /**
+     * 针对单个商店执行一次全量覆盖查询（只读、不写入 updates / health / 红点）。
+     * 直接复用 queryWithCoverage 的分批、并发限流与限流断点能力。
+     */
+    suspend fun scanStoreCoverage(
+        storeId: String,
+        apps: List<LocalInstalledApp>,
+        startPackage: String? = null,
+        confirmedVersions: Map<String, Long> = emptyMap(),
+        timeoutMs: Long = 90_000L,
+    ): StoreQueryResult = withContext(Dispatchers.IO) {
+        val source = sources[storeId]
+            ?: return@withContext StoreQueryResult(emptyMap(), apps.mapTo(mutableSetOf()) { it.packageName }, error = "NO_SOURCE")
+        val probes = apps.map { it.copy(versionCode = 1L) }
+        val probeConfirmed = confirmedVersions.mapValues { 1L }
+        source.queryWithCoverage(probes, timeoutMs, startPackage, probeConfirmed)
+    }
+
+    /** 查询指定商店的最新安装包（不写入更新列表、不要求高于本机当前版本）。 */
+    suspend fun lookupLatest(app: LocalInstalledApp, storeId: String): ManualLookupResult = withContext(Dispatchers.IO) {
+        val source = sources[storeId] ?: return@withContext ManualLookupResult.Failed("NO_SOURCE")
+        try {
+            val result = withContext(StoreRequestBucket(StoreHttp.CooldownBucket.SCAN)) {
+                withTimeoutOrNull(35_000L) { source.fetchLatest(app) }
+            } ?: return@withContext ManualLookupResult.Failed(SourceError.Timeout.errorCode)
+            val release = result.updates[app.packageName]
+            when {
+                release != null -> ManualLookupResult.Found(release)
+                app.packageName in result.unconfirmed -> ManualLookupResult.Failed(result.error)
+                else -> ManualLookupResult.NotFound
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val code = when (e) {
+                is SourceException -> e.error.errorCode
+                is StoreResponseException -> "API ${e.code}"
+                is kotlinx.serialization.SerializationException -> "E-DATA"
+                else -> e.javaClass.simpleName
+            }
+            ManualLookupResult.Failed(code)
+        }
+    }
+
+    @Synchronized
+    fun startManualDownload(
+        app: LocalInstalledApp,
+        release: StoreReleaseInfo,
+        meteredConfirmed: Boolean,
+    ): Boolean {
+        val pkg = app.packageName
+        if (!safeName(pkg) || release.versionCode < app.versionCode) return false
+        val source = sources[release.storeId] ?: return false
+        cancelManualDownload()
+        val gen = manualGenSeq.incrementAndGet()
+        manualActiveGen = gen
+        _manualState.value = ManualDownloadState.Downloading(pkg, release.storeId, 0L, release.sizeBytes, null, resolving = true)
+        manualJob = scope.launch(Dispatchers.IO) {
+            runManualSingle(app, release, source, gen, meteredConfirmed)
+        }
+        return true
+    }
+
+    @Synchronized
+    fun cancelManualDownload() {
+        val prevPkg = _manualState.value.packageName
+        manualActiveGen = 0L
+        manualJob?.cancel()
+        manualJob = null
+        _manualState.value = ManualDownloadState.Idle
+        clearManualDir(prevPkg)
+    }
+
+    @Synchronized
+    fun clearManualFailure() {
+        if (_manualState.value is ManualDownloadState.Failed) {
+            _manualState.value = ManualDownloadState.Idle
+        }
+    }
+
+    fun installManualReady(packageName: String) {
+        val ready = _manualState.value as? ManualDownloadState.Ready ?: return
+        if (ready.packageName != packageName) return
+        val gen = manualActiveGen
+        scope.launch(Dispatchers.IO) {
+            if (manualActiveGen != gen) return@launch
+            _manualState.value = ManualDownloadState.Installing(ready.packageName, ready.storeId)
+            val result = try {
+                installManager.installStoreFiles(
+                    files = ready.files,
+                    key = DownloadKey.Store(ready.packageName),
+                    displayName = ready.displayName,
+                    beforeCommit = { manualActiveGen == gen && isAppVisible() },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                InstallManager.InstallResult.Failed(null, false)
+            }
+            if (manualActiveGen != gen) return@launch
+            when (result) {
+                InstallManager.InstallResult.Success -> {
+                    clearManualDir(ready.packageName)
+                    _manualState.value = ManualDownloadState.Idle
+                    checker.reconcilePackage(ready.packageName)
+                }
+                InstallManager.InstallResult.PendingUserAction -> {
+                    awaitPendingUserInstall(ready.packageName)
+                    if (manualActiveGen != gen) return@launch
+                    clearManualDir(ready.packageName)
+                    _manualState.value = ManualDownloadState.Idle
+                    checker.reconcilePackage(ready.packageName)
+                }
+                is InstallManager.InstallResult.Failed -> {
+                    val reason = when {
+                        result.signatureMismatch -> StoreDownloadFailure.SIGNATURE_MISMATCH
+                        result.missingBundleInstaller -> StoreDownloadFailure.BUNDLE_INSTALLER_REQUIRED
+                        else -> StoreDownloadFailure.INSTALL_FAILED
+                    }
+                    if (result.signatureMismatch) clearManualDir(ready.packageName)
+                    _manualState.value = ManualDownloadState.Failed(ready.packageName, ready.storeId, reason)
+                }
+                InstallManager.InstallResult.NeedsInstallPermission -> {
+                    _manualState.value = ready
+                    if (isAppVisible()) installManager.openInstallPermissionSettings()
+                }
+                else -> _manualState.value = ready
+            }
+        }
+    }
+
+    private suspend fun runManualSingle(
+        app: LocalInstalledApp,
+        release: StoreReleaseInfo,
+        source: StoreSource,
+        gen: Long,
+        meteredConfirmed: Boolean,
+    ) {
+        val pkg = app.packageName
+        clearManualDir(pkg)
+        val dir = manualApkDir(pkg, create = true)
+        val fileId = UUID.randomUUID().toString()
+        val createdFiles = mutableListOf<File>()
+        val startedNs = System.nanoTime()
+        var stage = "RESOLVE"
+        try {
+            val spec = source.resolveDownload(app, release)
+            val urlExt = ApkPicker.packageExtension(spec.url.substringBefore('?').substringBefore('#').substringAfterLast('/'))
+            val isBundleArchive = spec.extraParts.isEmpty() && urlExt != null && urlExt != "apk"
+            val fileExt = if (isBundleArchive) urlExt else "apk"
+            val dest = File(dir, "$fileId.$fileExt")
+            val allTotalBytes = (spec.sizeBytes.coerceAtLeast(0L) + spec.extraParts.sumOf { it.sizeBytes.coerceAtLeast(0L) })
+                .takeIf { it > 0L && spec.sizeBytes > 0L && spec.extraParts.all { p -> p.sizeBytes > 0L } }
+                ?: if (spec.extraParts.isEmpty()) spec.sizeBytes else 0L
+            val knownSizes = listOf(spec.exactSizeBytes) + spec.extraParts.map { it.exactSizeBytes }
+            val exactTotal = if (knownSizes.all { it != null && it > 0L }) knownSizes.filterNotNull().sum() else null
+            val policy = stateStore.state.value.settings.storePrefs.meteredDownloadPolicy
+            if (!meteredConfirmed && !networkMonitor.isUnmetered() && policy.requiresConfirmation(exactTotal)) {
+                if (manualActiveGen == gen) {
+                    _manualState.value = ManualDownloadState.Failed(pkg, release.storeId, StoreDownloadFailure.METERED_CONFIRMATION)
+                }
+                return
+            }
+            var completedBytes = 0L
+            suspend fun downloadOne(url: String, target: File, expectedSize: Long) {
+                val part = File(dir, "${target.name}.part")
+                createdFiles += part
+                createdFiles += target
+                downloader.download(
+                    url = url,
+                    dest = part,
+                    expectedSize = expectedSize,
+                    headers = spec.headers,
+                    onProgress = { p ->
+                        if (manualActiveGen != gen) return@download
+                        val read = completedBytes + p.bytesRead
+                        val total = if (allTotalBytes > 0L) allTotalBytes else if (spec.extraParts.isEmpty()) p.totalBytes else 0L
+                        val frac = if (total > 0L) (read.toFloat() / total).coerceIn(0f, 1f) else null
+                        _manualState.value = ManualDownloadState.Downloading(pkg, release.storeId, read, total, frac)
+                    },
+                )
+                if (!part.renameTo(target)) {
+                    part.copyTo(target, overwrite = true)
+                    part.delete()
+                }
+                completedBytes += target.length()
+            }
+
+            stage = "DL"
+            if (manualActiveGen != gen) return
+            _manualState.value = ManualDownloadState.Downloading(pkg, release.storeId, 0L, allTotalBytes, if (allTotalBytes > 0L) 0f else null)
+            downloadOne(spec.url, dest, spec.exactSizeBytes ?: 0L)
+            val extraFiles = mutableListOf<File>()
+            stage = "SPLIT"
+            spec.extraParts.forEachIndexed { index, extra ->
+                val splitDest = File(dir, "${fileId}_split_${index + 1}.apk")
+                downloadOne(extra.url, splitDest, extra.exactSizeBytes ?: 0L)
+                extraFiles += splitDest
+            }
+            kotlin.coroutines.coroutineContext.ensureActive()
+            if (manualActiveGen != gen) {
+                createdFiles.forEach { it.delete() }
+                return
+            }
+            _manualState.value = ManualDownloadState.Verifying(pkg, release.storeId)
+
+            var is32BitWarning = false
+            if (isBundleArchive) {
+                val bundleFailure = ApkVerifier.verifyPackageBundle(dest, spec.exactSizeBytes ?: 0L, spec.expectedHash)
+                if (bundleFailure != null) {
+                    createdFiles.forEach { it.delete() }
+                    val reason = when (bundleFailure) {
+                        VerificationFailure.SIZE_MISMATCH,
+                        VerificationFailure.HASH_MISMATCH -> StoreDownloadFailure.VERIFY_HASH
+                        else -> StoreDownloadFailure.VERIFY_ARCHIVE
+                    }
+                    if (manualActiveGen == gen) _manualState.value = ManualDownloadState.Failed(pkg, release.storeId, reason)
+                    return
+                }
+            } else {
+                val verify = ApkVerifier.verifyApk(
+                    context = appContext,
+                    file = dest,
+                    expectedPackage = pkg,
+                    expectedVersionCode = release.versionCode,
+                    requireInstalled = true,
+                    expectedSize = spec.exactSizeBytes ?: 0L,
+                    expectedHash = spec.expectedHash,
+                    requireSignatureMatch = true,
+                    allowSameVersion = true,
+                )
+                if (verify is VerificationResult.Failed) {
+                    android.util.Log.w("StoreDownloadHost", "Manual verify failed [$pkg/${release.storeId}@${release.versionCode}]: ${verify.reason}")
+                    createdFiles.forEach { it.delete() }
+                    val reason = when (verify.reason) {
+                        VerificationFailure.SIGNATURE_MISMATCH -> StoreDownloadFailure.SIGNATURE_MISMATCH
+                        VerificationFailure.SIZE_MISMATCH,
+                        VerificationFailure.HASH_MISMATCH -> StoreDownloadFailure.VERIFY_HASH
+                        else -> StoreDownloadFailure.VERIFY_ARCHIVE
+                    }
+                    if (manualActiveGen == gen) _manualState.value = ManualDownloadState.Failed(pkg, release.storeId, reason)
+                    return
+                }
+                for (i in extraFiles.indices) {
+                    val extra = spec.extraParts[i]
+                    if (ApkVerifier.verifyFileIntegrity(extraFiles[i], extra.exactSizeBytes ?: 0L, extra.expectedHash) != null) {
+                        createdFiles.forEach { it.delete() }
+                        if (manualActiveGen == gen) _manualState.value = ManualDownloadState.Failed(pkg, release.storeId, StoreDownloadFailure.VERIFY_HASH)
+                        return
+                    }
+                }
+                val combinedAbis = (listOf(dest) + extraFiles).flatMapTo(mutableSetOf()) { ApkVerifier.extractApkAbis(it) }
+                is32BitWarning = ApkVerifier.is32BitOnlyOn64Bit(combinedAbis, Build.SUPPORTED_ABIS.toList())
+            }
+            if (manualActiveGen != gen) {
+                createdFiles.forEach { it.delete() }
+                return
+            }
+            _manualState.value = ManualDownloadState.Ready(
+                packageName = pkg,
+                storeId = release.storeId,
+                versionName = release.versionName,
+                versionCode = release.versionCode,
+                displayName = "${app.displayName}-${release.versionName}.$fileExt",
+                files = listOf(dest) + extraFiles,
+                is32BitWarning = is32BitWarning,
+            )
+        } catch (e: CancellationException) {
+            createdFiles.forEach { it.delete() }
+            throw e
+        } catch (e: Exception) {
+            createdFiles.forEach { it.delete() }
+            if (manualActiveGen == gen) {
+                val sourceEx = e as? SourceException
+                val detail = sourceEx?.detailCode?.takeIf { it.isNotBlank() }
+                val code = when {
+                    detail != null -> "$stage:$detail"
+                    sourceEx?.error != null -> "$stage:${sourceEx.error.errorCode}"
+                    e is StoreResponseException -> "$stage:API ${e.code}"
+                    else -> "$stage:${e::class.simpleName ?: "ERR"}"
+                }
+                val failure = if (detail?.startsWith("MI:CTL(") == true) StoreDownloadFailure.STORE_RESTRICTED else StoreDownloadFailure.NETWORK
+                val remainMs = 260L - (System.nanoTime() - startedNs) / 1_000_000L
+                if (remainMs > 0L) delay(remainMs)
+                _manualState.value = ManualDownloadState.Failed(pkg, release.storeId, failure, code)
+            }
+        }
+    }
 }
