@@ -1384,16 +1384,49 @@ private fun StoreManualDownloadView(
                 animationSpec = if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap(),
                 label = "manualStatusFg",
             )
-            val statusKey = when {
-                lookupLoading -> "loading:$selectedStoreId"
-                lookupResult is ManualLookupResult.Failed -> "failed:$selectedStoreId"
-                lookupResult is ManualLookupResult.NotFound || foundRelease == null -> "notfound:$selectedStoreId"
-                isRestricted -> "restricted:$selectedStoreId:${foundRelease.versionCode}"
-                isSigMismatch -> "sigdiff:$selectedStoreId:${foundRelease.versionCode}"
-                hasNonRestrictedFailure -> "dlfail:$selectedStoreId:${failedState.reason}"
-                isOlder -> "older:$selectedStoreId:${foundRelease.versionCode}"
-                isSameVersion -> "same:$selectedStoreId:${foundRelease.versionCode}:$sigVerdict"
-                else -> "newer:$selectedStoreId:${foundRelease.versionCode}:$sigVerdict"
+            val statusContent = when {
+                lookupLoading -> ManualStatusContent(
+                    key = "loading:$selectedStoreId",
+                    singleLine = stringResource(R.string.store_manual_querying, selectedStoreName),
+                )
+                lookupResult is ManualLookupResult.Failed -> ManualStatusContent(
+                    key = "failed:$selectedStoreId",
+                    singleLine = stringResource(R.string.store_manual_query_failed),
+                )
+                lookupResult is ManualLookupResult.NotFound || foundRelease == null -> ManualStatusContent(
+                    key = "notfound:$selectedStoreId",
+                    singleLine = stringResource(R.string.store_manual_not_found_desc),
+                )
+                else -> ManualStatusContent(
+                    key = when {
+                        isRestricted -> "restricted:$selectedStoreId:${foundRelease.versionCode}"
+                        isSigMismatch -> "sigdiff:$selectedStoreId:${foundRelease.versionCode}"
+                        hasNonRestrictedFailure -> "dlfail:$selectedStoreId:${failedState.reason}"
+                        isOlder -> "older:$selectedStoreId:${foundRelease.versionCode}"
+                        isSameVersion -> "same:$selectedStoreId:${foundRelease.versionCode}:$sigVerdict"
+                        else -> "newer:$selectedStoreId:${foundRelease.versionCode}:$sigVerdict"
+                    },
+                    versionLine = "${item.local.versionName} (${item.local.versionCode}) → ${foundRelease.versionName} (${foundRelease.versionCode})",
+                    badge = when {
+                        isRestricted -> stringResource(R.string.store_manual_tag_restricted)
+                        isSigMismatch -> stringResource(R.string.store_manual_tag_sig_mismatch)
+                        isOlder -> stringResource(R.string.store_manual_tag_older)
+                        isSameVersion -> stringResource(R.string.store_current_version_label)
+                        else -> stringResource(R.string.store_manual_tag_newer)
+                    },
+                    note = when {
+                        isRestricted -> stringResource(R.string.store_manual_restricted_desc)
+                        isSigMismatch -> stringResource(R.string.store_manual_sig_mismatch_desc)
+                        failedState?.reason == StoreDownloadFailure.VERIFY_HASH -> stringResource(R.string.store_err_verify_hash)
+                        failedState?.reason == StoreDownloadFailure.VERIFY_ARCHIVE -> stringResource(R.string.store_err_verify_archive)
+                        failedState?.reason == StoreDownloadFailure.INSTALL_FAILED -> stringResource(R.string.store_err_install_failed)
+                        failedState?.reason == StoreDownloadFailure.BUNDLE_INSTALLER_REQUIRED -> stringResource(R.string.bundle_installer_required)
+                        failedState?.reason == StoreDownloadFailure.NETWORK -> stringResource(R.string.store_manual_query_failed)
+                        isOlder -> stringResource(R.string.store_manual_older_desc)
+                        sigVerdict == SignatureVerdict.MATCH -> stringResource(R.string.store_manual_sig_match_desc)
+                        else -> stringResource(R.string.store_sig_verify_after_download)
+                    },
+                )
             }
             Box(
                 modifier = Modifier
@@ -1404,7 +1437,8 @@ private fun StoreManualDownloadView(
                 contentAlignment = Alignment.CenterStart,
             ) {
                 AnimatedContent(
-                    targetState = statusKey,
+                    targetState = statusContent,
+                    contentKey = { it.key },
                     transitionSpec = {
                         if (!motion) {
                             EnterTransition.None togetherWith ExitTransition.None
@@ -1415,82 +1449,46 @@ private fun StoreManualDownloadView(
                         }
                     },
                     label = "manualStatusContent",
-                ) { _ ->
+                ) { content ->
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                     ) {
-                        when {
-                            lookupLoading -> {
+                        if (content.singleLine != null) {
+                            Text(
+                                text = content.singleLine,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = statusFg,
+                            )
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
                                 Text(
-                                    text = stringResource(R.string.store_manual_querying, selectedStoreName),
-                                    style = MiuixTheme.textStyles.footnote1,
+                                    text = content.versionLine.orEmpty(),
+                                    style = MiuixTheme.textStyles.footnote1.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        fontFeatureSettings = "tnum",
+                                    ),
                                     color = statusFg,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = content.badge.orEmpty(),
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = statusFg,
+                                    modifier = Modifier.padding(start = 8.dp),
                                 )
                             }
-                            lookupResult is ManualLookupResult.Failed -> {
-                                Text(
-                                    text = stringResource(R.string.store_manual_query_failed),
-                                    style = MiuixTheme.textStyles.footnote1,
-                                    color = statusFg,
-                                )
-                            }
-                            lookupResult is ManualLookupResult.NotFound || foundRelease == null -> {
-                                Text(
-                                    text = stringResource(R.string.store_manual_not_found_desc),
-                                    style = MiuixTheme.textStyles.footnote1,
-                                    color = statusFg,
-                                )
-                            }
-                            else -> {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        text = "${item.local.versionName} (${item.local.versionCode}) → ${foundRelease.versionName} (${foundRelease.versionCode})",
-                                        style = MiuixTheme.textStyles.footnote1.copy(
-                                            fontWeight = FontWeight.Medium,
-                                            fontFeatureSettings = "tnum",
-                                        ),
-                                        color = statusFg,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    val badge = when {
-                                        isRestricted -> stringResource(R.string.store_manual_tag_restricted)
-                                        isSigMismatch -> stringResource(R.string.store_manual_tag_sig_mismatch)
-                                        isOlder -> stringResource(R.string.store_manual_tag_older)
-                                        isSameVersion -> stringResource(R.string.store_current_version_label)
-                                        else -> stringResource(R.string.store_manual_tag_newer)
-                                    }
-                                    Text(
-                                        text = badge,
-                                        style = MiuixTheme.textStyles.footnote2,
-                                        color = statusFg,
-                                        modifier = Modifier.padding(start = 8.dp),
-                                    )
-                                }
-                                val note = when {
-                                    isRestricted -> stringResource(R.string.store_manual_restricted_desc)
-                                    isSigMismatch -> stringResource(R.string.store_manual_sig_mismatch_desc)
-                                    failedState?.reason == StoreDownloadFailure.VERIFY_HASH -> stringResource(R.string.store_err_verify_hash)
-                                    failedState?.reason == StoreDownloadFailure.VERIFY_ARCHIVE -> stringResource(R.string.store_err_verify_archive)
-                                    failedState?.reason == StoreDownloadFailure.INSTALL_FAILED -> stringResource(R.string.store_err_install_failed)
-                                    failedState?.reason == StoreDownloadFailure.BUNDLE_INSTALLER_REQUIRED -> stringResource(R.string.bundle_installer_required)
-                                    failedState?.reason == StoreDownloadFailure.NETWORK -> stringResource(R.string.store_manual_query_failed)
-                                    isOlder -> stringResource(R.string.store_manual_older_desc)
-                                    sigVerdict == SignatureVerdict.MATCH -> stringResource(R.string.store_manual_sig_match_desc)
-                                    else -> stringResource(R.string.store_sig_verify_after_download)
-                                }
-                                Text(
-                                    text = note,
-                                    style = MiuixTheme.textStyles.footnote1,
-                                    color = statusFg,
-                                )
-                            }
+                            Text(
+                                text = content.note.orEmpty(),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = statusFg,
+                            )
                         }
                     }
                 }
@@ -1607,3 +1605,11 @@ private fun StoreManualDownloadView(
         }
     }
 }
+
+private data class ManualStatusContent(
+    val key: String,
+    val singleLine: String? = null,
+    val versionLine: String? = null,
+    val badge: String? = null,
+    val note: String? = null,
+)
