@@ -14,6 +14,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.androidx.baselineprofile)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
@@ -160,9 +161,11 @@ dependencies {
     implementation(libs.androidx.annotation)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    baselineProfile(project(":baselineprofile"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -181,6 +184,12 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
+}
+
+baselineProfile {
+    // 打包期结合 startup-prof.txt 优化 DEX 布局（启动类集中到主 DEX）；平时构建不自动拉起模拟器采样
+    dexLayoutOptimization = true
+    automaticGenerationDuringBuild = false
 }
 
 kotlin {
@@ -326,6 +335,7 @@ abstract class GenerateDependencyVersionsTask : DefaultTask() {
                 "androidx.lifecycle:lifecycle-viewmodel-compose",
             ),
             "ANDROIDX_SPLASHSCREEN" to pick("androidx.core:core-splashscreen"),
+            "ANDROIDX_PROFILEINSTALLER" to pick("androidx.profileinstaller:profileinstaller"),
             "ANDROIDX_ANNOTATION" to pick(
                 "androidx.annotation:annotation",
                 "androidx.annotation:annotation-jvm",
@@ -414,6 +424,15 @@ val isPackagingInvocation = gradle.startParameter.taskNames.any { taskName ->
 }
 
 androidComponents {
+    finalizeDsl { ext ->
+        // Baseline Profile 采样 / Benchmark 变体需支持 x86_64 模拟器安装，解除从 release 继承的双 ARM ABI 限制
+        ext.buildTypes.forEach { bt ->
+            if (bt.name.startsWith("nonMinified") || bt.name.startsWith("benchmark")) {
+                bt.ndk.abiFilters.clear()
+            }
+        }
+    }
+
     onVariants { variant ->
         val capName = variant.name.replaceFirstChar { it.uppercaseChar() }
         val genTask = tasks.register<GenerateBuildNumberTask>("generate${capName}BuildNumber") {
