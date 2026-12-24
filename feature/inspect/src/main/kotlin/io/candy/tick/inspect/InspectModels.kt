@@ -525,14 +525,8 @@ data class SnapshotDiffItem(
 ) {
     val displayLabel: String get() = newLabel ?: oldLabel ?: packageName
 
-    val hasAdded: Boolean
-        get() = isNewInstalled || allRows().any { it.kind == DiffKind.ADDED }
-
-    val hasRemoved: Boolean
-        get() = isDeleted || allRows().any { it.kind == DiffKind.REMOVED }
-
-    val hasChanged: Boolean
-        get() = (!isNewInstalled && !isDeleted && (
+    val hasMetaChanged: Boolean
+        get() = !isNewInstalled && !isDeleted && (
             oldVersionCode != newVersionCode ||
                 oldVersionName != newVersionName ||
                 oldAbi != newAbi ||
@@ -542,10 +536,31 @@ data class SnapshotDiffItem(
                 oldLabel != newLabel ||
                 oldPackageSize != newPackageSize ||
                 (oldUpdateTime != null && oldUpdateTime != updateTime)
-            )) || allRows().any { it.kind == DiffKind.CHANGED }
+            )
+
+    val hasRowAdded: Boolean
+        get() = allRows().any { it.kind == DiffKind.ADDED }
+
+    val hasRowRemoved: Boolean
+        get() = allRows().any { it.kind == DiffKind.REMOVED }
+
+    val hasRowChanged: Boolean
+        get() = allRows().any { it.kind == DiffKind.CHANGED }
+
+    val hasRowMoved: Boolean
+        get() = allRows().any { it.kind == DiffKind.MOVED }
+
+    val hasAdded: Boolean
+        get() = isNewInstalled || hasRowAdded
+
+    val hasRemoved: Boolean
+        get() = isDeleted || hasRowRemoved
+
+    val hasChanged: Boolean
+        get() = hasMetaChanged || hasRowChanged
 
     val hasMoved: Boolean
-        get() = allRows().any { it.kind == DiffKind.MOVED }
+        get() = hasRowMoved
 
     val hasComponentChanges: Boolean
         get() = packageDiffs.isNotEmpty() ||

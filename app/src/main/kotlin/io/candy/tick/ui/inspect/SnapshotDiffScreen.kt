@@ -1020,11 +1020,11 @@ private fun DiffRowContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(accentColor),
+                    DiffSymbolBadge(
+                        symbol = row.kind.symbol(),
+                        color = accentColor,
+                        onBadge = palette.onBadge,
+                        size = 16.dp,
                     )
                     Text(
                         text = kindLabel,

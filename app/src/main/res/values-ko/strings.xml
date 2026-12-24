@@ -1036,7 +1036,15 @@
     </plurals>
     <string name="inspect_snap_save_failed">스냅샷을 저장하지 못했어요. 다시 시도해 주세요</string>
     <string name="inspect_snap_baseline_label">기준 스냅샷</string>
-    <string name="inspect_snap_count_short">스냅샷 / 현재</string>
+    <string name="inspect_snap_changes_label">변경</string>
+    <plurals name="inspect_snap_change_count">
+        <item quantity="other">%1$d개</item>
+    </plurals>
+    <string name="inspect_snap_breakdown_hidden">숨김 %1$d</string>
+    <string name="inspect_snap_breakdown_new">설치 %1$d</string>
+    <string name="inspect_snap_breakdown_updated">업데이트 %1$d</string>
+    <string name="inspect_snap_breakdown_removed">삭제 %1$d</string>
+    <string name="inspect_snap_pool_summary">기준 %1$d · 현재 %2$d</string>
     <string name="inspect_snap_no_changes">변경된 앱이 없어요</string>
     <string name="inspect_snap_history_title">스냅샷 기록</string>
     <plurals name="inspect_snap_app_count">

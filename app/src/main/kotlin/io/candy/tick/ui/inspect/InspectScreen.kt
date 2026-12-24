@@ -111,11 +111,13 @@ internal fun InspectScreen(
 
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val apps by vm.filteredApps.collectAsStateWithLifecycle()
+    val appsBaseCount by vm.appsBaseCount.collectAsStateWithLifecycle()
     val appsLoading by vm.appsLoading.collectAsStateWithLifecycle()
     val appsQuery by vm.appsSearchQuery.collectAsStateWithLifecycle()
 
     val snapState by vm.snapshotState.collectAsStateWithLifecycle()
     val snapPatching by vm.snapshotPatching.collectAsStateWithLifecycle()
+    val visibleDiffs by vm.visibleDiffs.collectAsStateWithLifecycle()
     val diffs by vm.filteredDiffs.collectAsStateWithLifecycle()
     val snapQuery by vm.snapshotSearchQuery.collectAsStateWithLifecycle()
 
@@ -315,11 +317,16 @@ internal fun InspectScreen(
         {
             val appsTabLabel = stringResource(R.string.inspect_subtab_apps)
             val snapshotTabLabel = stringResource(R.string.inspect_subtab_snapshot)
-            val tabLabels = remember(orderedSubTabs, appsTabLabel, snapshotTabLabel) {
+            val hasSnapshots = snapState.snapshots.isNotEmpty()
+            val tabLabels = remember(orderedSubTabs, appsTabLabel, snapshotTabLabel, appsBaseCount, visibleDiffs.size, hasSnapshots) {
                 orderedSubTabs.map { tab ->
                     when (tab) {
-                        InspectSubTab.APPS -> appsTabLabel
-                        InspectSubTab.SNAPSHOT -> snapshotTabLabel
+                        InspectSubTab.APPS -> if (appsBaseCount > 0) "$appsTabLabel $appsBaseCount" else appsTabLabel
+                        InspectSubTab.SNAPSHOT -> if (hasSnapshots && visibleDiffs.isNotEmpty()) {
+                            "$snapshotTabLabel ${visibleDiffs.size}"
+                        } else {
+                            snapshotTabLabel
+                        }
                     }
                 }
             }
@@ -550,6 +557,7 @@ internal fun InspectScreen(
                         )
                         InspectSubTab.SNAPSHOT -> SnapshotTabContent(
                             state = snapState,
+                            visibleDiffs = visibleDiffs,
                             diffs = diffs,
                             searchQuery = snapQuery,
                             searchOpen = searchOpen,

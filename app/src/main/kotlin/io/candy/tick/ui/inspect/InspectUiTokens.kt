@@ -1,5 +1,6 @@
 package io.candy.tick.ui.inspect
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 
@@ -15,9 +16,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.indication
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -64,8 +67,9 @@ import top.yukonga.miuix.kmp.utils.SinkFeedback
 import top.yukonga.miuix.kmp.utils.pressable
 
 /**
- * Snapshot 4-color graphic tokens tuned for >= 3:1 non-text contrast in both Light and Dark themes.
- * Square diff badge foreground: Light `#FFFFFF` / Dark `#0B152E`.
+ * Snapshot 4-color CVD-friendly tokens tuned for >= 5.1:1 text contrast on Light surface
+ * and >= 5.6:1 on Dark surface (Teal / Magenta / Deep Amber / Indigo).
+ * Dual-coded badge foreground: Light `#FFFFFF` / Dark `#0B152E`.
  */
 @Immutable
 internal data class InspectDiffPalette(
@@ -89,14 +93,14 @@ internal fun rememberInspectDiffPalette(): InspectDiffPalette {
     val dark = LocalDarkTheme.current
     return if (dark) {
         InspectDiffPalette(
-            add = Color(0xFF4DD19D),           // Emerald (aligned with Success dark)
-            addContainer = Color(0xFF142F25),
-            remove = Color(0xFFF57680),        // Coral Red (aligned with Error dark)
-            removeContainer = Color(0xFF3B1B20),
-            change = Color(0xFFF6B73C),        // Luminous Amber (38°)
-            changeContainer = Color(0xFF382710),
-            move = Color(0xFF58C4F6),          // Mineral Cyan-Blue (aligned with Info dark)
-            moveContainer = Color(0xFF132A3C),
+            add = Color(0xFF2DD4BF),           // Luminous Teal (9.6:1 on dark card, CVD-safe)
+            addContainer = Color(0xFF122F2C),
+            remove = Color(0xFFF472B6),        // Rose Magenta (6.6:1 on dark card, separates from warm amber)
+            removeContainer = Color(0xFF3A192B),
+            change = Color(0xFFFBBF24),        // Bright Gold Amber (10.8:1 on dark card)
+            changeContainer = Color(0xFF36270F),
+            move = Color(0xFF818CF8),          // Mineral Indigo (5.6:1 on dark card)
+            moveContainer = Color(0xFF1E2142),
             onBadge = Color(0xFF0B152E),
             abi64Bg = Color(0xFF142F25),
             abi64Fg = Color(0xFF4DD19D),
@@ -105,14 +109,14 @@ internal fun rememberInspectDiffPalette(): InspectDiffPalette {
         )
     } else {
         InspectDiffPalette(
-            add = Color(0xFF137A55),           // Emerald (WCAG AA >= 4.5:1 on white)
-            addContainer = Color(0xFFE5F5EE),
-            remove = Color(0xFFC42B37),        // Coral Red (WCAG AA >= 4.5:1 on white)
-            removeContainer = Color(0xFFFCEBEC),
-            change = Color(0xFF965405),        // Warm Amber (DESIGN.md Warning light, WCAG AA >= 4.5:1)
-            changeContainer = Color(0xFFFEF3DC),
-            move = Color(0xFF0D70A3),          // Mineral Cyan-Blue (aligned with Info light)
-            moveContainer = Color(0xFFE6F4FC),
+            add = Color(0xFF0A7873),           // Deep Mineral Teal (5.30:1 on white, CVD-safe)
+            addContainer = Color(0xFFE0F4F3),
+            remove = Color(0xFFC2185B),        // Deep Magenta Crimson (5.95:1 on white)
+            removeContainer = Color(0xFFFCE7F0),
+            change = Color(0xFFA85500),        // Deep Warm Amber (5.12:1 on white)
+            changeContainer = Color(0xFFFEF2E0),
+            move = Color(0xFF4338CA),          // Mineral Indigo (8.20:1 on white)
+            moveContainer = Color(0xFFECEBFF),
             onBadge = Color(0xFFFFFFFF),
             abi64Bg = Color(0xFFE5F5EE),
             abi64Fg = Color(0xFF137A55),
@@ -134,6 +138,39 @@ internal fun DiffKind.symbol(): String = when (this) {
     DiffKind.REMOVED -> "−"
     DiffKind.CHANGED -> "~"
     DiffKind.MOVED -> "⇄"
+}
+
+@Composable
+internal fun DiffSymbolBadge(
+    symbol: String,
+    color: Color,
+    onBadge: Color,
+    size: Dp = 18.dp,
+    modifier: Modifier = Modifier,
+) {
+    val corner = if (size <= 16.dp) 4.dp else 5.dp
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = size, minHeight = size)
+            .clip(RoundedCornerShape(corner))
+            .background(color)
+            .padding(horizontal = 2.dp)
+            .clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = symbol,
+            style = MiuixTheme.textStyles.footnote2.copy(
+                fontSize = if (size <= 16.dp) 10.sp else 11.sp,
+                lineHeight = if (size <= 16.dp) 12.sp else 13.sp,
+                lineHeightStyle = io.candy.tick.ui.theme.OpticalCenterLineHeightStyle,
+                fontWeight = FontWeight.Bold,
+            ),
+            color = onBadge,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
 }
 
 @Composable

@@ -1074,7 +1074,16 @@
     </plurals>
     <string name="inspect_snap_save_failed">Couldn’t save snapshot. Try again.</string>
     <string name="inspect_snap_baseline_label">Baseline</string>
-    <string name="inspect_snap_count_short">Snapshot / Now</string>
+    <string name="inspect_snap_changes_label">Changes</string>
+    <plurals name="inspect_snap_change_count">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+    <string name="inspect_snap_breakdown_hidden">Hidden %1$d</string>
+    <string name="inspect_snap_breakdown_new">New %1$d</string>
+    <string name="inspect_snap_breakdown_updated">Updated %1$d</string>
+    <string name="inspect_snap_breakdown_removed">Removed %1$d</string>
+    <string name="inspect_snap_pool_summary">Baseline %1$d · Now %2$d</string>
     <string name="inspect_snap_no_changes">No app changes</string>
     <string name="inspect_snap_history_title">Snapshot history</string>
     <plurals name="inspect_snap_app_count">

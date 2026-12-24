@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.animation.togetherWith
@@ -90,6 +91,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 @Composable
 internal fun SnapshotTabContent(
     state: SnapshotUiState,
+    visibleDiffs: List<SnapshotDiffItem>,
     diffs: List<SnapshotDiffItem>,
     searchQuery: String,
     searchOpen: Boolean,
@@ -251,28 +253,80 @@ internal fun SnapshotTabContent(
                                             }
                                         }
                                     }
+                                    val visibleCount = visibleDiffs.size
                                     Column(
                                         horizontalAlignment = Alignment.End,
                                         verticalArrangement = Arrangement.spacedBy(2.dp),
                                     ) {
                                         Text(
-                                            text = stringResource(R.string.inspect_snap_count_short),
+                                            text = stringResource(R.string.inspect_snap_changes_label),
                                             style = MiuixTheme.textStyles.footnote2,
                                             color = scheme.onSurfaceContainerVariant,
                                             maxLines = 1,
                                             softWrap = false,
                                         )
                                         Text(
-                                            text = "${activeMeta.appCount} / ${state.currentAppCount}",
+                                            text = pluralStringResource(
+                                                R.plurals.inspect_snap_change_count,
+                                                visibleCount,
+                                                visibleCount,
+                                            ),
                                             style = MiuixTheme.textStyles.body2.copy(
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontFeatureSettings = "tnum",
                                             ),
-                                            color = scheme.onSurface,
+                                            color = if (visibleCount > 0) scheme.primaryVariant else scheme.onSurface,
                                             maxLines = 1,
                                             softWrap = false,
                                         )
                                     }
+                                }
+
+                                val hiddenCount = (state.diffs.size - visibleDiffs.size).coerceAtLeast(0)
+                                val newCount = remember(visibleDiffs) { visibleDiffs.count { it.isNewInstalled } }
+                                val removedCount = remember(visibleDiffs) { visibleDiffs.count { it.isDeleted } }
+                                val updatedCount = (visibleDiffs.size - newCount - removedCount).coerceAtLeast(0)
+                                val breakdownParts = buildList {
+                                    if (newCount > 0) add(stringResource(R.string.inspect_snap_breakdown_new, newCount))
+                                    if (updatedCount > 0) add(stringResource(R.string.inspect_snap_breakdown_updated, updatedCount))
+                                    if (removedCount > 0) add(stringResource(R.string.inspect_snap_breakdown_removed, removedCount))
+                                    if (hiddenCount > 0) add(stringResource(R.string.inspect_snap_breakdown_hidden, hiddenCount))
+                                }
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = if (breakdownParts.isNotEmpty()) {
+                                        Arrangement.SpaceBetween
+                                    } else {
+                                        Arrangement.Start
+                                    },
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    itemVerticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (breakdownParts.isNotEmpty()) {
+                                        Text(
+                                            text = breakdownParts.joinToString(" · "),
+                                            style = MiuixTheme.textStyles.footnote2.copy(
+                                                fontFeatureSettings = "tnum",
+                                            ),
+                                            color = scheme.onSurfaceContainerVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(end = 10.dp),
+                                        )
+                                    }
+                                    Text(
+                                        text = stringResource(
+                                            R.string.inspect_snap_pool_summary,
+                                            activeMeta.appCount,
+                                            state.currentAppCount,
+                                        ),
+                                        style = MiuixTheme.textStyles.footnote2.copy(
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                        color = scheme.onBackgroundVariant,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
                                 }
 
                                 SectionDivider()
@@ -283,10 +337,10 @@ internal fun SnapshotTabContent(
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                     itemVerticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    LegendRow(stringResource(R.string.inspect_diff_add), "+", palette.add)
-                                    LegendRow(stringResource(R.string.inspect_diff_remove), "−", palette.remove)
-                                    LegendRow(stringResource(R.string.inspect_diff_change), "~", palette.change)
-                                    LegendRow(stringResource(R.string.inspect_diff_move), "⇄", palette.move)
+                                    LegendRow(stringResource(R.string.inspect_diff_add), "+", palette.add, palette.onBadge)
+                                    LegendRow(stringResource(R.string.inspect_diff_remove), "−", palette.remove, palette.onBadge)
+                                    LegendRow(stringResource(R.string.inspect_diff_change), "~", palette.change, palette.onBadge)
+                                    LegendRow(stringResource(R.string.inspect_diff_move), "⇄", palette.move, palette.onBadge)
                                 }
                             }
                         }
@@ -366,24 +420,17 @@ internal fun SnapshotTabContent(
 }
 
 @Composable
-internal fun LegendRow(label: String, symbol: String, color: Color) {
+internal fun LegendRow(label: String, symbol: String, color: Color, onBadge: Color) {
     val scheme = MiuixTheme.colorScheme
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(7.dp)
-                .clip(RoundedCornerShape(3.5.dp))
-                .background(color),
-        )
-        Text(
-            text = symbol,
-            style = MiuixTheme.textStyles.footnote2.copy(fontWeight = FontWeight.Bold),
+        DiffSymbolBadge(
+            symbol = symbol,
             color = color,
-            maxLines = 1,
-            softWrap = false,
+            onBadge = onBadge,
+            size = 18.dp,
         )
         Text(
             text = label,
@@ -445,15 +492,15 @@ internal fun SnapshotDiffCardBody(
     val diffEmphasisWeight = if (prefs.snapshotDiffEmphasis) FontWeight.SemiBold else FontWeight.Normal
     val mutedTextColor = scheme.onSurfaceContainerVariant
 
-    // Right 4-color indicator bar: shown only for updated apps (hidden for new/deleted, aligned with LibChecker)
+    // Right 4-color indicator bar: shown only for updated apps with actual component/package diff rows
     val activeColors = if (isNewOrDeleted) {
         emptyList()
     } else {
         buildList {
-            if (diff.hasAdded) add(palette.add)
-            if (diff.hasRemoved) add(palette.remove)
-            if (diff.hasChanged) add(palette.change)
-            if (diff.hasMoved) add(palette.move)
+            if (diff.hasRowAdded) add(palette.add)
+            if (diff.hasRowRemoved) add(palette.remove)
+            if (diff.hasRowChanged) add(palette.change)
+            if (diff.hasRowMoved) add(palette.move)
         }
     }
 
@@ -742,16 +789,17 @@ internal fun SnapshotDiffCardBody(
                 Column(
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
-                        .width(4.dp)
+                        .width(5.dp)
                         .fillMaxHeight()
-                        .padding(vertical = 2.dp)
-                        .clip(RoundedCornerShape(2.dp)),
+                        .padding(vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     activeColors.forEach { c ->
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(2.5.dp))
                                 .background(c),
                         )
                     }

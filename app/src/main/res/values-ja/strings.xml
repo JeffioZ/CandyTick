@@ -1036,7 +1036,15 @@
     </plurals>
     <string name="inspect_snap_save_failed">スナップショットの保存に失敗しました。再試行してください</string>
     <string name="inspect_snap_baseline_label">基準スナップショット</string>
-    <string name="inspect_snap_count_short">スナップショット / 現在</string>
+    <string name="inspect_snap_changes_label">変更</string>
+    <plurals name="inspect_snap_change_count">
+        <item quantity="other">%1$d 件</item>
+    </plurals>
+    <string name="inspect_snap_breakdown_hidden">非表示 %1$d</string>
+    <string name="inspect_snap_breakdown_new">新規 %1$d</string>
+    <string name="inspect_snap_breakdown_updated">更新 %1$d</string>
+    <string name="inspect_snap_breakdown_removed">削除 %1$d</string>
+    <string name="inspect_snap_pool_summary">基準 %1$d · 現在 %2$d</string>
     <string name="inspect_snap_no_changes">アプリの変更はありません</string>
     <string name="inspect_snap_history_title">スナップショット履歴</string>
     <plurals name="inspect_snap_app_count">

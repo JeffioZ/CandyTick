@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -54,13 +55,11 @@ internal class InspectViewModel(
     private val _appsSearchQuery = MutableStateFlow("")
     val appsSearchQuery: StateFlow<String> = _appsSearchQuery.asStateFlow()
 
-    val filteredApps: StateFlow<List<InspectAppItem>> = combine(
+    private val baseFilteredApps: StateFlow<List<InspectAppItem>> = combine(
         _allApps,
         prefs,
-        _appsSearchQuery,
-    ) { apps, p, query ->
-        val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        val filtered = apps.filter { app ->
+    ) { apps, p ->
+        apps.filter { app ->
             val passSystem = when {
                 app.isOverlay -> p.showOverlays
                 app.isSystemFramework -> p.showSystemFrameworkApps
@@ -72,12 +71,30 @@ internal class InspectViewModel(
                 AbiCode.is32Bit(app.abi) -> p.show32BitApps
                 else -> true
             }
-            val passQuery = tokens.isEmpty() || tokens.all { token ->
-                app.label.contains(token, ignoreCase = true) ||
-                    app.packageName.contains(token, ignoreCase = true) ||
-                    app.versionName.contains(token, ignoreCase = true)
+            passSystem && passAbi
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val appsBaseCount: StateFlow<Int> = baseFilteredApps
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    val filteredApps: StateFlow<List<InspectAppItem>> = combine(
+        baseFilteredApps,
+        prefs,
+        _appsSearchQuery,
+    ) { apps, p, query ->
+        val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val filtered = if (tokens.isEmpty()) {
+            apps
+        } else {
+            apps.filter { app ->
+                tokens.all { token ->
+                    app.label.contains(token, ignoreCase = true) ||
+                        app.packageName.contains(token, ignoreCase = true) ||
+                        app.versionName.contains(token, ignoreCase = true)
+                }
             }
-            passSystem && passAbi && passQuery
         }
         val collator = java.text.Collator.getInstance().apply {
             strength = java.text.Collator.SECONDARY
@@ -123,24 +140,37 @@ internal class InspectViewModel(
     private val _snapshotSearchQuery = MutableStateFlow("")
     val snapshotSearchQuery: StateFlow<String> = _snapshotSearchQuery.asStateFlow()
 
-    val filteredDiffs: StateFlow<List<SnapshotDiffItem>> = combine(
+    val visibleDiffs: StateFlow<List<SnapshotDiffItem>> = combine(
         _snapshotState,
         prefs,
-        _snapshotSearchQuery,
-    ) { snap, p, query ->
-        val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        snap.diffs.filter { item ->
-            val passNoComp = !p.snapshotHideNoCompChange ||
+    ) { snap, p ->
+        if (!p.snapshotHideNoCompChange) {
+            snap.diffs
+        } else {
+            snap.diffs.filter { item ->
                 item.isNewInstalled ||
-                item.isDeleted ||
-                item.hasComponentChanges
-            val passQuery = tokens.isEmpty() || tokens.all { token ->
-                item.displayLabel.contains(token, ignoreCase = true) ||
-                    item.oldLabel?.contains(token, ignoreCase = true) == true ||
-                    item.newLabel?.contains(token, ignoreCase = true) == true ||
-                    item.packageName.contains(token, ignoreCase = true)
+                    item.isDeleted ||
+                    item.hasComponentChanges
             }
-            passNoComp && passQuery
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val filteredDiffs: StateFlow<List<SnapshotDiffItem>> = combine(
+        visibleDiffs,
+        _snapshotSearchQuery,
+    ) { diffs, query ->
+        val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (tokens.isEmpty()) {
+            diffs
+        } else {
+            diffs.filter { item ->
+                tokens.all { token ->
+                    item.displayLabel.contains(token, ignoreCase = true) ||
+                        item.oldLabel?.contains(token, ignoreCase = true) == true ||
+                        item.newLabel?.contains(token, ignoreCase = true) == true ||
+                        item.packageName.contains(token, ignoreCase = true)
+                }
+            }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

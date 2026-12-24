@@ -1036,7 +1036,15 @@
     </plurals>
     <string name="inspect_snap_save_failed">儲存快照失敗，請重試</string>
     <string name="inspect_snap_baseline_label">基準快照</string>
-    <string name="inspect_snap_count_short">快照 / 目前</string>
+    <string name="inspect_snap_changes_label">變化</string>
+    <plurals name="inspect_snap_change_count">
+        <item quantity="other">%1$d 項</item>
+    </plurals>
+    <string name="inspect_snap_breakdown_hidden">已隱藏 %1$d</string>
+    <string name="inspect_snap_breakdown_new">新裝 %1$d</string>
+    <string name="inspect_snap_breakdown_updated">更新 %1$d</string>
+    <string name="inspect_snap_breakdown_removed">移除 %1$d</string>
+    <string name="inspect_snap_pool_summary">快照 %1$d · 目前 %2$d</string>
     <string name="inspect_snap_no_changes">暫無應用程式變更</string>
     <string name="inspect_snap_history_title">歷史快照</string>
     <plurals name="inspect_snap_app_count">

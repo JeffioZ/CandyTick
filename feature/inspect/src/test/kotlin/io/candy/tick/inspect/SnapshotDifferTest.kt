@@ -93,4 +93,36 @@ class SnapshotDifferTest {
         assertTrue(dexDetail.contains("50 classes"))
         assertTrue(!dexDetail.contains("50 classes → 50 classes"))
     }
+
+    @Test
+    fun metaOnlyUpdateDoesNotMarkRowChanged() {
+        val oldApp = SnapshotAppRecord(
+            packageName = "com.example.metaonly",
+            label = "MetaOnly",
+            versionName = "1.0.0",
+            versionCode = 1L,
+            firstInstallTime = 100L,
+            lastUpdateTime = 100L,
+            abi = AbiCode.ARMV8,
+            targetSdk = 35,
+            minSdk = 24,
+            compileSdk = 35,
+            isSystem = false,
+            packageSizeBytes = 1000L,
+        )
+        val newApp = oldApp.copy(
+            versionName = "1.0.1",
+            versionCode = 2L,
+            packageSizeBytes = 1200L,
+            lastUpdateTime = 200L,
+        )
+        val diff = SnapshotDiffer.computeDiffs(listOf(oldApp), listOf(newApp)).single()
+        assertTrue(diff.hasMetaChanged)
+        assertTrue(diff.hasChanged)
+        assertTrue(!diff.hasComponentChanges)
+        assertTrue(!diff.hasRowAdded)
+        assertTrue(!diff.hasRowRemoved)
+        assertTrue(!diff.hasRowChanged)
+        assertTrue(!diff.hasRowMoved)
+    }
 }
