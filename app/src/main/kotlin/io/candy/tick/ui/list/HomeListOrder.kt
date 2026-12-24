@@ -7,6 +7,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -25,6 +26,7 @@ import kotlin.math.roundToInt
 internal const val HOME_LIST_FOOTER_KEY = "list-end"
 
 /** Only IDs survive a home-screen visit. Every displayed row still comes from the latest UiState. */
+@Immutable
 internal data class HomeListOrder(
     val ids: List<Long>,
     val pinned: Set<Long>,

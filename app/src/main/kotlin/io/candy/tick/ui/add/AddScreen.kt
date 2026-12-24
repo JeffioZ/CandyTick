@@ -338,6 +338,7 @@ private sealed interface AddContentPhase {
     data object SearchGrace : AddContentPhase { override val key = "search-grace" }
     data object Searching : AddContentPhase { override val key = "searching" }
     data class SearchError(val error: io.candy.tick.data.SourceError) : AddContentPhase { override val key = "search-error" }
+    @androidx.compose.runtime.Stable
     data class SearchResults(
         val repositories: List<RepoInfo>,
         val isComplete: Boolean,

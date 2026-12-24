@@ -301,7 +301,7 @@ private fun DiscoverCategoryPage(
                     val skeletonFadeOutSpec = tween<Float>(fadeOutDuration)
 
                     if (pageState.isStale) {
-                        item(key = "discover-stale") {
+                        item(key = "discover-stale", contentType = "discover_stale") {
                             Box(
                                 modifier = Modifier
                                     .then(
@@ -329,7 +329,7 @@ private fun DiscoverCategoryPage(
 
                     // 标题行与横向推荐卡合并为同一区块 item，避免 LazyColumn CardGap(10dp) 与 48dp 热区底部留白双重叠加；
                     // 骨架与真实内容复用同一标题行实例，彻底消除骨架→数据过渡时的交叉淡入闪烁
-                    item(key = "discover-random-section") {
+                    item(key = "discover-random-section", contentType = "discover_random_section") {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -403,7 +403,7 @@ private fun DiscoverCategoryPage(
                                             contentPadding = PaddingValues(horizontal = CandySpacing.ScreenHorizontal),
                                             horizontalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
                                         ) {
-                                            items(2) {
+                                            items(2, key = { "random-skeleton-${category.name}-$it" }) {
                                                 DiscoverSkeletonCard(skeletonBase, skeletonPulse, modifier = Modifier.width(232.dp))
                                             }
                                         }
@@ -439,7 +439,7 @@ private fun DiscoverCategoryPage(
                         }
                     }
 
-                    item(key = "discover-trending-header") {
+                    item(key = "discover-trending-header", contentType = "discover_trending_header") {
                         Box(
                             modifier = Modifier
                                 .then(if (motion) Modifier.animateItem(fadeInSpec = null, placementSpec = placementSpec, fadeOutSpec = null) else Modifier)
@@ -450,7 +450,7 @@ private fun DiscoverCategoryPage(
                     }
 
                     if (awaitingInitialLoad) {
-                        items(5, key = { "trending-skeleton-${category.name}-$it" }) {
+                        items(5, key = { "trending-skeleton-${category.name}-$it" }, contentType = { "trending_skeleton" }) {
                             Box(
                                 modifier = Modifier
                                     .then(
@@ -469,6 +469,7 @@ private fun DiscoverCategoryPage(
                         itemsIndexed(
                             items = pageState.trending,
                             key = { _, info -> "trending-${category.name}-${info.githubId}" },
+                            contentType = { _, _ -> "trending_row" },
                         ) { index, info ->
                             Box(
                                 modifier = Modifier

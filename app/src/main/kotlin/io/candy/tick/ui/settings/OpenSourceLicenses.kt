@@ -16,6 +16,7 @@ internal data class LibraryVersionItem(
     val version: String,
 )
 
+@androidx.compose.runtime.Immutable
 internal data class OpenSourceEntry(
     val id: String,
     val name: String,
