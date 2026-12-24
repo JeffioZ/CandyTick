@@ -187,7 +187,7 @@ internal fun SnapshotTabContent(
                 verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
             ) {
                     // 2A: Stacked Snapshot Dashboard Card (baseline timestamp + baseline/current count on top, dual-coded 4-state legend below)
-                    item(key = "snapshot_dashboard") {
+                    item(key = "snapshot_dashboard", contentType = "snapshot_dashboard") {
                         CandyCard(modifier = Modifier.fillMaxWidth()) {
                             Column(
                                 modifier = Modifier
@@ -354,7 +354,7 @@ internal fun SnapshotTabContent(
                         else -> -1
                     }
                     if (listStatusSlot >= 0) {
-                        item(key = "snap_status_slot") {
+                        item(key = "snap_status_slot", contentType = "snap_status_slot") {
                             androidx.compose.animation.AnimatedContent(
                                 targetState = listStatusSlot,
                                 transitionSpec = {
@@ -400,7 +400,7 @@ internal fun SnapshotTabContent(
                             }
                         }
                     } else {
-                        items(diffs, key = { it.packageName }) { diff ->
+                        items(diffs, key = { it.packageName }, contentType = { "snapshot_diff_row" }) { diff ->
                             SnapshotDiffRowCard(
                                 diff = diff,
                                 prefs = prefs,

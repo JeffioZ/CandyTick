@@ -1,5 +1,6 @@
 package io.candy.tick.ui.common
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 internal fun StorageStatusHost(store: AppStateStore, content: @Composable () -> Unit) {
     val load by store.loadStatus.collectAsStateWithLifecycle()
+    ReportDrawnWhen { load != AppStateStore.LoadStatus.RETRYING }
     val scope = rememberCoroutineScope()
     if (load != AppStateStore.LoadStatus.READY) {
         val retrying = load == AppStateStore.LoadStatus.RETRYING

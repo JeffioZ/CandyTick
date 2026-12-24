@@ -41,6 +41,7 @@ import java.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
+@androidx.compose.runtime.Immutable
 internal data class OrderedBranchPickerItems(
     val branches: List<BranchInfo>,
     val pinnedCurrent: BranchInfo? = null,

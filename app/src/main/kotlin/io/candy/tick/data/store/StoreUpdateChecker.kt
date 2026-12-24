@@ -32,6 +32,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+@androidx.compose.runtime.Immutable
 data class StoreCheckProgress(
     val completed: Int,
     val total: Int,

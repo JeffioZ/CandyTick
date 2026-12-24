@@ -359,7 +359,7 @@ internal fun AppDetailScreen(
                             contentPadding = PaddingValues(horizontal = CandySpacing.ScreenHorizontal),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            itemsIndexed(DetailTab.entries) { idx, tab ->
+                            itemsIndexed(DetailTab.entries, key = { _, tab -> tab.name }) { idx, tab ->
                                 SoftCapsuleChip(
                                     text = stringResource(tab.titleRes),
                                     selected = pagerJump.selectedPage == idx,

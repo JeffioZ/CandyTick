@@ -143,6 +143,7 @@ internal data class MarkdownGalleryImage(
     val alt: String = "",
 )
 
+@androidx.compose.runtime.Immutable
 internal data class MarkdownViewerRequest(
     val id: Long,
     val images: List<MarkdownGalleryImage>,

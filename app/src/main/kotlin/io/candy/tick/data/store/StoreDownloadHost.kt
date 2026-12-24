@@ -70,6 +70,7 @@ sealed interface StoreTaskState {
 
     data class Verifying(override val storeId: String, override val versionName: String) : StoreTaskState
 
+    @androidx.compose.runtime.Immutable
     data class ReadyToInstall(
         override val storeId: String,
         override val versionName: String,

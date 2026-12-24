@@ -213,7 +213,7 @@ internal fun AppsTabContent(
                 ),
                 verticalArrangement = Arrangement.spacedBy(CandySpacing.CardGap),
             ) {
-                item(key = "apps_filter_bar") {
+                item(key = "apps_filter_bar", contentType = "apps_filter_bar") {
                     InspectFilterSortBar(
                         prefs = prefs,
                         count = apps.size,
@@ -223,7 +223,7 @@ internal fun AppsTabContent(
                         horizontalPadding = 0.dp,
                     )
                 }
-                items(apps, key = { it.packageName }) { app ->
+                items(apps, key = { it.packageName }, contentType = { "app_row" }) { app ->
                     val batchReplace = isSearching || suppressFilterPlacement
                     InspectAppRowCard(
                         app = app,
@@ -237,7 +237,7 @@ internal fun AppsTabContent(
                         ),
                     )
                 }
-                item(key = "apps_footer") {
+                item(key = "apps_footer", contentType = "apps_footer") {
                     Text(
                         text = androidx.compose.ui.res.pluralStringResource(R.plurals.inspect_snap_app_count, apps.size, apps.size),
                         style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),

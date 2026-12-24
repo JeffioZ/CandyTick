@@ -268,7 +268,7 @@ internal fun SnapshotDiffScreen(
                         ),
                     ) {
                         // Header card
-                        item(key = "diff_header") {
+                        item(key = "diff_header", contentType = "diff_header") {
                             val timeFmt = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
                             val haptics = LocalHapticFeedback.current
                             val indication = LocalIndication.current
@@ -630,7 +630,7 @@ internal fun SnapshotDiffScreen(
                         }
 
                         if (data.isNewInstalled || data.isDeleted || sections.isEmpty()) {
-                            item(key = "diff_empty_components") {
+                            item(key = "diff_empty_components", contentType = "diff_empty_components") {
                                 val (emptyIcon, emptyTitle, emptySub) = when {
                                     data.isNewInstalled -> Triple(
                                         R.drawable.ic_check_circle,
@@ -703,7 +703,7 @@ internal fun SnapshotDiffScreen(
                                 val remCount = rows.count { it.kind == DiffKind.REMOVED }
                                 val chgCount = rows.count { it.kind == DiffKind.CHANGED }
                                 val movCount = rows.count { it.kind == DiffKind.MOVED }
-                                item(key = "sec_$sectionTitle") {
+                                item(key = "sec_$sectionTitle", contentType = "diff_section_header") {
                                     // 标准手风琴方向：收起朝下 0° (⌄)、展开朝上 180° (⌃)，避免与右侧二级页跳转箭头混淆
                                     val chevronRotation by animateFloatAsState(
                                         targetValue = if (isCollapsed) 0f else 180f,
@@ -810,7 +810,7 @@ internal fun SnapshotDiffScreen(
                                     }
                                 }
                                 if (rows.size <= 30) {
-                                    item(key = "sec_body_$sectionTitle") {
+                                    item(key = "sec_body_$sectionTitle", contentType = "diff_section_body") {
                                         // M1 同步阻尼动效：展开 260ms 柔韧减速 + -6dp 轻滑入场，收起 210ms 透明度与高度同频防空洞
                                         AnimatedVisibility(
                                             visible = !isCollapsed,
@@ -883,6 +883,7 @@ internal fun SnapshotDiffScreen(
                                     itemsIndexed(
                                         items = rows,
                                         key = { idx, row -> "diff_${sectionTitle}_${row.kind}_${row.name}_$idx" },
+                                        contentType = { _, _ -> "diff_row" },
                                     ) { idx, row ->
                                         val indication = LocalIndication.current
                                         val haptics = LocalHapticFeedback.current

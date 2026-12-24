@@ -2,8 +2,10 @@ package io.candy.tick.ui.list
 
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListItemInfo
+import androidx.compose.runtime.Immutable
 import kotlin.math.abs
 
+@Immutable
 internal data class HomePinPlacement(
     val animatedIds: Set<Long>,
     val raisedId: Long?,
