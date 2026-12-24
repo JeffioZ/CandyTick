@@ -737,6 +737,10 @@
     <string name="store_coverage_batch_done">已完成 %1$d · 跳過 %2$d</string>
     <string name="store_coverage_tag_done">已完成</string>
     <string name="store_coverage_tag_skipped">已跳過</string>
+    <string name="store_coverage_tag_same">與本機相同</string>
+    <string name="store_coverage_tag_cancelled">未安裝</string>
+    <string name="store_manual_identical_desc">與目前安裝套件相同，無需重裝</string>
+    <string name="store_manual_no_need_install">無需安裝</string>
     <string name="store_last_full_check">上次完整檢查 %1$s</string>
     <plurals name="store_last_full_check_scanned">
         <item quantity="other">上次檢查 %1$s · 已掃描 %2$d 個應用程式</item>

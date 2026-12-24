@@ -132,6 +132,10 @@ sealed interface ManualDownloadState {
         override val packageName: String,
         override val storeId: String,
     ) : ManualDownloadState
+    data class Identical(
+        override val packageName: String,
+        override val storeId: String,
+    ) : ManualDownloadState
     data class Failed(
         override val packageName: String,
         override val storeId: String,
@@ -1077,21 +1081,33 @@ class StoreDownloadHost(
         }
     }
 
-    private suspend fun awaitPendingUserInstall(packageName: String) {
-        val done = kotlinx.coroutines.CompletableDeferred<Unit>()
-        kotlinx.coroutines.coroutineScope {
+    private fun readInstalledStamp(pkg: String): Pair<Long, Long>? = runCatching {
+        val info = appContext.packageManager.getPackageInfo(pkg, 0)
+        info.longVersionCode to info.lastUpdateTime
+    }.getOrNull()
+
+    /**
+     * 等待外部安装器结束；返回 true 表示明确收到了系统 PACKAGE_REPLACED 广播，
+     * 返回 false 表示仅切回前台（需结合 versionCode / lastUpdateTime 判断是否真正完成安装）。
+     */
+    private suspend fun awaitPendingUserInstall(packageName: String): Boolean {
+        val installed = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        return kotlinx.coroutines.coroutineScope {
             val pkgWatch = launch {
                 installManager.packageInstalled.first { it == packageName }
-                done.complete(Unit)
+                installed.complete(true)
             }
             val resumeWatch = launch {
-                val leftApp = withTimeoutOrNull(1_500L) { isAppResumed.first { !it } } != null
+                val leftApp = withTimeoutOrNull(3_000L) { isAppResumed.first { !it } } != null
                 if (leftApp) isAppResumed.first { it }
-                done.complete(Unit)
+                // 安装器刚退回前台时，PACKAGE_REPLACED 广播可能晚到数百毫秒，短宽限接住再判定
+                delay(350L)
+                installed.complete(false)
             }
-            done.await()
+            val byBroadcast = installed.await()
             pkgWatch.cancel()
             resumeWatch.cancel()
+            byBroadcast
         }
     }
 
@@ -1169,15 +1185,22 @@ class StoreDownloadHost(
                 if (verify is VerificationResult.Failed) {
                     return if (verify.reason == VerificationFailure.SIGNATURE_MISMATCH) "skipped_sig" else "skipped_err"
                 }
+                val passed = verify as VerificationResult.Passed
                 for (i in extraFiles.indices) {
                     val extra = spec.extraParts[i]
                     if (ApkVerifier.verifyFileIntegrity(extraFiles[i], extra.exactSizeBytes ?: 0L, extra.expectedHash) != null) {
                         return "skipped_err"
                     }
                 }
+                if (extraFiles.isEmpty() &&
+                    ApkVerifier.isIdenticalToInstalled(appContext, dest, pkg, passed.versionCode, passed.versionName)
+                ) {
+                    return "skipped_same"
+                }
             }
 
             _manualBatchState.update { it.copy(currentPhase = "installing", currentFraction = null) }
+            val beforeStamp = readInstalledStamp(pkg)
             val result = installManager.installStoreFiles(
                 files = listOf(dest) + extraFiles,
                 key = DownloadKey.Store(pkg),
@@ -1185,9 +1208,17 @@ class StoreDownloadHost(
                 beforeCommit = { isAppVisible() },
             )
             if (result == InstallManager.InstallResult.PendingUserAction) {
-                awaitPendingUserInstall(pkg)
-                checker.reconcilePackage(pkg)
-                return "done"
+                val byBroadcast = awaitPendingUserInstall(pkg)
+                val afterStamp = readInstalledStamp(pkg)
+                val confirmedInstalled = byBroadcast || (
+                    beforeStamp != null && afterStamp != null &&
+                        (afterStamp.first > beforeStamp.first || afterStamp.second > beforeStamp.second)
+                    )
+                if (confirmedInstalled) {
+                    checker.reconcilePackage(pkg)
+                    return "done"
+                }
+                return "skipped_cancel"
             }
             return when (result) {
                 InstallManager.InstallResult.Success -> {
@@ -1284,7 +1315,8 @@ class StoreDownloadHost(
 
     @Synchronized
     fun clearManualFailure() {
-        if (_manualState.value is ManualDownloadState.Failed) {
+        val cur = _manualState.value
+        if (cur is ManualDownloadState.Failed || cur is ManualDownloadState.Identical) {
             _manualState.value = ManualDownloadState.Idle
         }
     }
@@ -1452,6 +1484,7 @@ class StoreDownloadHost(
                     if (manualActiveGen == gen) _manualState.value = ManualDownloadState.Failed(pkg, release.storeId, reason)
                     return
                 }
+                val passed = verify as VerificationResult.Passed
                 for (i in extraFiles.indices) {
                     val extra = spec.extraParts[i]
                     if (ApkVerifier.verifyFileIntegrity(extraFiles[i], extra.exactSizeBytes ?: 0L, extra.expectedHash) != null) {
@@ -1459,6 +1492,14 @@ class StoreDownloadHost(
                         if (manualActiveGen == gen) _manualState.value = ManualDownloadState.Failed(pkg, release.storeId, StoreDownloadFailure.VERIFY_HASH)
                         return
                     }
+                }
+                if (extraFiles.isEmpty() &&
+                    ApkVerifier.isIdenticalToInstalled(appContext, dest, pkg, passed.versionCode, passed.versionName)
+                ) {
+                    createdFiles.forEach { it.delete() }
+                    clearManualDir(pkg)
+                    if (manualActiveGen == gen) _manualState.value = ManualDownloadState.Identical(pkg, release.storeId)
+                    return
                 }
                 val combinedAbis = (listOf(dest) + extraFiles).flatMapTo(mutableSetOf()) { ApkVerifier.extractApkAbis(it) }
                 is32BitWarning = ApkVerifier.is32BitOnlyOn64Bit(combinedAbis, Build.SUPPORTED_ABIS.toList())

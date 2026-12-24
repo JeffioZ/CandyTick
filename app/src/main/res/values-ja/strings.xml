@@ -737,6 +737,10 @@
     <string name="store_coverage_batch_done">完了 %1$d · スキップ %2$d</string>
     <string name="store_coverage_tag_done">完了</string>
     <string name="store_coverage_tag_skipped">スキップ</string>
+    <string name="store_coverage_tag_same">同一パッケージ</string>
+    <string name="store_coverage_tag_cancelled">未インストール</string>
+    <string name="store_manual_identical_desc">インストール済みと同じパッケージのため再インストール不要です</string>
+    <string name="store_manual_no_need_install">インストール不要</string>
     <string name="store_last_full_check">前回の完全チェック %1$s</string>
     <plurals name="store_last_full_check_scanned">
         <item quantity="other">前回のチェック %1$s · %2$d 件のアプリをスキャン</item>

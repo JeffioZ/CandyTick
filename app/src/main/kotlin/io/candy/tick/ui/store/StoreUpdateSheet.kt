@@ -1153,6 +1153,7 @@ private fun StoreManualDownloadView(
         }
     }
     val failedState = activeForApp as? ManualDownloadState.Failed
+    val isIdentical = activeForApp is ManualDownloadState.Identical
     val isMeteredPrompt = failedState?.reason == StoreDownloadFailure.METERED_CONFIRMATION
     androidx.compose.runtime.LaunchedEffect(isMeteredPrompt) {
         if (isMeteredPrompt) askMeteredConfirm = true
@@ -1399,6 +1400,7 @@ private fun StoreManualDownloadView(
                 )
                 else -> ManualStatusContent(
                     key = when {
+                        isIdentical -> "identical:$selectedStoreId:${foundRelease.versionCode}"
                         isRestricted -> "restricted:$selectedStoreId:${foundRelease.versionCode}"
                         isSigMismatch -> "sigdiff:$selectedStoreId:${foundRelease.versionCode}"
                         hasNonRestrictedFailure -> "dlfail:$selectedStoreId:${failedState.reason}"
@@ -1408,6 +1410,7 @@ private fun StoreManualDownloadView(
                     },
                     versionLine = "${item.local.versionName} (${item.local.versionCode}) → ${foundRelease.versionName} (${foundRelease.versionCode})",
                     badge = when {
+                        isIdentical -> stringResource(R.string.store_coverage_tag_same)
                         isRestricted -> stringResource(R.string.store_manual_tag_restricted)
                         isSigMismatch -> stringResource(R.string.store_manual_tag_sig_mismatch)
                         isOlder -> stringResource(R.string.store_manual_tag_older)
@@ -1415,6 +1418,7 @@ private fun StoreManualDownloadView(
                         else -> stringResource(R.string.store_manual_tag_newer)
                     },
                     note = when {
+                        isIdentical -> stringResource(R.string.store_manual_identical_desc)
                         isRestricted -> stringResource(R.string.store_manual_restricted_desc)
                         isSigMismatch -> stringResource(R.string.store_manual_sig_mismatch_desc)
                         failedState?.reason == StoreDownloadFailure.VERIFY_HASH -> stringResource(R.string.store_err_verify_hash)
@@ -1554,6 +1558,7 @@ private fun StoreManualDownloadView(
                     val btnText = when {
                         lookupLoading -> stringResource(R.string.store_manual_querying_short)
                         activeReady != null -> stringResource(R.string.store_install_now)
+                        isIdentical -> stringResource(R.string.store_manual_no_need_install)
                         isError -> stringResource(R.string.retry)
                         isOlder || isSigMismatch -> stringResource(R.string.store_manual_cannot_install)
                         isNotFound -> stringResource(R.string.store_manual_not_found)
@@ -1562,13 +1567,13 @@ private fun StoreManualDownloadView(
                         else -> stringResource(R.string.store_download_and_install)
                     }
                     val btnEnabled = when {
-                        lookupLoading || activeInstalling != null -> false
+                        lookupLoading || activeInstalling != null || isIdentical -> false
                         isError || activeReady != null -> true
                         isOlder || isSigMismatch || isNotFound -> false
                         else -> true
                     }
                     val btnIcon = when {
-                        lookupLoading -> null
+                        lookupLoading || isIdentical -> null
                         activeReady != null -> R.drawable.ic_package
                         isError -> R.drawable.ic_refresh
                         isOlder || isSigMismatch || isNotFound -> null

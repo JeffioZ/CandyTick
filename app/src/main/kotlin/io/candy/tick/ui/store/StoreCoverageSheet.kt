@@ -141,6 +141,15 @@ internal fun StoreCoverageSheet(
     var scanJob by remember { mutableStateOf<Job?>(null) }
     val batchState by downloadHost.manualBatchState.collectAsStateWithLifecycle()
 
+    androidx.compose.runtime.LaunchedEffect(batchState.running, batchState.results) {
+        if (!batchState.running && batchState.results.isNotEmpty()) {
+            val resolved = batchState.results.filterValues { it == "done" || it == "skipped_same" }.keys
+            if (resolved.isNotEmpty()) {
+                selectedPackages = selectedPackages - resolved
+            }
+        }
+    }
+
     fun cancelScan() {
         scanJob?.cancel()
         scanJob = null
@@ -433,8 +442,14 @@ internal fun StoreCoverageSheet(
                 label = "coverageBatchStatus",
             ) {
                 val doneCount = batchState.completed + batchState.skipped
+                val itemFrac = when (batchState.currentPhase) {
+                    "downloading" -> (batchState.currentFraction ?: 0f).coerceIn(0f, 1f) * 0.85f
+                    "verifying" -> 0.90f
+                    "installing" -> 0.95f
+                    else -> 0f
+                }
                 val progressFrac = if (batchState.total > 0) {
-                    (doneCount.toFloat() / batchState.total).coerceIn(0f, 1f)
+                    ((doneCount + itemFrac) / batchState.total).coerceIn(0f, 1f)
                 } else 0f
                 Column(
                     modifier = Modifier
@@ -464,6 +479,20 @@ internal fun StoreCoverageSheet(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
+                        if (batchState.running) {
+                            val pctText = when (batchState.currentPhase) {
+                                "downloading" -> batchState.currentFraction?.let { "${(it * 100f).toInt().coerceIn(0, 100)}%" }
+                                else -> null
+                            }
+                            if (pctText != null) {
+                                Text(
+                                    text = pctText,
+                                    style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+                                    color = scheme.onBackgroundVariant,
+                                    modifier = Modifier.padding(start = 8.dp),
+                                )
+                            }
+                        }
                     }
                     if (batchState.running) {
                         LinearProgressIndicator(
@@ -665,6 +694,8 @@ private fun CoverageRowItem(
     val icon = rememberAppIcon(row.app.packageName)
     val (tagText, tagColor) = when (batchOutcome) {
         "done" -> stringResource(R.string.store_coverage_tag_done) to semantic.success
+        "skipped_same" -> stringResource(R.string.store_coverage_tag_same) to scheme.onSurfaceContainerVariant
+        "skipped_cancel" -> stringResource(R.string.store_coverage_tag_cancelled) to semantic.warning
         "skipped_sig" -> stringResource(R.string.store_manual_tag_sig_mismatch) to semantic.error
         "skipped_err" -> stringResource(R.string.store_coverage_tag_skipped) to semantic.warning
         else -> when (row.category) {
@@ -722,7 +753,9 @@ private fun CoverageRowItem(
             )
             val rel = row.release
             if (rel != null) {
-                val sizeSuffix = if (rel.sizeBytes > 0L) " · ${CountFormat.formatBytes(rel.sizeBytes)}" else ""
+                val sizeSuffix = if (rel.sizeBytes > 0L) {
+                    " · ${CountFormat.formatBytes(rel.sizeBytes).replace(' ', '\u00A0')}"
+                } else ""
                 Text(
                     text = "${row.app.versionName} (${row.app.versionCode}) → ${rel.versionName} (${rel.versionCode})$sizeSuffix",
                     style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),

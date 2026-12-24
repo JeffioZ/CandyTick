@@ -7,6 +7,9 @@ import android.os.Build
 import java.io.File
 import java.security.MessageDigest
 import java.util.zip.ZipFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 enum class HashAlgorithm(val jcaName: String) {
     MD5("MD5"),
@@ -108,6 +111,40 @@ object ApkVerifier {
             }
         }.getOrDefault(false)
         return if (hasEmbeddedApk) null else VerificationFailure.INVALID_ARCHIVE
+    }
+
+    /**
+     * 判断下载的单 APK 是否与本机已安装单 APK 完全相同：
+     * 仅针对单 APK（非分包）且 versionCode、versionName 同时相等时生效；先比文件大小，再并行计算 SHA-256。
+     */
+    suspend fun isIdenticalToInstalled(
+        context: Context,
+        file: File,
+        packageName: String,
+        archiveVersionCode: Long,
+        archiveVersionName: String?,
+    ): Boolean = coroutineScope {
+        if (!file.isFile) return@coroutineScope false
+        val pkgInfo = runCatching {
+            context.packageManager.getPackageInfo(packageName, 0)
+        }.getOrNull() ?: return@coroutineScope false
+        if (pkgInfo.longVersionCode != archiveVersionCode) return@coroutineScope false
+        if ((pkgInfo.versionName ?: "") != (archiveVersionName ?: "")) return@coroutineScope false
+        val appInfo = pkgInfo.applicationInfo ?: return@coroutineScope false
+        if (!appInfo.splitSourceDirs.isNullOrEmpty()) return@coroutineScope false
+        val installedPath = appInfo.sourceDir?.takeIf { it.isNotBlank() } ?: return@coroutineScope false
+        val installedFile = File(installedPath)
+        if (!installedFile.isFile || !installedFile.canRead()) return@coroutineScope false
+        if (file.length() != installedFile.length()) return@coroutineScope false
+        val newHashDeferred = async(Dispatchers.IO) {
+            runCatching { computeFileHash(file, HashAlgorithm.SHA256) }.getOrNull()
+        }
+        val installedHashDeferred = async(Dispatchers.IO) {
+            runCatching { computeFileHash(installedFile, HashAlgorithm.SHA256) }.getOrNull()
+        }
+        val newHash = newHashDeferred.await()
+        val installedHash = installedHashDeferred.await()
+        newHash != null && newHash == installedHash
     }
 
     fun verifyApk(

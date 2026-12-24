@@ -768,6 +768,10 @@
     <string name="store_coverage_batch_done">Done %1$d · Skipped %2$d</string>
     <string name="store_coverage_tag_done">Done</string>
     <string name="store_coverage_tag_skipped">Skipped</string>
+    <string name="store_coverage_tag_same">Identical</string>
+    <string name="store_coverage_tag_cancelled">Not installed</string>
+    <string name="store_manual_identical_desc">Identical to installed APK, no reinstall needed</string>
+    <string name="store_manual_no_need_install">Already identical</string>
     <string name="store_last_full_check">Last complete check %1$s</string>
     <plurals name="store_last_full_check_scanned">
         <item quantity="one">Checked %1$s · %2$d app scanned</item>
