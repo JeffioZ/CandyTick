@@ -7,13 +7,6 @@ on:
         description: 'Open a pull request with updated Baseline Profile files'
         type: boolean
         default: true
-  # Temporary trigger to run sampling on the feature branch before merging to main;
-  # removed before final PR merge so this workflow stays manual-only.
-  push:
-    branches:
-      - 'feat/baseline-profile'
-    paths-ignore:
-      - 'app/src/release/generated/**'
 
 permissions:
   contents: write
