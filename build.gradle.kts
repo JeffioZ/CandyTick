@@ -2,7 +2,22 @@
 // 上探到 [versions.kotlin]（buildscript 块读不到 version catalog，改动时两处同步）
 buildscript {
     repositories {
-        mavenCentral()
+        // CI 环境优先走 Google 官方镜像；排除仅存于 Google Maven 的 Android/AndroidX 插件坐标，
+        // 避免解析 plugins 块时对 repo.maven.apache.org 发起无效探测触发 429 限流
+        if (System.getenv("CI").equals("true", ignoreCase = true)) {
+            maven("https://maven-central.storage-download.googleapis.com/maven2/") {
+                content {
+                    excludeGroupByRegex("com\\.android.*")
+                    excludeGroupByRegex("androidx.*")
+                }
+            }
+        }
+        mavenCentral {
+            content {
+                excludeGroupByRegex("com\\.android.*")
+                excludeGroupByRegex("androidx.*")
+            }
+        }
     }
     dependencies {
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")
