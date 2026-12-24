@@ -1,0 +1,133 @@
+name: Preview APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_label:
+        description: 'Optional versionName suffix (e.g. preview -> 2.0.1+preview); leave blank for none'
+        type: string
+        default: 'preview'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: preview-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI_GRADLE_JVMARGS: -Xmx5g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8
+
+jobs:
+  build-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Accept Android SDK licenses
+        run: |
+          { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+
+      - name: Prepare release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          : "${KEYSTORE_BASE64:?Missing KEYSTORE_BASE64}" "${STORE_PASSWORD:?Missing STORE_PASSWORD}"
+          : "${KEY_ALIAS:?Missing KEY_ALIAS}" "${KEY_PASSWORD:?Missing KEY_PASSWORD}"
+          umask 077
+          keystore="$RUNNER_TEMP/candytick-release.keystore"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$keystore"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$keystore" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
+
+      - name: Build signed release preview APK
+        env:
+          RAW_BUILD_LABEL: ${{ inputs.build_label }}
+        run: |
+          label=$(printf '%s' "$RAW_BUILD_LABEL" | tr -cd 'A-Za-z0-9._-')
+          extra_args=()
+          if [[ -n "$label" ]]; then
+            extra_args+=("-PcandyTickBuildLabel=$label")
+          fi
+          # 禁用 configuration-cache，避免配置期读取的明文签名密码被序列化写入 .gradle/configuration-cache/
+          bash gradlew :app:assembleRelease -x lintVitalRelease \
+            "${extra_args[@]}" \
+            --no-daemon --no-configuration-cache \
+            "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS"
+
+      - name: Clean up signing files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/candytick-release.keystore" keystore.properties
+
+      - name: Verify and stage preview APK
+        run: |
+          dir=app/build/outputs/apk/release
+          output_file=$(jq -er '
+            select(.applicationId == "io.candy.tick" and .variantName == "release") |
+            .elements | select(length == 1) | .[0] |
+            select(.type == "SINGLE" and .filters == []) |
+            .outputFile | select(test("^[^/]+\\.apk$"))
+          ' "$dir/output-metadata.json") || {
+            echo "::error::Expected a single release APK in output-metadata.json"
+            exit 1
+          }
+          version_name=$(jq -er '.elements[0].versionName' "$dir/output-metadata.json")
+          apk="$dir/$output_file"
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          release_cert=af65b854edac67a07735417a12d7d96d39fbf1d6f4ab0c1018529e209a6452fd
+          set -o pipefail
+          certs=$("$apksigner" verify --print-certs "$apk" |
+            sed -nE 's/^.*certificate SHA-256 digest: *([0-9a-f]+)$/\1/p')
+          echo "signer digests: [${certs//$'\n'/, }]"
+          if [[ -z "$certs" ]] || grep -qv "^$release_cert$" <<<"$certs"; then
+            echo "::error::APK signing certificate does not match the published release"
+            exit 1
+          fi
+          short_sha=$(git rev-parse --short HEAD)
+          apk_name="candytick-${version_name}-${short_sha}.apk"
+          mkdir -p "$RUNNER_TEMP/preview"
+          cp -- "$apk" "$RUNNER_TEMP/preview/$apk_name"
+          (cd "$RUNNER_TEMP/preview" && sha256sum "$apk_name" > "$apk_name.sha256")
+          size_bytes=$(stat -c%s "$RUNNER_TEMP/preview/$apk_name")
+          sha256=$(awk '{print $1}' "$RUNNER_TEMP/preview/$apk_name.sha256")
+          {
+            echo "### CandyTick Preview APK"
+            echo ""
+            echo "- **File**: \`$apk_name\`"
+            echo "- **versionName**: \`$version_name\`"
+            echo "- **Commit**: \`$short_sha\`"
+            echo "- **Size**: \`$size_bytes\` bytes"
+            echo "- **SHA-256**: \`$sha256\`"
+            echo ""
+            echo "#### DEX & Baseline Profile"
+            echo '```'
+            unzip -l "$RUNNER_TEMP/preview/$apk_name" | grep -E "classes.*\.dex|baseline\.prof|profm|\.so$" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload preview APK artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candytick-preview-apk
+          path: ${{ runner.temp }}/preview/
+          if-no-files-found: error
+          retention-days: 7
