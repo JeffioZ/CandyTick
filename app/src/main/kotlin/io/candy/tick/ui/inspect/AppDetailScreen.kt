@@ -126,6 +126,7 @@ internal fun AppDetailScreen(
                 apkUri = apkUri,
                 appInspector = container.appInspector,
                 rulesDatabase = container.rulesDatabase,
+                chartRulesStore = container.chartRulesStore,
                 prefsStore = container.inspectPrefsStore,
             )
         },
@@ -286,39 +287,16 @@ internal fun AppDetailScreen(
                         mutableStateOf(true)
                     }
                     var showNativeSortSheet by remember { mutableStateOf(false) }
-                    var dexLibs by remember(data.packageName, apkUri) { mutableStateOf(data.preloadedDexLibs) }
-                    var dexLoading by remember(data.packageName, apkUri) { mutableStateOf(false) }
-                    var lastDexRulesRevision by remember(data.packageName, apkUri) { mutableStateOf(rulesRevision) }
+                    val dexLibs = data.preloadedDexLibs
+                    val dexLoading = uiState.dexLoading
 
                     LaunchedEffect(pagerJump.selectedPage) {
                         tabRowState.animateScrollToItem(pagerJump.selectedPage)
                     }
 
-                    LaunchedEffect(settledTab, data.packageName, data.sourceDir, data.isExternalApk, rulesRevision) {
+                    LaunchedEffect(settledTab, data.packageName, data.versionCode, data.isExternalApk) {
                         if (settledTab == DetailTab.DEX) {
-                            val needsScan = dexLibs == null || lastDexRulesRevision != rulesRevision
-                            if (needsScan) {
-                                if (data.isExternalApk) {
-                                    val base = dexLibs ?: data.preloadedDexLibs.orEmpty()
-                                    dexLibs = if (lastDexRulesRevision == rulesRevision) {
-                                        base
-                                    } else {
-                                        container.appInspector.rematchDexRules(base)
-                                    }
-                                    lastDexRulesRevision = rulesRevision
-                                } else if (data.preloadedDexLibs != null && lastDexRulesRevision == rulesRevision) {
-                                    dexLibs = data.preloadedDexLibs
-                                } else {
-                                    if (dexLibs == null) dexLoading = true
-                                    dexLibs = container.appInspector.inspectDexPackages(
-                                        sourceDir = data.sourceDir,
-                                        splitSourceDirs = data.splitSourceDirs,
-                                        ownPackageName = data.packageName,
-                                    )
-                                    lastDexRulesRevision = rulesRevision
-                                    dexLoading = false
-                                }
-                            }
+                            vm.ensureDexLoaded()
                         }
                     }
 

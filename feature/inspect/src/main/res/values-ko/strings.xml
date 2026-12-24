@@ -40,6 +40,9 @@
     <string name="inspect_feature_pwa_summary">브라우저로 생성된 프로그레시브 웹 앱(PWA) 래퍼 패키지</string>
     <string name="inspect_feature_pwa_start_url">시작 URL</string>
     <string name="inspect_feature_pwa_shell">래퍼 프레임워크</string>
+    <string name="inspect_feature_cloud_category">분류</string>
+    <string name="inspect_feature_cloud_result">감지 결과</string>
+    <string name="inspect_feature_cloud_rule_id">규칙 ID</string>
     <string name="inspect_prop_pkg_name">패키지명</string>
     <string name="inspect_prop_ver_name">버전 이름</string>
     <string name="inspect_prop_ver_code">버전 코드</string>

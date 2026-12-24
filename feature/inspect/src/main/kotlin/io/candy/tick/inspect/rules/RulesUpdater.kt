@@ -109,6 +109,7 @@ sealed interface CloudDetailFetchResult {
 class RulesUpdater(
     private val httpClient: OkHttpClient,
     val rulesDatabase: RulesDatabase,
+    val chartRulesStore: ChartRulesStore? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val syncMutex = Mutex()
@@ -139,6 +140,7 @@ class RulesUpdater(
                     val installRes = downloadAndInstall(repo, manifest)
                     val count = installRes.getOrNull()
                     if (count != null) {
+                        syncChartBundleBestEffort(repo, force = true)
                         return@withLock Result.success(manifest.dataVersion to count)
                     }
                     lastError = installRes.exceptionOrNull()
@@ -167,10 +169,18 @@ class RulesUpdater(
         syncMutex.withLock {
             val now = System.currentTimeMillis()
             val local = rulesDatabase.status()
+            val chartMissing = chartRulesStore != null && !chartRulesStore.hasLocalCatalog
             if (local.hasLocalDb) {
                 if (!allowAutoUpdate) return@withLock RulesSyncResult.Skipped
-                if (now - lastCheckAt < AUTO_UPDATE_INTERVAL_MS) return@withLock RulesSyncResult.Skipped
+                val intervalDue = now - lastCheckAt >= AUTO_UPDATE_INTERVAL_MS
+                val chartBootstrapDue = chartMissing && (now - lastAttemptAt >= FIRST_DOWNLOAD_RETRY_BACKOFF_MS)
+                if (!intervalDue && !chartBootstrapDue) return@withLock RulesSyncResult.Skipped
                 if (wifiOnly && !isUnmeteredNetwork) return@withLock RulesSyncResult.Skipped
+                if (!intervalDue && chartBootstrapDue) {
+                    onAttemptRecorded(now)
+                    syncChartBundleBestEffort(preferredRepo, force = false)
+                    return@withLock RulesSyncResult.UpToDate(local.dataVersion)
+                }
             } else {
                 if (now - lastAttemptAt < FIRST_DOWNLOAD_RETRY_BACKOFF_MS) return@withLock RulesSyncResult.Skipped
             }
@@ -193,11 +203,13 @@ class RulesUpdater(
                         val installRes = downloadAndInstall(repo, manifest)
                         val count = installRes.getOrNull()
                         if (count != null) {
+                            syncChartBundleBestEffort(repo, force = false)
                             onCheckRecorded(now)
                             return@withLock RulesSyncResult.Updated(manifest.dataVersion, count)
                         }
                         lastError = installRes.exceptionOrNull()
                     } else {
+                        syncChartBundleBestEffort(repo, force = false)
                         onCheckRecorded(now)
                         return@withLock RulesSyncResult.UpToDate(local.dataVersion)
                     }
@@ -321,6 +333,98 @@ class RulesUpdater(
                 stagingDir.deleteRecursively()
             }
         }
+        }
+    }
+
+    /**
+     * Best-effort sync for `chart/cloud/v1/chart.bundle` with GitLab <-> GitHub failover.
+     * Failures never block or fail the primary `rules.db` update.
+     */
+    private suspend fun syncChartBundleBestEffort(preferredRepo: RulesRepo, force: Boolean) {
+        val store = chartRulesStore ?: return
+        val localVersion = store.localBundleVersion()
+        val hasLocal = store.hasLocalCatalog
+        val alternateRepo = if (preferredRepo == RulesRepo.GITLAB) RulesRepo.GITHUB else RulesRepo.GITLAB
+        for (repo in listOf(preferredRepo, alternateRepo)) {
+            val manifest = fetchChartManifest(repo).getOrNull() ?: continue
+            if (!force && hasLocal && manifest.bundleVersion <= localVersion) {
+                return
+            }
+            if (downloadAndInstallChartBundle(repo, manifest, store).isSuccess) {
+                return
+            }
+        }
+    }
+
+    private suspend fun fetchChartManifest(repo: RulesRepo): Result<RemoteChartManifest> = withContext(Dispatchers.IO) {
+        io.candy.tick.util.runCatchingCancellable {
+            val url = v4Root(repo) + "chart/cloud/v1/manifest.json"
+            val request = Request.Builder().url(url).get().build()
+            val call = httpClient.newCall(request)
+            val cancelHandle = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+                ?.invokeOnCompletion { call.cancel() }
+            try {
+                call.execute().use { response ->
+                    require(response.isSuccessful) { "HTTP ${response.code}" }
+                    val body = response.body.string()
+                    val manifest = json.decodeFromString<RemoteChartManifest>(body)
+                    manifest.validate()
+                    manifest
+                }
+            } finally {
+                cancelHandle?.dispose()
+            }
+        }
+    }
+
+    private suspend fun downloadAndInstallChartBundle(
+        repo: RulesRepo,
+        manifest: RemoteChartManifest,
+        store: ChartRulesStore,
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        io.candy.tick.util.runCatchingCancellable {
+            manifest.validate()
+            val url = v4Root(repo) + "chart/cloud/v1/chart.bundle"
+            val dir = store.storageDir
+            check(dir.mkdirs() || dir.isDirectory) { "Cannot create chart rules directory" }
+            val stagingFile = File(dir, "chart.bundle.tmp")
+            try {
+                val request = Request.Builder().url(url).get().build()
+                val call = httpClient.newCall(request)
+                val cancelHandle = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+                    ?.invokeOnCompletion { call.cancel() }
+                try {
+                    call.execute().use { response ->
+                        require(response.isSuccessful) { "HTTP ${response.code}" }
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        var totalBytes = 0L
+                        response.body.byteStream().use { input ->
+                            FileOutputStream(stagingFile).use { output ->
+                                val buf = ByteArray(16 * 1024)
+                                while (true) {
+                                    val read = input.read(buf)
+                                    if (read <= 0) break
+                                    totalBytes += read
+                                    require(totalBytes <= RemoteChartManifest.MAX_BUNDLE_BYTES) {
+                                        "Chart bundle exceeds size limit"
+                                    }
+                                    digest.update(buf, 0, read)
+                                    output.write(buf, 0, read)
+                                }
+                                output.fd.sync()
+                            }
+                        }
+                        require(totalBytes == manifest.bundleSize) { "Chart bundle size mismatch" }
+                        val shaHex = digest.digest().joinToString("") { "%02x".format(it) }
+                        require(shaHex == manifest.bundleSha256) { "Chart bundle SHA-256 mismatch" }
+                    }
+                } finally {
+                    cancelHandle?.dispose()
+                }
+                store.installFromBundle(stagingFile, manifest)
+            } finally {
+                stagingFile.delete()
+            }
         }
     }
 

@@ -40,6 +40,9 @@
     <string name="inspect_feature_pwa_summary">基於瀏覽器產生的漸進式 Web 應用程式封裝檔</string>
     <string name="inspect_feature_pwa_start_url">起始位址</string>
     <string name="inspect_feature_pwa_shell">封裝框架</string>
+    <string name="inspect_feature_cloud_category">所屬類別</string>
+    <string name="inspect_feature_cloud_result">偵測結果</string>
+    <string name="inspect_feature_cloud_rule_id">規則識別碼</string>
     <string name="inspect_prop_pkg_name">套件名稱</string>
     <string name="inspect_prop_ver_name">版本名稱</string>
     <string name="inspect_prop_ver_code">版本號</string>

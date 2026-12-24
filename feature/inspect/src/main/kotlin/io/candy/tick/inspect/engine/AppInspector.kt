@@ -4,16 +4,21 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.net.Uri
 import android.os.Build
 import io.candy.tick.inspect.AbiCode
 import io.candy.tick.inspect.AppDetailData
 import io.candy.tick.inspect.DexLibItem
+import io.candy.tick.inspect.FeatureBadge
 import io.candy.tick.inspect.InspectAppItem
 import io.candy.tick.inspect.RuleType
+import io.candy.tick.inspect.rules.ChartRulesStore
 import io.candy.tick.inspect.rules.RulesDatabase
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
+import java.util.zip.ZipFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -40,6 +45,7 @@ data class InstalledPackageStamp(
 class AppInspector(
     private val context: Context,
     private val rulesDatabase: RulesDatabase,
+    private val chartRulesStore: ChartRulesStore? = null,
 ) {
     private val pm: PackageManager = context.packageManager
     private val componentReader = PackageComponentReader(context, rulesDatabase)
@@ -143,13 +149,27 @@ class AppInspector(
         }
     }
 
-    suspend fun inspectInstalledApp(packageName: String, useIec: Boolean = false): AppDetailData? = withContext(Dispatchers.IO) {
+    suspend fun inspectInstalledApp(
+        packageName: String,
+        useIec: Boolean = false,
+        ruleLanguage: String = Locale.getDefault().toLanguageTag(),
+    ): AppDetailData? = withContext(Dispatchers.IO) {
         val basePi = componentReader.getPackageInfoSafe(packageName, PackageManager.GET_META_DATA)
             ?: return@withContext null
-        buildAppDetail(basePi, archivePath = null, externalUriLabel = null, useIec = useIec)
+        buildAppDetail(
+            basePi = basePi,
+            archivePath = null,
+            externalUriLabel = null,
+            useIec = useIec,
+            ruleLanguage = ruleLanguage,
+        )
     }
 
-    suspend fun inspectExternalApk(apkUriString: String, useIec: Boolean = false): AppDetailData? = withContext(Dispatchers.IO) {
+    suspend fun inspectExternalApk(
+        apkUriString: String,
+        useIec: Boolean = false,
+        ruleLanguage: String = Locale.getDefault().toLanguageTag(),
+    ): AppDetailData? = withContext(Dispatchers.IO) {
         val tempFile = copyUriToTempApk(apkUriString) ?: return@withContext null
         try {
             val archiveFlags = PackageManager.GET_META_DATA or
@@ -171,6 +191,7 @@ class AppInspector(
                 externalUriLabel = apkUriString,
                 useIec = useIec,
                 hasFullArchiveInfo = fullPi != null,
+                ruleLanguage = ruleLanguage,
             )
         } finally {
             tempFile.delete()
@@ -192,6 +213,42 @@ class AppInspector(
         }
         if (paths.isEmpty()) return@withContext emptyList()
         scanAndMatchDex(paths, ownPackageName)
+    }
+
+    /**
+     * Scans DEX packages and evaluates declarative cloud chart/feature rules in a single pass.
+     * Returns both the matched DEX items (to reuse directly in the DEX tab) and full cloud badges.
+     */
+    suspend fun inspectDexAndCloudFeatures(
+        data: AppDetailData,
+        ruleLanguage: String = Locale.getDefault().toLanguageTag(),
+    ): Pair<List<DexLibItem>, List<FeatureBadge>> = withContext(Dispatchers.IO) {
+        val paths = buildList {
+            if (!data.sourceDir.isNullOrBlank()) add(data.sourceDir)
+            data.splitSourceDirs.filter { it.isNotBlank() }.forEach { add(it) }
+        }
+        val definitions = chartRulesStore?.definitions().orEmpty()
+        val dexQueries = ChartRuleEvaluator.collectDexQueries(definitions)
+        if (paths.isEmpty()) {
+            val signals = data.chartSignals
+            val badges = if (signals != null && definitions.isNotEmpty()) {
+                ChartRuleEvaluator.evaluate(context, definitions, signals, dexReady = true, language = ruleLanguage)
+            } else {
+                emptyList()
+            }
+            return@withContext emptyList<DexLibItem>() to badges
+        }
+        val scanResult = DexPackageScanner.scanApkPathsWithQueries(paths, data.packageName, dexQueries)
+        val dexItems = scanResult.packages.map { pkg ->
+            DexLibItem(name = pkg, rule = matchDexRule(pkg))
+        }
+        val signals = data.chartSignals?.copy(matchedDexQueries = scanResult.matchedQueries)
+        val cloudBadges = if (signals != null && definitions.isNotEmpty()) {
+            ChartRuleEvaluator.evaluate(context, definitions, signals, dexReady = true, language = ruleLanguage)
+        } else {
+            emptyList()
+        }
+        dexItems to cloudBadges
     }
 
     private fun scanAndMatchDex(apkPaths: List<String>, ownPackageName: String): List<DexLibItem> {
@@ -222,6 +279,7 @@ class AppInspector(
         externalUriLabel: String?,
         useIec: Boolean,
         hasFullArchiveInfo: Boolean = false,
+        ruleLanguage: String = Locale.getDefault().toLanguageTag(),
     ): AppDetailData {
         val pkgName = basePi.packageName
         val ai = basePi.applicationInfo
@@ -250,7 +308,7 @@ class AppInspector(
         val launchActivities = if (isExternal) emptyList() else componentReader.readLaunchActivities(pkgName)
         val installSource = if (isExternal) null else componentReader.resolveInstallSource(pkgName)
         val totalSize = componentReader.computeTotalApkSize(ai)
-        val features = FeatureDetector.detectFeatures(context, basePi, installSource, matchedNativeByDir, isExternal, pm, useIec)
+        val baseFeatures = FeatureDetector.detectFeatures(context, basePi, installSource, matchedNativeByDir, isExternal, pm, useIec)
         val appProperties = FeatureDetector.buildAppProperties(context, basePi, totalSize, useIec, externalSourceLabel = externalUriLabel)
         val localeResources = FeatureDetector.detectLocaleResources(pm, basePi, isExternal)
 
@@ -260,11 +318,42 @@ class AppInspector(
             0
         }
 
-        val preloadedDex = if (archivePath != null) {
-            scanAndMatchDex(listOf(archivePath), pkgName)
+        val chartDefinitions = chartRulesStore?.definitions().orEmpty()
+        val neededArchiveEntries = ChartRuleEvaluator.collectNeededArchiveEntries(chartDefinitions)
+        val baseApkPath = archivePath ?: ai?.sourceDir
+        val (manifestSignals, matchedArchiveEntries) = readManifestAndArchiveSignals(baseApkPath, neededArchiveEntries)
+        val nativeLibNames = matchedNativeByDir.values.asSequence().flatten().map { it.name }.toSet()
+        val requestedPerms = permissions.mapTo(LinkedHashSet(permissions.size)) { it.name }
+        val hasAdaptiveIcon = detectAdaptiveIcon(ai)
+
+        var preloadedDex: List<DexLibItem>? = null
+        var chartSignals = ChartEvalSignals(
+            targetSdk = ai?.targetSdkVersion ?: 0,
+            nativeLibNames = nativeLibNames,
+            archiveEntries = matchedArchiveEntries,
+            manifestSignals = manifestSignals,
+            requestedPermissions = requestedPerms,
+            hasAdaptiveIcon = hasAdaptiveIcon,
+        )
+
+        val cloudFeatures = if (archivePath != null) {
+            val dexQueries = ChartRuleEvaluator.collectDexQueries(chartDefinitions)
+            val scanResult = DexPackageScanner.scanApkPathsWithQueries(listOf(archivePath), pkgName, dexQueries)
+            preloadedDex = scanResult.packages.map { pkg -> DexLibItem(name = pkg, rule = matchDexRule(pkg)) }
+            chartSignals = chartSignals.copy(matchedDexQueries = scanResult.matchedQueries)
+            if (chartDefinitions.isNotEmpty()) {
+                ChartRuleEvaluator.evaluate(context, chartDefinitions, chartSignals, dexReady = true, language = ruleLanguage)
+            } else {
+                emptyList()
+            }
         } else {
-            null
+            if (chartDefinitions.isNotEmpty()) {
+                ChartRuleEvaluator.evaluate(context, chartDefinitions, chartSignals, dexReady = false, language = ruleLanguage)
+            } else {
+                emptyList()
+            }
         }
+        val features = if (cloudFeatures.isEmpty()) baseFeatures else baseFeatures + cloudFeatures
 
         return AppDetailData(
             packageName = pkgName,
@@ -296,7 +385,35 @@ class AppInspector(
             signatures = signatures,
             launchActivities = launchActivities,
             preloadedDexLibs = preloadedDex,
+            chartSignals = chartSignals,
         )
+    }
+
+    private fun readManifestAndArchiveSignals(
+        apkPath: String?,
+        neededArchiveEntries: Set<String>,
+    ): Pair<ManifestSignals, Set<String>> {
+        if (apkPath.isNullOrBlank()) return ManifestSignals() to emptySet()
+        val file = File(apkPath)
+        if (!file.isFile || !file.canRead()) return ManifestSignals() to emptySet()
+        return runCatching {
+            ZipFile(file).use { zip ->
+                val manifest = AxmlManifestReader.readFromZip(zip)
+                val foundEntries = if (neededArchiveEntries.isEmpty()) {
+                    emptySet()
+                } else {
+                    neededArchiveEntries.filterTo(LinkedHashSet()) { zip.getEntry(it) != null }
+                }
+                manifest to foundEntries
+            }
+        }.getOrDefault(ManifestSignals() to emptySet())
+    }
+
+    private fun detectAdaptiveIcon(ai: ApplicationInfo?): Boolean {
+        if (ai == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        return runCatching {
+            ai.loadIcon(pm) is AdaptiveIconDrawable
+        }.getOrDefault(false)
     }
 
     private fun toInspectAppItem(pi: PackageInfo): InspectAppItem? {

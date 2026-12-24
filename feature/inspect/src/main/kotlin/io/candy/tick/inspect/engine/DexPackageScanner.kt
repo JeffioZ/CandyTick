@@ -1,7 +1,14 @@
 package io.candy.tick.inspect.engine
 
+import io.candy.tick.inspect.rules.ChartDexClassQuery
+import io.candy.tick.inspect.rules.ChartMethodReference
 import java.io.File
 import java.util.zip.ZipFile
+
+data class DexScanResult(
+    val packages: List<String>,
+    val matchedQueries: Set<ChartDexClassQuery>,
+)
 
 /**
  * Zero-dependency pure-Kotlin DEX package scanner.
@@ -14,14 +21,20 @@ object DexPackageScanner {
 
     private const val MIN_DEX_HEADER_SIZE = 112
     private const val MAX_DEX_ENTRY_BYTES = 24 * 1024 * 1024 // 24 MiB safety cap per DEX
-    private const val MAX_DEX_FILES_PER_APP = 16
+    private const val MAX_DEX_FILES_PER_APP = 64
 
     private const val STRING_IDS_SIZE_OFF = 56
     private const val STRING_IDS_OFF = 60
     private const val TYPE_IDS_SIZE_OFF = 64
     private const val TYPE_IDS_OFF = 68
+    private const val PROTO_IDS_SIZE_OFF = 72
+    private const val PROTO_IDS_OFF = 76
+    private const val METHOD_IDS_SIZE_OFF = 88
+    private const val METHOD_IDS_OFF = 92
     private const val CLASS_DEFS_SIZE_OFF = 96
     private const val CLASS_DEFS_OFF = 100
+    private const val PROTO_ID_ITEM_SIZE = 12
+    private const val METHOD_ID_ITEM_SIZE = 8
     private const val CLASS_DEF_ITEM_SIZE = 32
 
     private val THREE_SEG_ROOTS = setOf(
@@ -48,8 +61,20 @@ object DexPackageScanner {
     fun scanApkPaths(
         apkPaths: List<String>,
         ownPackageName: String,
-    ): List<String> {
+    ): List<String> = scanApkPathsWithQueries(apkPaths, ownPackageName, emptySet()).packages
+
+    /**
+     * Scans `classes*.dex` entries in a single pass, returning both normalized third-party package
+     * prefixes (for the DEX tab) and matched declarative [ChartDexClassQuery] entries.
+     */
+    fun scanApkPathsWithQueries(
+        apkPaths: List<String>,
+        ownPackageName: String,
+        queries: Set<ChartDexClassQuery>,
+    ): DexScanResult {
         val packages = LinkedHashSet<String>(256)
+        val matchedQueries = LinkedHashSet<ChartDexClassQuery>()
+        val remainingQueries = LinkedHashSet(queries)
         var scannedDexCount = 0
         val ownPrefix = ownPackageName.trim().lowercase()
 
@@ -83,12 +108,269 @@ object DexPackageScanner {
                             }
                         }.getOrNull() ?: continue
                         extractPackagesFromDexBytes(bytes, ownPrefix, packages)
+                        if (remainingQueries.isNotEmpty()) {
+                            val hits = matchQueriesInDexBytes(bytes, remainingQueries)
+                            if (hits.isNotEmpty()) {
+                                matchedQueries += hits
+                                remainingQueries -= hits
+                            }
+                        }
                     }
                 }
             }
         }
-        return packages.sorted()
+        return DexScanResult(
+            packages = packages.sorted(),
+            matchedQueries = matchedQueries,
+        )
     }
+
+    /**
+     * Evaluates declarative [ChartDexClassQuery] entries against a single DEX binary buffer.
+     * Supports class descriptor matching (`name`), `stringConstants`, and `methodReferences`.
+     */
+    internal fun matchQueriesInDexBytes(
+        bytes: ByteArray,
+        queries: Collection<ChartDexClassQuery>,
+    ): Set<ChartDexClassQuery> {
+        if (queries.isEmpty() || bytes.size < MIN_DEX_HEADER_SIZE) return emptySet()
+        if (bytes[0] != 0x64.toByte() ||
+            bytes[1] != 0x65.toByte() ||
+            bytes[2] != 0x78.toByte() ||
+            bytes[3] != 0x0A.toByte()
+        ) {
+            return emptySet()
+        }
+
+        val stringIdsSize = readIntLe(bytes, STRING_IDS_SIZE_OFF)
+        val stringIdsOff = readIntLe(bytes, STRING_IDS_OFF)
+        val typeIdsSize = readIntLe(bytes, TYPE_IDS_SIZE_OFF)
+        val typeIdsOff = readIntLe(bytes, TYPE_IDS_OFF)
+        val protoIdsSize = readIntLe(bytes, PROTO_IDS_SIZE_OFF)
+        val protoIdsOff = readIntLe(bytes, PROTO_IDS_OFF)
+        val methodIdsSize = readIntLe(bytes, METHOD_IDS_SIZE_OFF)
+        val methodIdsOff = readIntLe(bytes, METHOD_IDS_OFF)
+        val classDefsSize = readIntLe(bytes, CLASS_DEFS_SIZE_OFF)
+        val classDefsOff = readIntLe(bytes, CLASS_DEFS_OFF)
+
+        if (stringIdsSize <= 0 || typeIdsSize <= 0) return emptySet()
+        if (stringIdsOff < MIN_DEX_HEADER_SIZE || typeIdsOff < MIN_DEX_HEADER_SIZE) return emptySet()
+        if (stringIdsOff.toLong() + stringIdsSize.toLong() * 4L > bytes.size) return emptySet()
+        if (typeIdsOff.toLong() + typeIdsSize.toLong() * 4L > bytes.size) return emptySet()
+
+        val stringCache = HashMap<Int, String>()
+        fun readStringById(idx: Int): String? {
+            if (idx < 0 || idx >= stringIdsSize) return null
+            return stringCache.getOrPut(idx) {
+                val off = readIntLe(bytes, stringIdsOff + idx * 4)
+                if (off < MIN_DEX_HEADER_SIZE || off >= bytes.size) "" else readMutf8String(bytes, off)
+            }.takeIf { it.isNotEmpty() }
+        }
+
+        fun readTypeById(typeIdx: Int): String? {
+            if (typeIdx < 0 || typeIdx >= typeIdsSize) return null
+            val descIdx = readIntLe(bytes, typeIdsOff + typeIdx * 4)
+            return readStringById(descIdx)
+        }
+
+        // 1. Collect all needed string constants across queries so we scan string_ids at most once
+        val neededStrings = LinkedHashSet<String>()
+        for (q in queries) neededStrings += q.stringConstants
+        val foundStrings = if (neededStrings.isNotEmpty()) {
+            findExactStringsInPool(bytes, stringIdsOff, stringIdsSize, neededStrings)
+        } else {
+            emptySet()
+        }
+
+        // 2. Collect all class-name queries and check against class_defs at most once
+        val queriesNeedingClassName = queries.filter { it.name != null }
+        val matchedClassNameQueries = LinkedHashSet<ChartDexClassQuery>()
+        if (queriesNeedingClassName.isNotEmpty() &&
+            classDefsSize > 0 &&
+            classDefsOff >= MIN_DEX_HEADER_SIZE &&
+            classDefsOff.toLong() + classDefsSize.toLong() * CLASS_DEF_ITEM_SIZE <= bytes.size
+        ) {
+            val pending = LinkedHashSet(queriesNeedingClassName)
+            for (i in 0 until classDefsSize) {
+                if (pending.isEmpty()) break
+                val classIdx = readIntLe(bytes, classDefsOff + i * CLASS_DEF_ITEM_SIZE)
+                val desc = readTypeById(classIdx) ?: continue
+                val it = pending.iterator()
+                while (it.hasNext()) {
+                    val q = it.next()
+                    val m = q.name ?: continue
+                    val ok = when (m.operator) {
+                        "equal" -> desc == m.value
+                        "starts_with" -> desc.startsWith(m.value)
+                        else -> false
+                    }
+                    if (ok) {
+                        matchedClassNameQueries += q
+                        it.remove()
+                    }
+                }
+            }
+        }
+
+        // 3. Only scan method_ids for queries that already passed name & stringConstants checks
+        val queriesNeedingMethods = queries.filter { q ->
+            q.methodReferences.isNotEmpty() &&
+                (q.name == null || q in matchedClassNameQueries) &&
+                (q.stringConstants.isEmpty() || q.stringConstants.any { it in foundStrings })
+        }
+        val matchedMethodRefs = LinkedHashSet<ChartMethodReference>()
+        if (queriesNeedingMethods.isNotEmpty() &&
+            methodIdsSize > 0 &&
+            methodIdsOff >= MIN_DEX_HEADER_SIZE &&
+            methodIdsOff.toLong() + methodIdsSize.toLong() * METHOD_ID_ITEM_SIZE <= bytes.size
+        ) {
+            val neededMethods = LinkedHashSet<ChartMethodReference>()
+            for (q in queriesNeedingMethods) neededMethods += q.methodReferences
+            val neededMethodNames = neededMethods.map { it.name }.toSet()
+            val neededDefiningClasses = neededMethods.map { it.definingClass }.toSet()
+            val pending = LinkedHashSet(neededMethods)
+
+            for (i in 0 until methodIdsSize) {
+                if (pending.isEmpty()) break
+                val base = methodIdsOff + i * METHOD_ID_ITEM_SIZE
+                val nameIdx = readIntLe(bytes, base + 4)
+                val methodName = readStringById(nameIdx) ?: continue
+                if (methodName !in neededMethodNames) continue
+
+                val classIdx = readU16Le(bytes, base)
+                val definingClass = readTypeById(classIdx) ?: continue
+                if (definingClass !in neededDefiningClasses) continue
+
+                val protoIdx = readU16Le(bytes, base + 2)
+                var cachedParams: List<String>? = null
+                val it = pending.iterator()
+                while (it.hasNext()) {
+                    val target = it.next()
+                    if (target.name != methodName || target.definingClass != definingClass) continue
+                    val expectedParams = target.parameterTypes
+                    val paramsMatch = if (expectedParams == null) {
+                        true
+                    } else {
+                        val actualParams = cachedParams ?: readProtoParameters(
+                            bytes = bytes,
+                            protoIdx = protoIdx,
+                            protoIdsSize = protoIdsSize,
+                            protoIdsOff = protoIdsOff,
+                            readTypeById = ::readTypeById,
+                        ).also { cachedParams = it }
+                        actualParams == expectedParams
+                    }
+                    if (paramsMatch) {
+                        matchedMethodRefs += target
+                        it.remove()
+                    }
+                }
+            }
+        }
+
+        val result = LinkedHashSet<ChartDexClassQuery>()
+        for (q in queries) {
+            val nameOk = q.name == null || q in matchedClassNameQueries
+            val stringsOk = q.stringConstants.isEmpty() || q.stringConstants.any { it in foundStrings }
+            val methodsOk = q.methodReferences.isEmpty() || q.methodReferences.any { it in matchedMethodRefs }
+            if (nameOk && stringsOk && methodsOk) {
+                result += q
+            }
+        }
+        return result
+    }
+
+    private fun findExactStringsInPool(
+        bytes: ByteArray,
+        stringIdsOff: Int,
+        stringIdsSize: Int,
+        targets: Set<String>,
+    ): Set<String> {
+        val targetBytes = targets.associateWith { it.toByteArray(Charsets.UTF_8) }
+        val minUtf16Len = targets.minOf { it.length }
+        val maxUtf16Len = targets.maxOf { it.length }
+        val remaining = LinkedHashMap(targetBytes)
+        val found = LinkedHashSet<String>()
+
+        for (i in 0 until stringIdsSize) {
+            if (remaining.isEmpty()) break
+            val off = readIntLe(bytes, stringIdsOff + i * 4)
+            if (off < MIN_DEX_HEADER_SIZE || off >= bytes.size) continue
+            var pos = off
+            var utf16Len = 0
+            var shift = 0
+            while (pos < bytes.size && shift < 35) {
+                val b = bytes[pos++].toInt() and 0xFF
+                utf16Len = utf16Len or ((b and 0x7F) shl shift)
+                if ((b and 0x80) == 0) break
+                shift += 7
+            }
+            if (utf16Len < minUtf16Len || utf16Len > maxUtf16Len) continue
+            val it = remaining.entries.iterator()
+            while (it.hasNext()) {
+                val (str, expected) = it.next()
+                if (pos + expected.size < bytes.size &&
+                    bytes[pos + expected.size] == 0.toByte() &&
+                    bytesRegionEquals(bytes, pos, expected)
+                ) {
+                    found += str
+                    it.remove()
+                }
+            }
+        }
+        return found
+    }
+
+    private fun bytesRegionEquals(bytes: ByteArray, offset: Int, expected: ByteArray): Boolean {
+        for (i in expected.indices) {
+            if (bytes[offset + i] != expected[i]) return false
+        }
+        return true
+    }
+
+    private fun readProtoParameters(
+        bytes: ByteArray,
+        protoIdx: Int,
+        protoIdsSize: Int,
+        protoIdsOff: Int,
+        readTypeById: (Int) -> String?,
+    ): List<String> {
+        if (protoIdx < 0 || protoIdx >= protoIdsSize) return emptyList()
+        if (protoIdsOff < MIN_DEX_HEADER_SIZE || protoIdsOff.toLong() + protoIdsSize.toLong() * PROTO_ID_ITEM_SIZE > bytes.size) {
+            return emptyList()
+        }
+        val paramsOff = readIntLe(bytes, protoIdsOff + protoIdx * PROTO_ID_ITEM_SIZE + 8)
+        if (paramsOff == 0) return emptyList()
+        if (paramsOff < MIN_DEX_HEADER_SIZE || paramsOff + 4 > bytes.size) return emptyList()
+        val count = readIntLe(bytes, paramsOff)
+        if (count <= 0 || paramsOff + 4L + count.toLong() * 2L > bytes.size) return emptyList()
+        val list = ArrayList<String>(count)
+        for (i in 0 until count) {
+            val typeIdx = readU16Le(bytes, paramsOff + 4 + i * 2)
+            list.add(readTypeById(typeIdx).orEmpty())
+        }
+        return list
+    }
+
+    private fun readMutf8String(bytes: ByteArray, stringDataOff: Int): String {
+        var pos = stringDataOff
+        var shift = 0
+        while (pos < bytes.size && shift < 35) {
+            val b = bytes[pos++].toInt() and 0xFF
+            if ((b and 0x80) == 0) break
+            shift += 7
+        }
+        val start = pos
+        while (pos < bytes.size && bytes[pos] != 0.toByte()) {
+            pos++
+        }
+        if (pos <= start) return ""
+        return String(bytes, start, pos - start, Charsets.UTF_8)
+    }
+
+    private fun readU16Le(bytes: ByteArray, offset: Int): Int =
+        (bytes[offset].toInt() and 0xFF) or
+            ((bytes[offset + 1].toInt() and 0xFF) shl 8)
 
     /**
      * Parses a single DEX binary buffer and adds normalized package names into [out].

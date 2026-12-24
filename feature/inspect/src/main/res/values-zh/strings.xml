@@ -40,6 +40,9 @@
     <string name="inspect_feature_pwa_summary">基于浏览器生成的渐进式 Web 应用封装包</string>
     <string name="inspect_feature_pwa_start_url">起始地址</string>
     <string name="inspect_feature_pwa_shell">封装框架</string>
+    <string name="inspect_feature_cloud_category">所属类别</string>
+    <string name="inspect_feature_cloud_result">检测结果</string>
+    <string name="inspect_feature_cloud_rule_id">规则标识</string>
     <string name="inspect_prop_pkg_name">包名</string>
     <string name="inspect_prop_ver_name">版本名称</string>
     <string name="inspect_prop_ver_code">版本号</string>

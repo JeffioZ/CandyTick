@@ -374,6 +374,22 @@ internal fun FeaturePillChip(
         FeatureKind.XPOSED -> Quad(R.drawable.ic_shield, "Xposed", semantic.warningContainer, semantic.warning)
         FeatureKind.PLAY_SIGNING -> Quad(R.drawable.ic_lock, "Play", scheme.surfaceContainerHigh, scheme.onSurface)
         FeatureKind.PWA -> Quad(R.drawable.ic_globe, "PWA", scheme.surfaceContainerHigh, scheme.onSurface)
+        FeatureKind.CLOUD_RULE -> {
+            val ruleIcon = when {
+                badge.cloudRuleId?.startsWith("official.itgsa") == true -> R.drawable.ic_shield
+                badge.cloudRuleId == "official.flutter" -> R.drawable.ic_star
+                badge.cloudRuleId == "official.adaptive-icon" -> R.drawable.ic_inspect
+                badge.cloudRuleId == "official.predictive-back-gesture" -> R.drawable.ic_chevron_right
+                badge.cloudRuleId == "official.live-update-notification" -> R.drawable.ic_info
+                else -> R.drawable.ic_tag
+            }
+            Quad(
+                ruleIcon,
+                badge.chipLabel?.takeIf { it.isNotBlank() } ?: badge.title,
+                scheme.surfaceContainerHigh,
+                scheme.onSurface,
+            )
+        }
     }
 
     Box(

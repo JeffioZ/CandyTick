@@ -380,6 +380,7 @@ enum class FeatureKind {
     XPOSED,
     PLAY_SIGNING,
     PWA,
+    CLOUD_RULE,
 }
 
 data class FeatureBadge(
@@ -390,6 +391,8 @@ data class FeatureBadge(
     val sourceUrl: String? = null,
     val packageNameRef: String? = null,
     val isPositive: Boolean? = null,
+    val chipLabel: String? = null,
+    val cloudRuleId: String? = null,
 )
 
 data class LaunchActivityItem(
@@ -428,6 +431,7 @@ data class AppDetailData(
     val signatures: List<SignatureInfo>,
     val launchActivities: List<LaunchActivityItem>,
     val preloadedDexLibs: List<DexLibItem>? = null,
+    val chartSignals: io.candy.tick.inspect.engine.ChartEvalSignals? = null,
 )
 
 // ── Snapshot Models ──

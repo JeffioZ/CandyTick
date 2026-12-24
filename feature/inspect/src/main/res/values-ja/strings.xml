@@ -40,6 +40,9 @@
     <string name="inspect_feature_pwa_summary">ブラウザから生成されたプログレッシブ Web アプリパッケージ</string>
     <string name="inspect_feature_pwa_start_url">開始 URL</string>
     <string name="inspect_feature_pwa_shell">ラッパーフレームワーク</string>
+    <string name="inspect_feature_cloud_category">カテゴリ</string>
+    <string name="inspect_feature_cloud_result">検出結果</string>
+    <string name="inspect_feature_cloud_rule_id">ルール ID</string>
     <string name="inspect_prop_pkg_name">パッケージ名</string>
     <string name="inspect_prop_ver_name">バージョン名</string>
     <string name="inspect_prop_ver_code">バージョンコード</string>

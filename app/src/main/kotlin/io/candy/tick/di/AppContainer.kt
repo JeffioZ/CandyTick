@@ -315,6 +315,10 @@ class AppContainer(
         io.candy.tick.inspect.rules.RulesDatabase(context)
     }
 
+    val chartRulesStore: io.candy.tick.inspect.rules.ChartRulesStore by lazy {
+        io.candy.tick.inspect.rules.ChartRulesStore(context)
+    }
+
     val rulesUpdater: io.candy.tick.inspect.rules.RulesUpdater by lazy {
         io.candy.tick.inspect.rules.RulesUpdater(
             httpClient = httpClient.newBuilder()
@@ -323,11 +327,12 @@ class AppContainer(
                 .addInterceptor(githubAccelEngine.interceptor())
                 .build(),
             rulesDatabase = rulesDatabase,
+            chartRulesStore = chartRulesStore,
         )
     }
 
     val appInspector: io.candy.tick.inspect.engine.AppInspector by lazy {
-        io.candy.tick.inspect.engine.AppInspector(context, rulesDatabase)
+        io.candy.tick.inspect.engine.AppInspector(context, rulesDatabase, chartRulesStore)
     }
 
     val snapshotDatabase: io.candy.tick.inspect.snapshot.SnapshotDatabase by lazy {
