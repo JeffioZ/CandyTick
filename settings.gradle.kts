@@ -35,6 +35,7 @@ dependencyResolutionManagement {
 rootProject.name = "candytick"
 include(
     ":app",
+    ":baselineprofile",
     ":core:common",
     ":core:data",
     ":core:network",

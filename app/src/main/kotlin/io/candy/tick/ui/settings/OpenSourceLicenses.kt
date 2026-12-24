@@ -67,6 +67,7 @@ internal object OpenSourceCatalog {
                 versionItem("Activity Compose", GeneratedDependencyVersions.ANDROIDX_ACTIVITY_COMPOSE),
                 versionItem("Lifecycle", GeneratedDependencyVersions.ANDROIDX_LIFECYCLE),
                 versionItem("SplashScreen", GeneratedDependencyVersions.ANDROIDX_SPLASHSCREEN),
+                versionItem("ProfileInstaller", GeneratedDependencyVersions.ANDROIDX_PROFILEINSTALLER),
                 versionItem("Annotation", GeneratedDependencyVersions.ANDROIDX_ANNOTATION),
             ),
             copyright = "Copyright © The Android Open Source Project",

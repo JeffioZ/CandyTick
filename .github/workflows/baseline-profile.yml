@@ -1,0 +1,106 @@
+name: Baseline Profile
+
+on:
+  workflow_dispatch:
+    inputs:
+      create_pr:
+        description: 'Open a pull request with updated Baseline Profile files'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  pull-requests: write
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: baseline-profile-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI_GRADLE_JVMARGS: -Xmx5g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -la /dev/kvm
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Accept Android SDK licenses
+        run: |
+          { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+
+      - name: Generate Release Baseline Profile
+        run: |
+          bash gradlew :app:generateReleaseBaselineProfile \
+            -Pandroid.testoptions.manageddevices.emulator.gpu="swiftshader_indirect" \
+            --no-daemon \
+            "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS"
+
+      - name: Inspect generated profiles
+        run: |
+          ls -lh app/src/release/generated/baselineProfiles/
+          wc -l app/src/release/generated/baselineProfiles/*.txt
+
+      - name: Upload generated profiles
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: baseline-profiles
+          path: app/src/release/generated/baselineProfiles/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: baseline-profile-failure-reports
+          path: |
+            baselineprofile/build/reports/
+            baselineprofile/build/outputs/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Open PR with updated Baseline Profile
+        if: github.event_name == 'workflow_dispatch' && inputs.create_pr == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- app/src/release/generated/baselineProfiles/ && \
+             [ -z "$(git ls-files --others --exclude-standard -- app/src/release/generated/baselineProfiles/)" ]; then
+            echo "Baseline Profile is already up to date."
+            exit 0
+          fi
+          branch="chore/update-baseline-profile-$(date -u +%Y%m%d-%H%M%S)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add app/src/release/generated/baselineProfiles/
+          git commit -m "perf(app): refresh release Baseline Profile"
+          git push -u origin "$branch"
+          gh pr create \
+            --base "${{ github.ref_name }}" \
+            --head "$branch" \
+            --title "perf(app): refresh release Baseline Profile" \
+            --body "Automatically generated via GitHub Actions (\`pixel6Api34\` aosp-atd)."

@@ -9,3 +9,4 @@
 *.gif binary
 *.ico binary
 *.keystore binary
+app/src/release/generated/baselineProfiles/*.txt linguist-generated=true
