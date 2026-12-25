@@ -54,6 +54,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -71,6 +72,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.candy.tick.CandyTickApp
 import io.candy.tick.R
 import io.candy.tick.data.store.StoreCatalog
+import io.candy.tick.ui.common.AdaptiveLayout
 import io.candy.tick.ui.common.Feedback
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.rememberMotionEnabled
@@ -85,7 +87,6 @@ import io.candy.tick.ui.theme.captureGlassBackdrop
 import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
 import io.candy.tick.util.VersionCompare
 import io.candy.tick.util.installedVersionName
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -107,8 +108,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private enum class HomeNavTab { REPOS, STORE, INSPECT, SETTINGS }
 
 private val BottomNavHeight = NavigationBarDefaults.ItemHeight
-private val RailBreakpoint = 600.dp
-private val MaxContentWidth = 640.dp
+private val MaxContentWidth = AdaptiveLayout.MaxContentWidth
 
 /**
  * 首页三栏工作台壳层（订阅 / 商店 / 设置；商店总开关关闭时自动收敛为两栏）：
@@ -312,8 +312,8 @@ internal fun HomeShellScreen(
         }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= RailBreakpoint
+    BoxWithConstraints(modifier = Modifier.fillMaxSize().testTag("home_shell_root")) {
+        val useRail = AdaptiveLayout.shouldUseNavigationRail(maxWidth)
 
         DisposableEffect(isTopRoute, useRail) {
             Feedback.setExtraBottomClearance(if (isTopRoute && !useRail) 32.dp else 0.dp)
@@ -441,7 +441,14 @@ internal fun HomeShellScreen(
                     )
                 }
                 val railState = rememberGlassNavigationRailState(initialExpanded = true)
-                val expandedWidth = GlassNavigationRailDefaults.ExpandedWidth
+                LaunchedEffect(railState.expanded) {
+                    if (!railState.expanded) railState.expanded = true
+                }
+                val expandedWidth = AdaptiveLayout.glassRailExpandedWidth(
+                    maxWidth = maxWidth,
+                    maxHeight = maxHeight,
+                    defaultExpandedWidth = GlassNavigationRailDefaults.ExpandedWidth,
+                )
                 val railFootprint = GlassNavigationRailDefaults.Margin + expandedWidth
                 Box(modifier = Modifier.fillMaxSize()) {
                     // GlassNavigationRail 是内部自带 fillMaxSize() 的全屏覆盖层，绝不能用 onSizeChanged 测其宽度
@@ -472,7 +479,8 @@ internal fun HomeShellScreen(
                             movableTabContent(
                                 Modifier
                                     .widthIn(max = MaxContentWidth)
-                                    .fillMaxSize(),
+                                    .fillMaxSize()
+                                    .testTag("home_content_container"),
                                 effectiveBottomPadding,
                                 isTopRoute,
                             )
@@ -486,10 +494,13 @@ internal fun HomeShellScreen(
                         },
                         backdrop = railBackdrop,
                         state = railState,
+                        // 禁用折叠按钮：折叠态胶囊位于左上角会与页面 TopAppBar 标题重叠，且去掉顶部按钮行后
+                        // 矮横屏（360–411dp）也能一屏完整展示全部 4 个主导航项。
+                        showToggle = false,
                         expandedWidth = expandedWidth,
                         selectedColor = scheme.primaryVariant,
                         unselectedColor = scheme.onSurfaceContainer,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().testTag("home_nav_rail"),
                     )
                 }
             } else {
@@ -501,6 +512,7 @@ internal fun HomeShellScreen(
                         repoBadgeCount = repoBadgeCount,
                         storeBadgeCount = storeBadgeCount,
                         onSelect = ::onTabSelected,
+                        modifier = Modifier.testTag("home_nav_rail"),
                     )
                     Box(
                         modifier = Modifier.weight(1f).fillMaxSize(),
@@ -509,7 +521,8 @@ internal fun HomeShellScreen(
                         movableTabContent(
                             Modifier
                                 .widthIn(max = MaxContentWidth)
-                                .fillMaxSize(),
+                                .fillMaxSize()
+                                .testTag("home_content_container"),
                             effectiveBottomPadding,
                             isTopRoute,
                         )
@@ -523,7 +536,8 @@ internal fun HomeShellScreen(
                 movableTabContent(
                     Modifier
                         .fillMaxSize()
-                        .captureGlassBackdrop(navBackdrop),
+                        .captureGlassBackdrop(navBackdrop)
+                        .testTag("home_content_container"),
                     effectiveBottomPadding,
                     isTopRoute,
                 )
@@ -540,7 +554,7 @@ internal fun HomeShellScreen(
                             val dp = with(density) { px.toDp() }
                             if (dp > 0.dp) measuredBarHeight = dp
                         },
-                        modifier = Modifier.align(Alignment.BottomCenter),
+                        modifier = Modifier.align(Alignment.BottomCenter).testTag("home_nav_bottom"),
                     )
                 } else {
                     NativeBottomNavigationBar(
@@ -554,7 +568,7 @@ internal fun HomeShellScreen(
                             val dp = with(density) { px.toDp() }
                             if (dp > 0.dp) measuredBarHeight = dp
                         },
-                        modifier = Modifier.align(Alignment.BottomCenter),
+                        modifier = Modifier.align(Alignment.BottomCenter).testTag("home_nav_bottom"),
                     )
                 }
             }
@@ -781,6 +795,7 @@ private fun NativeNavigationRail(
     repoBadgeCount: Int,
     storeBadgeCount: Int,
     onSelect: (HomeNavTab) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
     val destinations = rememberNavDestinations(orderedTabs, showStoreTab, repoBadgeCount, storeBadgeCount)
@@ -798,6 +813,7 @@ private fun NativeNavigationRail(
     }
     val textStyles = MiuixTheme.textStyles
     NavigationRail(
+        modifier = modifier,
         color = scheme.surfaceContainer,
         showDivider = true,
     ) {
@@ -840,11 +856,5 @@ internal fun computeGlassRailContentInsetPx(
     railFootprintPx: Float,
     progress: Float,
     maxWidthPx: Int,
-): Int {
-    if (maxWidthPx <= 0 || railFootprintPx <= 0f) return 0
-    val clampedProgress = progress.coerceIn(0f, 1f)
-    return (railFootprintPx * clampedProgress)
-        .roundToInt()
-        .coerceIn(0, (maxWidthPx - 1).coerceAtLeast(0))
-}
+): Int = AdaptiveLayout.computeGlassRailContentInsetPx(railFootprintPx, progress, maxWidthPx)
 

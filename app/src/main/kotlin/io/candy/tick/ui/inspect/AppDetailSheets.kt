@@ -429,8 +429,13 @@ internal fun AppInfoSheet(
         val context = LocalContext.current
         val haptics = LocalHapticFeedback.current
         val indication = LocalIndication.current
-        val contentViewportHeight = (LocalWindowInfo.current.containerDpSize.height * 0.48f)
-            .coerceIn(260.dp, 380.dp)
+        val contentViewportHeight = io.candy.tick.ui.common.AdaptiveLayout.sheetViewportHeight(
+            windowHeight = LocalWindowInfo.current.containerDpSize.height,
+            fraction = 0.48f,
+            minHeight = 260.dp,
+            maxHeight = 380.dp,
+            maxViewportFraction = 0.52f,
+        )
         val hasLocales = locales.isNotEmpty()
         val effectiveTab = if (hasLocales) tabIndex else 0
         val tabLabels = listOf(
@@ -890,12 +895,32 @@ internal fun LibDetailSheet(
         val screenHeight = LocalWindowInfo.current.containerDpSize.height
         val hasElf = currentTarget.elfInfo?.isElf == true
         val initialExpectRich = hasElf || currentTarget.rule != null || initialCached is CloudDetailFetchResult.Found
-        val maxCompactHeight = (screenHeight * 0.44f).coerceIn(260.dp, 360.dp)
+        val maxCompactHeight = io.candy.tick.ui.common.AdaptiveLayout.sheetViewportHeight(
+            windowHeight = screenHeight,
+            fraction = 0.44f,
+            minHeight = 260.dp,
+            maxHeight = 360.dp,
+            maxViewportFraction = 0.52f,
+        )
+        val elfHeight = io.candy.tick.ui.common.AdaptiveLayout.sheetViewportHeight(
+            windowHeight = screenHeight,
+            fraction = 0.56f,
+            minHeight = 360.dp,
+            maxHeight = 480.dp,
+            maxViewportFraction = 0.56f,
+        )
+        val richHeight = io.candy.tick.ui.common.AdaptiveLayout.sheetViewportHeight(
+            windowHeight = screenHeight,
+            fraction = 0.40f,
+            minHeight = 280.dp,
+            maxHeight = 340.dp,
+            maxViewportFraction = 0.52f,
+        )
         val viewportModifier = when {
-            hasElf -> Modifier.height((screenHeight * 0.56f).coerceIn(360.dp, 480.dp))
-            initialExpectRich -> Modifier.height((screenHeight * 0.40f).coerceIn(280.dp, 340.dp))
+            hasElf -> Modifier.height(elfHeight)
+            initialExpectRich -> Modifier.height(richHeight)
             else -> Modifier
-                .heightIn(min = 148.dp, max = maxCompactHeight)
+                .heightIn(min = minOf(148.dp, maxCompactHeight), max = maxCompactHeight)
                 .then(
                     if (motionEnabled) {
                         Modifier.animateContentSize(tween(Motion.PHASE, easing = Motion.Decelerate))

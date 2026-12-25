@@ -70,6 +70,7 @@ import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.onClick
@@ -759,8 +760,9 @@ internal fun CandyDialog(
         ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = 640.dp)
+                    .widthIn(max = AdaptiveLayout.MaxContentWidth)
                     .fillMaxWidth()
+                    .testTag("candy_sheet_body")
                     .padding(horizontal = contentHorizontalPadding)
                     .padding(top = if (title == null) 12.dp else 0.dp, bottom = 16.dp),
             ) {

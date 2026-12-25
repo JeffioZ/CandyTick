@@ -216,7 +216,7 @@ fun AppNavHost(
                 contentAlignment = Alignment.Center,
             ) {
                 if (constrainWidth) {
-                    Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) { content() }
+                    Box(Modifier.widthIn(max = io.candy.tick.ui.common.AdaptiveLayout.MaxContentWidth).fillMaxSize()) { content() }
                 } else {
                     content()
                 }
