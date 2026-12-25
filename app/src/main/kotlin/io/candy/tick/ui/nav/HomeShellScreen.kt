@@ -173,6 +173,14 @@ internal fun HomeShellScreen(
         orderedNavTabs.firstOrNull { storeEnabled || it != HomeNavTab.STORE } ?: HomeNavTab.REPOS
     }
 
+    // 前台主界面就绪后延迟 350ms 静默预热分析页本地 JSON 缓存（不碰首帧、不触发包扫描），切进分析页首帧即出列表与页签计数
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(350L)
+        withContext(Dispatchers.IO) {
+            io.candy.tick.util.runQuietly { app.container.appInspector.loadCachedApps() }
+        }
+    }
+
     // 前台主界面就绪后延迟 1.5s 静默预热加速测速（仅在总开关开启且为自动选择模式时触发；不碰首帧，后台同步任务不触发）
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(1_500L)

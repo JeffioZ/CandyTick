@@ -13,6 +13,7 @@ import io.candy.tick.inspect.PackageChangeKind
 import io.candy.tick.inspect.SnapshotAppRecord
 import io.candy.tick.inspect.SnapshotDiffItem
 import io.candy.tick.inspect.SnapshotMeta
+import io.candy.tick.inspect.appFilterBitmask
 import io.candy.tick.inspect.snapshot.SnapshotDiffer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,7 +23,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -42,14 +42,93 @@ internal data class SnapshotUiState(
     val diffs: List<SnapshotDiffItem> = emptyList(),
 )
 
+internal fun filterInspectBaseApps(
+    apps: List<InspectAppItem>,
+    prefs: InspectPrefs,
+): List<InspectAppItem> = apps.filter { app ->
+    val passSystem = when {
+        app.isOverlay -> prefs.showOverlays
+        app.isSystemFramework -> prefs.showSystemFrameworkApps
+        app.isSystem -> prefs.showSystemApps
+        else -> true
+    }
+    val passAbi = when {
+        AbiCode.is64Bit(app.abi) -> prefs.show64BitApps
+        AbiCode.is32Bit(app.abi) -> prefs.show32BitApps
+        else -> true
+    }
+    passSystem && passAbi
+}
+
+private fun sortInspectApps(
+    apps: List<InspectAppItem>,
+    prefs: InspectPrefs,
+): List<InspectAppItem> {
+    if (apps.size <= 1) return apps
+    val collator = java.text.Collator.getInstance().apply {
+        strength = java.text.Collator.SECONDARY
+    }
+    val collationCache = HashMap<String, java.text.CollationKey>(apps.size)
+    fun nameKey(label: String): java.text.CollationKey =
+        collationCache.getOrPut(label) { collator.getCollationKey(label) }
+    fun compareNames(a: InspectAppItem, b: InspectAppItem): Int {
+        val c = nameKey(a.label).compareTo(nameKey(b.label))
+        return if (c != 0) c else a.packageName.compareTo(b.packageName)
+    }
+    val asc = prefs.sortAscending
+    return when (prefs.sortMode) {
+        AppSortMode.NAME -> apps.sortedWith { a, b ->
+            val c = compareNames(a, b)
+            if (asc) c else -c
+        }
+        AppSortMode.UPDATE_TIME -> apps.sortedWith { a, b ->
+            val c = a.lastUpdateTime.compareTo(b.lastUpdateTime)
+            if (c != 0) if (asc) c else -c else compareNames(a, b)
+        }
+        AppSortMode.INSTALL_TIME -> apps.sortedWith { a, b ->
+            val c = a.firstInstallTime.compareTo(b.firstInstallTime)
+            if (c != 0) if (asc) c else -c else compareNames(a, b)
+        }
+        AppSortMode.SIZE -> apps.sortedWith { a, b ->
+            val c = a.packageSizeBytes.compareTo(b.packageSizeBytes)
+            if (c != 0) if (asc) c else -c else compareNames(a, b)
+        }
+        AppSortMode.TARGET_API -> apps.sortedWith { a, b ->
+            val c = a.targetSdk.compareTo(b.targetSdk)
+            if (c != 0) if (asc) c else -c else compareNames(a, b)
+        }
+    }
+}
+
 internal class InspectViewModel(
     private val container: AppContainer,
 ) : ViewModel() {
 
     val prefs: StateFlow<InspectPrefs> = container.inspectPrefsStore.state
 
-    private val _allApps = MutableStateFlow<List<InspectAppItem>>(emptyList())
-    private val _appsLoading = MutableStateFlow(true)
+    private val initialPrefs = container.inspectPrefsStore.current
+    private val initialCachedApps = container.appInspector.peekCachedApps()
+    private val initialBaseFiltered = if (initialCachedApps.isNotEmpty()) {
+        filterInspectBaseApps(initialCachedApps, initialPrefs)
+    } else {
+        emptyList()
+    }
+    private val initialFilteredApps = if (initialBaseFiltered.isNotEmpty()) {
+        sortInspectApps(initialBaseFiltered, initialPrefs)
+    } else {
+        emptyList()
+    }
+    private val initialAppsBaseCount = if (initialCachedApps.isNotEmpty()) {
+        initialBaseFiltered.size
+    } else {
+        container.inspectPrefsStore.cachedAppsTabCount(initialPrefs.appFilterBitmask()) ?: 0
+    }
+    private val initialSnapshotBadgeCount =
+        container.inspectPrefsStore.cachedSnapshotDiffCount(initialPrefs.snapshotHideNoCompChange) ?: 0
+
+    private val _allApps = MutableStateFlow(initialCachedApps)
+    private val _appsReady = MutableStateFlow(initialCachedApps.isNotEmpty())
+    private val _appsLoading = MutableStateFlow(initialCachedApps.isEmpty())
     val appsLoading: StateFlow<Boolean> = _appsLoading.asStateFlow()
 
     private val _appsSearchQuery = MutableStateFlow("")
@@ -59,25 +138,21 @@ internal class InspectViewModel(
         _allApps,
         prefs,
     ) { apps, p ->
-        apps.filter { app ->
-            val passSystem = when {
-                app.isOverlay -> p.showOverlays
-                app.isSystemFramework -> p.showSystemFrameworkApps
-                app.isSystem -> p.showSystemApps
-                else -> true
-            }
-            val passAbi = when {
-                AbiCode.is64Bit(app.abi) -> p.show64BitApps
-                AbiCode.is32Bit(app.abi) -> p.show32BitApps
-                else -> true
-            }
-            passSystem && passAbi
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        filterInspectBaseApps(apps, p)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, initialBaseFiltered)
 
-    val appsBaseCount: StateFlow<Int> = baseFilteredApps
-        .map { it.size }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    val appsBaseCount: StateFlow<Int> = combine(
+        baseFilteredApps,
+        prefs,
+        _appsReady,
+    ) { filtered, p, ready ->
+        if (ready) {
+            container.inspectPrefsStore.saveAppsTabCount(p.appFilterBitmask(), filtered.size)
+            filtered.size
+        } else {
+            container.inspectPrefsStore.cachedAppsTabCount(p.appFilterBitmask()) ?: 0
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, initialAppsBaseCount)
 
     val filteredApps: StateFlow<List<InspectAppItem>> = combine(
         baseFilteredApps,
@@ -96,40 +171,8 @@ internal class InspectViewModel(
                 }
             }
         }
-        val collator = java.text.Collator.getInstance().apply {
-            strength = java.text.Collator.SECONDARY
-        }
-        val collationCache = HashMap<String, java.text.CollationKey>(filtered.size)
-        fun nameKey(label: String): java.text.CollationKey =
-            collationCache.getOrPut(label) { collator.getCollationKey(label) }
-        fun compareNames(a: InspectAppItem, b: InspectAppItem): Int {
-            val c = nameKey(a.label).compareTo(nameKey(b.label))
-            return if (c != 0) c else a.packageName.compareTo(b.packageName)
-        }
-        val asc = p.sortAscending
-        when (p.sortMode) {
-            AppSortMode.NAME -> filtered.sortedWith { a, b ->
-                val c = compareNames(a, b)
-                if (asc) c else -c
-            }
-            AppSortMode.UPDATE_TIME -> filtered.sortedWith { a, b ->
-                val c = a.lastUpdateTime.compareTo(b.lastUpdateTime)
-                if (c != 0) if (asc) c else -c else compareNames(a, b)
-            }
-            AppSortMode.INSTALL_TIME -> filtered.sortedWith { a, b ->
-                val c = a.firstInstallTime.compareTo(b.firstInstallTime)
-                if (c != 0) if (asc) c else -c else compareNames(a, b)
-            }
-            AppSortMode.SIZE -> filtered.sortedWith { a, b ->
-                val c = a.packageSizeBytes.compareTo(b.packageSizeBytes)
-                if (c != 0) if (asc) c else -c else compareNames(a, b)
-            }
-            AppSortMode.TARGET_API -> filtered.sortedWith { a, b ->
-                val c = a.targetSdk.compareTo(b.targetSdk)
-                if (c != 0) if (asc) c else -c else compareNames(a, b)
-            }
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        sortInspectApps(filtered, p)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialFilteredApps)
 
     private val _snapshotState = MutableStateFlow(SnapshotUiState())
     val snapshotState: StateFlow<SnapshotUiState> = _snapshotState.asStateFlow()
@@ -153,7 +196,21 @@ internal class InspectViewModel(
                     item.hasComponentChanges
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val snapshotTabBadgeCount: StateFlow<Int> = combine(
+        _snapshotState,
+        visibleDiffs,
+        prefs,
+    ) { snap, visible, p ->
+        if (snap.hasLoadedOnce) {
+            val count = if (snap.snapshots.isNotEmpty()) visible.size else 0
+            container.inspectPrefsStore.saveSnapshotDiffCount(p.snapshotHideNoCompChange, count)
+            count
+        } else {
+            container.inspectPrefsStore.cachedSnapshotDiffCount(p.snapshotHideNoCompChange) ?: 0
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, initialSnapshotBadgeCount)
 
     val filteredDiffs: StateFlow<List<SnapshotDiffItem>> = combine(
         visibleDiffs,
@@ -209,6 +266,8 @@ internal class InspectViewModel(
             container.inspectReloadSignal.collect { signal ->
                 if (signal != lastSignal) {
                     lastSignal = signal
+                    container.inspectPrefsStore.clearTabCountCache()
+                    _appsReady.value = false
                     container.appInspector.clearCachedApps()
                     refreshApps(useIncrementalCache = false, showLoadingIndicator = true)
                     loadSnapshotDiff(forceRescan = true, clearCache = true)
@@ -218,10 +277,15 @@ internal class InspectViewModel(
     }
 
     private fun bootstrapApps() {
+        if (initialCachedApps.isNotEmpty()) {
+            refreshApps(useIncrementalCache = true, showLoadingIndicator = false)
+            return
+        }
         viewModelScope.launch {
             val cached = container.appInspector.loadCachedApps()
             if (cached.isNotEmpty()) {
                 _allApps.value = cached
+                _appsReady.value = true
                 _appsLoading.value = false
                 refreshApps(useIncrementalCache = true, showLoadingIndicator = false)
             } else {
@@ -512,6 +576,7 @@ internal class InspectViewModel(
                             container.appInspector.saveCachedApps(fresh)
                         }
                     } finally {
+                        _appsReady.value = true
                         _appsLoading.value = false
                     }
                     incremental = !pendingAppsForceFull

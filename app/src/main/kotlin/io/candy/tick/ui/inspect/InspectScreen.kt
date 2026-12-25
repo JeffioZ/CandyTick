@@ -317,13 +317,13 @@ internal fun InspectScreen(
         {
             val appsTabLabel = stringResource(R.string.inspect_subtab_apps)
             val snapshotTabLabel = stringResource(R.string.inspect_subtab_snapshot)
-            val hasSnapshots = snapState.snapshots.isNotEmpty()
-            val tabLabels = remember(orderedSubTabs, appsTabLabel, snapshotTabLabel, appsBaseCount, visibleDiffs.size, hasSnapshots) {
+            val snapshotTabBadgeCount by vm.snapshotTabBadgeCount.collectAsStateWithLifecycle()
+            val tabLabels = remember(orderedSubTabs, appsTabLabel, snapshotTabLabel, appsBaseCount, snapshotTabBadgeCount) {
                 orderedSubTabs.map { tab ->
                     when (tab) {
                         InspectSubTab.APPS -> if (appsBaseCount > 0) "$appsTabLabel $appsBaseCount" else appsTabLabel
-                        InspectSubTab.SNAPSHOT -> if (hasSnapshots && visibleDiffs.isNotEmpty()) {
-                            "$snapshotTabLabel ${visibleDiffs.size}"
+                        InspectSubTab.SNAPSHOT -> if (snapshotTabBadgeCount > 0) {
+                            "$snapshotTabLabel $snapshotTabBadgeCount"
                         } else {
                             snapshotTabLabel
                         }

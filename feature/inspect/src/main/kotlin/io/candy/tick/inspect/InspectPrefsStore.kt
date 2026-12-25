@@ -51,6 +51,55 @@ class InspectPrefsStore(context: Context) {
             prefs.edit().putLong(KEY_LAST_RULES_ATTEMPT_AT, value).apply()
         }
 
+    fun cachedAppsTabCount(filterKey: Int): Int? {
+        if (!prefs.contains(KEY_CACHED_APPS_COUNT)) return null
+        if (prefs.getInt(KEY_CACHED_APPS_FILTER_KEY, -1) != filterKey) return null
+        return prefs.getInt(KEY_CACHED_APPS_COUNT, -1).takeIf { it >= 0 }
+    }
+
+    fun saveAppsTabCount(filterKey: Int, count: Int) {
+        val normalized = count.coerceAtLeast(0)
+        if (prefs.contains(KEY_CACHED_APPS_COUNT) &&
+            prefs.getInt(KEY_CACHED_APPS_FILTER_KEY, -1) == filterKey &&
+            prefs.getInt(KEY_CACHED_APPS_COUNT, -1) == normalized
+        ) {
+            return
+        }
+        prefs.edit()
+            .putInt(KEY_CACHED_APPS_FILTER_KEY, filterKey)
+            .putInt(KEY_CACHED_APPS_COUNT, normalized)
+            .apply()
+    }
+
+    fun cachedSnapshotDiffCount(hideNoCompChange: Boolean): Int? {
+        if (!prefs.contains(KEY_CACHED_SNAPSHOT_DIFF_COUNT)) return null
+        if (prefs.getBoolean(KEY_CACHED_SNAPSHOT_HIDE_NO_COMP, !hideNoCompChange) != hideNoCompChange) return null
+        return prefs.getInt(KEY_CACHED_SNAPSHOT_DIFF_COUNT, -1).takeIf { it >= 0 }
+    }
+
+    fun saveSnapshotDiffCount(hideNoCompChange: Boolean, count: Int) {
+        val normalized = count.coerceAtLeast(0)
+        if (prefs.contains(KEY_CACHED_SNAPSHOT_DIFF_COUNT) &&
+            prefs.getBoolean(KEY_CACHED_SNAPSHOT_HIDE_NO_COMP, !hideNoCompChange) == hideNoCompChange &&
+            prefs.getInt(KEY_CACHED_SNAPSHOT_DIFF_COUNT, -1) == normalized
+        ) {
+            return
+        }
+        prefs.edit()
+            .putBoolean(KEY_CACHED_SNAPSHOT_HIDE_NO_COMP, hideNoCompChange)
+            .putInt(KEY_CACHED_SNAPSHOT_DIFF_COUNT, normalized)
+            .apply()
+    }
+
+    fun clearTabCountCache() {
+        prefs.edit()
+            .remove(KEY_CACHED_APPS_FILTER_KEY)
+            .remove(KEY_CACHED_APPS_COUNT)
+            .remove(KEY_CACHED_SNAPSHOT_HIDE_NO_COMP)
+            .remove(KEY_CACHED_SNAPSHOT_DIFF_COUNT)
+            .apply()
+    }
+
     private fun loadInitial(): InspectPrefs {
         val raw = prefs.getString(KEY_JSON, null) ?: return InspectPrefs()
         return runCatching { json.decodeFromString<InspectPrefs>(raw) }
@@ -67,5 +116,16 @@ class InspectPrefsStore(context: Context) {
         private const val KEY_JSON = "inspect_prefs_v1"
         private const val KEY_LAST_RULES_CHECK_AT = "rules_last_check_at"
         private const val KEY_LAST_RULES_ATTEMPT_AT = "rules_last_attempt_at"
+        private const val KEY_CACHED_APPS_FILTER_KEY = "tab_cache_apps_filter_key"
+        private const val KEY_CACHED_APPS_COUNT = "tab_cache_apps_count"
+        private const val KEY_CACHED_SNAPSHOT_HIDE_NO_COMP = "tab_cache_snap_hide_no_comp"
+        private const val KEY_CACHED_SNAPSHOT_DIFF_COUNT = "tab_cache_snap_diff_count"
     }
 }
+
+fun InspectPrefs.appFilterBitmask(): Int =
+    (if (showSystemApps) 1 else 0) or
+        (if (showSystemFrameworkApps) 2 else 0) or
+        (if (showOverlays) 4 else 0) or
+        (if (show64BitApps) 8 else 0) or
+        (if (show32BitApps) 16 else 0)
