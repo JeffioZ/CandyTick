@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.platform.LocalContext
@@ -61,6 +62,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -83,6 +85,7 @@ import io.candy.tick.ui.theme.captureGlassBackdrop
 import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
 import io.candy.tick.util.VersionCompare
 import io.candy.tick.util.installedVersionName
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -97,13 +100,14 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationBar
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.glass.GlassNavigationRail
+import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
+import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private enum class HomeNavTab { REPOS, STORE, INSPECT, SETTINGS }
 
 private val BottomNavHeight = NavigationBarDefaults.ItemHeight
 private val RailBreakpoint = 600.dp
-private val DefaultRailWidth = 80.dp
 private val MaxContentWidth = 640.dp
 
 /**
@@ -436,24 +440,43 @@ internal fun HomeShellScreen(
                         } else null,
                     )
                 }
-                var measuredRailWidth by remember { mutableStateOf(DefaultRailWidth) }
+                val railState = rememberGlassNavigationRailState(initialExpanded = true)
+                val expandedWidth = GlassNavigationRailDefaults.ExpandedWidth
+                val railFootprint = GlassNavigationRailDefaults.Margin + expandedWidth
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // 玻璃侧栏位于最左侧：内容列向右避让实测侧栏宽度并居中限宽 640dp，避免遮挡左侧卡片与图标
+                    // GlassNavigationRail 是内部自带 fillMaxSize() 的全屏覆盖层，绝不能用 onSizeChanged 测其宽度
+                    // 给内容加 padding（否则会把内容挤压为 0dp 导致大屏/折叠屏内屏空白）。
+                    // 按 Miuix 官方契约保持外层背景全宽供玻璃采样，并在布局阶段按 railState.progress 让出侧栏空间。
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .captureGlassBackdrop(railBackdrop)
-                            .background(scheme.background)
-                            .padding(start = measuredRailWidth),
-                        contentAlignment = Alignment.Center,
+                            .background(scheme.background),
                     ) {
-                        movableTabContent(
-                            Modifier
-                                .widthIn(max = MaxContentWidth)
-                                .fillMaxSize(),
-                            effectiveBottomPadding,
-                            isTopRoute,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .layout { measurable, constraints ->
+                                    val inset = computeGlassRailContentInsetPx(
+                                        railFootprintPx = railFootprint.toPx(),
+                                        progress = railState.progress,
+                                        maxWidthPx = constraints.maxWidth,
+                                    )
+                                    val placeable = measurable.measure(constraints.offset(horizontal = -inset))
+                                    layout(constraints.maxWidth, placeable.height) {
+                                        placeable.placeRelative(inset, 0)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            movableTabContent(
+                                Modifier
+                                    .widthIn(max = MaxContentWidth)
+                                    .fillMaxSize(),
+                                effectiveBottomPadding,
+                                isTopRoute,
+                            )
+                        }
                     }
                     GlassNavigationRail(
                         items = items,
@@ -462,14 +485,11 @@ internal fun HomeShellScreen(
                             destinations.getOrNull(idx)?.let { onTabSelected(it.tab) }
                         },
                         backdrop = railBackdrop,
+                        state = railState,
+                        expandedWidth = expandedWidth,
                         selectedColor = scheme.primaryVariant,
                         unselectedColor = scheme.onSurfaceContainer,
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .onSizeChanged { size ->
-                                val dp = with(density) { size.width.toDp() }
-                                if (dp > 0.dp) measuredRailWidth = dp
-                            },
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             } else {
@@ -815,3 +835,16 @@ private object NoRailIndication : IndicationNodeFactory {
     override fun hashCode(): Int = 0
     override fun equals(other: Any?): Boolean = other === this
 }
+
+internal fun computeGlassRailContentInsetPx(
+    railFootprintPx: Float,
+    progress: Float,
+    maxWidthPx: Int,
+): Int {
+    if (maxWidthPx <= 0 || railFootprintPx <= 0f) return 0
+    val clampedProgress = progress.coerceIn(0f, 1f)
+    return (railFootprintPx * clampedProgress)
+        .roundToInt()
+        .coerceIn(0, (maxWidthPx - 1).coerceAtLeast(0))
+}
+
