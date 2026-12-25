@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[2.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v2.1.0
 [2.0.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v2.0.1
 [2.0.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v2.0.0
 [1.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v1.1.0
@@ -31,6 +32,33 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [2.1.0] - 2026-12-25
+
+### 新增
+
+- **从商店手动下载与商店覆盖查询**：在应用详情浮层新增「从商店下载」，支持按指定商店单独查询安装包、比对签名与版本并直接覆盖安装（若与已装包完全一致会自动提示「无需安装」）；在「设置 → 商店更新」新增「商店覆盖查询」，可按单个商店批量检测本机应用的收录与版本状态，支持按结果筛选、断点续查，并可勾选多个应用一键「下载并安装」，自动区分已完成、已跳过与未安装状态。
+- **云端应用特征识别**：应用分析支持同步云端特征规则库，自动扩展可识别的框架、组件与特征徽章（开启自动更新或手动检查规则库更新时均会同步）。
+- **快照变化总览与视觉升级**：快照页顶部新增变化数量与分类汇总（新增 / 更新 / 移除 / 隐藏），纯元数据变动时自动精简差异条，并换用面向色觉无障碍优化的深浅色差异配色。
+
+### 优化
+
+- **冷启动、分析页与快照加载提速**：优化首次冷启动、列表滑动与界面刷新性能；应用分析页预热本地缓存并记住页签计数，冷启动切入时不再先闪空数字；快照对比改为仅对发生变动的应用做增量解析并支持后台预热，大幅缩短重复打开快照与查看详情的等待时间。
+- **下载体验与同步流畅度**：下载进度更新改为局部刷新，减少页面整体重绘；仓库下拉同步完成后不再被后台商店检查阻塞；平滑新增仓库入场动效，并在切回应用时及时触发进程内同步。
+
+### 修复
+
+- 修复手动或批量从商店下载时快速取消/重开、弹出安装权限授权或取消系统安装器可能引发的临时包误删、状态错乱及残留缓存问题，并避免下载中途切换桌面图标中断任务。
+- 修复未下载云端特征规则时重载规则库可能导致应用详情扫描持续转圈的问题，加固异常/加壳应用解析与规则写盘恢复，并修复运行时切换语言或异常卸载检测污染快照预热缓存的问题。
+- 修复快照中已卸载应用卡片的对比度偏差与元数据展示顺序，以及部分机型上报首屏绘制完成时偶发安全异常的问题。
+
+### English summary
+
+- **Manual Store Download & Coverage Check**: Added "Download from store" in the store app sheet to query a specific store, verify signature and version, detect identical APKs, and install directly; added "Store coverage check" under Settings → Store updates to scan all installed apps against a single store with status filters, resumable scans, and multi-select batch download & install tracking completed, skipped, and cancelled items.
+- **Cloud Feature Badges**: Added cloud feature rule syncing in App Inspect to expand detected framework and feature badges automatically (also synced during manual rule checks and downloads).
+- **Snapshot Overview & Visuals**: Added snapshot change breakdown summaries, hid diff bars for metadata-only updates, and refined the CVD-safe light/dark diff palette.
+- **Performance & Polish**: Faster cold starts and smoother scrolling/recomposition; prewarmed Inspect app caches and persisted tab counts to avoid cold-start badge flashes; switched Snapshot Diff to incremental delta parsing with idle background prewarm; unblocked manual repo refresh from background store checks and smoothed new-repo entrance animations.
+- **Fixes**: Hardened manual/batch store download concurrency, external-installer cancellation handling, and cache cleanup; fixed App Detail scan stalls after rule reloads without cloud rules, hardened malformed APK parsing and atomic rule recovery, fixed snapshot prewarm locale/anomaly caching, restored deleted snapshot card contrast and metadata order, and prevented rare startup crashes when reporting first-frame readiness on certain devices.
 
 ## [2.0.1] - 2026-12-22
 
