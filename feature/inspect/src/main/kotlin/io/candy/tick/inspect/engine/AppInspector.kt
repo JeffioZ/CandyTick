@@ -62,6 +62,10 @@ class AppInspector(
     }
     private val cacheStore by cacheStoreLazy
 
+    /** Non-blocking memory peek: returns cached apps immediately if already loaded into memory. */
+    fun peekCachedApps(): List<InspectAppItem> =
+        if (cacheStoreLazy.isInitialized()) cacheStore.current else emptyList()
+
     suspend fun loadCachedApps(): List<InspectAppItem> = withContext(Dispatchers.IO) {
         if (!cacheFile.isFile) return@withContext emptyList()
         cacheStore.current
