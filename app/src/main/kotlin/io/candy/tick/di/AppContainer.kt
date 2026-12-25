@@ -368,12 +368,14 @@ class AppContainer(
         ) {
             return true
         }
-        if (storeDownloads.isInitialized() &&
-            storeDownloadHost.states.value.values.any {
-                it is io.candy.tick.data.store.StoreTaskState.Downloading ||
-                    it is io.candy.tick.data.store.StoreTaskState.Verifying ||
-                    it is io.candy.tick.data.store.StoreTaskState.Installing
-            }
+        if (storeDownloads.isInitialized() && (
+                storeDownloadHost.hasActiveManualWork() ||
+                    storeDownloadHost.states.value.values.any {
+                        it is io.candy.tick.data.store.StoreTaskState.Downloading ||
+                            it is io.candy.tick.data.store.StoreTaskState.Verifying ||
+                            it is io.candy.tick.data.store.StoreTaskState.Installing
+                    }
+                )
         ) {
             return true
         }

@@ -48,13 +48,14 @@ class CacheManager(private val context: Context, private val protectedStorePacka
     /** Use the files counted in this scan for APKs; rebuildable cache dirs are swept live on clean. */
     internal fun scan(): CacheInfo {
         val storeRoot = File(apksRoot, "store")
+        val manualRoot = File(apksRoot, "manual")
         val busy = protectedStorePackages()
         var apkBytes = 0L
         var otherBytes = 0L
         val apkFiles = buildList {
             for (file in sequenceOf(apksRoot, previewApksDir, updatesDir).flatMap { it.walkTopDown() }) {
                 if (!file.isFile || file.isDownloadPart()) continue
-                val pkg = file.parentFile?.takeIf { it.parentFile == storeRoot }?.name
+                val pkg = file.parentFile?.takeIf { it.parentFile == storeRoot || it.parentFile == manualRoot }?.name
                 val scanned = when {
                     pkg == null -> ScannedFile(file)
                     pkg in busy -> null
@@ -136,6 +137,17 @@ class CacheManager(private val context: Context, private val protectedStorePacka
                         }
                         pkgDir.delete()
                     }
+                    return@forEach
+                }
+                if (dir.name == "manual" && dir.isDirectory) {
+                    dir.listFiles()?.forEach { pkgDir ->
+                        if (pkgDir.name in protectedStorePackages()) return@forEach
+                        pkgDir.listFiles()?.forEach { file ->
+                            if (reclaimable(file)) file.delete()
+                        }
+                        pkgDir.delete()
+                    }
+                    dir.delete()
                     return@forEach
                 }
                 val id = dir.name.toLongOrNull() ?: return@forEach

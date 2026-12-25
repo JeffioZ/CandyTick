@@ -29,16 +29,22 @@ internal object SyncRunner {
         appContext: Context,
         container: AppContainer,
         attemptCount: Int = 0,
-    ): Boolean = container.fullSyncMutex.withLock {
-        try {
-            sync(appContext, container, attemptCount)
-        } finally {
-            val current = container.syncStatus.value
-            if (current is SyncStatus.Running) container.syncStatus.compareAndSet(current, SyncStatus.Idle)
+    ): Boolean {
+        val shouldRetry = container.fullSyncMutex.withLock {
+            try {
+                syncRepos(appContext, container, attemptCount)
+            } finally {
+                val current = container.syncStatus.value
+                if (current is SyncStatus.Running) container.syncStatus.compareAndSet(current, SyncStatus.Idle)
+            }
         }
+        if (container.appStateStore.ensureLoaded()) {
+            runPostSyncChecks(appContext, container)
+        }
+        return shouldRetry
     }
 
-    private suspend fun sync(
+    private suspend fun syncRepos(
         appContext: Context,
         container: AppContainer,
         attemptCount: Int,
@@ -171,6 +177,17 @@ internal object SyncRunner {
             refreshedReleases = refreshedReleases.toMap(),
         )
 
+        // 网络类失败整轮退避重试；限流不重试（等下轮周期，避免 403 循环）、混合失败不重试
+        val allNetworkFailed = total > 0 && errors.size == total &&
+            errors.values.all { it is SourceError.NetworkUnreachable || it is SourceError.Timeout }
+        return allNetworkFailed && attemptCount < MAX_RETRIES
+    }
+
+    /** 仓库同步释放 fullSyncMutex 后再执行商店检查（自带独立 checkMutex）与自更新检查，避免阻塞首页手动下拉刷新。 */
+    private suspend fun runPostSyncChecks(
+        appContext: Context,
+        container: AppContainer,
+    ) {
         // 3.5) 应用商店更新检查（30 分钟节流，异常完全隔离，不影响仓库同步结果）
         runCatching {
             val prefs = container.appStateStore.state.value.settings.storePrefs
@@ -197,11 +214,6 @@ internal object SyncRunner {
                 container.syncScheduler.enqueueUpdateDownload()
             }
         }
-
-        // 网络类失败整轮退避重试；限流不重试（等下轮周期，避免 403 循环）、混合失败不重试
-        val allNetworkFailed = total > 0 && errors.size == total &&
-            errors.values.all { it is SourceError.NetworkUnreachable || it is SourceError.Timeout }
-        return allNetworkFailed && attemptCount < MAX_RETRIES
     }
 
     /** 本机已装版本已追平该 tag：不推送可能误报的「发现新版」通知。规则见 [io.candy.tick.util.VersionCompare.installedIsUpToDate]。 */
