@@ -221,16 +221,29 @@ class RulesUpdater(
         }
     }
 
+    suspend fun syncChartBundleNow(preferredRepo: RulesRepo) = withContext(Dispatchers.IO) {
+        syncMutex.withLock {
+            syncChartBundleBestEffort(preferredRepo, force = true)
+        }
+    }
+
     suspend fun fetchManifest(repo: RulesRepo): Result<RemoteV5Manifest> = withContext(Dispatchers.IO) {
-        runCatching {
+        io.candy.tick.util.runCatchingCancellable {
             val url = v5Root(repo) + "manifest.json"
             val request = Request.Builder().url(url).get().build()
-            httpClient.newCall(request).execute().use { response ->
-                require(response.isSuccessful) { "HTTP ${response.code}" }
-                val body = response.body.string()
-                val manifest = json.decodeFromString<RemoteV5Manifest>(body)
-                manifest.validatedAndroidArtifact()
-                manifest
+            val call = httpClient.newCall(request)
+            val cancelHandle = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+                ?.invokeOnCompletion { call.cancel() }
+            try {
+                call.execute().use { response ->
+                    require(response.isSuccessful) { "HTTP ${response.code}" }
+                    val body = readBoundedUtf8(response.body, MAX_MANIFEST_BYTES)
+                    val manifest = json.decodeFromString<RemoteV5Manifest>(body)
+                    manifest.validatedAndroidArtifact()
+                    manifest
+                }
+            } finally {
+                cancelHandle?.dispose()
             }
         }
     }
@@ -366,7 +379,7 @@ class RulesUpdater(
             try {
                 call.execute().use { response ->
                     require(response.isSuccessful) { "HTTP ${response.code}" }
-                    val body = response.body.string()
+                    val body = readBoundedUtf8(response.body, MAX_MANIFEST_BYTES)
                     val manifest = json.decodeFromString<RemoteChartManifest>(body)
                     manifest.validate()
                     manifest
@@ -575,9 +588,26 @@ class RulesUpdater(
         }
     }
 
+    private fun readBoundedUtf8(body: okhttp3.ResponseBody, maxBytes: Int): String {
+        val out = java.io.ByteArrayOutputStream()
+        body.byteStream().use { input ->
+            val buf = ByteArray(8 * 1024)
+            var total = 0
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                total += read
+                require(total <= maxBytes) { "Response exceeds $maxBytes byte limit" }
+                out.write(buf, 0, read)
+            }
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
     companion object {
         private const val AUTO_UPDATE_INTERVAL_MS = 24L * 60 * 60 * 1000
         private const val FIRST_DOWNLOAD_RETRY_BACKOFF_MS = 10L * 60 * 1000
+        private const val MAX_MANIFEST_BYTES = 256 * 1024
         private const val GITHUB_V5_ROOT = "https://raw.githubusercontent.com/LibChecker/LibChecker-Rules/rules-data/"
         private const val GITLAB_V5_ROOT = "https://gitlab.com/zhaobozhen/LibChecker-Rules/-/raw/rules-data/"
         private const val GITHUB_V4_ROOT = "https://raw.githubusercontent.com/LibChecker/LibChecker-Rules/v4/"

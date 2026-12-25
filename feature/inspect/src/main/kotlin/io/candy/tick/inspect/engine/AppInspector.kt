@@ -242,7 +242,13 @@ class AppInspector(
             }
             return@withContext emptyList<DexLibItem>() to badges
         }
-        val scanResult = DexPackageScanner.scanApkPathsWithQueries(paths, data.packageName, dexQueries)
+        val activeJob = coroutineContext[kotlinx.coroutines.Job]
+        val scanResult = DexPackageScanner.scanApkPathsWithQueries(
+            apkPaths = paths,
+            ownPackageName = data.packageName,
+            queries = dexQueries,
+            isCancelled = { activeJob?.isActive == false },
+        )
         val dexItems = scanResult.packages.map { pkg ->
             DexLibItem(name = pkg, rule = matchDexRule(pkg))
         }
@@ -323,12 +329,25 @@ class AppInspector(
         }
 
         val chartDefinitions = chartRulesStore?.definitions().orEmpty()
-        val neededArchiveEntries = ChartRuleEvaluator.collectNeededArchiveEntries(chartDefinitions)
+        val hasChartRules = chartDefinitions.isNotEmpty()
         val baseApkPath = archivePath ?: ai?.sourceDir
-        val (manifestSignals, matchedArchiveEntries) = readManifestAndArchiveSignals(baseApkPath, neededArchiveEntries)
-        val nativeLibNames = matchedNativeByDir.values.asSequence().flatten().map { it.name }.toSet()
-        val requestedPerms = permissions.mapTo(LinkedHashSet(permissions.size)) { it.name }
-        val hasAdaptiveIcon = detectAdaptiveIcon(ai)
+        val (manifestSignals, matchedArchiveEntries) = if (hasChartRules) {
+            val neededArchiveEntries = ChartRuleEvaluator.collectNeededArchiveEntries(chartDefinitions)
+            readManifestAndArchiveSignals(baseApkPath, neededArchiveEntries)
+        } else {
+            ManifestSignals() to emptySet()
+        }
+        val nativeLibNames = if (hasChartRules) {
+            matchedNativeByDir.values.asSequence().flatten().map { it.name }.toSet()
+        } else {
+            emptySet()
+        }
+        val requestedPerms = if (hasChartRules) {
+            permissions.mapTo(LinkedHashSet(permissions.size)) { it.name }
+        } else {
+            emptySet()
+        }
+        val hasAdaptiveIcon = if (hasChartRules) detectAdaptiveIcon(ai) else false
 
         var preloadedDex: List<DexLibItem>? = null
         var chartSignals = ChartEvalSignals(
@@ -341,17 +360,17 @@ class AppInspector(
         )
 
         val cloudFeatures = if (archivePath != null) {
-            val dexQueries = ChartRuleEvaluator.collectDexQueries(chartDefinitions)
+            val dexQueries = if (hasChartRules) ChartRuleEvaluator.collectDexQueries(chartDefinitions) else emptySet()
             val scanResult = DexPackageScanner.scanApkPathsWithQueries(listOf(archivePath), pkgName, dexQueries)
             preloadedDex = scanResult.packages.map { pkg -> DexLibItem(name = pkg, rule = matchDexRule(pkg)) }
             chartSignals = chartSignals.copy(matchedDexQueries = scanResult.matchedQueries)
-            if (chartDefinitions.isNotEmpty()) {
+            if (hasChartRules) {
                 ChartRuleEvaluator.evaluate(context, chartDefinitions, chartSignals, dexReady = true, language = ruleLanguage)
             } else {
                 emptyList()
             }
         } else {
-            if (chartDefinitions.isNotEmpty()) {
+            if (hasChartRules) {
                 ChartRuleEvaluator.evaluate(context, chartDefinitions, chartSignals, dexReady = false, language = ruleLanguage)
             } else {
                 emptyList()

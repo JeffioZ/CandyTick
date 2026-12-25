@@ -42,9 +42,12 @@ object ChartRuleEvaluator {
         "official.play-app-signing",
     )
 
+    private const val MAX_CONDITION_DEPTH = 32
+
     fun collectNeededArchiveEntries(definitions: List<ChartRuleDefinition>): Set<String> {
         val out = LinkedHashSet<String>()
         for (def in definitions) {
+            if (def.releaseChannel != "stable") continue
             if (def.id in EXCLUDED_DUPLICATE_RULE_IDS) continue
             forEachCondition(def) { cond ->
                 if (cond.evidence == "archive_entry") {
@@ -58,6 +61,7 @@ object ChartRuleEvaluator {
     fun collectDexQueries(definitions: List<ChartRuleDefinition>): Set<ChartDexClassQuery> {
         val out = LinkedHashSet<ChartDexClassQuery>()
         for (def in definitions) {
+            if (def.releaseChannel != "stable") continue
             if (def.id in EXCLUDED_DUPLICATE_RULE_IDS) continue
             forEachCondition(def) { cond ->
                 if (cond.evidence == "dex_class") {
@@ -155,11 +159,13 @@ object ChartRuleEvaluator {
         condition: ChartRuleCondition,
         signals: ChartEvalSignals,
         dexReady: Boolean,
+        depth: Int = 0,
     ): Boolean? {
+        if (depth >= MAX_CONDITION_DEPTH) return false
         if (condition.all.isNotEmpty()) {
             var hasUnknown = false
             for (child in condition.all) {
-                when (evalCondition(child, signals, dexReady)) {
+                when (evalCondition(child, signals, dexReady, depth + 1)) {
                     false -> return false
                     null -> hasUnknown = true
                     true -> Unit
@@ -170,7 +176,7 @@ object ChartRuleEvaluator {
         if (condition.any.isNotEmpty()) {
             var hasUnknown = false
             for (child in condition.any) {
-                when (evalCondition(child, signals, dexReady)) {
+                when (evalCondition(child, signals, dexReady, depth + 1)) {
                     true -> return true
                     null -> hasUnknown = true
                     false -> Unit
@@ -179,7 +185,7 @@ object ChartRuleEvaluator {
             return if (hasUnknown) null else false
         }
         condition.not?.let { inner ->
-            return evalCondition(inner, signals, dexReady)?.let { !it }
+            return evalCondition(inner, signals, dexReady, depth + 1)?.let { !it }
         }
 
         val evidence = condition.evidence ?: return false
@@ -241,15 +247,16 @@ object ChartRuleEvaluator {
     }
 
     private fun forEachCondition(def: ChartRuleDefinition, visitor: (ChartRuleCondition) -> Unit) {
-        fun walk(c: ChartRuleCondition) {
+        fun walk(c: ChartRuleCondition, depth: Int) {
+            if (depth >= MAX_CONDITION_DEPTH) return
             visitor(c)
-            c.all.forEach(::walk)
-            c.any.forEach(::walk)
-            c.not?.let(::walk)
+            c.all.forEach { walk(it, depth + 1) }
+            c.any.forEach { walk(it, depth + 1) }
+            c.not?.let { walk(it, depth + 1) }
         }
         when (def.calculation.kind) {
-            "predicate" -> def.calculation.predicate?.effectiveCondition()?.let(::walk)
-            "facets" -> def.calculation.facets?.items?.forEach { walk(it.condition) }
+            "predicate" -> def.calculation.predicate?.effectiveCondition()?.let { walk(it, 0) }
+            "facets" -> def.calculation.facets?.items?.forEach { walk(it.condition, 0) }
         }
     }
 }

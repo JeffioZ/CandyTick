@@ -129,16 +129,15 @@ internal class AppDetailViewModel(
     private fun launchDexScan(target: AppDetailData, ruleLanguage: String) {
         dexScanJob?.cancel()
         dexLoading.value = true
-        dexScanJob = viewModelScope.launch {
+        lateinit var job: kotlinx.coroutines.Job
+        job = viewModelScope.launch {
             try {
                 val (dexItems, cloudBadges) = appInspector.inspectDexAndCloudFeatures(
                     data = target,
                     ruleLanguage = ruleLanguage,
                 )
                 val current = detail.value ?: return@launch
-                if (current.packageName != target.packageName || current.versionCode != target.versionCode) {
-                    return@launch
-                }
+                if (current !== target) return@launch
                 val baseBuiltIn = current.features.filter { it.kind != FeatureKind.CLOUD_RULE }
                 val mergedFeatures = if (cloudBadges.isEmpty()) baseBuiltIn else baseBuiltIn + cloudBadges
                 detail.value = current.copy(
@@ -146,9 +145,12 @@ internal class AppDetailViewModel(
                     preloadedDexLibs = dexItems,
                 )
             } finally {
-                dexLoading.value = false
+                if (dexScanJob === job) {
+                    dexLoading.value = false
+                }
             }
         }
+        dexScanJob = job
     }
 
     fun onResumeCheckPackageChange() {

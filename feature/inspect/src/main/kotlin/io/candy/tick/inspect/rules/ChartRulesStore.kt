@@ -205,14 +205,13 @@ class ChartRulesStore(context: Context) {
     val activeCatalogFile: File get() = File(chartDir, "catalog.json")
     val activeMetadataFile: File get() = File(chartDir, "metadata.json")
     val storageDir: File get() = chartDir
-    val hasLocalCatalog: Boolean get() = activeCatalogFile.isFile
+    val hasLocalCatalog: Boolean get() = synchronized(lock) { activeCatalogFile.isFile }
 
     fun ensureLoaded() {
         if (loaded) return
         synchronized(lock) {
             if (loaded) return
             reloadLocked()
-            _revision.value += 1
         }
     }
 
@@ -251,33 +250,47 @@ class ChartRulesStore(context: Context) {
                 writeTextSynced(tmpCatalog, rawCatalog)
                 writeTextSynced(tmpMeta, metaJson)
 
-                val hadCatalog = activeCatalogFile.isFile
-                val catalogBackedUp = if (hadCatalog) {
-                    backupCatalog.delete()
-                    activeCatalogFile.renameTo(backupCatalog)
-                } else {
-                    false
-                }
-                val hadMeta = activeMetadataFile.isFile
-                val metaBackedUp = if (hadMeta) {
-                    backupMeta.delete()
-                    activeMetadataFile.renameTo(backupMeta)
-                } else {
-                    false
+                // POSIX 同目录 renameTo 可直接原子替换目标文件，避免先移走旧文件造成瞬时缺失窗口；
+                // 仅在直接替换失败时回退到备份+替换+回滚路径。
+                var catalogPromoted = tmpCatalog.renameTo(activeCatalogFile)
+                var catalogBackedUp = false
+                if (!catalogPromoted) {
+                    val hadCatalog = activeCatalogFile.isFile
+                    if (hadCatalog) {
+                        backupCatalog.delete()
+                        catalogBackedUp = activeCatalogFile.renameTo(backupCatalog)
+                        check(catalogBackedUp) { "Failed to back up existing chart catalog.json" }
+                    }
+                    catalogPromoted = tmpCatalog.renameTo(activeCatalogFile)
                 }
 
-                val promoted = tmpCatalog.renameTo(activeCatalogFile) &&
-                    (tmpMeta.renameTo(activeMetadataFile) || runCatching {
-                        tmpMeta.copyTo(activeMetadataFile, overwrite = true)
-                        true
-                    }.getOrDefault(false))
-
-                if (!promoted) {
-                    activeCatalogFile.delete()
-                    activeMetadataFile.delete()
-                    if (catalogBackedUp && backupCatalog.isFile) backupCatalog.renameTo(activeCatalogFile)
-                    if (metaBackedUp && backupMeta.isFile) backupMeta.renameTo(activeMetadataFile)
+                if (!catalogPromoted) {
+                    if (catalogBackedUp && backupCatalog.isFile) {
+                        activeCatalogFile.delete()
+                        backupCatalog.renameTo(activeCatalogFile)
+                    }
                     error("Failed to publish chart catalog.json")
+                }
+
+                val metaPromoted = tmpMeta.renameTo(activeMetadataFile) || runCatching {
+                    val hadMeta = activeMetadataFile.isFile
+                    if (hadMeta) {
+                        backupMeta.delete()
+                        activeMetadataFile.renameTo(backupMeta)
+                    }
+                    if (!tmpMeta.renameTo(activeMetadataFile)) {
+                        tmpMeta.copyTo(activeMetadataFile, overwrite = true)
+                    }
+                    true
+                }.getOrDefault(false)
+
+                if (!metaPromoted) {
+                    if (backupMeta.isFile && !activeMetadataFile.isFile) backupMeta.renameTo(activeMetadataFile)
+                    if (catalogBackedUp && backupCatalog.isFile) {
+                        activeCatalogFile.delete()
+                        backupCatalog.renameTo(activeCatalogFile)
+                    }
+                    error("Failed to publish chart metadata.json")
                 }
 
                 backupCatalog.delete()
@@ -295,29 +308,40 @@ class ChartRulesStore(context: Context) {
     }
 
     private fun reloadLocked() {
-        loaded = true
-        if (!activeCatalogFile.isFile) {
-            cachedDefinitions = emptyList()
-            metadata = LocalChartMetadata()
-            return
-        }
-        val parsed = runCatching {
-            parseCatalogJson(activeCatalogFile.readText(Charsets.UTF_8))
-        }.getOrNull()
-        if (parsed == null) {
-            cachedDefinitions = emptyList()
-            metadata = LocalChartMetadata()
-            return
-        }
-        cachedDefinitions = parsed.definitions.filter { it.releaseChannel == "stable" }
-        metadata = if (activeMetadataFile.isFile) {
-            runCatching {
-                catalogJson.decodeFromString<LocalChartMetadata>(activeMetadataFile.readText(Charsets.UTF_8))
-            }.getOrElse {
+        try {
+            val backupCatalog = File(chartDir, "catalog.json.bak")
+            if (!activeCatalogFile.isFile && backupCatalog.isFile) {
+                backupCatalog.renameTo(activeCatalogFile)
+            }
+            val backupMeta = File(chartDir, "metadata.json.bak")
+            if (!activeMetadataFile.isFile && backupMeta.isFile) {
+                backupMeta.renameTo(activeMetadataFile)
+            }
+            if (!activeCatalogFile.isFile) {
+                cachedDefinitions = emptyList()
+                metadata = LocalChartMetadata()
+                return
+            }
+            val parsed = runCatching {
+                parseCatalogJson(activeCatalogFile.readText(Charsets.UTF_8))
+            }.getOrNull()
+            if (parsed == null) {
+                cachedDefinitions = emptyList()
+                metadata = LocalChartMetadata()
+                return
+            }
+            cachedDefinitions = parsed.definitions.filter { it.releaseChannel == "stable" }
+            metadata = if (activeMetadataFile.isFile) {
+                runCatching {
+                    catalogJson.decodeFromString<LocalChartMetadata>(activeMetadataFile.readText(Charsets.UTF_8))
+                }.getOrElse {
+                    LocalChartMetadata(schemaVersion = parsed.schemaVersion, ruleCount = cachedDefinitions.size)
+                }
+            } else {
                 LocalChartMetadata(schemaVersion = parsed.schemaVersion, ruleCount = cachedDefinitions.size)
             }
-        } else {
-            LocalChartMetadata(schemaVersion = parsed.schemaVersion, ruleCount = cachedDefinitions.size)
+        } finally {
+            loaded = true
         }
     }
 
