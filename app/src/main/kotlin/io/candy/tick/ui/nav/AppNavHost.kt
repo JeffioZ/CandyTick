@@ -207,16 +207,17 @@ fun AppNavHost(
         @Composable
         fun OpaquePage(
             constrainWidth: Boolean = true,
+            maxWidth: androidx.compose.ui.unit.Dp = io.candy.tick.ui.common.AdaptiveLayout.MaxReadContentWidth,
             content: @Composable () -> Unit,
         ) {
             // 每页自备不透明背景（覆盖式转场前置）：背景画在页与页之间而非最外层，
-            // 否则滑入的透明页会把下层页整块透出来；二级页内容列居中限宽 640dp
+            // 否则滑入的透明页会把下层页整块透出来；二级页按阅读（640dp）/ 操作（720dp）居中限宽
             Box(
                 modifier = Modifier.fillMaxSize().background(pageBg),
                 contentAlignment = Alignment.Center,
             ) {
                 if (constrainWidth) {
-                    Box(Modifier.widthIn(max = io.candy.tick.ui.common.AdaptiveLayout.MaxContentWidth).fillMaxSize()) { content() }
+                    Box(Modifier.widthIn(max = maxWidth).fillMaxSize()) { content() }
                 } else {
                     content()
                 }
@@ -335,7 +336,7 @@ fun AppNavHost(
                 }
             }
             entry<RouteAppDetail> { k ->
-                OpaquePage {
+                OpaquePage(maxWidth = io.candy.tick.ui.common.AdaptiveLayout.MaxOperateContentWidth) {
                     AppDetailScreen(
                         packageName = k.packageName,
                         apkUri = k.apkUri,
@@ -362,7 +363,7 @@ fun AppNavHost(
                 }
             }
             entry<RouteSnapshotDiff> { k ->
-                OpaquePage {
+                OpaquePage(maxWidth = io.candy.tick.ui.common.AdaptiveLayout.MaxOperateContentWidth) {
                     SnapshotDiffScreen(
                         snapshotTimestamp = k.snapshotTimestamp,
                         packageName = k.packageName,
@@ -374,7 +375,7 @@ fun AppNavHost(
                 }
             }
             entry<RouteStoreUpdates> { k ->
-                OpaquePage {
+                OpaquePage(maxWidth = io.candy.tick.ui.common.AdaptiveLayout.MaxOperateContentWidth) {
                     StoreUpdatesScreen(
                         onBack = { goBackFrom(k) },
                         onOpenStoreSettings = { openOrPopTo(RouteStoreSettings) },

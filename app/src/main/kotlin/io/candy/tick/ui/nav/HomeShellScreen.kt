@@ -108,7 +108,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private enum class HomeNavTab { REPOS, STORE, INSPECT, SETTINGS }
 
 private val BottomNavHeight = NavigationBarDefaults.ItemHeight
-private val MaxContentWidth = AdaptiveLayout.MaxContentWidth
+
+private fun HomeNavTab.wideContentMaxWidth(): Dp = when (this) {
+    HomeNavTab.REPOS, HomeNavTab.STORE, HomeNavTab.INSPECT -> AdaptiveLayout.MaxOperateContentWidth
+    HomeNavTab.SETTINGS -> AdaptiveLayout.MaxReadContentWidth
+}
 
 /**
  * 首页三栏工作台壳层（订阅 / 商店 / 设置；商店总开关关闭时自动收敛为两栏）：
@@ -339,9 +343,10 @@ internal fun HomeShellScreen(
 
         val currentMotionEnabled by rememberUpdatedState(rememberMotionEnabled())
 
-        // 使用 movableContentOf 跨越 600dp 断点与宽屏玻璃切换分支，保持当前 Tab 组合树与内部状态不被销毁重建
+        // 使用 movableContentOf 跨越 600dp 断点与宽屏玻璃切换分支，保持当前 Tab 组合树与内部状态不被销毁重建；
+        // 宽屏列宽上限（Operate 720dp / Read 640dp）下沉至 AnimatedContent 各页签内部，避免跨模式切页淡出瞬间宽度硬跳。
         val movableTabContent = remember {
-            movableContentOf<Modifier, Dp, Boolean> { mod, bottomPadding, topRoute ->
+            movableContentOf<Modifier, Dp, Boolean, Boolean> { mod, bottomPadding, topRoute, constrainWideContent ->
                 // 必须在 captureGlassBackdrop 内部铺底实色 background，且不做整页 scaleIn 缩边：
                 // 避免淡出/淡入交界帧把离屏玻璃层录成透明空洞，彻底消除底栏液态玻璃附近闪烁。
                 Box(modifier = mod.background(MiuixTheme.colorScheme.background)) {
@@ -361,54 +366,69 @@ internal fun HomeShellScreen(
                         label = "homeNavTab",
                         modifier = Modifier.fillMaxSize(),
                     ) { tab ->
-                        stateHolder.SaveableStateProvider(key = tab) {
-                            when (tab) {
-                            HomeNavTab.REPOS -> ListScreen(
-                                onAdd = currentOnOpenAdd,
-                                onOpenDetail = currentOnOpenDetail,
-                                onOpenSettings = { selectedTab = HomeNavTab.SETTINGS },
-                                onOpenImport = currentOnOpenImport,
-                                onOpenTokenSettings = currentOnOpenTokenSettings,
-                                onOpenStoreUpdates = {
-                                    storeJumpUpdatable++
-                                    selectedTab = HomeNavTab.STORE
-                                },
-                                onOpenStoreSettings = currentOnOpenStoreSettings,
-                                embeddedInBottomNav = true,
-                                isTopRoute = topRoute,
-                                reselectSignal = reposReselect,
-                                extraBottomPadding = bottomPadding,
-                            )
-                            HomeNavTab.STORE -> StoreUpdatesScreen(
-                                onBack = null,
-                                onOpenStoreSettings = currentOnOpenStoreSettings,
-                                onOpenAppDetail = currentOnOpenAppDetail,
-                                isTopRoute = topRoute,
-                                reselectSignal = storeReselect,
-                                jumpToUpdatableSignal = storeJumpUpdatable,
-                                pendingOpenPackage = activeStoreOpenPkg,
-                                onPendingOpenPackageHandled = { activeStoreOpenPkg = null },
-                                extraBottomPadding = bottomPadding,
-                            )
-                            HomeNavTab.INSPECT -> InspectScreen(
-                                contentBottomPadding = bottomPadding,
-                                reselectSignal = inspectReselect,
-                                onOpenAppDetail = currentOnOpenAppDetail,
-                                onOpenSnapshotDiff = currentOnOpenSnapshotDiff,
-                            )
-                            HomeNavTab.SETTINGS -> SettingsScreen(
-                                onBack = null,
-                                reselectSignal = settingsReselect,
-                                onOpenStoreSettings = currentOnOpenStoreSettings,
-                                onOpenInspectSettings = currentOnOpenInspectSettings,
-                                onOpenGitHubAccelSettings = currentOnOpenGitHubAccelSettings,
-                                onOpenDownloadSettings = currentOnOpenDownloadSettings,
-                                onOpenDiagnosticsSettings = currentOnOpenDiagnosticsSettings,
-                                onOpenTabOrderSettings = currentOnOpenTabOrderSettings,
-                                onOpenLicenses = currentOnOpenLicenses,
-                                isTopRoute = topRoute,
-                                extraBottomPadding = bottomPadding,
-                            )
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = (if (constrainWideContent) {
+                                    Modifier.widthIn(max = tab.wideContentMaxWidth())
+                                } else {
+                                    Modifier
+                                })
+                                    .fillMaxSize()
+                                    .testTag("home_content_container"),
+                            ) {
+                                stateHolder.SaveableStateProvider(key = tab) {
+                                    when (tab) {
+                                        HomeNavTab.REPOS -> ListScreen(
+                                            onAdd = currentOnOpenAdd,
+                                            onOpenDetail = currentOnOpenDetail,
+                                            onOpenSettings = { selectedTab = HomeNavTab.SETTINGS },
+                                            onOpenImport = currentOnOpenImport,
+                                            onOpenTokenSettings = currentOnOpenTokenSettings,
+                                            onOpenStoreUpdates = {
+                                                storeJumpUpdatable++
+                                                selectedTab = HomeNavTab.STORE
+                                            },
+                                            onOpenStoreSettings = currentOnOpenStoreSettings,
+                                            embeddedInBottomNav = true,
+                                            isTopRoute = topRoute,
+                                            reselectSignal = reposReselect,
+                                            extraBottomPadding = bottomPadding,
+                                        )
+                                        HomeNavTab.STORE -> StoreUpdatesScreen(
+                                            onBack = null,
+                                            onOpenStoreSettings = currentOnOpenStoreSettings,
+                                            onOpenAppDetail = currentOnOpenAppDetail,
+                                            isTopRoute = topRoute,
+                                            reselectSignal = storeReselect,
+                                            jumpToUpdatableSignal = storeJumpUpdatable,
+                                            pendingOpenPackage = activeStoreOpenPkg,
+                                            onPendingOpenPackageHandled = { activeStoreOpenPkg = null },
+                                            extraBottomPadding = bottomPadding,
+                                        )
+                                        HomeNavTab.INSPECT -> InspectScreen(
+                                            contentBottomPadding = bottomPadding,
+                                            reselectSignal = inspectReselect,
+                                            onOpenAppDetail = currentOnOpenAppDetail,
+                                            onOpenSnapshotDiff = currentOnOpenSnapshotDiff,
+                                        )
+                                        HomeNavTab.SETTINGS -> SettingsScreen(
+                                            onBack = null,
+                                            reselectSignal = settingsReselect,
+                                            onOpenStoreSettings = currentOnOpenStoreSettings,
+                                            onOpenInspectSettings = currentOnOpenInspectSettings,
+                                            onOpenGitHubAccelSettings = currentOnOpenGitHubAccelSettings,
+                                            onOpenDownloadSettings = currentOnOpenDownloadSettings,
+                                            onOpenDiagnosticsSettings = currentOnOpenDiagnosticsSettings,
+                                            onOpenTabOrderSettings = currentOnOpenTabOrderSettings,
+                                            onOpenLicenses = currentOnOpenLicenses,
+                                            isTopRoute = topRoute,
+                                            extraBottomPadding = bottomPadding,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -477,12 +497,10 @@ internal fun HomeShellScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             movableTabContent(
-                                Modifier
-                                    .widthIn(max = MaxContentWidth)
-                                    .fillMaxSize()
-                                    .testTag("home_content_container"),
+                                Modifier.fillMaxSize(),
                                 effectiveBottomPadding,
                                 isTopRoute,
+                                true,
                             )
                         }
                     }
@@ -519,12 +537,10 @@ internal fun HomeShellScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         movableTabContent(
-                            Modifier
-                                .widthIn(max = MaxContentWidth)
-                                .fillMaxSize()
-                                .testTag("home_content_container"),
+                            Modifier.fillMaxSize(),
                             effectiveBottomPadding,
                             isTopRoute,
+                            true,
                         )
                     }
                 }
@@ -536,10 +552,10 @@ internal fun HomeShellScreen(
                 movableTabContent(
                     Modifier
                         .fillMaxSize()
-                        .captureGlassBackdrop(navBackdrop)
-                        .testTag("home_content_container"),
+                        .captureGlassBackdrop(navBackdrop),
                     effectiveBottomPadding,
                     isTopRoute,
+                    false,
                 )
                 if (glassEnabled && navBackdrop != null) {
                     GlassBottomNavigationBar(

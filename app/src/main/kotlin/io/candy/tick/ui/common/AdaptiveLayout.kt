@@ -8,16 +8,18 @@ import kotlin.math.roundToInt
  * 全应用统一的多形态窗口适配规格（手机竖屏 / 横屏 / 折叠屏 / 平板 / 分屏）：
  * - 手机竖屏（< 600dp）：保持原有全宽布局与底部导航栏，零视觉回退；
  * - 中等宽屏（600–839dp，折叠屏内屏竖持 / 分屏）与矮横屏（height < 480dp）：
- *   侧栏采用紧凑宽度（196dp），避免 262dp 宽侧栏挤压内容区；
+ *   侧栏采用紧凑宽度（172dp），避免 262dp 宽侧栏挤压内容区；
  * - 大屏展开态（≥ 840dp 且 height ≥ 480dp，平板 / 折叠屏横持）：侧栏使用原生 250dp 宽栏；
- * - 内容主列在宽屏下统一限宽 640dp 居中，保证可读行长与低维护成本。
+ * - 宽屏内容列按模式分档：阅读/设置/弹层限宽 640dp（最佳行长），列表/商店/分析等操作页放宽至 720dp。
  */
 internal object AdaptiveLayout {
     val RailBreakpoint: Dp = 600.dp
     val ExpandedRailBreakpoint: Dp = 840.dp
     val ShortHeightBreakpoint: Dp = 480.dp
-    val MaxContentWidth: Dp = 640.dp
-    val CompactGlassRailWidth: Dp = 196.dp
+    val MaxReadContentWidth: Dp = 640.dp
+    val MaxOperateContentWidth: Dp = 720.dp
+    val MaxContentWidth: Dp = MaxReadContentWidth
+    val CompactGlassRailWidth: Dp = 172.dp
 
     fun shouldUseNavigationRail(maxWidth: Dp): Boolean = maxWidth >= RailBreakpoint
 
@@ -26,8 +28,8 @@ internal object AdaptiveLayout {
     /**
      * 计算液态玻璃侧边导航栏展开宽度：
      * - 平板/折叠屏横持（width ≥ 840dp 且 height ≥ 480dp）使用 Miuix 默认展开宽度（250dp）；
-     * - 折叠屏内屏竖持、分屏（600–839dp）或手机横屏（height < 480dp）收敛为 196dp，
-     *   在保证图标 + 文案 + 角标完整可读的同时为内容区多留出 54dp 宽度。
+     * - 折叠屏内屏竖持、分屏（600–839dp）或手机横屏（height < 480dp）收敛为 172dp，
+     *   在 5 语言 + 1.3× 字号 + 99+ 角标下不截断的同时为内容区多留出 78dp 宽度。
      */
     fun glassRailExpandedWidth(
         maxWidth: Dp,

@@ -131,8 +131,8 @@ class MultiScreenLayoutCalibrationTest(
                 railBounds.right <= contentBounds.left + 1.dp,
             )
             assertTrue(
-                "[$formFactorName] wide-screen content width (${contentBounds.width}) must respect MaxContentWidth (640dp)",
-                contentBounds.width <= AdaptiveLayout.MaxContentWidth + 1.dp,
+                "[$formFactorName] wide-screen content width (${contentBounds.width}) must respect MaxOperateContentWidth (720dp)",
+                contentBounds.width <= AdaptiveLayout.MaxOperateContentWidth + 1.dp,
             )
             assertTrue(
                 "[$formFactorName] content right (${contentBounds.right}) must stay inside viewport (${widthDp}dp)",
@@ -369,12 +369,12 @@ class MultiScreenLayoutCalibrationTest(
             composeRule.onNodeWithTag("home_nav_rail").assertIsDisplayed()
             composeRule.onNodeWithTag("home_nav_bottom").assertDoesNotExist()
             assertTrue(
-                "[$formFactorName][glass] wide-screen content width (${contentBounds.width}) must respect MaxContentWidth (640dp)",
-                contentBounds.width <= AdaptiveLayout.MaxContentWidth + 1.dp,
+                "[$formFactorName][glass] wide-screen content width (${contentBounds.width}) must respect MaxOperateContentWidth (720dp)",
+                contentBounds.width <= AdaptiveLayout.MaxOperateContentWidth + 1.dp,
             )
             assertTrue(
-                "[$formFactorName][glass] content left (${contentBounds.left}) must leave room for left rail (>= 180dp)",
-                contentBounds.left >= 180.dp,
+                "[$formFactorName][glass] content left (${contentBounds.left}) must leave room for left rail (>= 168dp)",
+                contentBounds.left >= 168.dp,
             )
             assertTrue(
                 "[$formFactorName][glass] content right (${contentBounds.right}) must stay inside viewport (${widthDp}dp)",

@@ -58,8 +58,8 @@ class AdaptiveLayoutTest {
 
                 val remaining = device.widthDp - (railWidth + railMargin)
                 assertTrue(
-                    "${device.name}: remaining content width ($remaining) must be >= 380dp",
-                    remaining >= 380.dp,
+                    "${device.name}: remaining content width ($remaining) must be >= 410dp",
+                    remaining >= 410.dp,
                 )
             }
         }
