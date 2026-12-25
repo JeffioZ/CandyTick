@@ -35,11 +35,8 @@ class SnapshotCaptureEngine(
     private val pm: PackageManager = context.packageManager
     private val componentReader = PackageComponentReader(context, rulesDatabase)
 
-    suspend fun captureCurrentState(
-        baselineByPackage: Map<String, SnapshotAppRecord> = emptyMap(),
-        onProgress: ((done: Int, total: Int) -> Unit)? = null,
-    ): List<SnapshotAppRecord> = withContext(Dispatchers.IO) {
-        val packages = runCatching {
+    suspend fun queryInstalledPackageInfos(): List<PackageInfo> = withContext(Dispatchers.IO) {
+        runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0L))
             } else {
@@ -47,7 +44,26 @@ class SnapshotCaptureEngine(
                 pm.getInstalledPackages(0)
             }
         }.getOrDefault(emptyList())
+    }
 
+    suspend fun captureCurrentState(
+        baselineByPackage: Map<String, SnapshotAppRecord> = emptyMap(),
+        onProgress: ((done: Int, total: Int) -> Unit)? = null,
+        trustEmptyPackageEntries: Boolean = false,
+    ): List<SnapshotAppRecord> = capturePackages(
+        packages = queryInstalledPackageInfos(),
+        reuseCache = baselineByPackage,
+        trustEmptyPackageEntries = trustEmptyPackageEntries,
+        onProgress = onProgress,
+    )
+
+    suspend fun capturePackages(
+        packages: List<PackageInfo>,
+        reuseCache: Map<String, SnapshotAppRecord> = emptyMap(),
+        trustEmptyPackageEntries: Boolean = false,
+        onProgress: ((done: Int, total: Int) -> Unit)? = null,
+    ): List<SnapshotAppRecord> = withContext(Dispatchers.IO) {
+        if (packages.isEmpty()) return@withContext emptyList()
         val total = packages.size
         var completed = 0
         val progressLock = Any()
@@ -57,7 +73,11 @@ class SnapshotCaptureEngine(
             packages.map { pi ->
                 async {
                     semaphore.withPermit {
-                        val record = captureOne(pi, baselineByPackage[pi.packageName])
+                        val record = captureOne(
+                            pi = pi,
+                            baseline = reuseCache[pi.packageName],
+                            trustEmptyPackageEntries = trustEmptyPackageEntries,
+                        )
                         val doneNow = synchronized(progressLock) {
                             completed++
                             completed
@@ -75,12 +95,17 @@ class SnapshotCaptureEngine(
     suspend fun captureSinglePackage(
         packageName: String,
         baseline: SnapshotAppRecord? = null,
+        trustEmptyPackageEntries: Boolean = false,
     ): SnapshotAppRecord? = withContext(Dispatchers.IO) {
         val pi = componentReader.getPackageInfoSafe(packageName, 0) ?: return@withContext null
-        captureOne(pi, baseline)
+        captureOne(pi, baseline, trustEmptyPackageEntries)
     }
 
-    private fun captureOne(pi: PackageInfo, baseline: SnapshotAppRecord?): SnapshotAppRecord? {
+    private fun captureOne(
+        pi: PackageInfo,
+        baseline: SnapshotAppRecord?,
+        trustEmptyPackageEntries: Boolean = false,
+    ): SnapshotAppRecord? {
         val ai = pi.applicationInfo ?: return null
         val pkgName = pi.packageName
         val vCode = pi.longVersionCode
@@ -89,7 +114,7 @@ class SnapshotCaptureEngine(
         if (baseline != null &&
             baseline.versionCode == vCode &&
             baseline.lastUpdateTime == updateTime &&
-            baseline.packageEntries.isNotEmpty()
+            (trustEmptyPackageEntries || baseline.packageEntries.isNotEmpty())
         ) {
             return baseline
         }

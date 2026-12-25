@@ -139,11 +139,14 @@ internal fun SnapshotDiffScreen(
     val contentChangedLabel = stringResource(R.string.inspect_snap_content_changed)
     LaunchedEffect(snapshotTimestamp, packageName, rulesRevision, prefs.snapshotUseIecUnit, contentChangedLabel, resumeEpoch) {
         if (diff == null) loading = true
-        val baselineItems = container.snapshotDatabase.loadSnapshotItems(snapshotTimestamp)
-        val baselineForPkg = baselineItems.firstOrNull { it.packageName == packageName }
+        val baselineForPkg = container.snapshotDatabase
+            .loadSnapshotItemsByPackages(snapshotTimestamp, listOf(packageName))[packageName]
+        val cachedCurrent = container.snapshotDatabase
+            .loadCurrentCacheRecords(listOf(packageName))[packageName]
         val currentForPkg = container.snapshotCaptureEngine.captureSinglePackage(
             packageName = packageName,
-            baseline = baselineForPkg,
+            baseline = cachedCurrent ?: baselineForPkg,
+            trustEmptyPackageEntries = cachedCurrent != null,
         )
         lastLoadedVersionStamp = currentForPkg?.let { it.versionCode to it.lastUpdateTime }
         diff = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {

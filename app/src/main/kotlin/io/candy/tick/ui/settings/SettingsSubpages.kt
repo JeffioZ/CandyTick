@@ -281,6 +281,8 @@ fun InspectSettingsScreen(
                 app.container.snapshotDatabase.importBackupJson(raw).getOrThrow()
             }
             result.onSuccess { count ->
+                app.container.snapshotDiffLoader.invalidatePrewarm()
+                app.container.snapshotReloadSignal.value = app.container.snapshotReloadSignal.value + 1
                 feedback.showMessage(resources.getQuantityString(R.plurals.settings_snap_backup_import_ok, count, count))
             }.onFailure {
                 feedback.showMessage(resources.getString(R.string.settings_snap_backup_import_fail), isError = true)
