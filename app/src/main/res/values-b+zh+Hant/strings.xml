@@ -1175,6 +1175,7 @@
     <string name="settings_diagnostic_log_summary_short">匯出同步與執行日誌，不含金鑰</string>
     <string name="settings_about_candytick">關於 CandyTick</string>
     <string name="settings_about_tagline">開源儲存庫追蹤、多商店更新與應用程式分析</string>
+    <string name="settings_about_replay_logo">重播圖示動畫</string>
     <string name="settings_about_section_project">專案資訊</string>
     <string name="settings_github_repo_summary">github.com/JeffioZ/CandyTick</string>
     <string name="settings_open_source_license">開源授權條款</string>

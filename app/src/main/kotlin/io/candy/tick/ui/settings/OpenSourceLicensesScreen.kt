@@ -1,10 +1,15 @@
 package io.candy.tick.ui.settings
 
+import android.os.SystemClock
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,22 +24,30 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +56,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.candy.tick.CandyTickApp
 import io.candy.tick.R
 import io.candy.tick.data.model.AppIconMode
+import io.candy.tick.ui.common.CadenceAuraController
+import io.candy.tick.ui.common.CadenceBadgeFrame
 import io.candy.tick.ui.common.CandyAppIconBadge
 import io.candy.tick.ui.common.CandyDialog
 import io.candy.tick.ui.common.LocalInSheetSurface
@@ -67,6 +82,9 @@ import io.candy.tick.ui.theme.LocalDarkTheme
 import io.candy.tick.ui.theme.MonoTokenStyle
 import io.candy.tick.ui.theme.captureGlassBackdrop
 import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -89,6 +107,8 @@ fun OpenSourceLicensesScreen(
 
     var selectedEntryId by rememberSaveable { mutableStateOf<String?>(null) }
     var sheetVisible by rememberSaveable { mutableStateOf(false) }
+    // 提升至页面层持久化，避免 LazyColumn 滚出回收后再滚回顶部或配置变更时重复播放入场动效
+    var hasPlayedBrandIntro by rememberSaveable { mutableStateOf(false) }
 
     fun openEntry(entry: OpenSourceEntry) {
         selectedEntryId = entry.id
@@ -145,14 +165,17 @@ fun OpenSourceLicensesScreen(
         ) {
             item(key = "brand_header") {
                 AboutBrandHeader(
-                    modifier = Modifier.padding(top = 18.dp, bottom = 10.dp),
+                    motionEnabled = motionEnabled,
+                    hasPlayedIntro = hasPlayedBrandIntro,
+                    onIntroPlayed = { hasPlayedBrandIntro = true },
+                    modifier = Modifier.padding(top = 24.dp, bottom = 12.dp),
                 )
             }
 
             item(key = "project") {
                 SettingsGroup(
                     title = stringResource(R.string.settings_about_section_project),
-                    topPadding = 10.dp,
+                    topPadding = 12.dp,
                 ) {
                     top.yukonga.miuix.kmp.preference.ArrowPreference(
                         modifier = Modifier.fillMaxWidth(),
@@ -210,9 +233,12 @@ fun OpenSourceLicensesScreen(
     )
 }
 
-/** 一站式「关于 CandyTick」顶部品牌身份区：随桌面图标风格联动，居中克制呈现版本与一句话定位。 */
+/** 一站式「关于 CandyTick」顶部品牌身份区：随桌面图标风格联动，首次入场绽放节拍声场并支持 Tap-to-Tick 连敲打节拍。 */
 @Composable
 private fun AboutBrandHeader(
+    motionEnabled: Boolean,
+    hasPlayedIntro: Boolean,
+    onIntroPlayed: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MiuixTheme.colorScheme
@@ -242,8 +268,69 @@ private fun AboutBrandHeader(
         }
 
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val versionCopyLabel = stringResource(R.string.copy_label_version)
     val copyVersionAction = stringResource(R.string.action_copy_item, versionCopyLabel)
+    val replayLogoLabel = stringResource(R.string.settings_about_replay_logo)
+
+    val auraController = remember { CadenceAuraController() }
+    val auraFrame = remember { CadenceBadgeFrame() }
+    val liftFrame = remember { CadenceBadgeFrame() }
+    val badgeFrame = remember { CadenceBadgeFrame() }
+    val frameClockNanos = remember { mutableLongStateOf(0L) }
+    val tapChannel = remember { Channel<Unit>(capacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST) }
+    var lastTapElapsedMs by remember { mutableLongStateOf(0L) }
+
+    DisposableEffect(tapChannel) {
+        onDispose { tapChannel.close() }
+    }
+
+    // 零空闲帧率驱动：仅在入场声场或 Tap-to-Tick 波纹存活期间推进帧，播完即彻底停帧挂起
+    LaunchedEffect(motionEnabled) {
+        if (!motionEnabled) {
+            auraController.reset()
+            frameClockNanos.longValue = 0L
+            while (tapChannel.tryReceive().isSuccess) {
+                // drain queued taps when animations are disabled
+            }
+            return@LaunchedEffect
+        }
+
+        suspend fun runUntilIdle(startNanos: Long) {
+            var curNanos = startNanos
+            frameClockNanos.longValue = curNanos
+            while (auraController.isActive(curNanos)) {
+                curNanos = withFrameNanos { it }
+                while (tapChannel.tryReceive().isSuccess) {
+                    auraController.triggerTap(curNanos)
+                }
+                auraController.prune(curNanos)
+                frameClockNanos.longValue = curNanos
+            }
+            frameClockNanos.longValue = 0L
+        }
+
+        if (!hasPlayedIntro) {
+            // 等待 Navigation 3 260ms 右侧滑入转场接近落位后再展开声场（滑入期间保持 100% 完整真 Logo）
+            delay(180L)
+            onIntroPlayed()
+            val startNanos = withFrameNanos { it }
+            auraController.startIntro(startNanos)
+            while (tapChannel.tryReceive().isSuccess) {
+                auraController.triggerTap(startNanos)
+            }
+            runUntilIdle(startNanos)
+        }
+
+        for (ignored in tapChannel) {
+            val startNanos = withFrameNanos { it }
+            auraController.triggerTap(startNanos)
+            while (tapChannel.tryReceive().isSuccess) {
+                auraController.triggerTap(startNanos)
+            }
+            runUntilIdle(startNanos)
+        }
+    }
 
     Column(
         modifier = modifier
@@ -251,21 +338,86 @@ private fun AboutBrandHeader(
             .padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        CandyAppIconBadge(
-            mode = resolvedIconMode,
-            size = 60.dp,
-            cornerRadius = 17.dp,
-            modifier = Modifier.padding(bottom = 12.dp),
-        )
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MiuixTheme.textStyles.title3,
-            color = scheme.onSurface,
-            maxLines = 1,
-        )
+        val logoSize = 64.dp
+        val logoCorner = 18.dp
+        // 光学净距对称：顶栏下 24dp；下方若有版本胶囊（40dp 热区自带上下各 8dp 透明余量），16dp + 8dp = 24dp，
+        // 刚好包住 22dp 外扩波纹且不与下方元信息碰撞；无版本行时直接给 24dp
+        val logoBottomGap = if (versionLine != null) 16.dp else 24.dp
+        if (motionEnabled) {
+            val logoInteraction = remember { MutableInteractionSource() }
+            val logoPressed by logoInteraction.collectIsPressedAsState()
+            val logoPressScale = animateFloatAsState(
+                targetValue = if (logoPressed) 0.93f else 1f,
+                animationSpec = tween(durationMillis = 80, easing = LinearEasing),
+                label = "aboutLogoPressScale",
+            )
+            val logoShape = RoundedCornerShape(logoCorner)
+            // 外层保持 64dp 静止热区并在背后无裁切绘制瞬态节拍声场（配色跟随页面深浅 darkTheme 而非图标样式），内层同步缩放图标与圆角按压态（0 重组）
+            Box(
+                modifier = Modifier
+                    .padding(bottom = logoBottomGap)
+                    .drawBehind {
+                        val nowNanos = frameClockNanos.longValue
+                        if (nowNanos > 0L) {
+                            val frame = auraController.fillFrame(nowNanos, auraFrame)
+                            auraController.drawOuterAura(
+                                scope = this,
+                                darkSurface = darkTheme,
+                                nowNanos = nowNanos,
+                                auraEnergy = frame.auraEnergy,
+                                cornerRadiusPx = logoCorner.toPx(),
+                            )
+                        }
+                    }
+                    .clickable(
+                        interactionSource = logoInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClickLabel = replayLogoLabel,
+                    ) {
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastTapElapsedMs >= 90L) {
+                            lastTapElapsedMs = now
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            tapChannel.trySend(Unit)
+                        }
+                    },
+            ) {
+                CandyAppIconBadge(
+                    mode = resolvedIconMode,
+                    size = logoSize,
+                    cornerRadius = logoCorner,
+                    internalFrameProvider = {
+                        val nowNanos = frameClockNanos.longValue
+                        auraController.fillFrame(nowNanos, badgeFrame)
+                    },
+                    modifier = Modifier
+                        .graphicsLayer {
+                            val nowNanos = frameClockNanos.longValue
+                            val lift = if (nowNanos > 0L) {
+                                auraController.fillFrame(nowNanos, liftFrame).liftScale
+                            } else {
+                                1f
+                            }
+                            val s = logoPressScale.value * lift
+                            scaleX = s
+                            scaleY = s
+                        }
+                        .clip(logoShape)
+                        .indication(logoInteraction, LocalIndication.current),
+                )
+            }
+        } else {
+            CandyAppIconBadge(
+                mode = resolvedIconMode,
+                size = logoSize,
+                cornerRadius = logoCorner,
+                modifier = Modifier.padding(bottom = logoBottomGap),
+            )
+        }
         if (versionLine != null) {
             val pillInteraction = remember { MutableInteractionSource() }
-            // 40dp 触控热区包 24dp 视觉胶囊（上下各 8dp 透明余量），净距折算：上 8dp / 下 8+2=10dp
+            // 40dp 触控热区包 24dp 视觉胶囊（上下各 8dp 透明余量），与 Logo 视觉净距 24dp，与下方定位语视觉净距 10dp
             Box(
                 modifier = Modifier
                     .heightIn(min = 40.dp)
@@ -306,7 +458,7 @@ private fun AboutBrandHeader(
             style = MiuixTheme.textStyles.footnote1,
             color = scheme.onSurfaceContainerVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            modifier = Modifier.padding(top = if (versionLine != null) 2.dp else 10.dp),
+            modifier = Modifier.padding(top = if (versionLine != null) 2.dp else 0.dp),
         )
     }
 }

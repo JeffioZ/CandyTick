@@ -1216,6 +1216,7 @@
     <string name="settings_diagnostic_log_summary_short">Export runtime logs without keys</string>
     <string name="settings_about_candytick">About CandyTick</string>
     <string name="settings_about_tagline">Open-source releases, store updates, and app inspection</string>
+    <string name="settings_about_replay_logo">Replay logo animation</string>
     <string name="settings_about_section_project">Project</string>
     <string name="settings_github_repo_summary">github.com/JeffioZ/CandyTick</string>
     <string name="settings_open_source_license">License</string>

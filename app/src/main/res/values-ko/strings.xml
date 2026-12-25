@@ -1175,6 +1175,7 @@
     <string name="settings_diagnostic_log_summary_short">동기화 및 실행 로그 내보내기 (키 미포함)</string>
     <string name="settings_about_candytick">CandyTick 정보</string>
     <string name="settings_about_tagline">오픈소스 저장소 추적, 다중 스토어 업데이트 및 앱 분석</string>
+    <string name="settings_about_replay_logo">로고 애니메이션 다시 재생</string>
     <string name="settings_about_section_project">프로젝트 정보</string>
     <string name="settings_github_repo_summary">github.com/JeffioZ/CandyTick</string>
     <string name="settings_open_source_license">오픈소스 라이선스</string>

@@ -1175,6 +1175,7 @@
     <string name="settings_diagnostic_log_summary_short">同期と実行ログをエクスポート（キーは含みません）</string>
     <string name="settings_about_candytick">CandyTick について</string>
     <string name="settings_about_tagline">オープンソースリポジトリ追跡、マルチストア更新、アプリ分析</string>
+    <string name="settings_about_replay_logo">ロゴアニメーションを再生</string>
     <string name="settings_about_section_project">プロジェクト情報</string>
     <string name="settings_github_repo_summary">github.com/JeffioZ/CandyTick</string>
     <string name="settings_open_source_license">オープンソースライセンス</string>

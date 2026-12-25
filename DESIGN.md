@@ -200,9 +200,13 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪、多应�
 5. **同位状态相变与浮层退场留帧：**
    - 同容器/同位置的文案与动作区切换（如 `statusTextTransition`、`downloadActionTransition`）统一采用**无空窗同步交叉淡化**（退场 `PRESS 80ms` 快于进场 `PHASE 180ms Decelerate`），禁止通过 `enterDelay` 制造透明空白低谷；发生尺寸变化时同步配合 `SizeTransform` 或 `CandyExpandableVisibility`，禁止在卡片/浮层内用裸 `if` 硬插导致高度跳动。
    - 条件弹窗/底部浮层及状态容器在关闭退场期间须冻结末帧展示数据（或通过 `AnimatedContent` 参数消费状态），避免退场第 0 帧标题或正文清空塌陷。
-6. **低动效偏好（Reduce Motion）：**
+6. **关于页品牌签名动效（`AboutBrandHeader` / `CadenceAuraController`）：**
+   - **可见起手与转场衔接：** 关于页 `64dp`（圆角 `18dp`）图标在进入页面的 `260ms` 右侧滑入期间始终以 100% 完整静态态呈现，不以空底板或半透明起手；首次入场等待 `180ms`（页面接近落位）后触发 `840ms` 节拍声场动效，并由页面层 `rememberSaveable` 记录已播状态，避免 `LazyColumn` 回收滚回顶部或配置变更时重复播放。
+   - **无裁切外场与内部协同：** 顶栏已呈现应用名，头部不再重复应用标题，改为 `64dp` 图标上下各留 `24dp` 对称光学净距（下方折算 `40dp` 版本胶囊热区自带的 `8dp` 透明余量），再以 `10dp` 紧密编组版本胶囊与一句话定位、`24dp` 分隔下方区块；外层 `drawBehind` 绘制的瞬态辉光（外扩 `≤ 24dp`）与方圆渐变波纹（最大外扩 `22dp`，首圈 `1:30` 星点按 `√2 × (half - r) + r` 贴轨）完全消散在留白内不撞字，静止态辉光归零。外场配色跟随页面深浅底色（`LocalDarkTheme`）而非图标风格，确保「深色图标 + 浅色底」与「浅色图标 + 深色底」均有清晰对比度。图标本体同步配合 Z 轴微浮起（`1.0 → 1.05 → 1.0`）、`-12°` 摆轮式旋正、`1:30` 节拍点径向微弹、底板天光/青碧充能与斜向釉面掠光，S1 三层下投影与左上光源始终保持世界坐标系恒定。
+   - **Tap-to-Tick 连敲与零空闲功耗：** 开启系统动效时点击图标（`90ms` 防抖）可连续叠加最多 5 圈波纹并触发 `TextHandleMove` 轻触觉（被动进页不震动），外层保留 `64dp` 静止热区、内层同步缩放图标与圆角按压态；帧循环由 `withFrameNanos` + `Channel` 驱动并在波纹消散后彻底挂起（待机 0fps、Draw 阶段延迟读取做到 0 重组、复用 `CadenceBadgeFrame` 避免逐帧分配）。
+7. **低动效偏好（Reduce Motion）：**
    - 统一通过 `rememberMotionEnabled()` 监听 `Settings.Global.ANIMATOR_DURATION_SCALE != 0f`。
-   - 关闭动画时：所有 `AnimatedVisibility` / `AnimatedContent` 退化为 `EnterTransition.None` / `ExitTransition.None` + `snap()`，骨架屏停止呼吸动画，开屏退场直接 `provider.remove()`。
+   - 关闭动画时：所有 `AnimatedVisibility` / `AnimatedContent` 退化为 `EnterTransition.None` / `ExitTransition.None` + `snap()`，骨架屏停止呼吸动画，开屏退场直接 `provider.remove()`，关于页图标直接静态呈现且不挂载点击重播热区。
 
 ---
 
