@@ -306,6 +306,7 @@ class AppContainer(
 
     // ── 应用分析与快照（LibChecker 核心整合，按需惰性初始化） ──
     val inspectReloadSignal = MutableStateFlow(0)
+    val snapshotReloadSignal = MutableStateFlow(0)
 
     val inspectPrefsStore: io.candy.tick.inspect.InspectPrefsStore by lazy {
         io.candy.tick.inspect.InspectPrefsStore(context)
@@ -341,6 +342,14 @@ class AppContainer(
 
     val snapshotCaptureEngine: io.candy.tick.inspect.snapshot.SnapshotCaptureEngine by lazy {
         io.candy.tick.inspect.snapshot.SnapshotCaptureEngine(context, rulesDatabase)
+    }
+
+    val snapshotDiffLoader: io.candy.tick.inspect.snapshot.SnapshotDiffLoader by lazy {
+        io.candy.tick.inspect.snapshot.SnapshotDiffLoader(
+            database = snapshotDatabase,
+            captureEngine = snapshotCaptureEngine,
+            rulesDatabase = rulesDatabase,
+        )
     }
 
     fun createPackageChangeMonitor(): io.candy.tick.inspect.PackageChangeMonitor =

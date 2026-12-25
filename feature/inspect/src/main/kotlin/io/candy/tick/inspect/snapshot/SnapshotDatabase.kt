@@ -26,6 +26,17 @@ data class SnapshotBackupEntry(
 )
 
 /**
+ * Lightweight per-package fingerprint stored alongside `payload_json` so unchanged packages
+ * can be skipped without deserializing full component/native/DEX JSON payloads.
+ */
+data class SnapshotItemStamp(
+    val packageName: String,
+    val versionCode: Long,
+    val lastUpdateTime: Long,
+    val entriesScanned: Boolean,
+)
+
+/**
  * Independent SQLite database for CandyTick snapshots (`candytick_snapshots.db`).
  * Stored in app database directory (not `cacheDir`), so `CacheManager` never touches it.
  */
@@ -55,12 +66,16 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
             CREATE TABLE IF NOT EXISTS snapshot_items (
                 timestamp INTEGER NOT NULL,
                 package_name TEXT NOT NULL,
+                version_code INTEGER NOT NULL DEFAULT -1,
+                last_update_time INTEGER NOT NULL DEFAULT -1,
+                entries_scanned INTEGER NOT NULL DEFAULT 0,
                 payload_json TEXT NOT NULL,
                 PRIMARY KEY (timestamp, package_name)
             )
             """.trimIndent(),
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_snapshot_items_ts ON snapshot_items(timestamp)")
+        createCurrentCacheTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -69,6 +84,32 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
                 db.execSQL("ALTER TABLE snapshots_meta ADD COLUMN recent_packages TEXT NOT NULL DEFAULT ''")
             }
         }
+        if (oldVersion < 3) {
+            io.candy.tick.util.runQuietly {
+                db.execSQL("ALTER TABLE snapshot_items ADD COLUMN version_code INTEGER NOT NULL DEFAULT -1")
+            }
+            io.candy.tick.util.runQuietly {
+                db.execSQL("ALTER TABLE snapshot_items ADD COLUMN last_update_time INTEGER NOT NULL DEFAULT -1")
+            }
+            io.candy.tick.util.runQuietly {
+                db.execSQL("ALTER TABLE snapshot_items ADD COLUMN entries_scanned INTEGER NOT NULL DEFAULT 0")
+            }
+            createCurrentCacheTable(db)
+        }
+    }
+
+    private fun createCurrentCacheTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS snapshot_current_cache (
+                package_name TEXT PRIMARY KEY,
+                version_code INTEGER NOT NULL,
+                last_update_time INTEGER NOT NULL,
+                entries_scanned INTEGER NOT NULL DEFAULT 1,
+                payload_json TEXT NOT NULL
+            )
+            """.trimIndent(),
+        )
     }
 
     suspend fun listSnapshots(): List<SnapshotMeta> = withContext(Dispatchers.IO) {
@@ -143,6 +184,94 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
         return picked
     }
 
+    suspend fun loadSnapshotStamps(timestamp: Long): Map<String, SnapshotItemStamp> = withContext(Dispatchers.IO) {
+        val result = linkedMapOf<String, SnapshotItemStamp>()
+        var needsBackfill = false
+        readableDatabase.rawQuery(
+            "SELECT package_name, version_code, last_update_time, entries_scanned FROM snapshot_items WHERE timestamp = ?",
+            arrayOf(timestamp.toString()),
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val pkg = cursor.getString(0) ?: continue
+                val versionCode = cursor.getLong(1)
+                if (versionCode == STAMP_UNBACKFILLED) {
+                    needsBackfill = true
+                    break
+                }
+                if (versionCode == STAMP_CORRUPT) continue
+                val lastUpdateTime = cursor.getLong(2)
+                val entriesScanned = cursor.getInt(3) != 0
+                result[pkg] = SnapshotItemStamp(
+                    packageName = pkg,
+                    versionCode = versionCode,
+                    lastUpdateTime = lastUpdateTime,
+                    entriesScanned = entriesScanned,
+                )
+            }
+        }
+        if (needsBackfill) backfillItemStamps(timestamp) else result
+    }
+
+    private fun backfillItemStamps(timestamp: Long): Map<String, SnapshotItemStamp> {
+        val rawRows = mutableListOf<Pair<String, String>>()
+        readableDatabase.rawQuery(
+            "SELECT package_name, payload_json FROM snapshot_items WHERE timestamp = ?",
+            arrayOf(timestamp.toString()),
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val pkg = cursor.getString(0) ?: continue
+                val raw = cursor.getString(1) ?: continue
+                rawRows += pkg to raw
+            }
+        }
+        val result = linkedMapOf<String, SnapshotItemStamp>()
+        val updates = ArrayList<Triple<String, SnapshotItemStamp?, Boolean>>(rawRows.size)
+        for ((pkg, raw) in rawRows) {
+            val decoded = runCatching { json.decodeFromString<SnapshotAppRecord>(raw) }.getOrNull()
+            if (decoded != null) {
+                val stamp = SnapshotItemStamp(
+                    packageName = decoded.packageName,
+                    versionCode = decoded.versionCode,
+                    lastUpdateTime = decoded.lastUpdateTime,
+                    entriesScanned = decoded.packageEntries.isNotEmpty(),
+                )
+                result[decoded.packageName] = stamp
+                updates += Triple(pkg, stamp, true)
+            } else {
+                updates += Triple(pkg, null, false)
+            }
+        }
+        io.candy.tick.util.runQuietly {
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                db.compileStatement(
+                    "UPDATE snapshot_items SET version_code = ?, last_update_time = ?, entries_scanned = ? WHERE timestamp = ? AND package_name = ?",
+                ).use { stmt ->
+                    for ((pkg, stamp, valid) in updates) {
+                        stmt.clearBindings()
+                        if (valid && stamp != null) {
+                            stmt.bindLong(1, stamp.versionCode)
+                            stmt.bindLong(2, stamp.lastUpdateTime)
+                            stmt.bindLong(3, if (stamp.entriesScanned) 1L else 0L)
+                        } else {
+                            stmt.bindLong(1, STAMP_CORRUPT)
+                            stmt.bindLong(2, STAMP_UNBACKFILLED)
+                            stmt.bindLong(3, 0L)
+                        }
+                        stmt.bindLong(4, timestamp)
+                        stmt.bindString(5, pkg)
+                        stmt.executeUpdateDelete()
+                    }
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+        return result
+    }
+
     suspend fun loadSnapshotItems(timestamp: Long): List<SnapshotAppRecord> = withContext(Dispatchers.IO) {
         val result = mutableListOf<SnapshotAppRecord>()
         readableDatabase.rawQuery(
@@ -157,6 +286,125 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
             }
         }
         result
+    }
+
+    suspend fun loadSnapshotItemsByPackages(
+        timestamp: Long,
+        packageNames: Collection<String>,
+    ): Map<String, SnapshotAppRecord> = withContext(Dispatchers.IO) {
+        val distinct = packageNames.distinct()
+        if (distinct.isEmpty()) return@withContext emptyMap()
+        val result = linkedMapOf<String, SnapshotAppRecord>()
+        val tsArg = timestamp.toString()
+        val db = readableDatabase
+        for (chunk in distinct.chunked(SQLITE_IN_CHUNK_SIZE)) {
+            val placeholders = chunk.joinToString(",") { "?" }
+            val args = Array(chunk.size + 1) { idx -> if (idx == 0) tsArg else chunk[idx - 1] }
+            db.rawQuery(
+                "SELECT payload_json FROM snapshot_items WHERE timestamp = ? AND package_name IN ($placeholders)",
+                args,
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val raw = cursor.getString(0) ?: continue
+                    runCatching { json.decodeFromString<SnapshotAppRecord>(raw) }
+                        .getOrNull()
+                        ?.let { result[it.packageName] = it }
+                }
+            }
+        }
+        result
+    }
+
+    suspend fun loadCurrentCacheRecords(
+        packageNames: Collection<String>,
+    ): Map<String, SnapshotAppRecord> = withContext(Dispatchers.IO) {
+        val distinct = packageNames.distinct()
+        if (distinct.isEmpty()) return@withContext emptyMap()
+        val result = linkedMapOf<String, SnapshotAppRecord>()
+        val db = readableDatabase
+        for (chunk in distinct.chunked(SQLITE_IN_CHUNK_SIZE)) {
+            val placeholders = chunk.joinToString(",") { "?" }
+            db.rawQuery(
+                "SELECT payload_json FROM snapshot_current_cache WHERE package_name IN ($placeholders)",
+                chunk.toTypedArray(),
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val raw = cursor.getString(0) ?: continue
+                    runCatching { json.decodeFromString<SnapshotAppRecord>(raw) }
+                        .getOrNull()
+                        ?.let { result[it.packageName] = it }
+                }
+            }
+        }
+        result
+    }
+
+    suspend fun loadAllCurrentCacheRecords(): Map<String, SnapshotAppRecord> = withContext(Dispatchers.IO) {
+        val result = linkedMapOf<String, SnapshotAppRecord>()
+        readableDatabase.rawQuery(
+            "SELECT payload_json FROM snapshot_current_cache",
+            null,
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val raw = cursor.getString(0) ?: continue
+                runCatching { json.decodeFromString<SnapshotAppRecord>(raw) }
+                    .getOrNull()
+                    ?.let { result[it.packageName] = it }
+            }
+        }
+        result
+    }
+
+    suspend fun syncCurrentCache(
+        upsert: Collection<SnapshotAppRecord> = emptyList(),
+        removePackages: Collection<String> = emptyList(),
+        pruneNotInPackages: Set<String>? = null,
+    ) = withContext(Dispatchers.IO) {
+        if (upsert.isEmpty() && removePackages.isEmpty() && pruneNotInPackages == null) return@withContext
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            if (upsert.isNotEmpty()) {
+                db.compileStatement(
+                    "INSERT OR REPLACE INTO snapshot_current_cache (package_name, version_code, last_update_time, entries_scanned, payload_json) VALUES (?, ?, ?, ?, ?)",
+                ).use { stmt ->
+                    for (item in upsert) {
+                        stmt.clearBindings()
+                        stmt.bindString(1, item.packageName)
+                        stmt.bindLong(2, item.versionCode)
+                        stmt.bindLong(3, item.lastUpdateTime)
+                        stmt.bindLong(4, 1L)
+                        stmt.bindString(5, json.encodeToString(item))
+                        stmt.executeInsert()
+                    }
+                }
+            }
+            val toDelete = linkedSetOf<String>()
+            toDelete.addAll(removePackages)
+            if (pruneNotInPackages != null) {
+                db.rawQuery("SELECT package_name FROM snapshot_current_cache", null).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val pkg = cursor.getString(0) ?: continue
+                        if (pkg !in pruneNotInPackages) toDelete += pkg
+                    }
+                }
+            }
+            if (toDelete.isNotEmpty()) {
+                for (chunk in toDelete.chunked(SQLITE_IN_CHUNK_SIZE)) {
+                    val placeholders = chunk.joinToString(",") { "?" }
+                    db.delete("snapshot_current_cache", "package_name IN ($placeholders)", chunk.toTypedArray())
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    suspend fun clearCurrentCache() = withContext(Dispatchers.IO) {
+        io.candy.tick.util.runQuietly {
+            writableDatabase.delete("snapshot_current_cache", null, null)
+        }
     }
 
     suspend fun saveSnapshot(
@@ -181,16 +429,20 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
             db.insertWithOnConflict("snapshots_meta", null, metaValues, SQLiteDatabase.CONFLICT_REPLACE)
 
             db.compileStatement(
-                "INSERT OR REPLACE INTO snapshot_items (timestamp, package_name, payload_json) VALUES (?, ?, ?)",
+                "INSERT OR REPLACE INTO snapshot_items (timestamp, package_name, version_code, last_update_time, entries_scanned, payload_json) VALUES (?, ?, ?, ?, ?, ?)",
             ).use { stmt ->
                 for (item in items) {
                     stmt.clearBindings()
                     stmt.bindLong(1, timestamp)
                     stmt.bindString(2, item.packageName)
-                    stmt.bindString(3, json.encodeToString(item))
+                    stmt.bindLong(3, item.versionCode)
+                    stmt.bindLong(4, item.lastUpdateTime)
+                    stmt.bindLong(5, 1L)
+                    stmt.bindString(6, json.encodeToString(item))
                     stmt.executeInsert()
                 }
             }
+            db.delete("snapshot_current_cache", null, null)
 
             if (keepPrevious && autoRemoveThreshold > 0) {
                 pruneBeyondLimitLocked(db, autoRemoveThreshold)
@@ -246,13 +498,16 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
                     }
                     db.insertWithOnConflict("snapshots_meta", null, metaValues, SQLiteDatabase.CONFLICT_REPLACE)
                     db.compileStatement(
-                        "INSERT OR REPLACE INTO snapshot_items (timestamp, package_name, payload_json) VALUES (?, ?, ?)",
+                        "INSERT OR REPLACE INTO snapshot_items (timestamp, package_name, version_code, last_update_time, entries_scanned, payload_json) VALUES (?, ?, ?, ?, ?, ?)",
                     ).use { stmt ->
                         for (item in entry.items) {
                             stmt.clearBindings()
                             stmt.bindLong(1, entry.timestamp)
                             stmt.bindString(2, item.packageName)
-                            stmt.bindString(3, json.encodeToString(item))
+                            stmt.bindLong(3, item.versionCode)
+                            stmt.bindLong(4, item.lastUpdateTime)
+                            stmt.bindLong(5, if (item.packageEntries.isNotEmpty()) 1L else 0L)
+                            stmt.bindString(6, json.encodeToString(item))
                             stmt.executeInsert()
                         }
                     }
@@ -280,6 +535,9 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
 
     companion object {
         private const val DB_NAME = "candytick_snapshots.db"
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 3
+        private const val SQLITE_IN_CHUNK_SIZE = 500
+        private const val STAMP_UNBACKFILLED = -1L
+        private const val STAMP_CORRUPT = -2L
     }
 }

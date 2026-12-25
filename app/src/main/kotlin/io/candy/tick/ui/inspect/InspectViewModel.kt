@@ -14,7 +14,9 @@ import io.candy.tick.inspect.SnapshotAppRecord
 import io.candy.tick.inspect.SnapshotDiffItem
 import io.candy.tick.inspect.SnapshotMeta
 import io.candy.tick.inspect.appFilterBitmask
+import io.candy.tick.inspect.snapshot.SnapshotDiffPayload
 import io.candy.tick.inspect.snapshot.SnapshotDiffer
+import io.candy.tick.inspect.snapshot.SnapshotPackageStamp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -41,6 +43,19 @@ internal data class SnapshotUiState(
     val currentAppCount: Int = 0,
     val diffs: List<SnapshotDiffItem> = emptyList(),
 )
+
+private fun filterVisibleSnapshotDiffs(
+    diffs: List<SnapshotDiffItem>,
+    prefs: InspectPrefs,
+): List<SnapshotDiffItem> = if (!prefs.snapshotHideNoCompChange) {
+    diffs
+} else {
+    diffs.filter { item ->
+        item.isNewInstalled ||
+            item.isDeleted ||
+            item.hasComponentChanges
+    }
+}
 
 internal fun filterInspectBaseApps(
     apps: List<InspectAppItem>,
@@ -123,8 +138,30 @@ internal class InspectViewModel(
     } else {
         container.inspectPrefsStore.cachedAppsTabCount(initialPrefs.appFilterBitmask()) ?: 0
     }
-    private val initialSnapshotBadgeCount =
+    private val initialPrewarmedSnapshot =
+        container.snapshotDiffLoader.peekPrewarmed(initialPrefs.snapshotUseIecUnit)
+    private val initialSnapshotState = if (initialPrewarmedSnapshot != null) {
+        SnapshotUiState(
+            loading = false,
+            hasLoadedOnce = true,
+            snapshots = initialPrewarmedSnapshot.snapshots,
+            activeTimestamp = initialPrewarmedSnapshot.activeTimestamp,
+            currentAppCount = if (initialPrewarmedSnapshot.snapshots.isEmpty()) {
+                initialCachedApps.size
+            } else {
+                initialPrewarmedSnapshot.currentAppCount
+            },
+            diffs = initialPrewarmedSnapshot.diffs,
+        )
+    } else {
+        SnapshotUiState()
+    }
+    private val initialVisibleDiffs = filterVisibleSnapshotDiffs(initialSnapshotState.diffs, initialPrefs)
+    private val initialSnapshotBadgeCount = if (initialSnapshotState.hasLoadedOnce) {
+        if (initialSnapshotState.snapshots.isNotEmpty()) initialVisibleDiffs.size else 0
+    } else {
         container.inspectPrefsStore.cachedSnapshotDiffCount(initialPrefs.snapshotHideNoCompChange) ?: 0
+    }
 
     private val _allApps = MutableStateFlow(initialCachedApps)
     private val _appsReady = MutableStateFlow(initialCachedApps.isNotEmpty())
@@ -174,7 +211,7 @@ internal class InspectViewModel(
         sortInspectApps(filtered, p)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialFilteredApps)
 
-    private val _snapshotState = MutableStateFlow(SnapshotUiState())
+    private val _snapshotState = MutableStateFlow(initialSnapshotState)
     val snapshotState: StateFlow<SnapshotUiState> = _snapshotState.asStateFlow()
 
     private val _snapshotPatching = MutableStateFlow(false)
@@ -187,16 +224,8 @@ internal class InspectViewModel(
         _snapshotState,
         prefs,
     ) { snap, p ->
-        if (!p.snapshotHideNoCompChange) {
-            snap.diffs
-        } else {
-            snap.diffs.filter { item ->
-                item.isNewInstalled ||
-                    item.isDeleted ||
-                    item.hasComponentChanges
-            }
-        }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        filterVisibleSnapshotDiffs(snap.diffs, p)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, initialVisibleDiffs)
 
     val snapshotTabBadgeCount: StateFlow<Int> = combine(
         _snapshotState,
@@ -229,11 +258,10 @@ internal class InspectViewModel(
                 }
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialVisibleDiffs)
 
-    private var cachedCurrentSnapshot: List<SnapshotAppRecord>? = null
-    private var cachedBaselineTimestamp: Long? = null
-    private var cachedBaselineByPackage: Map<String, SnapshotAppRecord>? = null
+    private var cachedCurrentStamps: Map<String, SnapshotPackageStamp>? =
+        initialPrewarmedSnapshot?.takeIf { it.snapshots.isNotEmpty() }?.currentStamps
     private val packageChangeMonitor = container.createPackageChangeMonitor()
     private val snapshotMutex = Mutex()
     private var resumeSyncJob: Job? = null
@@ -249,7 +277,9 @@ internal class InspectViewModel(
 
     init {
         bootstrapApps()
-        loadSnapshotDiff()
+        if (initialPrewarmedSnapshot == null) {
+            loadSnapshotDiff()
+        }
         syncRulesInBackground()
         packageChangeMonitor.start(viewModelScope)
         viewModelScope.launch {
@@ -267,10 +297,20 @@ internal class InspectViewModel(
                 if (signal != lastSignal) {
                     lastSignal = signal
                     container.inspectPrefsStore.clearTabCountCache()
+                    container.snapshotDiffLoader.invalidatePrewarm()
                     _appsReady.value = false
                     container.appInspector.clearCachedApps()
                     refreshApps(useIncrementalCache = false, showLoadingIndicator = true)
                     loadSnapshotDiff(forceRescan = true, clearCache = true)
+                }
+            }
+        }
+        viewModelScope.launch {
+            var lastSnapshotSignal = container.snapshotReloadSignal.value
+            container.snapshotReloadSignal.collect { signal ->
+                if (signal != lastSnapshotSignal) {
+                    lastSnapshotSignal = signal
+                    loadSnapshotDiff(forceRescan = false)
                 }
             }
         }
@@ -342,10 +382,10 @@ internal class InspectViewModel(
             if (stamps.isEmpty()) return@launch
 
             val currentApps = _allApps.value
-            val cachedSnap = cachedCurrentSnapshot
+            val cachedStamps = cachedCurrentStamps
             val knownPackages = when {
                 currentApps.isNotEmpty() -> currentApps.mapTo(hashSetOf()) { it.packageName }
-                !cachedSnap.isNullOrEmpty() -> cachedSnap.mapTo(hashSetOf()) { it.packageName }
+                !cachedStamps.isNullOrEmpty() -> cachedStamps.keys.toHashSet()
                 else -> emptySet()
             }
             if (knownPackages.isNotEmpty() && isSuspiciousMassRemoval(knownPackages, stamps)) {
@@ -369,11 +409,10 @@ internal class InspectViewModel(
 
             val snapshotChanges = buildMap<String, PackageChangeKind> {
                 val latestSnapState = _snapshotState.value
-                val latestCachedSnap = cachedCurrentSnapshot
-                if (latestSnapState.snapshots.isNotEmpty() && latestCachedSnap != null) {
-                    val cachedByPkg = latestCachedSnap.associateBy { it.packageName }
+                val latestStamps = cachedCurrentStamps
+                if (latestSnapState.snapshots.isNotEmpty() && latestStamps != null) {
                     for (pkg in stamps.keys) {
-                        val prev = cachedByPkg[pkg]
+                        val prev = latestStamps[pkg]
                         val stamp = stamps.getValue(pkg)
                         if (prev == null) {
                             put(pkg, PackageChangeKind.ADDED)
@@ -381,7 +420,7 @@ internal class InspectViewModel(
                             put(pkg, PackageChangeKind.REPLACED)
                         }
                     }
-                    for (pkg in cachedByPkg.keys) {
+                    for (pkg in latestStamps.keys) {
                         if (pkg !in stamps) {
                             put(pkg, PackageChangeKind.REMOVED)
                         }
@@ -413,7 +452,7 @@ internal class InspectViewModel(
 
     /**
      * 单包局部增量更新快照差异（借鉴 LibChecker SnapshotListSyncCoordinator.updatePackages）：
-     * 仅重新扫描发生装卸/更新的包并原地合并进 `diffs`，避免全量重扫与顶部 loading 闪烁。
+     * 仅按包名查基线并重新扫描发生装卸/更新的包，原地合并进 `diffs` 并增量同步缓存表，避免全量重扫与顶部 loading 闪烁。
      */
     private fun patchSnapshotPackages(
         changes: Map<String, PackageChangeKind>,
@@ -425,7 +464,7 @@ internal class InspectViewModel(
             pendingResumeSync = true
             return
         }
-        if (initial.snapshots.isEmpty() || initial.activeTimestamp == null || cachedCurrentSnapshot == null) {
+        if (initial.snapshots.isEmpty() || initial.activeTimestamp == null || cachedCurrentStamps == null) {
             if (initial.snapshots.isNotEmpty()) {
                 loadSnapshotDiff(forceRescan = true)
             }
@@ -435,7 +474,7 @@ internal class InspectViewModel(
             snapshotMutex.withLock {
                 val curState = _snapshotState.value
                 val activeTs = curState.activeTimestamp ?: return@withLock
-                val currentSnap = cachedCurrentSnapshot ?: return@withLock
+                val currentStamps = cachedCurrentStamps ?: return@withLock
                 if (curState.snapshots.isEmpty() || curState.capturing) return@withLock
 
                 val indicatorJob = launch {
@@ -443,42 +482,45 @@ internal class InspectViewModel(
                     _snapshotPatching.value = true
                 }
                 try {
-                    val baselineMap = if (cachedBaselineTimestamp == activeTs && cachedBaselineByPackage != null) {
-                        cachedBaselineByPackage!!
-                    } else {
-                        container.snapshotDatabase.loadSnapshotItems(activeTs)
-                            .associateBy { it.packageName }
-                            .also {
-                                cachedBaselineTimestamp = activeTs
-                                cachedBaselineByPackage = it
-                            }
-                    }
-
-                    val currentMap = currentSnap.associateByTo(linkedMapOf()) { it.packageName }
+                    val baselineMap = container.snapshotDatabase.loadSnapshotItemsByPackages(activeTs, changes.keys)
+                    val currentStampsMap = currentStamps.toMutableMap()
+                    val patchedCurrent = linkedMapOf<String, SnapshotAppRecord>()
+                    val upsertCache = mutableListOf<SnapshotAppRecord>()
+                    val removeCache = mutableListOf<String>()
                     val actuallyChanged = linkedSetOf<String>()
 
                     for ((pkg, kind) in changes) {
-                        val prev = currentMap[pkg]
+                        val prevStamp = currentStampsMap[pkg]
                         val baseline = baselineMap[pkg]
                         val fresh = capturePackageWithRetry(
                             packageName = pkg,
                             kind = kind,
                             baseline = baseline,
-                            previousCurrent = prev,
+                            previousStamp = prevStamp,
                             allowTransientRetry = allowTransientRetry,
                         )
                         val changed = when {
-                            prev == null && fresh == null -> false
-                            prev != null && fresh != null &&
-                                prev.versionCode == fresh.versionCode &&
-                                prev.lastUpdateTime == fresh.lastUpdateTime -> false
+                            prevStamp == null && fresh == null -> false
+                            prevStamp != null && fresh != null &&
+                                prevStamp.versionCode == fresh.versionCode &&
+                                prevStamp.lastUpdateTime == fresh.lastUpdateTime -> false
                             else -> true
                         }
                         if (changed) {
                             if (fresh == null) {
-                                currentMap.remove(pkg)
+                                currentStampsMap.remove(pkg)
+                                removeCache += pkg
                             } else {
-                                currentMap[pkg] = fresh
+                                currentStampsMap[pkg] = SnapshotPackageStamp(
+                                    versionCode = fresh.versionCode,
+                                    lastUpdateTime = fresh.lastUpdateTime,
+                                )
+                                patchedCurrent[pkg] = fresh
+                                if (baseline != null && fresh === baseline) {
+                                    removeCache += pkg
+                                } else {
+                                    upsertCache += fresh
+                                }
                             }
                             actuallyChanged += pkg
                         }
@@ -486,9 +528,15 @@ internal class InspectViewModel(
 
                     if (actuallyChanged.isEmpty()) return@withLock
 
-                    cachedCurrentSnapshot = currentMap.values.toList()
+                    val updatedStamps = currentStampsMap.toMap()
+                    cachedCurrentStamps = updatedStamps
+                    container.snapshotDatabase.syncCurrentCache(
+                        upsert = upsertCache,
+                        removePackages = removeCache,
+                    )
+
                     val subBaseline = actuallyChanged.mapNotNull { baselineMap[it] }
-                    val subCurrent = actuallyChanged.mapNotNull { currentMap[it] }
+                    val subCurrent = actuallyChanged.mapNotNull { patchedCurrent[it] }
                     val useIec = container.inspectPrefsStore.current.snapshotUseIecUnit
                     val contentChangedLabel = container.appContext.getString(io.candy.tick.R.string.inspect_snap_content_changed)
                     val updatedDiffs = withContext(Dispatchers.Default) {
@@ -504,9 +552,24 @@ internal class InspectViewModel(
                         .sortedWith(compareByDescending<SnapshotDiffItem> { it.updateTime }.thenBy { it.packageName })
 
                     _snapshotState.value = curState.copy(
-                        currentAppCount = currentMap.size,
+                        currentAppCount = updatedStamps.size,
                         diffs = mergedDiffs,
                     )
+                    if (activeTs == curState.snapshots.firstOrNull()?.timestamp) {
+                        container.snapshotDiffLoader.updatePrewarmed(
+                            SnapshotDiffPayload(
+                                snapshots = curState.snapshots,
+                                activeTimestamp = activeTs,
+                                currentAppCount = updatedStamps.size,
+                                currentStamps = updatedStamps,
+                                diffs = mergedDiffs,
+                                useIec = useIec,
+                                rulesRevision = container.rulesDatabase.revision.value,
+                            ),
+                        )
+                    } else {
+                        container.snapshotDiffLoader.invalidatePrewarm()
+                    }
                 } finally {
                     indicatorJob.cancel()
                     _snapshotPatching.value = false
@@ -519,7 +582,7 @@ internal class InspectViewModel(
         packageName: String,
         kind: PackageChangeKind,
         baseline: SnapshotAppRecord?,
-        previousCurrent: SnapshotAppRecord?,
+        previousStamp: SnapshotPackageStamp?,
         allowTransientRetry: Boolean,
     ): SnapshotAppRecord? {
         val maxAttempts = if (allowTransientRetry && kind != PackageChangeKind.REMOVED) 3 else 1
@@ -533,9 +596,9 @@ internal class InspectViewModel(
             val settled = when (kind) {
                 PackageChangeKind.ADDED -> result != null
                 PackageChangeKind.REPLACED -> result != null && (
-                    previousCurrent == null ||
-                        result.versionCode != previousCurrent.versionCode ||
-                        result.lastUpdateTime != previousCurrent.lastUpdateTime
+                    previousStamp == null ||
+                        result.versionCode != previousStamp.versionCode ||
+                        result.lastUpdateTime != previousStamp.lastUpdateTime
                     )
                 PackageChangeKind.REMOVED, PackageChangeKind.CHANGED -> true
             }
@@ -638,17 +701,23 @@ internal class InspectViewModel(
                     pendingSnapshotForceRescan = false
                     pendingSnapshotClearCache = false
                     if (nextClearCache) {
-                        cachedCurrentSnapshot = null
-                        cachedBaselineTimestamp = null
-                        cachedBaselineByPackage = null
+                        cachedCurrentStamps = null
                     }
                     _snapshotState.value = _snapshotState.value.copy(loading = true)
                     try {
-                        val metas = container.snapshotDatabase.listSnapshots()
-                        if (metas.isEmpty()) {
-                            cachedCurrentSnapshot = null
-                            cachedBaselineTimestamp = null
-                            cachedBaselineByPackage = null
+                        val effectiveBaseline = nextBaseline ?: _snapshotState.value.activeTimestamp
+                        val useIec = container.inspectPrefsStore.current.snapshotUseIecUnit
+                        val contentChangedLabel = container.appContext.getString(io.candy.tick.R.string.inspect_snap_content_changed)
+                        val payload = container.snapshotDiffLoader.loadDiff(
+                            baselineTimestamp = effectiveBaseline,
+                            useIec = useIec,
+                            contentChangedLabel = contentChangedLabel,
+                            forceRescan = nextForce,
+                            clearCache = nextClearCache,
+                            allowReusePrewarm = !nextForce && !nextClearCache && effectiveBaseline == null,
+                        )
+                        if (payload.snapshots.isEmpty()) {
+                            cachedCurrentStamps = null
                             _snapshotState.value = SnapshotUiState(
                                 loading = false,
                                 hasLoadedOnce = true,
@@ -659,42 +728,14 @@ internal class InspectViewModel(
                             )
                             return@withLock
                         }
-                        val chosenTs = nextBaseline?.takeIf { ts -> metas.any { it.timestamp == ts } }
-                            ?: _snapshotState.value.activeTimestamp?.takeIf { ts -> metas.any { it.timestamp == ts } }
-                            ?: metas.first().timestamp
-
-                        val baselineItems = container.snapshotDatabase.loadSnapshotItems(chosenTs)
-                        cachedBaselineTimestamp = chosenTs
-                        cachedBaselineByPackage = baselineItems.associateBy { it.packageName }
-                        val currentItems = if (!nextForce && cachedCurrentSnapshot != null) {
-                            cachedCurrentSnapshot!!
-                        } else {
-                            val reuseCache = buildMap(baselineItems.size + (cachedCurrentSnapshot?.size ?: 0)) {
-                                for (item in baselineItems) put(item.packageName, item)
-                                cachedCurrentSnapshot?.forEach { item -> put(item.packageName, item) }
-                            }
-                            container.snapshotCaptureEngine.captureCurrentState(reuseCache).also {
-                                cachedCurrentSnapshot = it
-                            }
-                        }
-                        val useIec = container.inspectPrefsStore.current.snapshotUseIecUnit
-                        val contentChangedLabel = container.appContext.getString(io.candy.tick.R.string.inspect_snap_content_changed)
-                        val diffs = withContext(Dispatchers.Default) {
-                            SnapshotDiffer.computeDiffs(
-                                baseline = baselineItems,
-                                current = currentItems,
-                                ruleLookup = { name, type -> container.rulesDatabase.match(name, type) },
-                                useIec = useIec,
-                                contentChangedLabel = contentChangedLabel,
-                            )
-                        }
+                        cachedCurrentStamps = payload.currentStamps
                         _snapshotState.value = SnapshotUiState(
                             loading = false,
                             hasLoadedOnce = true,
-                            snapshots = metas,
-                            activeTimestamp = chosenTs,
-                            currentAppCount = currentItems.size,
-                            diffs = diffs,
+                            snapshots = payload.snapshots,
+                            activeTimestamp = payload.activeTimestamp,
+                            currentAppCount = payload.currentAppCount,
+                            diffs = payload.diffs,
                         )
                     } finally {
                         if (_snapshotState.value.loading) {
@@ -728,16 +769,28 @@ internal class InspectViewModel(
                 )
                 try {
                     val latestTs = container.snapshotDatabase.listSnapshots().firstOrNull()?.timestamp
+                    val baselineStamps = if (latestTs != null) {
+                        container.snapshotDatabase.loadSnapshotStamps(latestTs)
+                    } else {
+                        emptyMap()
+                    }
                     val baselineMap = if (latestTs != null) {
                         container.snapshotDatabase.loadSnapshotItems(latestTs).associateBy { it.packageName }
                     } else {
                         emptyMap()
                     }
+                    val deltaCache = container.snapshotDatabase.loadAllCurrentCacheRecords()
+                    val reuseMap = buildMap(baselineMap.size + deltaCache.size) {
+                        putAll(baselineMap)
+                        putAll(deltaCache)
+                    }
+                    val allEntriesScanned = baselineStamps.values.all { it.entriesScanned }
                     val captured = container.snapshotCaptureEngine.captureCurrentState(
-                        baselineByPackage = baselineMap,
+                        baselineByPackage = reuseMap,
                         onProgress = { done, total ->
                             _snapshotState.value = _snapshotState.value.copy(captureProgress = done to total)
                         },
+                        trustEmptyPackageEntries = allEntriesScanned,
                     )
                     val ts = System.currentTimeMillis()
                     container.snapshotDatabase.saveSnapshot(
@@ -746,10 +799,25 @@ internal class InspectViewModel(
                         keepPrevious = keepPrevious,
                         autoRemoveThreshold = container.inspectPrefsStore.current.snapshotAutoRemoveThreshold,
                     )
-                    cachedCurrentSnapshot = captured
-                    cachedBaselineTimestamp = ts
-                    cachedBaselineByPackage = captured.associateBy { it.packageName }
+                    val newStamps = captured.associate {
+                        it.packageName to SnapshotPackageStamp(
+                            versionCode = it.versionCode,
+                            lastUpdateTime = it.lastUpdateTime,
+                        )
+                    }
+                    cachedCurrentStamps = newStamps
                     val metas = container.snapshotDatabase.listSnapshots()
+                    container.snapshotDiffLoader.updatePrewarmed(
+                        SnapshotDiffPayload(
+                            snapshots = metas,
+                            activeTimestamp = ts,
+                            currentAppCount = captured.size,
+                            currentStamps = newStamps,
+                            diffs = emptyList(),
+                            useIec = container.inspectPrefsStore.current.snapshotUseIecUnit,
+                            rulesRevision = container.rulesDatabase.revision.value,
+                        ),
+                    )
                     // 主动触发保存：0ms 即刻展示居中 loading 并锁按钮，至少稳稳驻留 420ms 再同步切回并弹已保存提示；系统关闭动画时直接透传
                     val motionEnabled = android.provider.Settings.Global.getFloat(
                         container.appContext.contentResolver,
@@ -793,6 +861,7 @@ internal class InspectViewModel(
         viewModelScope.launch {
             val nextTs = snapshotMutex.withLock {
                 container.snapshotDatabase.deleteSnapshot(timestamp)
+                container.snapshotDiffLoader.invalidatePrewarm()
                 val remaining = container.snapshotDatabase.listSnapshots()
                 val chosen = if (_snapshotState.value.activeTimestamp == timestamp) {
                     remaining.firstOrNull()?.timestamp

@@ -173,11 +173,21 @@ internal fun HomeShellScreen(
         orderedNavTabs.firstOrNull { storeEnabled || it != HomeNavTab.STORE } ?: HomeNavTab.REPOS
     }
 
-    // 前台主界面就绪后延迟 350ms 静默预热分析页本地 JSON 缓存（不碰首帧、不触发包扫描），切进分析页首帧即出列表与页签计数
+    // 前台主界面就绪后延迟 350ms 静默预热分析页应用缓存与快照增量 Diff（不碰首帧），切进分析页首帧即出列表与快照
+    val snapshotContentChangedLabel = stringResource(io.candy.tick.R.string.inspect_snap_content_changed)
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(350L)
         withContext(Dispatchers.IO) {
             io.candy.tick.util.runQuietly { app.container.appInspector.loadCachedApps() }
+            if (!io.candy.tick.data.store.needsInstalledAppsPermission(context)) {
+                io.candy.tick.util.runQuietly {
+                    val useIec = app.container.inspectPrefsStore.current.snapshotUseIecUnit
+                    app.container.snapshotDiffLoader.prewarm(
+                        useIec = useIec,
+                        contentChangedLabel = snapshotContentChangedLabel,
+                    )
+                }
+            }
         }
     }
 
