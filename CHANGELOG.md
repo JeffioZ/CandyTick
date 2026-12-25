@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[2.1.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v2.1.1
 [2.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v2.1.0
 [2.0.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v2.0.1
 [2.0.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v2.0.0
@@ -32,6 +33,24 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [2.1.1] - 2026-12-26
+
+### 修复
+
+- 修复折叠屏内屏与平板等宽屏设备开启液态玻璃后，首页主内容区域可能被侧边导航栏挤压为空白的问题（#18）。
+- 修复手机横屏等较矮视口下，应用分析详情与原生库信息弹层内容高度超出屏幕的问题。
+
+### 优化
+
+- **大屏、折叠屏与横屏适配**：折叠屏内屏竖持、分屏及手机横屏下将液态玻璃侧边栏收窄为更紧凑的宽度并移除易与顶栏重叠的折叠按钮；宽屏下按页面类型区分内容列宽，订阅列表、商店更新与应用分析页放宽至更舒展的浏览宽度，详情阅读、设置与弹层继续保持适中行长，同时保持普通手机竖屏布局不变。
+- **关于页品牌徽标动效**：关于页顶部的 CandyTick 徽标新增入场光晕与点击轻弹动效（遵循系统「移除动画」设置）。
+
+### English summary
+
+- **Wide-Screen & Landscape Fixes**: Fixed the home content pane collapsing to a blank area on foldables and tablets when Liquid Glass navigation rail is enabled (#18); fixed App Inspect and native library detail sheets overflowing vertically on short landscape viewports.
+- **Adaptive Layout Refinement**: Compacted the Liquid Glass navigation rail on medium-width screens (unfolded portrait, split-screen, and phone landscape) and removed the rail collapse toggle that overlapped the top bar; widened list/store/inspect columns on large screens while keeping reading, settings, and sheet widths comfortable and portrait phone layouts unchanged.
+- **About Page Logo Motion**: Added subtle entrance aura and tap-to-tick feedback to the CandyTick brand mark on the About page (respects system Remove animations setting).
 
 ## [2.1.0] - 2026-12-25
 
