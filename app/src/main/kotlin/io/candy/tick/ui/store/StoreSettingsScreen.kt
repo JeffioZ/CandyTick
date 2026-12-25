@@ -489,7 +489,7 @@ fun StoreSettingsScreen(
         includeSystemApps = prefs.includeSystemApps,
         excludedPackages = prefs.excludedPackages,
         installedCache = installedCache,
-        downloadHost = appContainer.storeDownloadHost,
+        downloadHostProvider = { appContainer.storeDownloadHost },
         shouldPromptMetered = { bytes ->
             !appContainer.networkMonitor.isUnmetered() &&
                 stateStore.state.value.settings.storePrefs.meteredDownloadPolicy.requiresConfirmation(bytes)

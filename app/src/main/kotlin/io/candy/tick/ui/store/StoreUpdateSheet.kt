@@ -22,10 +22,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -43,6 +41,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -522,7 +521,8 @@ internal fun StoreUpdateSheet(
     onUnexcludeApp: () -> Unit = {},
     onClearSignature: (String) -> Unit = {},
     onInspectApp: (() -> Unit)? = null,
-    manualDownloadState: ManualDownloadState = ManualDownloadState.Idle,
+    manualDownloadStateFlow: kotlinx.coroutines.flow.StateFlow<ManualDownloadState>? = null,
+    preserveManualDownload: Boolean = false,
     onLookupManualLatest: suspend (LocalInstalledApp, String) -> ManualLookupResult = { _, _ -> ManualLookupResult.NotFound },
     onStartManualDownload: (LocalInstalledApp, StoreReleaseInfo, Boolean) -> Boolean = { _, _, _ -> false },
     onInstallManualReady: (String) -> Unit = {},
@@ -546,6 +546,11 @@ internal fun StoreUpdateSheet(
         toastClearance = 108.dp + (44.dp * extraFontScale),
     ) {
         if (current == null) return@CandyDialog
+        val manualDownloadState = if (manualDownloadStateFlow != null) {
+            manualDownloadStateFlow.collectAsStateWithLifecycle().value
+        } else {
+            ManualDownloadState.Idle
+        }
         val candidates = remember(current.local.packageName, current.update?.candidates) {
             current.update?.candidates.orEmpty().sortedByDescending { it.versionCode }
         }
@@ -554,8 +559,10 @@ internal fun StoreUpdateSheet(
         androidx.compose.runtime.LaunchedEffect(show) {
             if (!show) {
                 showManualPicker = false
-                if (manualDownloadState.packageName == current.local.packageName &&
-                    manualDownloadState !is ManualDownloadState.Idle
+                if (!preserveManualDownload &&
+                    manualDownloadState.packageName == current.local.packageName &&
+                    manualDownloadState !is ManualDownloadState.Idle &&
+                    manualDownloadState !is ManualDownloadState.Installing
                 ) {
                     onCancelManualDownload()
                 }
@@ -588,7 +595,8 @@ internal fun StoreUpdateSheet(
                         shouldPromptMetered = shouldPromptMetered,
                         onBack = {
                             if (manualDownloadState.packageName == current.local.packageName &&
-                                manualDownloadState !is ManualDownloadState.Idle
+                                manualDownloadState !is ManualDownloadState.Idle &&
+                                manualDownloadState !is ManualDownloadState.Installing
                             ) {
                                 onCancelManualDownload()
                             }
@@ -1542,6 +1550,7 @@ private fun StoreManualDownloadView(
                     resolving = dl?.resolving == true,
                     verifying = verifying != null,
                     onCancel = {
+                        if (phase != actionPhase) return@DownloadProgress
                         onCancelDownload()
                         feedback.showMessage(resources.getString(R.string.store_manual_cancelled))
                     },
@@ -1549,7 +1558,10 @@ private fun StoreManualDownloadView(
                 )
                 "restricted" -> SecondaryButton(
                     text = stringResource(R.string.store_open_in_named_store, selectedStoreName),
-                    onClick = { onOpenInMarket(selectedStoreId) },
+                    onClick = {
+                        if (phase != actionPhase) return@SecondaryButton
+                        onOpenInMarket(selectedStoreId)
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 else -> {
@@ -1585,6 +1597,7 @@ private fun StoreManualDownloadView(
                         leadingIcon = btnIcon,
                         enabled = btnEnabled,
                         onClick = {
+                            if (phase != actionPhase) return@PrimaryButton
                             when {
                                 activeReady != null -> onInstallReady(item.local.packageName)
                                 isError -> {

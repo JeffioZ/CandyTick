@@ -86,4 +86,23 @@ class CacheManagerTest {
         assertTrue("Protected store APK must not be deleted", busyApk.exists())
         assertFalse("Unprotected unchanged APK should be deleted", idleApk.exists())
     }
+
+    @Test
+    fun cleanProtectsActiveManualPackageAndSweepsIdleManualApk() {
+        val ctx = testContext()
+        val manager = CacheManager(ctx) { setOf("com.example.manual.busy") }
+
+        val busyManual = File(ctx.filesDir, "apks/manual/com.example.manual.busy").apply { mkdirs() }
+        val busyApk = File(busyManual, "active.apk").apply { writeBytes(ByteArray(180)) }
+        val idleManual = File(ctx.filesDir, "apks/manual/com.example.manual.idle").apply { mkdirs() }
+        val idleApk = File(idleManual, "stale.apk").apply { writeBytes(ByteArray(240)) }
+
+        val scan = manager.scan()
+        assertEquals(240L, scan.apkBytes)
+
+        val freed = scan.clean()
+        assertEquals(240L, freed)
+        assertTrue("Protected manual APK must not be deleted", busyApk.exists())
+        assertFalse("Idle manual APK should be deleted", idleApk.exists())
+    }
 }
