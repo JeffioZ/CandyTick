@@ -324,11 +324,13 @@ internal fun AppDetailIdentityCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     data.features.forEach { badge ->
-                        FeaturePillChip(
-                            badge = badge,
-                            motionEnabled = motionEnabled,
-                            onClick = { onFeatureClick(badge) },
-                        )
+                        androidx.compose.runtime.key(badge.kind, badge.cloudRuleId ?: badge.title) {
+                            FeaturePillChip(
+                                badge = badge,
+                                motionEnabled = motionEnabled,
+                                onClick = { onFeatureClick(badge) },
+                            )
+                        }
                     }
                 }
             }

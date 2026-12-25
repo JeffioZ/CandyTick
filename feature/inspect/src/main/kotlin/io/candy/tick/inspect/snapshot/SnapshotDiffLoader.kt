@@ -80,6 +80,8 @@ data class SnapshotDiffPayload(
     val diffs: List<SnapshotDiffItem>,
     val useIec: Boolean,
     val rulesRevision: Int,
+    val contentChangedLabel: String,
+    val suspiciousRemoval: Boolean = false,
 )
 
 /**
@@ -101,10 +103,16 @@ class SnapshotDiffLoader(
     private var prewarmed: SnapshotDiffPayload? = null
 
     /** Non-blocking memory peek safe for main-thread ViewModel initialization. */
-    fun peekPrewarmed(useIec: Boolean): SnapshotDiffPayload? {
+    fun peekPrewarmed(
+        useIec: Boolean,
+        contentChangedLabel: String,
+    ): SnapshotDiffPayload? {
         val candidate = prewarmed ?: return null
         return candidate.takeIf {
-            it.useIec == useIec && it.rulesRevision == rulesDatabase.revision.value
+            !it.suspiciousRemoval &&
+                it.useIec == useIec &&
+                it.contentChangedLabel == contentChangedLabel &&
+                it.rulesRevision == rulesDatabase.revision.value
         }
     }
 
@@ -114,14 +122,16 @@ class SnapshotDiffLoader(
     }
 
     fun updatePrewarmed(payload: SnapshotDiffPayload) {
-        prewarmed = payload
+        if (!payload.suspiciousRemoval) {
+            prewarmed = payload
+        }
     }
 
     suspend fun prewarm(
         useIec: Boolean,
         contentChangedLabel: String,
     ): SnapshotDiffPayload = loadMutex.withLock {
-        peekPrewarmed(useIec)?.let { return@withLock it }
+        peekPrewarmed(useIec, contentChangedLabel)?.let { return@withLock it }
         val startEpoch = epoch.get()
         val payload = computeDeltaPayload(
             baselineTimestamp = null,
@@ -129,7 +139,7 @@ class SnapshotDiffLoader(
             contentChangedLabel = contentChangedLabel,
             clearCache = false,
         )
-        if (epoch.get() == startEpoch) {
+        if (epoch.get() == startEpoch && !payload.suspiciousRemoval) {
             prewarmed = payload
         }
         payload
@@ -148,7 +158,7 @@ class SnapshotDiffLoader(
             prewarmed = null
             database.clearCurrentCache()
         } else if (allowReusePrewarm && !forceRescan && baselineTimestamp == null) {
-            peekPrewarmed(useIec)?.let { return@withLock it }
+            peekPrewarmed(useIec, contentChangedLabel)?.let { return@withLock it }
         }
 
         val startEpoch = epoch.get()
@@ -159,6 +169,7 @@ class SnapshotDiffLoader(
             clearCache = clearCache,
         )
         if (epoch.get() == startEpoch &&
+            !payload.suspiciousRemoval &&
             (payload.snapshots.isEmpty() || payload.activeTimestamp == payload.snapshots.firstOrNull()?.timestamp)
         ) {
             prewarmed = payload
@@ -182,6 +193,7 @@ class SnapshotDiffLoader(
                 diffs = emptyList(),
                 useIec = useIec,
                 rulesRevision = rulesDatabase.revision.value,
+                contentChangedLabel = contentChangedLabel,
             )
         }
         val chosenTs = baselineTimestamp?.takeIf { ts -> metas.any { it.timestamp == ts } }
@@ -251,6 +263,8 @@ class SnapshotDiffLoader(
             diffs = diffs,
             useIec = useIec,
             rulesRevision = rulesDatabase.revision.value,
+            contentChangedLabel = contentChangedLabel,
+            suspiciousRemoval = suspiciousRemoval,
         )
     }
 }

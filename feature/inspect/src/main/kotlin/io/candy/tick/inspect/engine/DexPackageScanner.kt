@@ -22,6 +22,7 @@ object DexPackageScanner {
     private const val MIN_DEX_HEADER_SIZE = 112
     private const val MAX_DEX_ENTRY_BYTES = 24 * 1024 * 1024 // 24 MiB safety cap per DEX
     private const val MAX_DEX_FILES_PER_APP = 64
+    private const val MAX_MUTF8_STRING_BYTES = 64 * 1024
 
     private const val STRING_IDS_SIZE_OFF = 56
     private const val STRING_IDS_OFF = 60
@@ -71,6 +72,7 @@ object DexPackageScanner {
         apkPaths: List<String>,
         ownPackageName: String,
         queries: Set<ChartDexClassQuery>,
+        isCancelled: () -> Boolean = { false },
     ): DexScanResult {
         val packages = LinkedHashSet<String>(256)
         val matchedQueries = LinkedHashSet<ChartDexClassQuery>()
@@ -79,7 +81,7 @@ object DexPackageScanner {
         val ownPrefix = ownPackageName.trim().lowercase()
 
         for (path in apkPaths) {
-            if (scannedDexCount >= MAX_DEX_FILES_PER_APP) break
+            if (scannedDexCount >= MAX_DEX_FILES_PER_APP || isCancelled() || Thread.currentThread().isInterrupted) break
             val file = File(path)
             if (!file.isFile) continue
             io.candy.tick.util.runQuietly {
@@ -89,22 +91,28 @@ object DexPackageScanner {
                         .sortedBy { dexOrder(it.name) }
                         .toList()
                     for (entry in dexEntries) {
-                        if (scannedDexCount >= MAX_DEX_FILES_PER_APP) break
-                        if (entry.size <= MIN_DEX_HEADER_SIZE || entry.size > MAX_DEX_ENTRY_BYTES) continue
+                        if (scannedDexCount >= MAX_DEX_FILES_PER_APP || isCancelled() || Thread.currentThread().isInterrupted) break
+                        if ((entry.size in 0L..MIN_DEX_HEADER_SIZE.toLong()) || entry.size > MAX_DEX_ENTRY_BYTES) continue
                         scannedDexCount++
+                        val initialCap = if (entry.size > MIN_DEX_HEADER_SIZE && entry.size <= MAX_DEX_ENTRY_BYTES) {
+                            entry.size.toInt()
+                        } else {
+                            64 * 1024
+                        }
                         val bytes = runCatching {
                             zip.getInputStream(entry).use { input ->
-                                val out = java.io.ByteArrayOutputStream()
+                                val out = java.io.ByteArrayOutputStream(initialCap)
                                 val buf = ByteArray(16 * 1024)
                                 var total = 0L
                                 while (true) {
+                                    if (isCancelled() || Thread.currentThread().isInterrupted) return@use null
                                     val read = input.read(buf)
                                     if (read <= 0) break
                                     total += read
                                     if (total > MAX_DEX_ENTRY_BYTES) return@use null
                                     out.write(buf, 0, read)
                                 }
-                                out.toByteArray()
+                                if (total < MIN_DEX_HEADER_SIZE) null else out.toByteArray()
                             }
                         }.getOrNull() ?: continue
                         extractPackagesFromDexBytes(bytes, ownPrefix, packages)
@@ -341,9 +349,9 @@ object DexPackageScanner {
         }
         val paramsOff = readIntLe(bytes, protoIdsOff + protoIdx * PROTO_ID_ITEM_SIZE + 8)
         if (paramsOff == 0) return emptyList()
-        if (paramsOff < MIN_DEX_HEADER_SIZE || paramsOff + 4 > bytes.size) return emptyList()
+        if (paramsOff < MIN_DEX_HEADER_SIZE || paramsOff.toLong() + 4L > bytes.size.toLong()) return emptyList()
         val count = readIntLe(bytes, paramsOff)
-        if (count <= 0 || paramsOff + 4L + count.toLong() * 2L > bytes.size) return emptyList()
+        if (count <= 0 || paramsOff.toLong() + 4L + count.toLong() * 2L > bytes.size.toLong()) return emptyList()
         val list = ArrayList<String>(count)
         for (i in 0 until count) {
             val typeIdx = readU16Le(bytes, paramsOff + 4 + i * 2)
@@ -361,10 +369,12 @@ object DexPackageScanner {
             shift += 7
         }
         val start = pos
-        while (pos < bytes.size && bytes[pos] != 0.toByte()) {
+        val maxEnd = minOf(bytes.size, start + MAX_MUTF8_STRING_BYTES)
+        while (pos < maxEnd && bytes[pos] != 0.toByte()) {
             pos++
         }
         if (pos <= start) return ""
+        if (pos == maxEnd && pos < bytes.size && bytes[pos] != 0.toByte()) return ""
         return String(bytes, start, pos - start, Charsets.UTF_8)
     }
 

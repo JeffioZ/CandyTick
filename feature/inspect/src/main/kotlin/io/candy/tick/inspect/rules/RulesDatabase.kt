@@ -49,7 +49,6 @@ class RulesDatabase(context: Context) {
         synchronized(lock) {
             if (loaded) return
             reloadLocked()
-            _revision.value += 1
         }
     }
 

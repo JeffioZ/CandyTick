@@ -303,6 +303,9 @@ fun InspectSettingsScreen(
                 downloadingRules = true
                 val result = try {
                     val r = app.container.rulesUpdater.downloadAndInstall(inspectPrefs.rulesRepo, manifest)
+                    if (r.isSuccess) {
+                        app.container.rulesUpdater.syncChartBundleNow(inspectPrefs.rulesRepo)
+                    }
                     if (motionEnabled) {
                         val remain = 400L - (android.os.SystemClock.elapsedRealtime() - startedAt)
                         if (remain > 0L) delay(remain)
@@ -330,6 +333,10 @@ fun InspectSettingsScreen(
             checkingRules = true
             val res = try {
                 val r = app.container.rulesUpdater.fetchManifest(inspectPrefs.rulesRepo)
+                val fetched = r.getOrNull()
+                if (fetched != null && rulesStatus.hasLocalDb && fetched.dataVersion <= rulesStatus.dataVersion) {
+                    app.container.rulesUpdater.syncChartBundleNow(inspectPrefs.rulesRepo)
+                }
                 if (motionEnabled) {
                     val remain = 450L - (android.os.SystemClock.elapsedRealtime() - startedAt)
                     if (remain > 0L) delay(remain)

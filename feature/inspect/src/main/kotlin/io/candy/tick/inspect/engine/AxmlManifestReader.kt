@@ -20,6 +20,7 @@ data class ManifestSignals(
 object AxmlManifestReader {
 
     private const val MAX_MANIFEST_BYTES = 8 * 1024 * 1024
+    private const val MAX_STRING_POOL_TOTAL_CHARS = 8 * 1024 * 1024
     private const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
 
     private const val RES_XML_TYPE = 0x0003
@@ -61,7 +62,7 @@ object AxmlManifestReader {
                 out.toByteArray()
             }
         }.getOrNull() ?: return ManifestSignals()
-        return parse(bytes)
+        return runCatching { parse(bytes) }.getOrDefault(ManifestSignals())
     }
 
     internal fun parse(bytes: ByteArray): ManifestSignals {
@@ -81,13 +82,14 @@ object AxmlManifestReader {
         val elementStack = ArrayList<String>(8)
 
         var pos = fileHeaderSize
-        while (pos + 8 <= limit) {
+        while (pos >= 0 && limit - pos >= 8) {
             val chunkType = readU16Le(bytes, pos)
             val headerSize = readU16Le(bytes, pos + 2)
             val chunkSize = readIntLe(bytes, pos + 4)
-            if (chunkSize < 8 || headerSize < 8 || headerSize > chunkSize || pos + chunkSize > limit) {
+            if (chunkSize < 8 || headerSize < 8 || headerSize > chunkSize || chunkSize > limit - pos) {
                 break
             }
+            val chunkEnd = pos + chunkSize
 
             when (chunkType) {
                 RES_STRING_POOL_TYPE -> {
@@ -107,7 +109,7 @@ object AxmlManifestReader {
                 }
 
                 RES_XML_START_ELEMENT_TYPE -> {
-                    if (pos + headerSize + 20 <= pos + chunkSize) {
+                    if (chunkSize - headerSize >= 20) {
                         val extOff = pos + headerSize
                         val nameIdx = readIntLe(bytes, extOff + 4)
                         val attrStart = readU16Le(bytes, extOff + 8)
@@ -123,10 +125,11 @@ object AxmlManifestReader {
                             (parentTag == null || parentTag == "manifest")
 
                         if ((inReceiverIntentFilter || isApplicationTag) && attrSize >= 20 && attrCount > 0) {
-                            val attrsBase = extOff + attrStart
+                            val attrsBase = extOff.toLong() + attrStart.toLong()
                             for (i in 0 until attrCount) {
-                                val aOff = attrsBase + i * attrSize
-                                if (aOff + 20 > pos + chunkSize) break
+                                val aOffLong = attrsBase + i.toLong() * attrSize.toLong()
+                                if (aOffLong < extOff.toLong() || aOffLong + 20L > chunkEnd.toLong()) break
+                                val aOff = aOffLong.toInt()
                                 val nsIdx = readIntLe(bytes, aOff)
                                 val aNameIdx = readIntLe(bytes, aOff + 4)
                                 val rawValIdx = readIntLe(bytes, aOff + 8)
@@ -177,7 +180,7 @@ object AxmlManifestReader {
                 }
             }
 
-            pos += chunkSize
+            pos = chunkEnd
         }
 
         return ManifestSignals(
@@ -197,29 +200,50 @@ object AxmlManifestReader {
         val flags = readIntLe(bytes, chunkStart + 16)
         val stringsStart = readIntLe(bytes, chunkStart + 20)
         if (stringCount <= 0 || stringCount > 500_000) return emptyList()
+        if (stringsStart < headerSize || stringsStart > chunkSize) return emptyList()
 
         val offsetsBase = chunkStart + headerSize
         val dataBase = chunkStart + stringsStart
         val chunkEnd = chunkStart + chunkSize
-        if (offsetsBase + stringCount.toLong() * 4L > chunkEnd || dataBase > chunkEnd) {
+        if (offsetsBase.toLong() + stringCount.toLong() * 4L > chunkEnd.toLong() || dataBase > chunkEnd) {
             return emptyList()
         }
 
         val isUtf8 = (flags and FLAG_UTF8) != 0
         val out = ArrayList<String>(stringCount)
+        val decodedByOffset = HashMap<Int, String>(minOf(stringCount, 1024))
+        var totalDecodedChars = 0L
         for (i in 0 until stringCount) {
             val relOff = readIntLe(bytes, offsetsBase + i * 4)
-            val strOff = dataBase + relOff
-            if (relOff < 0 || strOff >= chunkEnd) {
+            val strOffLong = dataBase.toLong() + relOff.toLong()
+            if (relOff < 0 || strOffLong < dataBase.toLong() || strOffLong >= chunkEnd.toLong()) {
                 out.add("")
                 continue
             }
-            out.add(if (isUtf8) readUtf8String(bytes, strOff, chunkEnd) else readUtf16String(bytes, strOff, chunkEnd))
+            val strOff = strOffLong.toInt()
+            val cached = decodedByOffset[strOff]
+            if (cached != null) {
+                out.add(cached)
+                continue
+            }
+            if (totalDecodedChars >= MAX_STRING_POOL_TOTAL_CHARS) {
+                out.add("")
+                continue
+            }
+            val remaining = (MAX_STRING_POOL_TOTAL_CHARS - totalDecodedChars).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val decoded = if (isUtf8) {
+                readUtf8String(bytes, strOff, chunkEnd, remaining)
+            } else {
+                readUtf16String(bytes, strOff, chunkEnd, remaining)
+            }
+            totalDecodedChars += decoded.length
+            decodedByOffset[strOff] = decoded
+            out.add(decoded)
         }
         return out
     }
 
-    private fun readUtf8String(bytes: ByteArray, offset: Int, limit: Int): String {
+    private fun readUtf8String(bytes: ByteArray, offset: Int, limit: Int, maxChars: Int): String {
         var pos = offset
         if (pos >= limit) return ""
         // Skip UTF-16 char length (1 or 2 bytes)
@@ -235,23 +259,24 @@ object AxmlManifestReader {
             if (pos >= limit) return ""
             byteLen = ((byteLen and 0x7F) shl 8) or (bytes[pos++].toInt() and 0xFF)
         }
-        if (byteLen <= 0 || pos + byteLen > limit) return ""
+        if (byteLen <= 0 || byteLen > limit - pos || byteLen > maxChars * 4L) return ""
         return String(bytes, pos, byteLen, Charsets.UTF_8)
     }
 
-    private fun readUtf16String(bytes: ByteArray, offset: Int, limit: Int): String {
+    private fun readUtf16String(bytes: ByteArray, offset: Int, limit: Int, maxChars: Int): String {
         var pos = offset
-        if (pos + 2 > limit) return ""
+        if (limit - pos < 2) return ""
         var charLen = readU16Le(bytes, pos)
         pos += 2
         if ((charLen and 0x8000) != 0) {
-            if (pos + 2 > limit) return ""
+            if (limit - pos < 2) return ""
             charLen = ((charLen and 0x7FFF) shl 16) or readU16Le(bytes, pos)
             pos += 2
         }
-        val byteLen = charLen * 2
-        if (charLen <= 0 || pos + byteLen > limit) return ""
-        return String(bytes, pos, byteLen, Charsets.UTF_16LE)
+        if (charLen <= 0 || charLen > maxChars) return ""
+        val byteLen = charLen.toLong() * 2L
+        if (byteLen > (limit - pos).toLong()) return ""
+        return String(bytes, pos, byteLen.toInt(), Charsets.UTF_16LE)
     }
 
     private fun readU16Le(bytes: ByteArray, offset: Int): Int =

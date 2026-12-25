@@ -138,8 +138,13 @@ internal class InspectViewModel(
     } else {
         container.inspectPrefsStore.cachedAppsTabCount(initialPrefs.appFilterBitmask()) ?: 0
     }
+    private val initialContentChangedLabel =
+        container.appContext.getString(io.candy.tick.R.string.inspect_snap_content_changed)
     private val initialPrewarmedSnapshot =
-        container.snapshotDiffLoader.peekPrewarmed(initialPrefs.snapshotUseIecUnit)
+        container.snapshotDiffLoader.peekPrewarmed(
+            useIec = initialPrefs.snapshotUseIecUnit,
+            contentChangedLabel = initialContentChangedLabel,
+        )
     private val initialSnapshotState = if (initialPrewarmedSnapshot != null) {
         SnapshotUiState(
             loading = false,
@@ -565,6 +570,7 @@ internal class InspectViewModel(
                                 diffs = mergedDiffs,
                                 useIec = useIec,
                                 rulesRevision = container.rulesDatabase.revision.value,
+                                contentChangedLabel = contentChangedLabel,
                             ),
                         )
                     } else {
@@ -816,6 +822,7 @@ internal class InspectViewModel(
                             diffs = emptyList(),
                             useIec = container.inspectPrefsStore.current.snapshotUseIecUnit,
                             rulesRevision = container.rulesDatabase.revision.value,
+                            contentChangedLabel = container.appContext.getString(io.candy.tick.R.string.inspect_snap_content_changed),
                         ),
                     )
                     // 主动触发保存：0ms 即刻展示居中 loading 并锁按钮，至少稳稳驻留 420ms 再同步切回并弹已保存提示；系统关闭动画时直接透传

@@ -88,43 +88,41 @@ internal data class InspectDiffPalette(
     val abi32Fg: Color,
 )
 
+private val DarkInspectDiffPalette = InspectDiffPalette(
+    add = Color(0xFF2DD4BF),           // Luminous Teal (9.6:1 on dark card, CVD-safe)
+    addContainer = Color(0xFF122F2C),
+    remove = Color(0xFFF472B6),        // Rose Magenta (6.6:1 on dark card, separates from warm amber)
+    removeContainer = Color(0xFF3A192B),
+    change = Color(0xFFFBBF24),        // Bright Gold Amber (10.8:1 on dark card)
+    changeContainer = Color(0xFF36270F),
+    move = Color(0xFF818CF8),          // Mineral Indigo (5.6:1 on dark card)
+    moveContainer = Color(0xFF1E2142),
+    onBadge = Color(0xFF0B152E),
+    abi64Bg = Color(0xFF142F25),
+    abi64Fg = Color(0xFF4DD19D),
+    abi32Bg = Color(0xFF382710),
+    abi32Fg = Color(0xFFF6B73C),
+)
+
+private val LightInspectDiffPalette = InspectDiffPalette(
+    add = Color(0xFF0A7873),           // Deep Mineral Teal (5.30:1 on white, CVD-safe)
+    addContainer = Color(0xFFE0F4F3),
+    remove = Color(0xFFC2185B),        // Deep Magenta Crimson (5.95:1 on white)
+    removeContainer = Color(0xFFFCE7F0),
+    change = Color(0xFFA85500),        // Deep Warm Amber (5.12:1 on white)
+    changeContainer = Color(0xFFFEF2E0),
+    move = Color(0xFF4338CA),          // Mineral Indigo (8.20:1 on white)
+    moveContainer = Color(0xFFECEBFF),
+    onBadge = Color(0xFFFFFFFF),
+    abi64Bg = Color(0xFFE5F5EE),
+    abi64Fg = Color(0xFF137A55),
+    abi32Bg = Color(0xFFFEF3DC),
+    abi32Fg = Color(0xFF965405),
+)
+
 @Composable
-internal fun rememberInspectDiffPalette(): InspectDiffPalette {
-    val dark = LocalDarkTheme.current
-    return if (dark) {
-        InspectDiffPalette(
-            add = Color(0xFF2DD4BF),           // Luminous Teal (9.6:1 on dark card, CVD-safe)
-            addContainer = Color(0xFF122F2C),
-            remove = Color(0xFFF472B6),        // Rose Magenta (6.6:1 on dark card, separates from warm amber)
-            removeContainer = Color(0xFF3A192B),
-            change = Color(0xFFFBBF24),        // Bright Gold Amber (10.8:1 on dark card)
-            changeContainer = Color(0xFF36270F),
-            move = Color(0xFF818CF8),          // Mineral Indigo (5.6:1 on dark card)
-            moveContainer = Color(0xFF1E2142),
-            onBadge = Color(0xFF0B152E),
-            abi64Bg = Color(0xFF142F25),
-            abi64Fg = Color(0xFF4DD19D),
-            abi32Bg = Color(0xFF382710),
-            abi32Fg = Color(0xFFF6B73C),
-        )
-    } else {
-        InspectDiffPalette(
-            add = Color(0xFF0A7873),           // Deep Mineral Teal (5.30:1 on white, CVD-safe)
-            addContainer = Color(0xFFE0F4F3),
-            remove = Color(0xFFC2185B),        // Deep Magenta Crimson (5.95:1 on white)
-            removeContainer = Color(0xFFFCE7F0),
-            change = Color(0xFFA85500),        // Deep Warm Amber (5.12:1 on white)
-            changeContainer = Color(0xFFFEF2E0),
-            move = Color(0xFF4338CA),          // Mineral Indigo (8.20:1 on white)
-            moveContainer = Color(0xFFECEBFF),
-            onBadge = Color(0xFFFFFFFF),
-            abi64Bg = Color(0xFFE5F5EE),
-            abi64Fg = Color(0xFF137A55),
-            abi32Bg = Color(0xFFFEF3DC),
-            abi32Fg = Color(0xFF965405),
-        )
-    }
-}
+internal fun rememberInspectDiffPalette(): InspectDiffPalette =
+    if (LocalDarkTheme.current) DarkInspectDiffPalette else LightInspectDiffPalette
 
 internal fun InspectDiffPalette.colorFor(kind: DiffKind): Color = when (kind) {
     DiffKind.ADDED -> add

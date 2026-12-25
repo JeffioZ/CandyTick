@@ -160,7 +160,6 @@ internal fun AppDetailScreen(
     val prefs = uiState.prefs
     val loading = uiState.loading
     val detail = uiState.detail
-    val rulesRevision = uiState.rulesRevision
     val scope = rememberCoroutineScope()
     val motionEnabled = rememberMotionEnabled()
 
@@ -294,7 +293,13 @@ internal fun AppDetailScreen(
                         tabRowState.animateScrollToItem(pagerJump.selectedPage)
                     }
 
-                    LaunchedEffect(settledTab, data.packageName, data.versionCode, data.isExternalApk) {
+                    LaunchedEffect(
+                        settledTab,
+                        data.packageName,
+                        data.versionCode,
+                        data.isExternalApk,
+                        data.preloadedDexLibs == null,
+                    ) {
                         if (settledTab == DetailTab.DEX) {
                             vm.ensureDexLoaded()
                         }

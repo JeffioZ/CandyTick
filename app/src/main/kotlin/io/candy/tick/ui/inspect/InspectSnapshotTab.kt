@@ -493,14 +493,29 @@ internal fun SnapshotDiffCardBody(
     val mutedTextColor = scheme.onSurfaceContainerVariant
 
     // Right 4-color indicator bar: shown only for updated apps with actual component/package diff rows
-    val activeColors = if (isNewOrDeleted) {
-        emptyList()
-    } else {
-        buildList {
-            if (diff.hasRowAdded) add(palette.add)
-            if (diff.hasRowRemoved) add(palette.remove)
-            if (diff.hasRowChanged) add(palette.change)
-            if (diff.hasRowMoved) add(palette.move)
+    val activeColors = remember(diff, palette, isNewOrDeleted) {
+        if (isNewOrDeleted) {
+            emptyList()
+        } else {
+            var hasAdd = false
+            var hasRem = false
+            var hasChg = false
+            var hasMov = false
+            for (row in diff.allRows()) {
+                when (row.kind) {
+                    io.candy.tick.inspect.DiffKind.ADDED -> hasAdd = true
+                    io.candy.tick.inspect.DiffKind.REMOVED -> hasRem = true
+                    io.candy.tick.inspect.DiffKind.CHANGED -> hasChg = true
+                    io.candy.tick.inspect.DiffKind.MOVED -> hasMov = true
+                }
+                if (hasAdd && hasRem && hasChg && hasMov) break
+            }
+            buildList(4) {
+                if (hasAdd) add(palette.add)
+                if (hasRem) add(palette.remove)
+                if (hasChg) add(palette.change)
+                if (hasMov) add(palette.move)
+            }
         }
     }
 
