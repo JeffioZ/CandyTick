@@ -19,6 +19,7 @@ data class GhRepo(
     val open_issues_count: Int = 0,
     val license: GhLicense? = null,
     val html_url: String = "",
+    val private: Boolean = false,
 ) {
     fun toInfo(owner: String, repo: String, etag: String?) = RepoInfo(
         githubId = id,
@@ -35,6 +36,7 @@ data class GhRepo(
         license = license?.spdx_id,
         ownerAvatar = this.owner.avatar_url,
         htmlUrl = html_url,
+        isPrivate = private,
     )
 }
 

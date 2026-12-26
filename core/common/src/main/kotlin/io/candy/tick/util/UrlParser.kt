@@ -8,8 +8,8 @@ object UrlParser {
         RegexOption.IGNORE_CASE,
     )
 
-    /** 「owner/repo」裸输入同样接受 */
-    private val BARE = Regex("""^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$""")
+    /** 「owner/repo」裸输入同样接受（GitHub 用户名不允许含点号，避免将域名/路径误判为 owner/repo） */
+    private val BARE = Regex("""^([A-Za-z0-9_-]+)/([A-Za-z0-9_.-]+)$""")
 
     /** @return owner/repo 二元组；null = 无法识别 */
     fun parse(input: String): Pair<String, String>? {

@@ -98,26 +98,68 @@ class GitHubAccelerationEngine internal constructor(
         baseClient = baseClient,
     )
 
+    private val publicOnlyDns = okhttp3.Dns { hostname ->
+        val resolved = okhttp3.Dns.SYSTEM.lookup(hostname)
+        val safe = resolved.filter { io.candy.tick.data.model.isPublicInetAddress(it) }
+        if (safe.isEmpty()) throw java.net.UnknownHostException("Blocked non-public address for $hostname")
+        safe
+    }
+
+    /** 仅允许最多 3 跳 HTTPS 公网主机重定向，防止 302 指向内网 IP 字面量绕过 publicOnlyDns，同时兼容 GitHub Release 订阅跳转。 */
+    private val safePublicRedirectInterceptor = Interceptor { chain ->
+        var currentReq = chain.request()
+        var response = chain.proceed(currentReq)
+        var hops = 0
+        while (response.isRedirect && hops < 3) {
+            val location = response.header("Location") ?: break
+            val target = currentReq.url.resolve(location)
+            if (target == null ||
+                !target.isHttps ||
+                target.username.isNotEmpty() ||
+                target.password.isNotEmpty() ||
+                !io.candy.tick.data.model.isPublicAccelHost(target.host)
+            ) {
+                response.close()
+                throw IOException("Blocked unsafe redirect target")
+            }
+            response.close()
+            currentReq = currentReq.newBuilder()
+                .url(target)
+                .removeHeader("Authorization")
+                .removeHeader("Cookie")
+                .build()
+            response = chain.proceed(currentReq)
+            hops++
+        }
+        response
+    }
+
     private val probeClient: OkHttpClient = baseClient.newBuilder()
+        .dns(publicOnlyDns)
         .connectTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .readTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .writeTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .callTimeout(PROBE_TIMEOUT_MS + 1_000L, TimeUnit.MILLISECONDS)
-        .followRedirects(true)
+        .followRedirects(false)
         .followSslRedirects(false)
+        .addInterceptor(safePublicRedirectInterceptor)
         .build()
 
     private val subscriptionClient: OkHttpClient = baseClient.newBuilder()
+        .dns(publicOnlyDns)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .callTimeout(20, TimeUnit.SECONDS)
+        .followRedirects(false)
         .followSslRedirects(false)
+        .addInterceptor(safePublicRedirectInterceptor)
         .build()
 
     private val _runtime = MutableStateFlow(AccelRuntimeState())
     val runtime: StateFlow<AccelRuntimeState> = _runtime.asStateFlow()
 
     private val speedTestLock = Any()
+    private val testGeneration = java.util.concurrent.atomic.AtomicLong(0L)
 
     @Volatile
     private var speedTestJob: Job? = null
@@ -262,6 +304,7 @@ class GitHubAccelerationEngine internal constructor(
         val nodes = currentPrefs().nodes
         val total = nodes.size + 1
         val startedAt = clockMs()
+        val gen = testGeneration.incrementAndGet()
         _runtime.update {
             it.copy(
                 testing = true,
@@ -279,11 +322,13 @@ class GitHubAccelerationEngine internal constructor(
                     val directDeferred = async {
                         semaphore.withPermit {
                             val res = probeUrl(PROBE_TARGET_URL)
-                            _runtime.update { cur ->
-                                cur.copy(
-                                    directProbe = res,
-                                    testDone = (cur.testDone + 1).coerceAtMost(cur.testTotal),
-                                )
+                            if (testGeneration.get() == gen) {
+                                _runtime.update { cur ->
+                                    cur.copy(
+                                        directProbe = res,
+                                        testDone = (cur.testDone + 1).coerceAtMost(cur.testTotal),
+                                    )
+                                }
                             }
                         }
                     }
@@ -292,11 +337,13 @@ class GitHubAccelerationEngine internal constructor(
                             semaphore.withPermit {
                                 val target = buildAcceleratedUrl(node.url, PROBE_TARGET_URL)
                                 val res = probeUrl(target)
-                                _runtime.update { cur ->
-                                    cur.copy(
-                                        nodeProbes = cur.nodeProbes + (node.id to res),
-                                        testDone = (cur.testDone + 1).coerceAtMost(cur.testTotal),
-                                    )
+                                if (testGeneration.get() == gen) {
+                                    _runtime.update { cur ->
+                                        cur.copy(
+                                            nodeProbes = cur.nodeProbes + (node.id to res),
+                                            testDone = (cur.testDone + 1).coerceAtMost(cur.testTotal),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -305,7 +352,9 @@ class GitHubAccelerationEngine internal constructor(
                     nodeDeferreds.awaitAll()
                 }
             } finally {
-                _runtime.update { it.copy(testing = false) }
+                if (testGeneration.get() == gen) {
+                    _runtime.update { it.copy(testing = false) }
+                }
             }
         }
         speedTestJob = job
@@ -318,6 +367,7 @@ class GitHubAccelerationEngine internal constructor(
 
     fun stopSpeedTest() {
         synchronized(speedTestLock) {
+            testGeneration.incrementAndGet()
             speedTestJob?.cancel()
             speedTestJob = null
             _runtime.update { it.copy(testing = false) }
@@ -410,6 +460,11 @@ class GitHubAccelerationEngine internal constructor(
                         )
                     }
                 }
+            } catch (e: IOException) {
+                if (kotlin.coroutines.coroutineContext[Job]?.isCancelled == true) {
+                    throw CancellationException("Subscription fetch cancelled", e)
+                }
+                throw e
             } finally {
                 handle?.dispose()
             }
@@ -418,14 +473,18 @@ class GitHubAccelerationEngine internal constructor(
 
     /**
      * 供 Coil 图片加载与 RulesUpdater 复用的透明加速拦截器：
-     * - 仅拦截白名单内的 GET 请求（且不含 Authorization）；
+     * - 仅拦截白名单内的 GET 请求（且不含 Authorization / Cookie / Proxy-Authorization 与 query 凭据）；
+     * - 仅透传白名单安全请求头，防止敏感头泄露给第三方镜像；
      * - 按节点优先级依次尝试，拦截非预期的 text/html 响应并顺延下一个节点；
      * - 节点全失败时按 `fallbackToDirect` 决定是否回退直连。
      */
     fun interceptor(): Interceptor = Interceptor { chain ->
         val original = chain.request()
+        val hasSensitiveHeader = original.header("Authorization") != null ||
+            original.header("Cookie") != null ||
+            original.header("Proxy-Authorization") != null
         if (original.method != "GET" ||
-            !isAcceleratableUrl(original.url, hasAuthHeader = original.header("Authorization") != null)
+            !isAcceleratableUrl(original.url, hasAuthHeader = hasSensitiveHeader)
         ) {
             return@Interceptor chain.proceed(original)
         }
@@ -443,8 +502,16 @@ class GitHubAccelerationEngine internal constructor(
         var lastBadResponse: Response? = null
         val maxAttempts = candidates.take(MAX_INTERCEPTOR_ATTEMPTS)
         for (node in maxAttempts) {
+            if (chain.call().isCanceled()) {
+                lastBadResponse?.close()
+                throw IOException("Canceled")
+            }
             val accelUrl = buildAcceleratedUrl(node.url, originalUrlStr).toHttpUrlOrNull() ?: continue
-            val accelReq = original.newBuilder().url(accelUrl).build()
+            val accelReq = Request.Builder().url(accelUrl).apply {
+                for (name in SAFE_FORWARD_HEADERS) {
+                    original.header(name)?.let { header(name, it) }
+                }
+            }.get().build()
             try {
                 val resp = chain.proceed(accelReq)
                 val isHtml = resp.header("Content-Type")?.startsWith("text/html", ignoreCase = true) == true
@@ -457,12 +524,27 @@ class GitHubAccelerationEngine internal constructor(
                 if (isHtml || resp.code != 404) {
                     reportNodeFailure(node.id, blockedHtml = isHtml)
                 }
-                lastBadResponse?.close()
-                lastBadResponse = resp
+                if (prefs.fallbackToDirect) {
+                    resp.close()
+                } else {
+                    lastBadResponse?.close()
+                    lastBadResponse = resp
+                }
             } catch (e: IOException) {
+                if (chain.call().isCanceled()) {
+                    lastBadResponse?.close()
+                    throw e
+                }
                 reportNodeFailure(node.id, blockedHtml = false)
                 lastException = e
+            } catch (t: Throwable) {
+                lastBadResponse?.close()
+                throw t
             }
+        }
+        if (chain.call().isCanceled()) {
+            lastBadResponse?.close()
+            throw lastException ?: IOException("Canceled")
         }
         if (prefs.fallbackToDirect) {
             lastBadResponse?.close()
@@ -472,7 +554,7 @@ class GitHubAccelerationEngine internal constructor(
         throw lastException ?: IOException("All GitHub acceleration nodes failed")
     }
 
-    private fun probeUrl(url: String): AccelProbeResult {
+    private suspend fun probeUrl(url: String): AccelProbeResult {
         val parsed = url.toHttpUrlOrNull() ?: return AccelProbeResult(AccelProbeStatus.BLOCKED)
         // 不发送 Range 头：OkHttp 遇到 Range 会跳过 gzip 透明解压，而 Cloudflare/gh-proxy 回源常返回 gzip 压缩流
         val req = Request.Builder()
@@ -481,8 +563,10 @@ class GitHubAccelerationEngine internal constructor(
             .get()
             .build()
         val startMs = clockMs()
+        val call = probeClient.newCall(req)
+        val cancelHandle = kotlin.coroutines.coroutineContext[Job]?.invokeOnCompletion { call.cancel() }
         return try {
-            probeClient.newCall(req).execute().use { resp ->
+            call.execute().use { resp ->
                 val elapsed = (clockMs() - startMs).toInt().coerceAtLeast(1)
                 val contentType = resp.header("Content-Type").orEmpty()
                 if (contentType.startsWith("text/html", ignoreCase = true)) {
@@ -500,12 +584,18 @@ class GitHubAccelerationEngine internal constructor(
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: IOException) {
+        } catch (e: IOException) {
+            if (kotlin.coroutines.coroutineContext[Job]?.isCancelled == true) {
+                throw CancellationException("Probe cancelled", e)
+            }
             AccelProbeResult(AccelProbeStatus.TIMEOUT, null, clockMs())
+        } finally {
+            cancelHandle?.dispose()
         }
     }
 
     companion object {
+        private val SAFE_FORWARD_HEADERS = listOf("Accept", "Cache-Control", "If-None-Match", "If-Modified-Since", "User-Agent")
         private const val PROBE_TARGET_URL = "https://raw.githubusercontent.com/JeffioZ/CandyTick/main/LICENSE"
         private const val PROBE_EXPECTED_MARKER = "GNU GENERAL PUBLIC LICENSE"
         private const val PROBE_TIMEOUT_MS = 5_000L
@@ -565,10 +655,11 @@ class GitHubAccelerationEngine internal constructor(
          * 严格域名白名单：
          * - 仅允许 `raw.githubusercontent.com`；
          * - 或 `github.com` 下的 `/releases/download/`、`/raw/`、`/archive/` 公开静态路径；
-         * - 拒绝任何携带 Authorization 请求头、api.github.com、302 签名域及第三方商店域。
+         * - 拒绝任何携带 Authorization 请求头、URL 凭据、query 令牌（如私有仓 ?token=）、api.github.com、302 签名域及第三方商店域。
          */
         fun isAcceleratableUrl(url: HttpUrl, hasAuthHeader: Boolean): Boolean {
             if (hasAuthHeader || !url.isHttps) return false
+            if (url.username.isNotEmpty() || url.password.isNotEmpty() || !url.encodedQuery.isNullOrEmpty()) return false
             val host = url.host.lowercase()
             if (host == "raw.githubusercontent.com") return true
             if (host != "github.com") return false

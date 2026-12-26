@@ -283,10 +283,7 @@ class XiaomiStore(
         if (existing != null) return existing
         val generated = ByteArray(16).also(Random.Default::nextBytes).joinToString("") { "%02x".format(it) }
         if (file != null) {
-            runQuietly {
-                file.parentFile?.mkdirs()
-                file.writeText(generated)
-            }
+            writeTextAtomically(file, generated)
         }
         return generated
     }
@@ -303,10 +300,7 @@ class XiaomiStore(
             if (candidate != instanceId && candidate !in merged) merged += candidate
         }
         if (file != null) {
-            runQuietly {
-                file.parentFile?.mkdirs()
-                file.writeText(merged.joinToString("\n"))
-            }
+            writeTextAtomically(file, merged.joinToString("\n"))
         }
         return merged
     }
@@ -370,11 +364,35 @@ class XiaomiStore(
 
     private fun persistHitBucketsLocked() {
         val dir = stateDir ?: return
+        val text = hitBuckets.entries.sortedBy { it.key }
+            .joinToString("\n") { (pkg, pair) -> "$pkg\t${pair.first}\t${pair.second}" }
+        writeTextAtomically(File(dir, FILE_HIT_BUCKETS), text)
+    }
+
+    private fun writeTextAtomically(target: File, text: String) {
         runQuietly {
+            val dir = target.parentFile ?: return@runQuietly
             dir.mkdirs()
-            val text = hitBuckets.entries.sortedBy { it.key }
-                .joinToString("\n") { (pkg, pair) -> "$pkg\t${pair.first}\t${pair.second}" }
-            File(dir, FILE_HIT_BUCKETS).writeText(text)
+            val tmp = File.createTempFile(target.name + ".", ".tmp", dir)
+            try {
+                tmp.writeText(text)
+                try {
+                    java.nio.file.Files.move(
+                        tmp.toPath(),
+                        target.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    )
+                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                    java.nio.file.Files.move(
+                        tmp.toPath(),
+                        target.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    )
+                }
+            } finally {
+                if (tmp.exists()) tmp.delete()
+            }
         }
     }
 

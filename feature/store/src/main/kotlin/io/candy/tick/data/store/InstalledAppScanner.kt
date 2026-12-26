@@ -202,8 +202,9 @@ object InstalledAppScanner {
         val bytes = if (signingInfo.hasMultipleSigners()) {
             signingInfo.apkContentsSigners?.firstOrNull()?.toByteArray()
         } else {
-            // signingCertificateHistory 按旧→新排列，取末项为当前生效签名证书
-            signingInfo.signingCertificateHistory?.lastOrNull()?.toByteArray()
+            // signingCertificateHistory 按旧→新排列，取末项为当前生效签名证书；为空时回退 apkContentsSigners
+            (signingInfo.signingCertificateHistory?.lastOrNull()
+                ?: signingInfo.apkContentsSigners?.firstOrNull())?.toByteArray()
         } ?: return SignatureHashes()
         val md5 = md5Digest.digest(bytes).toHexString()
         val sha256 = if (signingInfo.hasMultipleSigners()) {

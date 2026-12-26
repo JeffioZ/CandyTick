@@ -11,13 +11,10 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
-import java.io.StringReader
-import java.net.URLDecoder
 import java.time.Instant
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
-import javax.xml.parsers.DocumentBuilderFactory
-import org.w3c.dom.Element
-import org.xml.sax.InputSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -102,7 +99,7 @@ class GitHubApi(
                     when (it.code) {
                         304 -> RepoInfoResult.NotModified
                         else -> {
-                            val gh = json.decodeFromString<GhRepo>(it.body.string())
+                            val gh = json.decodeFromString<GhRepo>(readLimitedUtf8(it.body, MAX_API_BODY_BYTES))
                             RepoInfoResult.Fetched(gh.toInfo(gh.owner.login, gh.name, it.header("etag")))
                         }
                     }
@@ -125,7 +122,7 @@ class GitHubApi(
                     if (it.isEmptyRepo()) return@readAuthenticated emptyList()
                     if (sha != null && it.isMissingRef()) throw SourceException(SourceError.BranchUnavailable)
                     checkHttp(it)
-                    json.decodeFromString<List<GhCommit>>(it.body.string()).map { c ->
+                    json.decodeFromString<List<GhCommit>>(readLimitedUtf8(it.body, MAX_API_BODY_BYTES)).map { c ->
                         CommitRecord(
                             sha = c.sha,
                             message = c.commit.message,
@@ -153,7 +150,7 @@ class GitHubApi(
                 readAuthenticated(request(url, etag = null)) {
                     checkHttp(it)
                     BranchPage(
-                        names = json.decodeFromString<List<GhBranch>>(it.body.string()).map { branch -> branch.name },
+                        names = json.decodeFromString<List<GhBranch>>(readLimitedUtf8(it.body, MAX_API_BODY_BYTES)).map { branch -> branch.name },
                         hasNext = it.header("Link")?.contains("rel=\"next\"") == true,
                     )
                 }
@@ -172,7 +169,7 @@ class GitHubApi(
                     .build()
                 readAuthenticated(request(url, etag = null)) {
                     checkHttp(it)
-                    json.decodeFromString<List<GhRelease>>(it.body.string()).map(::toReleaseRecord)
+                    json.decodeFromString<List<GhRelease>>(readLimitedUtf8(it.body, MAX_API_BODY_BYTES)).map(::toReleaseRecord)
                 }
             } catch (e: Exception) {
                 rethrowMapped(e)
@@ -185,7 +182,7 @@ class GitHubApi(
                 val url = apiUrl("repos", owner, repo, "releases", "tags", tag)
                 readAuthenticated(request(url, etag = null)) {
                     checkHttp(it)
-                    toReleaseRecord(json.decodeFromString<GhRelease>(it.body.string()))
+                    toReleaseRecord(json.decodeFromString<GhRelease>(readLimitedUtf8(it.body, MAX_API_BODY_BYTES)))
                 }
             } catch (e: Exception) {
                 rethrowMapped(e)
@@ -209,7 +206,7 @@ class GitHubApi(
                 readAuthenticated(request(url, etag = null)) {
                     if (it.code == 404 || it.code == 422) return@readAuthenticated CommitCompareResult.Incomparable
                     checkHttp(it)
-                    when (json.decodeFromString<GhCompare>(it.body.string()).status) {
+                    when (json.decodeFromString<GhCompare>(readLimitedUtf8(it.body, MAX_API_BODY_BYTES)).status) {
                         "ahead" -> CommitCompareResult.Ordered(1)
                         "behind" -> CommitCompareResult.Ordered(-1)
                         "identical" -> CommitCompareResult.Ordered(0)
@@ -249,7 +246,7 @@ class GitHubApi(
                     404 -> SelfReleasesResult.Page(emptyList(), it.header("etag"))
                     else -> {
                         checkHttp(it)
-                        val published = json.decodeFromString<List<GhRelease>>(it.body.string())
+                        val published = json.decodeFromString<List<GhRelease>>(readLimitedUtf8(it.body, MAX_API_BODY_BYTES))
                             .filter { r -> !r.draft && r.tag_name.isNotBlank() }
                             .map(::toReleaseRecord)
                         SelfReleasesResult.Page(published, it.header("etag"))
@@ -356,8 +353,9 @@ class GitHubApi(
         ref: String? = null,
         etag: String? = null,
     ): ReadmeResult {
+        if ('\\' in path) return ReadmeResult.NotFound
         val segments = path.trim('/').split('/').filter { it.isNotEmpty() }
-        if (segments.isEmpty()) return ReadmeResult.NotFound
+        if (segments.isEmpty() || segments.any { it == "." || it == ".." }) return ReadmeResult.NotFound
         val url = BASE_URL.toHttpUrl().newBuilder()
             .addPathSegment("repos")
             .addPathSegment(owner)
@@ -391,7 +389,7 @@ class GitHubApi(
                 if (response.code == 304) return@readAuthenticated null
                 if (response.isEmptyRepo()) return@readAuthenticated Pair<GhContentFile?, String?>(null, null)
                 checkHttp(response)
-                val dto = json.decodeFromString<GhContentFile>(response.body.string())
+                val dto = json.decodeFromString<GhContentFile>(readLimitedUtf8(response.body, MAX_API_BODY_BYTES))
                 Pair<GhContentFile?, String?>(dto, response.header("ETag"))
             } ?: return@withContext ReadmeResult.NotModified
 
@@ -410,7 +408,7 @@ class GitHubApi(
                 !dtoContent.isNullOrEmpty() -> dtoContent
                 else -> readAuthenticated(request(url, etag = null, accept = ACCEPT_RAW)) { rawResp ->
                     checkHttp(rawResp)
-                    rawResp.body.string()
+                    readLimitedUtf8(rawResp.body, MAX_API_BODY_BYTES)
                 }
             }
 
@@ -446,7 +444,7 @@ class GitHubApi(
                         else -> {
                             checkHttp(it)
                             SyncReleasesResult.Page(
-                                releases = json.decodeFromString<List<GhRelease>>(it.body.string()).map(::toReleaseRecord),
+                                releases = json.decodeFromString<List<GhRelease>>(readLimitedUtf8(it.body, MAX_API_BODY_BYTES)).map(::toReleaseRecord),
                                 etag = it.header("etag"),
                             )
                         }
@@ -478,7 +476,7 @@ class GitHubApi(
                             else throw SourceException(SourceError.Http(409))
                         else -> {
                             checkHttp(it)
-                            val tip = json.decodeFromString<List<GhCommit>>(it.body.string()).firstOrNull()
+                            val tip = json.decodeFromString<List<GhCommit>>(readLimitedUtf8(it.body, MAX_API_BODY_BYTES)).firstOrNull()
                             SyncCommitTipResult.Tip(
                                 sha = tip?.sha ?: "",
                                 etag = it.header("etag"),
@@ -504,7 +502,7 @@ class GitHubApi(
                     .build()
                 readAuthenticated(request(url, etag = null)) {
                     checkHttp(it)
-                    json.decodeFromString<List<GhCommit>>(it.body.string()).firstOrNull()
+                    json.decodeFromString<List<GhCommit>>(readLimitedUtf8(it.body, MAX_API_BODY_BYTES)).firstOrNull()
                         ?.let { c -> parseInstant(c.commit.committer?.date ?: c.commit.author?.date) }
                 }
             } catch (e: Exception) {
@@ -534,7 +532,7 @@ class GitHubApi(
                 .build()
             readAuthenticated(request(url, etag = null)) {
                 checkHttp(it)
-                val page = json.decodeFromString<GhSearch>(it.body.string())
+                val page = json.decodeFromString<GhSearch>(readLimitedUtf8(it.body, MAX_API_BODY_BYTES))
                 RepoSearchPage(
                     repositories = page.items.map { gh -> gh.toInfo(gh.owner.login, gh.name, etag = null) },
                     isComplete = !page.incomplete_results && page.items.size == page.total_count,
@@ -549,6 +547,7 @@ class GitHubApi(
     suspend fun download(
         asset: ApkAsset,
         dest: File,
+        isPrivate: Boolean = false,
         onChannel: (host: String?, visible: Boolean) -> Unit = { _, _ -> },
         onProgress: (io.candy.tick.data.download.DownloadProgress) -> Unit = {},
     ): File =
@@ -556,15 +555,17 @@ class GitHubApi(
             try {
                 // 磁盘预检：写一半 ENOSPC 体验最差；repo / 自更新 / 商店下载共用此口
                 ApkDownloader.checkDiskSpace(dest, asset.size)
-                val endpoint = asset.url.toHttpUrl()
+                val endpoint = asset.url.toHttpUrlOrNull()
+                    ?.takeIf { it.isHttps }
+                    ?: throw SourceException(SourceError.NetworkUnreachable)
                 val isApiEndpoint = endpoint.isHttps && endpoint.host == "api.github.com" && endpoint.port == 443
                 val downloadContext = coroutineContext
 
                 val engine = accelEngine
-                val accelEnabled = engine?.currentPrefs()?.enabled == true
+                val accelEnabled = !isPrivate && engine?.currentPrefs()?.enabled == true
                 // 已配置 Token 时 asset.url 会指向 api.github.com（兼容私有仓）；
                 // 公开仓安装包优先使用无凭据的 browserUrl 走加速节点，绝不携带 Authorization；
-                // 若为私有仓（节点返回 404）或节点均失败，再按原 endpoint（带 Token 直连）回退。
+                // 已知私有仓直接跳过第三方加速节点，避免暴露私有仓库路径/文件名。
                 val accelTargetStr = asset.browserUrl?.takeIf { it.isNotBlank() } ?: asset.url
                 val accelTargetEndpoint = accelTargetStr.toHttpUrlOrNull()
                 if (engine != null && accelEnabled && accelTargetEndpoint != null &&
@@ -591,6 +592,7 @@ class GitHubApi(
                                 checkHttp(response)
                                 val body = response.body
                                 val total = body.contentLength().takeIf { it > 0 } ?: asset.size
+                                if (total > asset.size) ApkDownloader.checkDiskSpace(dest, total)
                                 body.byteStream().use { input ->
                                     ApkDownloader.streamToFile(
                                         input = input,
@@ -652,6 +654,7 @@ class GitHubApi(
                     checkHttp(response)
                     val body = response.body
                     val total = body.contentLength().takeIf { it > 0 } ?: asset.size
+                    if (total > asset.size) ApkDownloader.checkDiskSpace(dest, total)
                     body.byteStream().use { input ->
                         ApkDownloader.streamToFile(
                             input = input,
@@ -671,7 +674,7 @@ class GitHubApi(
 
     /** Token 测试连接：200 返回用户名与额度 / 401 无效 / 403 兜底查 /rate_limit / 网络异常上抛 */
     suspend fun validateToken(token: String): TokenValidation = withContext(Dispatchers.IO) {
-        val trimmed = token.trim()
+        val trimmed = sanitizeToken(token) ?: return@withContext TokenValidation.Invalid
         val url = BASE_URL.toHttpUrl().newBuilder().addPathSegment("user").build()
         val request = Request.Builder()
             .url(url)
@@ -681,7 +684,7 @@ class GitHubApi(
         val probe = readResponse(request, client) {
             when (it.code) {
                 200 -> {
-                    val user = runCatching { json.decodeFromString<GhUser>(it.body.string()) }.getOrNull()
+                    val user = runCatching { json.decodeFromString<GhUser>(readLimitedUtf8(it.body, MAX_API_BODY_BYTES)) }.getOrNull()
                     val rate = parseRateLimitHeader(it, authenticated = true)
                     TokenValidation.Valid(
                         username = user?.login?.takeIf { login -> login.isNotBlank() },
@@ -705,7 +708,7 @@ class GitHubApi(
 
     /** 免费查询当前 core API 额度（官方不消耗配额）；未填或已失效时查匿名额度 */
     suspend fun fetchRateLimit(): RateLimitInfo? = withContext(Dispatchers.IO) {
-        val activeToken = if (!rejected.value) tokenProvider()?.takeIf { it.isNotBlank() } else null
+        val activeToken = if (!rejected.value) sanitizeToken(tokenProvider()) else null
         io.candy.tick.util.runCatchingCancellable {
             fetchRateLimitForToken(activeToken).also { updateRateLimit(it, force = true) }
         }.getOrNull()
@@ -713,40 +716,41 @@ class GitHubApi(
 
     /** 已配置有效 Token 但本地未缓存用户名时，补拉一次当前登录用户名 */
     suspend fun fetchUsername(): String? = withContext(Dispatchers.IO) {
-        val activeToken = (if (!rejected.value) tokenProvider()?.takeIf { it.isNotBlank() } else null)
+        val activeToken = (if (!rejected.value) sanitizeToken(tokenProvider()) else null)
             ?: return@withContext null
         val url = BASE_URL.toHttpUrl().newBuilder().addPathSegment("user").build()
         val request = Request.Builder()
             .url(url)
-            .header("Authorization", "Bearer ${activeToken.trim()}")
+            .header("Authorization", "Bearer $activeToken")
             .header("Accept", "application/vnd.github+json")
             .build()
         io.candy.tick.util.runCatchingCancellable {
             readResponse(request, client) {
                 if (it.code == 200) {
-                    json.decodeFromString<GhUser>(it.body.string()).login.takeIf { login -> login.isNotBlank() }
+                    json.decodeFromString<GhUser>(readLimitedUtf8(it.body, MAX_API_BODY_BYTES)).login.takeIf { login -> login.isNotBlank() }
                 } else null
             }
         }.getOrNull()
     }
 
     private suspend fun fetchRateLimitForToken(token: String?): RateLimitInfo {
+        val safeToken = sanitizeToken(token)
         val url = BASE_URL.toHttpUrl().newBuilder().addPathSegment("rate_limit").build()
         val request = Request.Builder()
             .url(url)
-            .apply { if (!token.isNullOrBlank()) header("Authorization", "Bearer ${token.trim()}") }
+            .apply { if (safeToken != null) header("Authorization", "Bearer $safeToken") }
             .header("Accept", "application/vnd.github+json")
             .build()
         return readResponse(request, client) { response ->
             checkHttp(response)
-            val core = json.decodeFromString<GhRateLimitResponse>(response.body.string()).resources.core
+            val core = json.decodeFromString<GhRateLimitResponse>(readLimitedUtf8(response.body, MAX_API_BODY_BYTES)).resources.core
             val used = core.used ?: (core.limit - core.remaining).coerceAtLeast(0)
             RateLimitInfo(
                 limit = core.limit,
                 used = used,
                 remaining = core.remaining,
                 resetAt = core.reset?.let(Instant::ofEpochSecond),
-                authenticated = !token.isNullOrBlank(),
+                authenticated = safeToken != null,
             )
         }
     }
@@ -815,7 +819,7 @@ class GitHubApi(
         is SourceException -> throw e
         is InterruptedIOException -> throw SourceException(SourceError.Timeout, e)
         // Android 把写盘的 errno 拼进 IOException 的 message（"write failed: ENOSPC (No space left on device)"）
-        is IOException -> if (e.message?.contains("ENOSPC") == true) {
+        is IOException -> if (e.message?.contains("ENOSPC") == true || e.message?.contains("exceeds size limit") == true) {
             throw SourceException(SourceError.StorageFull, e)
         } else throw SourceException(SourceError.NetworkUnreachable, e)
         else -> throw SourceException(SourceError.NetworkUnreachable, e)
@@ -830,7 +834,7 @@ class GitHubApi(
     }
 
     private fun Request.Builder.addToken() {
-        if (!rejected.value) tokenProvider()?.takeIf { it.isNotBlank() }?.let { header("Authorization", "Bearer $it") }
+        if (!rejected.value) sanitizeToken(tokenProvider())?.let { header("Authorization", "Bearer $it") }
     }
 
     /** 在 OkHttp 调度器中读取完整响应，取消协程时同时中断排队、建连和读包。 */
@@ -859,9 +863,9 @@ class GitHubApi(
                                 ?.let { updateRateLimit(it, force = false) }
                         }
                         val result = response.use(read)
-                        continuation.resumeWith(Result.success(result))
-                    } catch (e: Exception) {
-                        continuation.resumeWith(Result.failure(e))
+                        if (continuation.isActive) continuation.resumeWith(Result.success(result))
+                    } catch (t: Throwable) {
+                        if (continuation.isActive) continuation.resumeWith(Result.failure(t))
                     }
                 }
             })
@@ -932,7 +936,8 @@ class GitHubApi(
                 read(it)
             }
         } catch (_: RejectedToken) {
-            if (request.header("Authorization") == "Bearer ${tokenProvider()}") rejected.value = true
+            val current = sanitizeToken(tokenProvider())
+            if (current != null && request.header("Authorization") == "Bearer $current") rejected.value = true
             retryAnonymous()
         } catch (_: ScopedTokenRejected) {
             // 细粒度 PAT 仅对该仓库无权：不把全局 Token 标为失效，仅本次匿名重试公开仓
@@ -944,11 +949,9 @@ class GitHubApi(
         if (response.code == 304) return
         when {
             response.code == 404 -> throw SourceException(SourceError.NotFound)
-            // 429（主/次限流通用信号）：Retry-After 秒数换恢复时间
+            // 429（主/次限流通用信号）：Retry-After 秒数或 HTTP-date 换恢复时间
             response.code == 429 -> throw SourceException(
-                SourceError.RateLimited(
-                    response.header("retry-after")?.toLongOrNull()?.let(Instant.now()::plusSeconds),
-                ),
+                SourceError.RateLimited(parseRetryAfter(response.header("retry-after"))),
             )
             response.code == 403 && response.header("x-ratelimit-remaining") == "0" -> {
                 val reset = response.header("x-ratelimit-reset")?.toLongOrNull()
@@ -958,12 +961,19 @@ class GitHubApi(
             }
             // 二级限流：403 带 Retry-After 但无 remaining 头——此前落「服务异常(403)」
             response.code == 403 && response.header("retry-after") != null -> throw SourceException(
-                SourceError.RateLimited(
-                    response.header("retry-after")?.toLongOrNull()?.let(Instant.now()::plusSeconds),
-                ),
+                SourceError.RateLimited(parseRetryAfter(response.header("retry-after"))),
+            )
+            // 二级限流无 Retry-After 头时检查响应体是否包含 "rate limit"
+            response.code == 403 && response.isSecondaryRateLimited() -> throw SourceException(
+                SourceError.RateLimited(retryAt = null),
             )
             !response.isSuccessful -> throw SourceException(SourceError.Http(response.code))
         }
+    }
+
+    private fun Response.isSecondaryRateLimited(): Boolean {
+        val raw = runCatching { peekBody(4096).string() }.getOrNull().orEmpty()
+        return raw.contains("rate limit", ignoreCase = true)
     }
 
     private fun Response.isEmptyRepo(): Boolean =
@@ -1023,8 +1033,8 @@ class GitHubApi(
             .addPathSegment(repo)
             .addPathSegment("blob")
             .apply {
-                branch.split('/').filter { it.isNotEmpty() }.forEach(::addPathSegment)
-                path.split('/').filter { it.isNotEmpty() }.forEach(::addPathSegment)
+                branch.replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." && it != ".." }.forEach(::addPathSegment)
+                path.replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." && it != ".." }.forEach(::addPathSegment)
             }
             .build()
             .toString()
@@ -1034,8 +1044,28 @@ class GitHubApi(
         private const val ACCEPT_RAW = "application/vnd.github.raw+json"
         private const val TIMEOUT_S = 15L
         private const val ATOM_MAX_BYTES = 256 * 1024
+        private const val MAX_API_BODY_BYTES = 4 * 1024 * 1024
+
+        private fun sanitizeToken(raw: String?): String? {
+            val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return trimmed.takeIf { token -> token.all { ch -> ch in '\u0021'..'\u007e' } }
+        }
+
+        private fun parseRetryAfter(header: String?): Instant? {
+            val trimmed = header?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            trimmed.toLongOrNull()?.let { seconds ->
+                return Instant.now().plusSeconds(seconds.coerceAtLeast(0L))
+            }
+            return runCatching {
+                ZonedDateTime.parse(trimmed, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant()
+            }.getOrNull()
+        }
 
         private fun readLimitedUtf8(body: okhttp3.ResponseBody, maxBytes: Int): String {
+            val declared = body.contentLength()
+            if (declared > maxBytes.toLong()) {
+                throw IOException("Response body exceeds $maxBytes bytes")
+            }
             val out = ByteArrayOutputStream()
             val buf = ByteArray(8192)
             var total = 0
@@ -1044,7 +1074,7 @@ class GitHubApi(
                     val read = input.read(buf)
                     if (read == -1) break
                     total += read
-                    if (total > maxBytes) throw IOException("Atom feed exceeds $maxBytes bytes")
+                    if (total > maxBytes) throw IOException("Response body exceeds $maxBytes bytes")
                     out.write(buf, 0, read)
                 }
             }

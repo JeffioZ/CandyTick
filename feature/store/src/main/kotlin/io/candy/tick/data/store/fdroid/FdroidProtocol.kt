@@ -182,7 +182,10 @@ object FdroidProtocol {
             val file = vObj["file"] as? JsonObject
             val fileName = (file?.get("name") as? JsonPrimitive)?.contentOrNull.orEmpty()
             val sha256 = (file?.get("sha256") as? JsonPrimitive)?.contentOrNull.orEmpty()
-            if (file == null || fileName.isBlank() || !sha256Regex.matches(sha256)) {
+            val safeFileName = fileName.isNotBlank() &&
+                '\\' !in fileName && '?' !in fileName && '#' !in fileName &&
+                fileName.trimStart('/').split('/').none { it == "." || it == ".." }
+            if (file == null || !safeFileName || !sha256Regex.matches(sha256)) {
                 onInvalidVersion(code)
                 continue
             }

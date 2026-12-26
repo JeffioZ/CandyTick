@@ -88,33 +88,36 @@ class HuaweiStore(
         apps: List<LocalInstalledApp>,
         installedByPkg: Map<String, LocalInstalledApp>,
     ): Map<String, HuaweiProtocol.UpdateEntry> {
-        val sign = ensureSessionSign(forceRefresh = false)
+        val sign = ensureSessionSign(failedSign = null)
         val firstBody = try {
             postGzip(HuaweiProtocol.buildDiffUpgradeFields(apps, deviceId, sign))
         } catch (e: SourceException) {
             val http = e.error as? SourceError.Http
             if (http != null && (http.code == 401 || http.code == 403)) {
-                val refreshed = ensureSessionSign(forceRefresh = true)
+                val refreshed = ensureSessionSign(failedSign = sign)
                 val retryBody = postGzip(HuaweiProtocol.buildDiffUpgradeFields(apps, deviceId, refreshed))
                 return HuaweiProtocol.parseDiffUpgradeResponse(retryBody, installedByPkg)
             }
             throw e
         }
         if (HuaweiProtocol.isSessionExpired(firstBody)) {
-            val refreshed = ensureSessionSign(forceRefresh = true)
+            val refreshed = ensureSessionSign(failedSign = sign)
             val retryBody = postGzip(HuaweiProtocol.buildDiffUpgradeFields(apps, deviceId, refreshed))
             return HuaweiProtocol.parseDiffUpgradeResponse(retryBody, installedByPkg)
         }
         return HuaweiProtocol.parseDiffUpgradeResponse(firstBody, installedByPkg)
     }
 
-    private suspend fun ensureSessionSign(forceRefresh: Boolean): String = signMutex.withLock {
+    private suspend fun ensureSessionSign(failedSign: String?): String = signMutex.withLock {
         val now = clockMillis()
-        if (!forceRefresh) {
+        if (failedSign == null) {
             if (cachedSign.isBlank()) loadPersistedSession()
             if (cachedSign.isNotBlank() && deviceId.isNotBlank() && now - cachedSignAtMs in 0L until SESSION_TTL_MS) {
                 return cachedSign
             }
+        } else if (cachedSign.isNotBlank() && cachedSign != failedSign && now - cachedSignAtMs in 0L until SESSION_TTL_MS) {
+            // Another coroutine already refreshed the session sign while we waited on signMutex.
+            return cachedSign
         }
         val activeDeviceId = deviceId.ifBlank {
             HuaweiProtocol.deriveDeviceId(UUID.randomUUID().toString()).also { deviceId = it }
@@ -147,7 +150,27 @@ class HuaweiStore(
         val dir = stateDir ?: return
         runQuietly {
             dir.mkdirs()
-            File(dir, FILE_SESSION).writeText("$id\n$sign\n$ts")
+            val target = File(dir, FILE_SESSION)
+            val tmp = File.createTempFile("$FILE_SESSION.", ".tmp", dir)
+            try {
+                tmp.writeText("$id\n$sign\n$ts")
+                try {
+                    java.nio.file.Files.move(
+                        tmp.toPath(),
+                        target.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    )
+                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                    java.nio.file.Files.move(
+                        tmp.toPath(),
+                        target.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    )
+                }
+            } finally {
+                if (tmp.exists()) tmp.delete()
+            }
         }
     }
 

@@ -51,6 +51,7 @@ class SamsungStore(
 
     override fun clearMemoryCache() {
         cachedMeta.clear()
+        cookieInterceptor.clearAll()
     }
     private val endpointMutex = Mutex()
     @Volatile
@@ -276,10 +277,7 @@ class SamsungStore(
         if (existing != null) return existing
         val generated = ByteArray(16).also(Random.Default::nextBytes).joinToString("") { "%02x".format(it) }
         if (file != null) {
-            runQuietly {
-                file.parentFile?.mkdirs()
-                file.writeText(generated)
-            }
+            writeTextAtomically(file, generated)
         }
         return generated
     }
@@ -293,9 +291,33 @@ class SamsungStore(
 
     private fun saveEndpoint(url: String) {
         val dir = stateDir ?: return
+        writeTextAtomically(File(dir, FILE_COUNTRY_URL), url)
+    }
+
+    private fun writeTextAtomically(target: File, text: String) {
         runQuietly {
+            val dir = target.parentFile ?: return@runQuietly
             dir.mkdirs()
-            File(dir, FILE_COUNTRY_URL).writeText(url)
+            val tmp = File.createTempFile(target.name + ".", ".tmp", dir)
+            try {
+                tmp.writeText(text)
+                try {
+                    java.nio.file.Files.move(
+                        tmp.toPath(),
+                        target.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    )
+                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                    java.nio.file.Files.move(
+                        tmp.toPath(),
+                        target.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    )
+                }
+            } finally {
+                if (tmp.exists()) tmp.delete()
+            }
         }
     }
 
@@ -307,10 +329,14 @@ class SamsungStore(
             cookiesByHost.remove(host.lowercase(Locale.ROOT))
         }
 
+        fun clearAll() {
+            cookiesByHost.clear()
+        }
+
         override fun intercept(chain: Interceptor.Chain): Response {
             val original = chain.request()
-            val host = original.url.host.lowercase(Locale.ROOT)
-            val hostCookies = cookiesByHost[host]
+            val reqHost = original.url.host.lowercase(Locale.ROOT)
+            val hostCookies = cookiesByHost[reqHost]
             val outgoing = if (original.header("Cookie") == null && !hostCookies.isNullOrEmpty()) {
                 val cookieHeader = hostCookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
                 if (cookieHeader.isNotBlank()) original.newBuilder().header("Cookie", cookieHeader).build() else original
@@ -320,7 +346,8 @@ class SamsungStore(
             val response = chain.proceed(outgoing)
             val setCookies = response.headers("Set-Cookie")
             if (setCookies.isNotEmpty()) {
-                val store = cookiesByHost.computeIfAbsent(host) { ConcurrentHashMap() }
+                val respHost = response.request.url.host.lowercase(Locale.ROOT)
+                val store = cookiesByHost.computeIfAbsent(respHost) { ConcurrentHashMap() }
                 for (raw in setCookies) {
                     applySetCookie(store, raw)
                 }
@@ -336,11 +363,29 @@ class SamsungStore(
             val name = pair.substring(0, eq).trim()
             val value = pair.substring(eq + 1).trim()
             if (!isValidCookieName(name)) return
+            val nowMs = System.currentTimeMillis()
             val expired = parts.drop(1).any { attr ->
                 val trimmed = attr.trim()
-                if (!trimmed.startsWith("max-age=", ignoreCase = true)) return@any false
-                val seconds = trimmed.substringAfter('=').trim().toLongOrNull()
-                seconds != null && seconds <= 0L
+                when {
+                    trimmed.startsWith("max-age=", ignoreCase = true) -> {
+                        val seconds = trimmed.substringAfter('=').trim().toLongOrNull()
+                        seconds != null && seconds <= 0L
+                    }
+                    trimmed.startsWith("expires=", ignoreCase = true) -> {
+                        val rawDate = trimmed.substringAfter('=').trim()
+                        val parsedMs = runCatching {
+                            java.time.ZonedDateTime.parse(rawDate, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+                                .toInstant().toEpochMilli()
+                        }.getOrNull() ?: runCatching {
+                            java.time.ZonedDateTime.parse(
+                                rawDate,
+                                java.time.format.DateTimeFormatter.ofPattern("EEE, dd-MMM-yyyy HH:mm:ss zzz", java.util.Locale.US),
+                            ).toInstant().toEpochMilli()
+                        }.getOrNull()
+                        parsedMs != null && parsedMs <= nowMs
+                    }
+                    else -> false
+                }
             }
             if (expired || value.isEmpty()) {
                 store.remove(name)

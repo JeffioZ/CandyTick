@@ -31,13 +31,22 @@ object GitHubAtomFallback {
 
     fun parseSelfReleasesAtom(xml: String, owner: String, repo: String): List<ReleaseRecord> {
         val cleaned = xml.removePrefix("\uFEFF").trimStart()
+        val prologEnd = cleaned.indexOf("<feed", ignoreCase = true).takeIf { it >= 0 } ?: minOf(cleaned.length, 512)
+        val prolog = cleaned.substring(0, prologEnd)
+        if (prolog.contains("<!DOCTYPE", ignoreCase = true) || prolog.contains("<!ENTITY", ignoreCase = true)) {
+            throw IllegalArgumentException("DOCTYPE/ENTITY declarations are not allowed in Atom feed")
+        }
         val factory = DocumentBuilderFactory.newInstance().apply {
             isExpandEntityReferences = false
+            runQuietly { isXIncludeAware = false }
             runQuietly { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
             runQuietly { setFeature("http://xml.org/sax/features/external-general-entities", false) }
             runQuietly { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
         }
-        val doc = factory.newDocumentBuilder().parse(InputSource(StringReader(cleaned)))
+        val builder = factory.newDocumentBuilder().apply {
+            setEntityResolver { _, _ -> InputSource(StringReader("")) }
+        }
+        val doc = builder.parse(InputSource(StringReader(cleaned)))
         val entries = doc.getElementsByTagName("entry")
         val result = ArrayList<ReleaseRecord>(entries.length)
         for (i in 0 until entries.length) {

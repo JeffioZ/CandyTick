@@ -53,6 +53,25 @@ class FdroidStore(
     override fun clearMemoryCache() {
         lastScan = null
     }
+
+    override suspend fun clearDiskCache(): Long = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        syncMutex.withLock {
+            lastScan = null
+            val dir = File(cacheDir, "store-index/$id")
+            if (!dir.exists()) return@withLock 0L
+            var freed = 0L
+            for (entry in dir.walkBottomUp()) {
+                if (entry == dir) continue
+                if (entry.isDirectory) {
+                    entry.delete()
+                } else if (entry.isFile && !entry.name.endsWith(".tmp") && !entry.name.endsWith(".part")) {
+                    val len = entry.length()
+                    if (entry.delete()) freed += len
+                }
+            }
+            freed
+        }
+    }
     private val indexClient = httpClient ?: StoreHttp.client.newBuilder()
         .readTimeout(90L, TimeUnit.SECONDS)
         .callTimeout(300L, TimeUnit.SECONDS)
@@ -148,8 +167,8 @@ class FdroidStore(
                 }.build()
             val part = File.createTempFile("index-v2-", ".part", dir)
             try {
-                val validators = StoreHttp.execute(request, indexClient) { response ->
-                    if (response.code == 304 && (etag != null || lastModified != null)) return@execute null
+                val validators = StoreHttp.executeBlocking(request, indexClient) { response ->
+                    if (response.code == 304 && (etag != null || lastModified != null)) return@executeBlocking null
                     if (!response.isSuccessful) throw SourceException(SourceError.Http(response.code))
                     response.body.byteStream().use { input ->
                         part.outputStream().use { output ->
@@ -192,7 +211,9 @@ class FdroidStore(
             fetch(savedEtag, savedLastModified)
         } catch (e: SourceException) {
             // 网络超时/不可达且本地存在同源完整索引缓存时，优雅降级扫描本地缓存而非整源失败
-            if (sameBase && indexFile.isFile && (e.error == SourceError.Timeout || e.error == SourceError.NetworkUnreachable)) {
+            if (sameBase && indexFile.isFile && e.detailCode != "INDEX_TOO_LARGE" &&
+                (e.error == SourceError.Timeout || e.error == SourceError.NetworkUnreachable)
+            ) {
                 null
             } else {
                 throw e

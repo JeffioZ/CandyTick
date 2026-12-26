@@ -14,7 +14,7 @@ class AndroidNetworkMonitor(context: Context) : NetworkMonitor {
     private val appContext = context.applicationContext
 
     override fun isUnmetered(): Boolean {
-        val cm = appContext.getSystemService(ConnectivityManager::class.java) ?: return true
+        val cm = appContext.getSystemService(ConnectivityManager::class.java) ?: return false
         val active = cm.activeNetwork ?: return false
         val caps = cm.getNetworkCapabilities(active) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||

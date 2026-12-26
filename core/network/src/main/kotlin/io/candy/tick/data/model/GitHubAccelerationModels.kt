@@ -1,7 +1,7 @@
 package io.candy.tick.data.model
 
-import java.net.URI
 import java.util.Locale
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -26,7 +26,7 @@ data class AccelNode(
     val enabled: Boolean = true,
 ) {
     val host: String
-        get() = runCatching { URI(url).host?.lowercase(Locale.US) }.getOrNull()
+        get() = url.toHttpUrlOrNull()?.host?.lowercase(Locale.US)
             ?.takeIf { it.isNotBlank() }
             ?: url.removePrefix("https://").substringBefore('/')
 }
@@ -141,30 +141,87 @@ fun defaultBuiltInAccelNodes(): List<AccelNode> = BUILT_IN_ACCEL_URLS.mapIndexed
     )
 }
 
-/** 校验加速节点或订阅源主机名是否为非本地公网地址（拒绝 localhost、内网/回环/链路本地 IP）。 */
+/** 校验已解析的 IP 地址是否为公网单播地址（拒绝回环、私网、链路本地、CGNAT、组播与保留段）。 */
+fun isPublicInetAddress(address: java.net.InetAddress): Boolean {
+    if (address.isAnyLocalAddress ||
+        address.isLoopbackAddress ||
+        address.isLinkLocalAddress ||
+        address.isSiteLocalAddress ||
+        address.isMulticastAddress
+    ) {
+        return false
+    }
+    val bytes = address.address
+    if (bytes.size == 4) {
+        val a = bytes[0].toInt() and 0xFF
+        val b = bytes[1].toInt() and 0xFF
+        if (a == 0 || a == 10 || a == 127) return false
+        if (a == 100 && b in 64..127) return false // CGNAT 100.64.0.0/10
+        if (a == 169 && b == 254) return false // Link-local
+        if (a == 172 && b in 16..31) return false // RFC1918
+        if (a == 192 && b == 168) return false // RFC1918
+        if (a >= 224) return false // Multicast 224.0.0.0/4 & Reserved 240.0.0.0/4
+        return true
+    }
+    if (bytes.size == 16) {
+        val b0 = bytes[0].toInt() and 0xFF
+        val b1 = bytes[1].toInt() and 0xFF
+        // ULA fc00::/7
+        if ((b0 and 0xFE) == 0xFC) return false
+        // Link-local fe80::/10
+        if (b0 == 0xFE && (b1 and 0xC0) == 0x80) return false
+        // Multicast ff00::/8
+        if (b0 == 0xFF) return false
+        // IPv4-mapped ::ffff:0:0/96
+        val isIpv4Mapped = (0 until 10).all { bytes[it] == 0.toByte() } &&
+            bytes[10] == 0xFF.toByte() && bytes[11] == 0xFF.toByte()
+        if (isIpv4Mapped) {
+            val v4 = runCatching { java.net.InetAddress.getByAddress(bytes.copyOfRange(12, 16)) }.getOrNull()
+                ?: return false
+            return isPublicInetAddress(v4)
+        }
+        return true
+    }
+    return false
+}
+
+/** 校验加速节点或订阅源主机名是否为非本地公网地址（拒绝 localhost、简写 IPv4、非规范 IPv6 及内网/回环/链路本地/组播 IP）。 */
 fun isPublicAccelHost(rawHost: String): Boolean {
     val host = rawHost.trim().lowercase(Locale.US).removePrefix("[").removeSuffix("]")
     if (host.isEmpty()) return false
     if (host == "localhost" || host.endsWith(".local") || host.endsWith(".localhost")) return false
-    // IPv6 字面量（含回环 ::1、ULA fc00::/7、链路本地 fe80::/10、IPv4 映射 ::ffff:...）
-    if (':' in host) {
-        if (host == "::" || host == "::1" || host.startsWith("fe80:") ||
-            host.startsWith("fc") || host.startsWith("fd") || host.startsWith("::ffff:")
-        ) return false
-        return true
+    // 借助 OkHttp URL 规范化识别简写 IPv4（如 127.1）与各类 IPv6 字面量；异常主机名直接拒绝
+    val canonical = runCatching {
+        okhttp3.HttpUrl.Builder()
+            .scheme("https")
+            .host(host)
+            .build()
+            .host
+    }.getOrNull()
+        ?.removePrefix("[")
+        ?.removeSuffix("]")
+        ?: return false
+    val normalized = canonical.trimEnd('.')
+    if (normalized.isEmpty() || normalized == "localhost" || normalized.endsWith(".local") || normalized.endsWith(".localhost")) return false
+    val isIpv6Literal = ':' in normalized
+    val isNumericOnly = normalized.all { it.isDigit() || it == '.' }
+    if (isNumericOnly) {
+        val octets = normalized.split('.')
+        if (octets.size != 4) return false
+        val bytes = ByteArray(4)
+        for (i in 0 until 4) {
+            val v = octets[i].toIntOrNull() ?: return false
+            if (v !in 0..255) return false
+            bytes[i] = v.toByte()
+        }
+        val parsed = runCatching { java.net.InetAddress.getByAddress(bytes) }.getOrNull() ?: return false
+        return isPublicInetAddress(parsed)
     }
-    if (!host.contains('.')) return false
-    // IPv4 字面量
-    val parts = host.split('.')
-    if (parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 }) {
-        val a = parts[0].toInt()
-        val b = parts[1].toInt()
-        if (a == 0 || a == 10 || a == 127) return false
-        if (a == 169 && b == 254) return false
-        if (a == 172 && b in 16..31) return false
-        if (a == 192 && b == 168) return false
-        if (a == 100 && b in 64..127) return false
+    if (isIpv6Literal) {
+        val parsed = runCatching { java.net.InetAddress.getByName(normalized) }.getOrNull() ?: return false
+        return isPublicInetAddress(parsed)
     }
+    if (!normalized.contains('.')) return false
     return true
 }
 
@@ -177,19 +234,22 @@ fun isPublicAccelHost(rawHost: String): Boolean {
 fun normalizeAccelNodeUrl(raw: String): String? {
     val trimmed = raw.trim()
     if (trimmed.isEmpty() || !trimmed.startsWith("https://", ignoreCase = true)) return null
-    val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
-    if (!uri.scheme.equals("https", ignoreCase = true)) return null
-    if (!uri.userInfo.isNullOrEmpty() || !uri.query.isNullOrEmpty() || !uri.fragment.isNullOrEmpty()) return null
-    val host = uri.host?.lowercase(Locale.US)?.takeIf { it.isNotBlank() } ?: return null
+    val parsed = okhttp3.HttpUrl.run { trimmed.toHttpUrlOrNull() } ?: return null
+    if (!parsed.isHttps) return null
+    if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty() ||
+        !parsed.encodedQuery.isNullOrEmpty() || !parsed.encodedFragment.isNullOrEmpty()
+    ) return null
+    val host = parsed.host.lowercase(Locale.US).takeIf { it.isNotBlank() } ?: return null
     if (!isPublicAccelHost(host)) return null
-    val portPart = if (uri.port in 1..65535 && uri.port != 443) ":${uri.port}" else ""
-    val rawPath = uri.rawPath.orEmpty()
+    val portPart = if (parsed.port in 1..65535 && parsed.port != 443) ":${parsed.port}" else ""
+    val rawPath = parsed.encodedPath
     val normalizedPath = when {
         rawPath.isEmpty() || rawPath == "/" -> "/"
         rawPath.endsWith("/") -> rawPath
         else -> "$rawPath/"
     }
-    return "https://$host$portPart$normalizedPath"
+    val formattedHost = if (':' in host && !host.startsWith("[")) "[$host]" else host
+    return "https://$formattedHost$portPart$normalizedPath"
 }
 
 /**

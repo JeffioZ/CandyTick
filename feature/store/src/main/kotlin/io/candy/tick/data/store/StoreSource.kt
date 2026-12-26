@@ -100,6 +100,9 @@ interface StoreSource {
 
     /** 清理本源的进程内解析缓存（由持有内存缓存的源覆写，消除调用方对具体子类的类型判断）。 */
     fun clearMemoryCache() {}
+
+    /** 清理本源持有的磁盘索引缓存（在内部锁保护下执行，防止与并发读写竞态）。 */
+    suspend fun clearDiskCache(): Long = 0L
 }
 
 data class StoreQueryResult(

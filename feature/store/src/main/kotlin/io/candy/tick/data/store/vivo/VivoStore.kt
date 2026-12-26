@@ -11,6 +11,7 @@ import io.candy.tick.data.store.StoreQuerySpeed
 import io.candy.tick.data.store.StoreSource
 import java.io.IOException
 import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -88,9 +89,11 @@ class VivoStore : StoreSource {
 
     private suspend fun resolveHttpsRedirect(startUrl: String): String {
         var current = startUrl
+        val visited = HashSet<String>(6).apply { add(current) }
         repeat(5) {
-            val req = Request.Builder().url(current).header("User-Agent", VivoProtocol.userAgent()).head().build()
             val next = StoreHttp.runCatchingCancellable {
+                val parsed = current.toHttpUrlOrNull() ?: return@runCatchingCancellable null
+                val req = Request.Builder().url(parsed).header("User-Agent", VivoProtocol.userAgent()).head().build()
                 StoreHttp.execute(req, noRedirectClient) { resp ->
                     if (resp.code in REDIRECT_CODES) {
                         resp.header("Location")
@@ -100,6 +103,7 @@ class VivoStore : StoreSource {
                     } else null
                 }
             }.getOrNull() ?: return current
+            if (!visited.add(next)) return current
             current = next
         }
         return current

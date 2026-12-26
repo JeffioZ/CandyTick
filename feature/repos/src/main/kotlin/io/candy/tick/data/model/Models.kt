@@ -173,6 +173,7 @@ data class RepoSnapshot(
     val ownerAvatar: String? = null,
     val htmlUrl: String = "",
     val commitVersionOrder: CommitVersionOrder? = null,
+    val isPrivate: Boolean = false,
 ) {
     /** 最新含 APK 的可安装发布标签，仅用于更新比较、下载与系统通知。 */
     val currentReleaseTag: String? get() = latestApk?.tag ?: latestReleaseTag

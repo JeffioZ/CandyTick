@@ -384,7 +384,7 @@ class Translator(
         for (i in chunks.indices) {
             if (translated[i]) continue
             val part = chunks[i]
-            val cached = cache.get(targetLang, cfg.model, part)
+            val cached = cache.peek(targetLang, cfg.model, part)
             if (cached != null) {
                 currentParts[i] = cached
                 translated[i] = true
@@ -423,8 +423,10 @@ class Translator(
         request: io.candy.tick.core.network.LlmRequest,
     ): Result<io.candy.tick.core.network.LlmResponse> {
         val creds = activeCredentials() ?: return Result.failure(IllegalStateException("E-NOKEY"))
-        return when (val outcome = callChatCompletion(creds, request.systemPrompt, request.userPrompt)) {
-            is CallOutcome.Success -> Result.success(io.candy.tick.core.network.LlmResponse(content = outcome.text))
+        return when (val outcome = callChatCompletion(creds, request.systemPrompt, request.userPrompt, request.temperature)) {
+            is CallOutcome.Success -> Result.success(
+                io.candy.tick.core.network.LlmResponse(content = outcome.text, totalTokens = outcome.totalTokens),
+            )
             is CallOutcome.Failure -> Result.failure(IOException(outcome.code))
         }
     }
@@ -440,7 +442,7 @@ class Translator(
     }
 
     private sealed interface CallOutcome {
-        data class Success(val text: String) : CallOutcome
+        data class Success(val text: String, val totalTokens: Long = 0L) : CallOutcome
         data class Failure(val code: String) : CallOutcome
     }
 
@@ -448,14 +450,15 @@ class Translator(
         creds: ActiveCreds,
         systemPrompt: String,
         userContent: String,
+        temperature: Double = 0.2,
     ): CallOutcome = withContext(Dispatchers.IO) {
         val endpoint = chatCompletionsUrl(creds.baseUrl) ?: return@withContext CallOutcome.Failure("E-URL")
         val modelKey = "${creds.baseUrl}|${creds.model}"
         val omitTemp = modelKey in noTemperatureModels
-        val first = sendChatCompletion(endpoint, creds, systemPrompt, userContent, omitTemperature = omitTemp)
+        val first = sendChatCompletion(endpoint, creds, systemPrompt, userContent, omitTemperature = omitTemp, temperature = temperature)
         if (first is ChatCompletionAttempt.RetryWithoutTemperature && !omitTemp) {
             noTemperatureModels += modelKey
-            return@withContext sendChatCompletion(endpoint, creds, systemPrompt, userContent, omitTemperature = true).toOutcome()
+            return@withContext sendChatCompletion(endpoint, creds, systemPrompt, userContent, omitTemperature = true, temperature = temperature).toOutcome()
         }
         first.toOutcome()
     }
@@ -476,10 +479,11 @@ class Translator(
         systemPrompt: String,
         userContent: String,
         omitTemperature: Boolean,
+        temperature: Double = 0.2,
     ): ChatCompletionAttempt {
         val body = buildJsonObject {
             put("model", creds.model)
-            if (!omitTemperature) put("temperature", 0.2)
+            if (!omitTemperature) put("temperature", temperature)
             put("messages", buildJsonArray {
                 add(buildJsonObject {
                     put("role", "system")
@@ -512,8 +516,8 @@ class Translator(
                 }
                 val text = readBoundedBody(response, MAX_CHAT_BODY_BYTES)
                 val root = json.parseToJsonElement(text).jsonObject
-                val tokens = root["usage"]?.jsonObject?.get("total_tokens")?.jsonPrimitive?.longOrNull
-                if (tokens != null && tokens > 0L) {
+                val tokens = root["usage"]?.jsonObject?.get("total_tokens")?.jsonPrimitive?.longOrNull ?: 0L
+                if (tokens > 0L) {
                     onTokensUsed(tokens)
                 }
                 val content = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
@@ -522,7 +526,7 @@ class Translator(
                 if (content.isNullOrEmpty()) {
                     ChatCompletionAttempt.Done(CallOutcome.Failure("E-PARSE"))
                 } else {
-                    ChatCompletionAttempt.Done(CallOutcome.Success(content))
+                    ChatCompletionAttempt.Done(CallOutcome.Success(content, totalTokens = tokens))
                 }
             }
         } catch (e: CancellationException) {
@@ -558,8 +562,8 @@ class Translator(
                 try {
                     val result = response.use(read)
                     if (cont.isActive) cont.resume(result)
-                } catch (e: Exception) {
-                    if (cont.isActive) cont.resumeWithException(e)
+                } catch (t: Throwable) {
+                    if (cont.isActive) cont.resumeWithException(t)
                 }
             }
         })
@@ -664,13 +668,19 @@ class Translator(
         internal fun chatCompletionsUrl(baseUrl: String): String? {
             val parsedBase = baseUrl.trim().toHttpUrlOrNull() ?: return null
             if (parsedBase.scheme != "https") return null
+            if (parsedBase.username.isNotEmpty() || parsedBase.password.isNotEmpty()) return null
             val trimmedPath = parsedBase.encodedPath.trimEnd('/')
             if (trimmedPath.endsWith("/chat/completions", ignoreCase = true)) {
-                return parsedBase.newBuilder().encodedPath(trimmedPath).build().toString()
+                return parsedBase.newBuilder()
+                    .encodedPath(trimmedPath)
+                    .fragment(null)
+                    .build()
+                    .toString()
             }
             val segments = parsedBase.pathSegments.filter { it.isNotEmpty() }
             return parsedBase.newBuilder()
                 .encodedPath("/")
+                .fragment(null)
                 .apply {
                     segments.forEach(::addPathSegment)
                     addPathSegment("chat")

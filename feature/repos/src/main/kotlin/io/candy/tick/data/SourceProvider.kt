@@ -91,6 +91,7 @@ data class RepoInfo(
     val license: String? = null,
     val ownerAvatar: String? = null,
     val htmlUrl: String = "",
+    val isPrivate: Boolean = false,
 ) {
     fun toSnapshot() = RepoSnapshot(
         stars = stars,
@@ -105,6 +106,7 @@ data class RepoInfo(
         license = license,
         ownerAvatar = ownerAvatar,
         htmlUrl = htmlUrl,
+        isPrivate = isPrivate,
     )
 }
 

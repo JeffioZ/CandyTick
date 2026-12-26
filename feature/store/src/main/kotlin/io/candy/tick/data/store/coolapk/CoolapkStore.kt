@@ -11,6 +11,8 @@ import io.candy.tick.data.store.StoreQuerySpeed
 import io.candy.tick.data.store.StoreResponseException
 import io.candy.tick.data.store.StoreSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
@@ -23,6 +25,7 @@ class CoolapkStore : StoreSource {
     override val speed: StoreQuerySpeed = StoreQuerySpeed.SLOW_PER_APP
 
     private val deviceCode = CoolapkProtocol.randomDeviceCode()
+    private val headerMutex = kotlinx.coroutines.sync.Mutex()
     private val cachedHeaders = java.util.concurrent.atomic.AtomicReference<Pair<Long, Map<String, String>>?>(null)
     private val noRedirectClient = StoreHttp.client.newBuilder().followRedirects(false).followSslRedirects(false).build()
 
@@ -31,10 +34,16 @@ class CoolapkStore : StoreSource {
         cachedHeaders.get()?.let { (sec, headers) ->
             if (sec == nowSec) return headers
         }
-        return withContext(Dispatchers.Default) {
-            val fresh = CoolapkProtocol.buildHeaders(deviceCode, nowSec)
-            cachedHeaders.set(nowSec to fresh)
-            fresh
+        return headerMutex.withLock {
+            val freshSec = System.currentTimeMillis() / 1000L
+            cachedHeaders.get()?.let { (sec, headers) ->
+                if (sec == freshSec) return@withLock headers
+            }
+            withContext(Dispatchers.Default) {
+                val fresh = CoolapkProtocol.buildHeaders(deviceCode, freshSec)
+                cachedHeaders.set(freshSec to fresh)
+                fresh
+            }
         }
     }
 

@@ -25,6 +25,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -130,14 +131,20 @@ object StoreHttp {
     }
 
     @Volatile private var baseClient: OkHttpClient? = null
+    @Volatile private var baseClientProvider: (() -> OkHttpClient)? = null
 
     /** 由 AppContainer 在首次访问商店源前注入根 OkHttpClient，共享连接池与线程池。 */
     fun installBaseClient(client: OkHttpClient) {
         baseClient = client
     }
 
+    fun installBaseClientProvider(provider: () -> OkHttpClient) {
+        baseClientProvider = provider
+    }
+
     val client: OkHttpClient by lazy {
-        (baseClient?.newBuilder() ?: OkHttpClient.Builder())
+        val root = baseClient ?: baseClientProvider?.invoke()
+        (root?.newBuilder() ?: OkHttpClient.Builder())
             .followSslRedirects(false)
             .connectTimeout(CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
             .readTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)
@@ -180,6 +187,10 @@ object StoreHttp {
                 return executeOnce(request, httpClient) { response ->
                     if (enforceScanCooldown) {
                         checkScanCooldown(host, response, isLastAttempt)
+                    } else if (response.code == 429) {
+                        val seconds = parseRetryAfterSeconds(response.header("retry-after"))
+                        val retryAt = seconds?.let { Instant.ofEpochMilli(clockMillis() + it * 1_000L) }
+                        throw SourceException(SourceError.RateLimited(retryAt))
                     }
                     read(response)
                 }
@@ -196,6 +207,47 @@ object StoreHttp {
                 logWarn("$host failed after ${attempt + 1} attempt(s) (${e.error.errorCode}: ${describeCause(e)})")
                 throw e
             }
+        }
+    }
+
+    /** 适用于大文件流式落盘（如 F-Droid index-v2.json）：在调用方 Dispatchers.IO 线程执行，避免长期占用 OkHttp Dispatcher 线程池。 */
+    suspend fun <T> executeBlocking(
+        request: Request,
+        httpClient: OkHttpClient = client,
+        cooldownBucket: CooldownBucket? = null,
+        read: (Response) -> T,
+    ): T = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val bucket = cooldownBucket ?: currentCoroutineContext()[StoreRequestBucket]?.bucket
+        val host = request.url.host
+        if (bucket == CooldownBucket.SCAN) {
+            activeCooldownUntil(host, bucket)?.let { until ->
+                throw SourceException(SourceError.RateLimited(Instant.ofEpochMilli(until)), detailCode = "HOST_COOLDOWN")
+            }
+        }
+        val call = httpClient.newCall(request)
+        val handle = currentCoroutineContext()[kotlinx.coroutines.Job]?.invokeOnCompletion { cause ->
+            if (cause != null) call.cancel()
+        }
+        try {
+            call.execute().use { response ->
+                if (bucket == CooldownBucket.SCAN) {
+                    checkScanCooldown(host, response, isLastAttempt = true)
+                } else if (response.code == 429) {
+                    val seconds = parseRetryAfterSeconds(response.header("retry-after"))
+                    val retryAt = seconds?.let { Instant.ofEpochMilli(clockMillis() + it * 1_000L) }
+                    throw SourceException(SourceError.RateLimited(retryAt))
+                }
+                read(response)
+            }
+        } catch (e: IOException) {
+            kotlinx.coroutines.currentCoroutineContext().let { ctx ->
+                if (ctx[kotlinx.coroutines.Job]?.isCancelled == true) {
+                    throw CancellationException("Store request cancelled", e)
+                }
+            }
+            throw mapIoException(e)
+        } finally {
+            handle?.dispose()
         }
     }
 
@@ -245,11 +297,11 @@ object StoreHttp {
                 }
                 try {
                     val value = response.use(read)
-                    cont.resumeWith(Result.success(value))
+                    if (cont.isActive) cont.resumeWith(Result.success(value))
                 } catch (e: IOException) {
-                    cont.resumeWith(Result.failure(mapIoException(e)))
-                } catch (e: Exception) {
-                    cont.resumeWith(Result.failure(e))
+                    if (cont.isActive) cont.resumeWith(Result.failure(mapIoException(e)))
+                } catch (t: Throwable) {
+                    if (cont.isActive) cont.resumeWith(Result.failure(t))
                 }
             }
         })
@@ -289,11 +341,19 @@ object StoreHttp {
 
     fun upgradeToHttps(raw: String): String {
         val trimmed = raw.trim()
-        return when {
+        val candidate = when {
             trimmed.startsWith("https://", ignoreCase = true) -> trimmed
-            trimmed.startsWith("http://", ignoreCase = true) -> "https://" + trimmed.substring(7)
+            trimmed.startsWith("http://", ignoreCase = true) -> trimmed
             trimmed.startsWith("//") -> "https:$trimmed"
-            else -> ""
+            else -> return ""
+        }
+        val parsed = okhttp3.HttpUrl.run { candidate.toHttpUrlOrNull() } ?: return ""
+        if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return ""
+        return if (parsed.isHttps) {
+            parsed.toString()
+        } else {
+            if (parsed.port != 80) return ""
+            parsed.newBuilder().scheme("https").port(443).build().toString()
         }
     }
 }

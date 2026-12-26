@@ -9,6 +9,6 @@ inline fun <T> runSafely(block: () -> T): T? = try {
     block()
 } catch (ce: CancellationException) {
     throw ce
-} catch (_: Throwable) {
+} catch (_: Exception) {
     null
 }

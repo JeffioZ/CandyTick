@@ -16,10 +16,17 @@ object DiagnosticLog {
     private val lock = Any()
     private val entries = ArrayDeque<String>(MAX_ENTRIES)
     private val timeFmt = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss").withZone(ZoneOffset.UTC)
+    private val flushScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val ioExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "candytick-diag-log").apply { isDaemon = true }
+    }
 
-    private val bearerRegex = Regex("""(?i)\b(bearer|token)\s+[A-Za-z0-9._\-+=/]{8,}""")
-    private val secretTokenRegex = Regex("""\b(?:(?:ghp|gho|ghu|ghs|ghr|github_pat)_|sk[-_])[A-Za-z0-9_\-]{8,}""")
-    private val querySecretRegex = Regex("""(?i)([?&](?:api[_-]?key|access[_-]?token|token|key)=)[^&\s#]+""")
+    private val fileLock = Any()
+    private val bearerRegex = Regex("""(?i)\b(bearer|token|basic)\s+[A-Za-z0-9._\-+=/]{8,}""")
+    private val secretTokenRegex = Regex("""\b(?:(?:ghp|gho|ghu|ghs|ghr|github_pat)_|sk[-_]|gsk_|hf_|xai-|pplx-|AIza)[A-Za-z0-9_\-]{8,}""")
+    private val jwtRegex = Regex("""\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\b""")
+    private val querySecretRegex = Regex("""(?i)([?&](?:api[_-]?key|apikey|access[_-]?token|token|key|secret|auth|password|sig|sign)=)[^&\s#]+""")
+    private val headerSecretRegex = Regex("""(?i)\b(authorization|x-api-key|api-key)(\s*[:=]\s*["']?)[^\s"',;}{]+""")
     private val urlUserinfoRegex = Regex("""(https?://)([^/\s@:]+(?::[^/\s@]*)?)@""")
 
     @Volatile
@@ -28,15 +35,19 @@ object DiagnosticLog {
     fun init(cacheDir: File) {
         val file = File(cacheDir, "diagnostic.log")
         logFile = file
-        synchronized(lock) {
-            if (entries.isEmpty() && file.isFile) {
-                runQuietly {
-                    file.readLines().takeLast(MAX_ENTRIES).forEach { line ->
-                        if (line.isNotBlank()) entries.addLast(line)
-                    }
-                }
+        val diskLines = if (file.isFile) {
+            runCatching { file.readLines().filter { it.isNotBlank() }.takeLast(MAX_ENTRIES) }.getOrNull().orEmpty()
+        } else emptyList()
+        val shouldFlush = synchronized(lock) {
+            if (diskLines.isNotEmpty()) {
+                val early = entries.toList()
+                entries.clear()
+                val merged = (diskLines + early).takeLast(MAX_ENTRIES)
+                merged.forEach { entries.addLast(it) }
             }
+            entries.isNotEmpty()
         }
+        if (shouldFlush) scheduleFlush()
     }
 
     fun record(category: String, message: String, code: String? = null) {
@@ -47,19 +58,53 @@ object DiagnosticLog {
         synchronized(lock) {
             if (entries.size >= MAX_ENTRIES) entries.removeFirst()
             entries.addLast(line)
-            logFile?.let { file ->
-                runQuietly {
-                    file.parentFile?.mkdirs()
-                    file.writeText(entries.joinToString("\n"))
+        }
+        scheduleFlush()
+    }
+
+    private fun scheduleFlush() {
+        if (logFile == null) return
+        if (!flushScheduled.compareAndSet(false, true)) return
+        runQuietly {
+            ioExecutor.execute {
+                flushScheduled.set(false)
+                flushNow()
+            }
+        }
+    }
+
+    private fun flushNow() {
+        synchronized(fileLock) {
+            val file = logFile ?: return
+            val content = synchronized(lock) {
+                if (entries.isEmpty()) return
+                entries.joinToString("\n")
+            }
+            var tmp: File? = null
+            runQuietly {
+                val parent = file.parentFile ?: return@runQuietly
+                parent.mkdirs()
+                val tmpFile = File(parent, "${file.name}.tmp")
+                tmp = tmpFile
+                tmpFile.writeText(content)
+                if (!tmpFile.renameTo(file)) {
+                    java.nio.file.Files.move(
+                        tmpFile.toPath(),
+                        file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    )
                 }
             }
+            tmp?.let { if (it.exists()) runQuietly { it.delete() } }
         }
     }
 
     fun redact(raw: String): String = raw
         .replace(bearerRegex, "$1 [REDACTED]")
         .replace(secretTokenRegex, "[REDACTED]")
+        .replace(jwtRegex, "[REDACTED]")
         .replace(querySecretRegex, "$1[REDACTED]")
+        .replace(headerSecretRegex, "$1$2[REDACTED]")
         .replace(urlUserinfoRegex, "$1[REDACTED]@")
 
     fun exportReport(
@@ -90,8 +135,8 @@ object DiagnosticLog {
 
     fun eventCount(): Int = synchronized(lock) { entries.size }
 
-    fun clear(): Boolean = synchronized(lock) {
-        entries.clear()
+    fun clear(): Boolean = synchronized(fileLock) {
+        synchronized(lock) { entries.clear() }
         val file = logFile
         if (file != null && file.exists()) file.delete() else true
     }
