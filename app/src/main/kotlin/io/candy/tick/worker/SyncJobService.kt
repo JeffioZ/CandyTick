@@ -2,10 +2,13 @@ package io.candy.tick.worker
 
 import android.app.job.JobParameters
 import android.app.job.JobService
+import android.os.Build
 import io.candy.tick.CandyTickApp
+import io.candy.tick.util.runQuietly
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -21,12 +24,15 @@ import kotlinx.coroutines.launch
  */
 class SyncJobService : JobService() {
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        android.util.Log.w("SyncJobService", "Uncaught coroutine failure", throwable)
+    }
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + exceptionHandler)
+    private val runningJobs = ConcurrentHashMap<Int, RunningEntry>()
 
     private class RunningEntry(
         val job: Job,
-        val stoppedBySystem: AtomicBoolean = AtomicBoolean(false),
-        val completed: AtomicBoolean = AtomicBoolean(false),
+        val state: AtomicInteger = AtomicInteger(STATE_RUNNING),
     )
 
     override fun onStartJob(params: JobParameters): Boolean {
@@ -41,33 +47,44 @@ class SyncJobService : JobService() {
             } catch (e: Exception) {
                 android.util.Log.w("SyncJobService", "sync job $jobId failed", e)
             } finally {
-                val claimFinish = entry.completed.compareAndSet(false, true)
                 runningJobs.remove(jobId, entry)
-                // 仅当系统经 onStopJob/onDestroy 主动停止时才跳过 jobFinished；内部取消也必须释放 WakeLock
-                if (claimFinish && !entry.stoppedBySystem.get()) {
+                // 仅当由本协程首次从 RUNNING 转入 FINISHING 时才调用 jobFinished，杜绝与 onStopJob/onDestroy 竞态
+                if (entry.state.compareAndSet(STATE_RUNNING, STATE_FINISHING)) {
                     if (shouldRetry) {
                         SyncScheduler.incrementAttempts(applicationContext, jobId)
                     } else {
                         SyncScheduler.resetAttempts(applicationContext, jobId)
                     }
-                    jobFinished(params, shouldRetry)
+                    runQuietly { jobFinished(params, shouldRetry) }
                 }
             }
         }
         entry = RunningEntry(job)
-        runningJobs[jobId] = entry
+        runningJobs.put(jobId, entry)?.let { previous ->
+            previous.state.set(STATE_STOPPED)
+            previous.job.cancel()
+        }
         job.start()
         return true
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
         val entry = runningJobs.remove(params.jobId) ?: return false
-        entry.stoppedBySystem.set(true)
+        val stoppedBeforeFinish = entry.state.compareAndSet(STATE_RUNNING, STATE_STOPPED)
         entry.job.cancel()
-        if (entry.completed.get()) return false
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+        if (!stoppedBeforeFinish) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val reason = params.stopReason
-            if (reason == JobParameters.STOP_REASON_USER || reason == JobParameters.STOP_REASON_CANCELLED_BY_APP) {
+            if (reason == JobParameters.STOP_REASON_USER ||
+                reason == JobParameters.STOP_REASON_CANCELLED_BY_APP ||
+                reason == JobParameters.STOP_REASON_TIMEOUT ||
+                reason == JobParameters.STOP_REASON_QUOTA
+            ) {
+                return false
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
+                reason == JobParameters.STOP_REASON_TIMEOUT_ABANDONED
+            ) {
                 return false
             }
         }
@@ -75,7 +92,10 @@ class SyncJobService : JobService() {
     }
 
     override fun onDestroy() {
-        runningJobs.values.forEach { it.stoppedBySystem.set(true) }
+        runningJobs.values.forEach {
+            it.state.set(STATE_STOPPED)
+            it.job.cancel()
+        }
         runningJobs.clear()
         serviceScope.cancel()
         super.onDestroy()
@@ -91,6 +111,8 @@ class SyncJobService : JobService() {
     }
 
     companion object {
-        private val runningJobs = ConcurrentHashMap<Int, RunningEntry>()
+        private const val STATE_RUNNING = 0
+        private const val STATE_FINISHING = 1
+        private const val STATE_STOPPED = 2
     }
 }

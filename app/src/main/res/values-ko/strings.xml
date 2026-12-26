@@ -308,6 +308,8 @@
     <string name="notif_channel_repo_download">설치 파일 다운로드 완료</string>
     <string name="notif_channel_repo_download_desc">백그라운드에서 저장소 설치 파일 다운로드가 끝나면 알려드려요</string>
     <string name="notif_repo_download_ready">%1$s 설치 파일이 다운로드되었어요. 탭하여 확인하세요.</string>
+    <string name="notif_downloading_title">패키지 다운로드 중</string>
+    <string name="notif_downloading_text">%1$d개의 다운로드가 진행 중이에요</string>
     <string name="notif_channel_release_desc">구독 중인 저장소에 새 설치 파일 릴리스가 올라오면 알려드려요</string>
     <string name="notif_channel_store">스토어 업데이트</string>
     <string name="notif_channel_store_desc">앱 스토어에서 설치된 앱의 새 버전이 발견되면 알려드려요</string>

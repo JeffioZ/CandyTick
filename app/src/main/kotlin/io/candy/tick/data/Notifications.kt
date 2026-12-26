@@ -97,7 +97,15 @@ object Notifications {
         }
     }
 
+    @Volatile
+    private var lastChannelLocaleTag: String? = null
+    @Volatile
+    private var legacySyncChannelCleaned: Boolean = false
+
+    @Synchronized
     fun ensureChannels(context: Context) {
+        val localeTag = context.resources.configuration.locales.toLanguageTags()
+        if (lastChannelLocaleTag == localeTag) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(
             NotificationChannel(
@@ -140,8 +148,35 @@ object Notifications {
                 setShowBadge(false)
             },
         )
-        // 清理旧版 WorkManager 前台服务遗留的同步渠道
-        manager.deleteNotificationChannel("sync")
+        if (!legacySyncChannelCleaned) {
+            // 清理旧版 WorkManager 前台服务遗留的同步渠道（进程内仅需执行一次）
+            manager.deleteNotificationChannel("sync")
+            legacySyncChannelCleaned = true
+        }
+        lastChannelLocaleTag = localeTag
+    }
+
+    /** 后台大包下载保活通知（UIDT Job / dataSync FGS 共用，低优先级静默，下载结束自动移除）。 */
+    fun buildDownloadKeepAliveNotification(context: Context, activeCount: Int): android.app.Notification {
+        ensureChannels(context)
+        val openApp = PendingIntent.getActivity(
+            context,
+            4243,
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(context, CHANNEL_REPO_DOWNLOAD)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(NOTIFICATION_ACCENT_COLOR)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setContentTitle(context.getString(R.string.notif_downloading_title))
+            .setContentText(context.getString(R.string.notif_downloading_text, activeCount))
+            .setOngoing(true)
+            .setSilent(true)
+            .setProgress(0, 0, true)
+            .setContentIntent(openApp)
+            .build()
     }
 
     /** 13+ 未授权时静默跳过（不 crash、不弹窗） */

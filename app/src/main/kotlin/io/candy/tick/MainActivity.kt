@@ -173,10 +173,12 @@ class MainActivity : ComponentActivity() {
             }
             provider.view.postOnAnimation(startExit)
         }
-        // 仅真冷启动消费 extra：旋转/后台回收重建会带着原 intent 重走 onCreate，
-        // 此时再消费会把用户已离开的通知目标页重新压回栈
+        // 仅真冷启动消费 extra：旋转/后台回收重建、以及从最近任务列表恢复（LAUNCHED_FROM_HISTORY）
+        // 均不再重复消费历史 Intent，避免已离开的通知页或外部 APK 分析页被重新压回栈
         if (savedInstanceState == null) {
-            consumeNavIntent(intent)
+            if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+                consumeNavIntent(intent)
+            }
         } else {
             pendingNavTarget = savedInstanceState.getString(SAVED_NOTIFICATION_TARGET)?.let {
                 runCatching { Json.decodeFromString<AppRoute>(it) }.getOrNull()

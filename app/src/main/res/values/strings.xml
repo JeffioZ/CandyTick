@@ -330,6 +330,8 @@
     <string name="notif_channel_repo_download">Downloaded packages</string>
     <string name="notif_channel_repo_download_desc">Notifies you when a repository package finishes downloading in the background.</string>
     <string name="notif_repo_download_ready">Package for %1$s downloaded. Tap to view.</string>
+    <string name="notif_downloading_title">Downloading packages</string>
+    <string name="notif_downloading_text">%1$d active download(s) in progress</string>
     <string name="notif_channel_release_desc">Notifies you when a subscribed repository releases a new APK.</string>
     <string name="notif_channel_store">Store updates</string>
     <string name="notif_channel_store_desc">Notifies you when an enabled app store finds updates for installed apps.</string>

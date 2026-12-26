@@ -308,6 +308,8 @@
     <string name="notif_channel_repo_download">インストーラーのダウンロード完了</string>
     <string name="notif_channel_repo_download_desc">バックグラウンドでリポジトリのインストーラーをダウンロード完了したときに通知します</string>
     <string name="notif_repo_download_ready">%1$s のインストーラーをダウンロードしました。タップして確認します。</string>
+    <string name="notif_downloading_title">パッケージをダウンロード中</string>
+    <string name="notif_downloading_text">%1$d 件のダウンロードが進行中です</string>
     <string name="notif_channel_release_desc">購読中のリポジトリで新しいインストーラーが公開されたときに通知します</string>
     <string name="notif_channel_store">ストア更新</string>
     <string name="notif_channel_store_desc">アプリストア経由でインストール済みアプリの新しいバージョンが見つかったときに通知します</string>

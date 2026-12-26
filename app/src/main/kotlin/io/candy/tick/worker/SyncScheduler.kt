@@ -82,7 +82,10 @@ class SyncScheduler(
                         .setPersisted(true)
                         .setBackoffCriteria(BACKOFF_MS, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
                         .build()
-                    scheduler.schedule(info)
+                    val res = scheduler.schedule(info)
+                    if (res != JobScheduler.RESULT_SUCCESS) {
+                        android.util.Log.w("SyncScheduler", "Failed to schedule periodic sync job (result=$res)")
+                    }
                 }
             }
         }
@@ -113,22 +116,27 @@ class SyncScheduler(
 
     /** 自身更新自动下载（一次性，全网络，退避重试——包仅 ~3MB，开关本身即用户同意） */
     suspend fun enqueueUpdateDownload() {
-        scheduling.withLock {
-            val scheduler = jobScheduler()
-            val existing = scheduler.getPendingJob(JOB_ID_UPDATE_DOWNLOAD)
-            if (existing != null && existing.extras.getInt(EXTRA_NETWORK_TYPE, -1) == JobInfo.NETWORK_TYPE_ANY) return@withLock
-            if (UpdateDownloadJobService.isRunning()) return@withLock
-            resetAttempts(context, JOB_ID_UPDATE_DOWNLOAD)
-            val info = JobInfo.Builder(
-                JOB_ID_UPDATE_DOWNLOAD,
-                ComponentName(context, UpdateDownloadJobService::class.java),
-            )
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                .setExtras(networkExtras(JobInfo.NETWORK_TYPE_ANY))
-                .setPersisted(true)
-                .setBackoffCriteria(BACKOFF_MS, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
-                .build()
-            scheduler.schedule(info)
+        withContext(NonCancellable + kotlinx.coroutines.Dispatchers.IO) {
+            scheduling.withLock {
+                val scheduler = jobScheduler()
+                val existing = scheduler.getPendingJob(JOB_ID_UPDATE_DOWNLOAD)
+                if (existing != null && existing.extras.getInt(EXTRA_NETWORK_TYPE, -1) == JobInfo.NETWORK_TYPE_ANY) return@withLock
+                if (UpdateDownloadJobService.isRunning()) return@withLock
+                resetAttempts(context, JOB_ID_UPDATE_DOWNLOAD)
+                val info = JobInfo.Builder(
+                    JOB_ID_UPDATE_DOWNLOAD,
+                    ComponentName(context, UpdateDownloadJobService::class.java),
+                )
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setExtras(networkExtras(JobInfo.NETWORK_TYPE_ANY))
+                    .setPersisted(true)
+                    .setBackoffCriteria(BACKOFF_MS, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+                    .build()
+                val res = scheduler.schedule(info)
+                if (res != JobScheduler.RESULT_SUCCESS) {
+                    android.util.Log.w("SyncScheduler", "Failed to schedule update download job (result=$res)")
+                }
+            }
         }
     }
 
@@ -145,17 +153,19 @@ class SyncScheduler(
         private const val BACKOFF_MS = 30_000L
         private const val ON_OPEN_THROTTLE_MS = 60_000L // 防快速前后台抖动；「每次打开」承诺以 1 分钟为粒度兑现
         private const val PREFS_JOB_ATTEMPTS = "candytick_job_attempts"
+        private val attemptsLock = Any()
 
-        internal fun currentAttempts(context: Context, jobId: Int): Int =
+        internal fun currentAttempts(context: Context, jobId: Int): Int = synchronized(attemptsLock) {
             context.getSharedPreferences(PREFS_JOB_ATTEMPTS, Context.MODE_PRIVATE)
                 .getInt(jobId.toString(), 0)
+        }
 
-        internal fun incrementAttempts(context: Context, jobId: Int) {
+        internal fun incrementAttempts(context: Context, jobId: Int) = synchronized(attemptsLock) {
             val prefs = context.getSharedPreferences(PREFS_JOB_ATTEMPTS, Context.MODE_PRIVATE)
             prefs.edit().putInt(jobId.toString(), prefs.getInt(jobId.toString(), 0) + 1).apply()
         }
 
-        internal fun resetAttempts(context: Context, jobId: Int) {
+        internal fun resetAttempts(context: Context, jobId: Int) = synchronized(attemptsLock) {
             context.getSharedPreferences(PREFS_JOB_ATTEMPTS, Context.MODE_PRIVATE)
                 .edit().remove(jobId.toString()).apply()
         }

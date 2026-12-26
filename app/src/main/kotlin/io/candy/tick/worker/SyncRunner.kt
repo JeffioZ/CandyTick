@@ -38,7 +38,7 @@ internal object SyncRunner {
                 if (current is SyncStatus.Running) container.syncStatus.compareAndSet(current, SyncStatus.Idle)
             }
         }
-        if (container.appStateStore.ensureLoaded()) {
+        if (!shouldRetry && container.appStateStore.ensureLoaded()) {
             runPostSyncChecks(appContext, container)
         }
         return shouldRetry
@@ -206,11 +206,14 @@ internal object SyncRunner {
         // 4) 自身更新（检查默认开；自动下载按设置入队）
         val updateSettings = container.appStateStore.state.value.settings
         if (updateSettings.selfUpdateCheck) {
-            val hasNew = container.selfUpdater.check { it.selfUpdateCheck }
+            val hasNew = io.candy.tick.util.runCatchingCancellable {
+                container.selfUpdater.check { it.selfUpdateCheck }
+            }.getOrDefault(false)
             // 已留存的安装包仅在符合自动安装条件时才需要再唤起下载任务。
             val downloaded = container.selfUpdater.state.value as? SelfUpdater.State.Downloaded
             val pendingInstall = downloaded != null && container.selfUpdater.canAutoInstall(downloaded)
-            if ((hasNew || pendingInstall) && updateSettings.canAutoDownloadUpdate) {
+            val freshSettings = container.appStateStore.state.value.settings
+            if ((hasNew || pendingInstall) && freshSettings.canAutoDownloadUpdate) {
                 container.syncScheduler.enqueueUpdateDownload()
             }
         }
