@@ -267,9 +267,11 @@ class DownloadKeepAliveService : Service() {
                             applicationContext.forAppLanguage(resolveLanguage()),
                             count,
                         )
-                        runQuietly {
+                        try {
                             NotificationManagerCompat.from(this@DownloadKeepAliveService)
                                 .notify(DownloadKeepAlive.NOTIFICATION_ID, updated)
+                        } catch (_: SecurityException) {
+                        } catch (_: Throwable) {
                         }
                     }
                 }
