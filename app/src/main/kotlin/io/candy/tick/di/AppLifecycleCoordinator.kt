@@ -29,18 +29,14 @@ class AppLifecycleCoordinator(
     private val container: AppContainer,
     private val visible: StateFlow<Boolean>,
 ) {
-    fun start(
-        crashDirLazy: Lazy<File>,
-        onRecordProcessExitReasons: (File) -> Unit,
-    ) {
+    fun start() {
         val scope = container.appScope
         val ioDispatcher = container.dispatcherProvider.io
 
-        // 1. 后台初始化诊断日志与进程退出原因记录
+        // 1. 后台初始化诊断日志
         scope.launch(ioDispatcher) {
             runQuietly {
                 DiagnosticLog.init(appContext.cacheDir)
-                onRecordProcessExitReasons(crashDirLazy.value)
             }
         }
 

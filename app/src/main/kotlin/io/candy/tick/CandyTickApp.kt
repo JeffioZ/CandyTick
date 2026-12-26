@@ -57,10 +57,7 @@ class CandyTickApp : Application() {
             appContext = this,
             container = container,
             visible = visible,
-        ).start(
-            crashDirLazy = crashDirLazy,
-            onRecordProcessExitReasons = { _ -> },
-        )
+        ).start()
 
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {

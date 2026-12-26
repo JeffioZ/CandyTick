@@ -356,6 +356,36 @@ class GitHubAccelerationTest {
         assertTrue(engine.isProbeStale(fresh, nowMs = now + GitHubAccelerationEngine.PROBE_TTL_MS))
     }
 
+    @Test
+    fun isPublicAccelHostRejectsLocalPrivateShorthandAndTrailingDotHosts() {
+        val blocked = listOf(
+            "",
+            "localhost",
+            "localhost.",
+            "foo.local",
+            "foo.local.",
+            "sub.localhost.",
+            "127.0.0.1",
+            "127.1",
+            "2130706433",
+            "10.0.0.1",
+            "169.254.169.254",
+            "192.168.1.1",
+            "::1",
+            "[::1]",
+            "bad host name",
+            "intranet",
+        )
+        for (host in blocked) {
+            assertFalse("Expected blocked host: $host", io.candy.tick.data.model.isPublicAccelHost(host))
+        }
+        assertTrue(io.candy.tick.data.model.isPublicAccelHost("ghfast.top"))
+        assertTrue(io.candy.tick.data.model.isPublicAccelHost("1.1.1.1"))
+        assertNull(normalizeAccelNodeUrl("https://localhost./"))
+        assertNull(normalizeAccelNodeUrl("http://ghfast.top/"))
+        assertEquals("https://ghfast.top/", normalizeAccelNodeUrl("https://ghfast.top"))
+    }
+
     private fun mockResponse(request: Request, code: Int, body: String, contentType: String): Response =
         Response.Builder()
             .request(request)

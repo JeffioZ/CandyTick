@@ -119,4 +119,71 @@ class ApkDownloaderTest {
             assertEquals(SourceError.StorageFull, e.error)
         }
     }
+
+    @Test
+    fun `download rejects non-HTTPS url`() = runBlocking {
+        val downloader = ApkDownloader(OkHttpClient())
+        val dest = tempFolder.newFile("insecure.apk")
+        try {
+            downloader.download("http://example.test/app.apk", dest)
+            fail("Expected SourceException for non-HTTPS URL")
+        } catch (e: SourceException) {
+            assertEquals(SourceError.NetworkUnreachable, e.error)
+        }
+    }
+
+    @Test
+    fun `download rejects text html captive portal response`() = runBlocking {
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .header("Content-Type", "text/html; charset=utf-8")
+                    .body(
+                        ByteArrayInputStream("<html>login</html>".toByteArray())
+                            .source().buffer()
+                            .asResponseBody("text/html; charset=utf-8".toMediaType(), 18L),
+                    )
+                    .build()
+            }
+            .build()
+        val downloader = ApkDownloader(client)
+        val dest = tempFolder.newFile("hijacked.apk")
+        try {
+            downloader.download("https://example.test/app.apk", dest)
+            fail("Expected SourceException for HTML response")
+        } catch (e: SourceException) {
+            assertEquals(SourceError.NetworkUnreachable, e.error)
+        }
+    }
+
+    @Test
+    fun `download rejects truncated stream shorter than Content-Length`() = runBlocking {
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(
+                        ByteArrayInputStream(ByteArray(128))
+                            .source().buffer()
+                            .asResponseBody("application/octet-stream".toMediaType(), 1024L),
+                    )
+                    .build()
+            }
+            .build()
+        val downloader = ApkDownloader(client)
+        val dest = tempFolder.newFile("truncated.apk")
+        try {
+            downloader.download("https://example.test/app.apk", dest)
+            fail("Expected SourceException for truncated body")
+        } catch (e: SourceException) {
+            assertEquals(SourceError.NetworkUnreachable, e.error)
+        }
+    }
 }

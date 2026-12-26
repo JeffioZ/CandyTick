@@ -139,4 +139,56 @@ class ApkVerifierTest {
         val badFile = tempFolder.newFile("broken.apkm").apply { writeText("not-a-zip") }
         assertEquals(VerificationFailure.INVALID_ARCHIVE, ApkVerifier.verifyPackageBundle(badFile))
     }
+
+    @Test
+    fun `evaluateMetadata allowZeroVersionCode permits unversioned split but still enforces signature and package`() {
+        val certA = "aa".repeat(32)
+        val certB = "bb".repeat(32)
+        val split = ArchiveSnapshot(
+            packageName = "com.example.app",
+            versionCode = 0L,
+            versionName = null,
+            certSha256s = setOf(certA),
+            nativeAbis = setOf("arm64-v8a"),
+        )
+        assertEquals(
+            VerificationResult.Failed(VerificationFailure.VERSION_NOT_NEWER),
+            ApkVerifier.evaluateMetadata(
+                archive = split,
+                expectedPackage = "com.example.app",
+                installedVersionCode = 100L,
+                installedCertSha256s = setOf(certA),
+                allowSameVersion = true,
+                allowZeroVersionCode = false,
+            ),
+        )
+        assertEquals(
+            VerificationResult.Passed(
+                packageName = "com.example.app",
+                versionCode = 0L,
+                versionName = null,
+                signature = SignatureVerdict.MATCH,
+                is32BitOnlyOn64BitDevice = false,
+            ),
+            ApkVerifier.evaluateMetadata(
+                archive = split,
+                expectedPackage = "com.example.app",
+                installedVersionCode = 100L,
+                installedCertSha256s = setOf(certA),
+                allowSameVersion = true,
+                allowZeroVersionCode = true,
+            ),
+        )
+        assertEquals(
+            VerificationResult.Failed(VerificationFailure.SIGNATURE_MISMATCH),
+            ApkVerifier.evaluateMetadata(
+                archive = split.copy(certSha256s = setOf(certB)),
+                expectedPackage = "com.example.app",
+                installedVersionCode = 100L,
+                installedCertSha256s = setOf(certA),
+                allowSameVersion = true,
+                allowZeroVersionCode = true,
+            ),
+        )
+    }
 }
