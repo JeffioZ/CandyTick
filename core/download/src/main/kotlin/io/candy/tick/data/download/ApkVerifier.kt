@@ -158,6 +158,7 @@ object ApkVerifier {
         expectedVersionCode: Long? = null,
         requireInstalled: Boolean = false,
         allowSameVersion: Boolean = false,
+        allowZeroVersionCode: Boolean = false,
     ): VerificationResult {
         verifyFileIntegrity(file, expectedSize, expectedHash)?.let {
             return VerificationResult.Failed(it)
@@ -202,6 +203,7 @@ object ApkVerifier {
             requireSignatureMatch = requireSignatureMatch,
             requireInstalled = requireInstalled,
             allowSameVersion = allowSameVersion,
+            allowZeroVersionCode = allowZeroVersionCode,
         )
     }
 
@@ -214,6 +216,7 @@ object ApkVerifier {
         requireSignatureMatch: Boolean = true,
         requireInstalled: Boolean = false,
         allowSameVersion: Boolean = false,
+        allowZeroVersionCode: Boolean = false,
     ): VerificationResult {
         if (expectedPackage != null && archive.packageName != expectedPackage) {
             return VerificationResult.Failed(VerificationFailure.PACKAGE_MISMATCH)
@@ -221,7 +224,8 @@ object ApkVerifier {
         if (archive.certSha256s.isEmpty()) {
             return VerificationResult.Failed(VerificationFailure.INVALID_ARCHIVE)
         }
-        val versionInvalid = installedVersionCode != null && if (allowSameVersion) {
+        val skipVersionCheck = allowZeroVersionCode && archive.versionCode == 0L
+        val versionInvalid = !skipVersionCheck && installedVersionCode != null && if (allowSameVersion) {
             archive.versionCode < installedVersionCode
         } else {
             archive.versionCode <= installedVersionCode
@@ -229,8 +233,9 @@ object ApkVerifier {
         if (versionInvalid) {
             return VerificationResult.Failed(VerificationFailure.VERSION_NOT_NEWER)
         }
+        val normalizedHistory = archive.signingHistory.mapTo(HashSet(archive.signingHistory.size)) { it.trim().lowercase() }
         val sig = if (installedCertSha256s.size == 1 && archive.certSha256s.size == 1 &&
-            installedCertSha256s.single() in archive.signingHistory
+            installedCertSha256s.single().trim().lowercase() in normalizedHistory
         ) SignatureVerdict.MATCH else compareSignatures(installedCertSha256s, archive.certSha256s)
         if (requireSignatureMatch && (sig == SignatureVerdict.DIFFERENT || (requireInstalled && sig == SignatureVerdict.UNKNOWN))) {
             return VerificationResult.Failed(VerificationFailure.SIGNATURE_MISMATCH)

@@ -85,6 +85,7 @@ object AppMatcher {
 internal fun launcherEntries(context: Context): Sequence<ResolveInfo> {
     val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
     return context.packageManager.queryIntentActivities(intent, 0).asSequence()
+        .filter { it.activityInfo != null }
         .filterNot { it.activityInfo.packageName == context.packageName }
         .distinctBy { it.activityInfo.packageName }
 }
@@ -104,12 +105,13 @@ fun labelOf(context: Context, packageName: String): String? = runCatching {
     pm.queryIntentActivities(launcher, 0).firstNotNullOfOrNull { appDisplayName(packageName, it.loadLabel(pm)) }
 }.getOrNull()
 
-/** APK 文件的显示名（下载自动关联用；sourceDir 需回填否则 loadLabel 只给包名） */
+/** APK 文件的显示名（下载自动关联用；sourceDir 与 publicSourceDir 需回填否则 loadLabel 只给包名） */
 fun apkLabelOf(context: Context, file: java.io.File): String? = runCatching {
     val pm = context.packageManager
     val info = pm.getPackageArchiveInfo(file.absolutePath, 0) ?: return@runCatching null
     info.applicationInfo?.let {
         it.sourceDir = file.absolutePath
+        it.publicSourceDir = file.absolutePath
         pm.getApplicationLabel(it).toString()
     }
 }.getOrNull()

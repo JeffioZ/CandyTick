@@ -11,8 +11,8 @@ object ApkPicker {
 
     /** ABI 别名表（覆盖变体，取自 Obtainium #2416 实战教训） */
     private val abiPatterns = mapOf(
-        "arm64-v8a" to listOf("arm64-v8a", "arm64", "aarch64"),
-        "armeabi-v7a" to listOf("armeabi-v7a", "armv7a", "armv7", "arm", "armhf"),
+        "arm64-v8a" to listOf("arm64-v8a", "arm64_v8a", "arm64", "aarch64"),
+        "armeabi-v7a" to listOf("armeabi-v7a", "armeabi_v7a", "armv7a", "armv7", "arm", "armhf"),
         "x86_64" to listOf("x86_64", "x86-64", "x64", "amd64"),
         "x86" to listOf("x86(?![-_]64)", "i[3-6]86"),
         "universal" to listOf("universal", "all", "multi"),

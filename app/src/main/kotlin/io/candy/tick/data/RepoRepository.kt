@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicLong
 import java.time.Instant
 import java.io.File
 import java.io.InputStream
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -28,6 +29,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 /** 用例编排：刷新 / 增删 / 关联 / 设置。Screen 不直连 Store 与数据源（拆分红线）；
  *  例外是 Token 本身——校验与「是否可用」直接走 GitHubApi */
@@ -466,10 +468,13 @@ class RepoRepository(
     }
 
     suspend fun clearMissingDownloads() {
-        val missing = state.value.repos.mapNotNull { repo ->
-            val apk = repo.downloadedApk ?: return@mapNotNull null
-            if (File(filesDir, "apks/${repo.id}/${apk.fileName}").isFile) null else repo.id to apk
-        }.toMap()
+        val snapshotRepos = state.value.repos
+        val missing = withContext(Dispatchers.IO) {
+            snapshotRepos.mapNotNull { repo ->
+                val apk = repo.downloadedApk ?: return@mapNotNull null
+                if (File(filesDir, "apks/${repo.id}/${apk.fileName}").isFile) null else repo.id to apk
+            }.toMap()
+        }
         if (missing.isEmpty()) return
         store.update { current ->
             current.copy(repos = current.repos.map { repo ->

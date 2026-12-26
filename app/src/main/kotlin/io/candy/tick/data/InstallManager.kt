@@ -21,6 +21,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
@@ -97,12 +98,6 @@ class InstallManager(
         )
     }
 
-    private val receiver = object : BroadcastReceiver() {
-        override fun onReceive(ctx: Context, intent: Intent) {
-            handleInstallResult(ctx, intent)
-        }
-    }
-
     internal fun handleInstallResult(ctx: Context, intent: Intent) {
         val key = readDownloadKey(intent)
         val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
@@ -161,13 +156,17 @@ class InstallManager(
         } else results.tryEmit(Event(key, result))
     }
 
-    init {
-        ContextCompat.registerReceiver(
-            context,
-            receiver,
-            IntentFilter(ACTION_INSTALL_RESULT),
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
+    private val activeSessionIds = ConcurrentHashMap.newKeySet<Int>()
+
+    private val initSweepJob = scope.launch(Dispatchers.IO) {
+        runQuietly {
+            val installer = context.packageManager.packageInstaller
+            for (info in installer.mySessions) {
+                if (!info.isCommitted && info.sessionId >= 0 && info.sessionId !in activeSessionIds) {
+                    runQuietly { installer.abandonSession(info.sessionId) }
+                }
+            }
+        }
     }
 
     /** 是否已授予「安装未知应用」 */
@@ -184,9 +183,8 @@ class InstallManager(
     )
 
     /**
-     * 仓库 APK 安装入口：ACTION_VIEW + content URI——经系统 resolver 路由，
-     * 用户锁定的第三方安装器（InstallerX / Shizuku 系）因此可以接管；
-     * 标准 APK 可回退系统安装会话；分包归档需交给支持该格式的应用。
+     * 仓库 APK 安装入口：标准 APK 走 ACTION_VIEW + content URI 以便第三方安装器接管，
+     * 失败时回退系统 PackageInstaller；分包归档（.apks/.xapk/.apkm）直接本地安全解包走原生多 APK 会话。
      */
     fun installApk(file: File, repoId: Long? = null, displayName: String = file.name) =
         installApk(file, DownloadKey.fromRepoId(repoId), displayName)
@@ -195,17 +193,17 @@ class InstallManager(
         // Older downloads may have a generated .apk filename even for a split archive.
         val extension = ApkPicker.packageExtension(displayName) ?: file.extension.lowercase()
         val isApk = extension == "apk"
-        if (launchActionView(file, displayName, isApk)) {
-            // 安装流程已交外部接管（第三方或系统安装器 UI），结果不再回调本应用
-            results.tryEmit(Event(key, InstallResult.PendingUserAction))
-            return
-        }
         if (isApk) {
+            if (launchActionView(file, displayName, isApk = true)) {
+                // 安装流程已交外部接管（第三方或系统安装器 UI），结果不再回调本应用
+                results.tryEmit(Event(key, InstallResult.PendingUserAction))
+                return
+            }
             scope.launch(Dispatchers.IO) {
                 submitFiles(listOf(file), key, false, beforeCommit = { true }) { results.tryEmit(Event(key, it)) }
             }
         } else {
-            // 无外部安装器接管 .apks/.xapk/.apkm 时，本地安全解包并复用 PackageInstaller 多 APK 会话原生安装
+            // 分包归档（.apks/.xapk/.apkm）直接本地安全解包并复用 PackageInstaller 多 APK 会话原生安装
             scope.launch(Dispatchers.IO) {
                 installBundleNatively(file, key, beforeCommit = { true }) { results.tryEmit(Event(key, it)) }
             }
@@ -219,8 +217,14 @@ class InstallManager(
         onFailure: (InstallResult) -> Unit,
     ): Int? {
         val tempDir = File(context.cacheDir, "bundle-install-${java.util.UUID.randomUUID()}")
+        val job = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
         return try {
-            val extracted = PackageBundleExtractor.extract(file, tempDir, Build.SUPPORTED_ABIS.toList())
+            val extracted = PackageBundleExtractor.extract(
+                bundleFile = file,
+                outputDir = tempDir,
+                supportedAbis = Build.SUPPORTED_ABIS.toList(),
+                isCancelled = { job?.isActive == false },
+            )
             if (extracted.isNullOrEmpty()) {
                 DiagnosticLog.record("Install", "Bundle unpack failed for ${file.name}", "E-BUNDLE")
                 onFailure(
@@ -232,6 +236,37 @@ class InstallManager(
                 )
                 null
             } else {
+                if (key is DownloadKey.Store) {
+                    val baseVerify = io.candy.tick.data.download.ApkVerifier.verifyApk(
+                        context = context,
+                        file = extracted.first(),
+                        expectedPackage = key.packageName,
+                        requireSignatureMatch = true,
+                        requireInstalled = true,
+                        allowSameVersion = true,
+                    )
+                    if (baseVerify is io.candy.tick.data.download.VerificationResult.Failed) {
+                        val sigMismatch = baseVerify.reason == io.candy.tick.data.download.VerificationFailure.SIGNATURE_MISMATCH
+                        onFailure(InstallResult.Failed(message = null, signatureMismatch = sigMismatch))
+                        return null
+                    }
+                    for (split in extracted.drop(1)) {
+                        val splitVerify = io.candy.tick.data.download.ApkVerifier.verifyApk(
+                            context = context,
+                            file = split,
+                            expectedPackage = key.packageName,
+                            requireSignatureMatch = true,
+                            requireInstalled = true,
+                            allowSameVersion = true,
+                            allowZeroVersionCode = true,
+                        )
+                        if (splitVerify is io.candy.tick.data.download.VerificationResult.Failed) {
+                            val sigMismatch = splitVerify.reason == io.candy.tick.data.download.VerificationFailure.SIGNATURE_MISMATCH
+                            onFailure(InstallResult.Failed(message = null, signatureMismatch = sigMismatch))
+                            return null
+                        }
+                    }
+                }
                 submitFiles(extracted, key, false, beforeCommit, onFailure)
             }
         } finally {
@@ -271,14 +306,15 @@ class InstallManager(
             val name = displayName.ifBlank { file.name }
             val extension = ApkPicker.packageExtension(name) ?: file.extension.lowercase()
             val isApk = extension == "apk"
-            val singleResult = withContext(Dispatchers.Main.immediate) {
-                if (!isAppVisible()) return@withContext InstallResult.Cancelled
-                if (launchActionView(file, name, isApk = isApk)) {
-                    InstallResult.PendingUserAction
-                } else null
-            }
-            if (singleResult != null) return singleResult
-            if (!isApk) {
+            if (isApk) {
+                val singleResult = withContext(Dispatchers.Main.immediate) {
+                    if (!isAppVisible()) return@withContext InstallResult.Cancelled
+                    if (launchActionView(file, name, isApk = true)) {
+                        InstallResult.PendingUserAction
+                    } else null
+                }
+                if (singleResult != null) return singleResult
+            } else {
                 var immediate: InstallResult = InstallResult.Failed(null, false)
                 val id = installBundleNatively(file, key, beforeCommit) { immediate = it } ?: return immediate
                 return awaitStoreSession(id, recovering = false)
@@ -359,18 +395,30 @@ class InstallManager(
                 params.setAppPackageName(key.packageName)
                 params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             }
+            initSweepJob.join()
             val sessionId = installer.createSession(params)
+            activeSessionIds.add(sessionId)
             uncommittedId = sessionId
+            val copyCtx = kotlin.coroutines.coroutineContext
             installer.openSession(sessionId).use { session ->
+                val buf = ByteArray(64 * 1024)
                 files.forEachIndexed { index, file ->
                     val entryName = if (index == 0) "candytick-base.apk" else "candytick-split-$index.apk"
                     session.openWrite(entryName, 0, file.length()).use { output ->
-                        file.inputStream().use { input -> input.copyTo(output) }
+                        file.inputStream().use { input ->
+                            while (true) {
+                                copyCtx.ensureActive()
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                output.write(buf, 0, n)
+                            }
+                        }
                         session.fsync(output)
                     }
                 }
-                val intent = Intent(ACTION_INSTALL_RESULT).setPackage(context.packageName)
-                if (key is DownloadKey.Store) intent.setClass(context, StoreInstallReceiver::class.java)
+                // 统一路由至清单声明的显式 Receiver，确保跨进程重建后仍能可靠送达所有安装结果
+                val intent = Intent(ACTION_INSTALL_RESULT)
+                    .setClass(context, StoreInstallReceiver::class.java)
                 if (silentSelfUpdate) intent.putExtra(EXTRA_SILENT_SELF, true)
                 putDownloadKey(intent, key)
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
@@ -381,6 +429,7 @@ class InstallManager(
                 }
                 session.commit(sender)
                 uncommittedId = null
+                activeSessionIds.remove(sessionId)
                 return sessionId
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -390,7 +439,10 @@ class InstallManager(
             onFailure(InstallResult.Failed(message = e.message, signatureMismatch = false))
             return null
         } finally {
-            uncommittedId?.let { runQuietly { installer.abandonSession(it) } }
+            uncommittedId?.let { id ->
+                activeSessionIds.remove(id)
+                runQuietly { installer.abandonSession(id) }
+            }
         }
     }
 

@@ -446,10 +446,11 @@ class StoreDownloadHost(
                     done.complete(Unit)
                 }
                 val resumeWatch = launch {
-                    val leftApp = withTimeoutOrNull(1_500L) { isAppResumed.first { !it } } != null
+                    val leftApp = withTimeoutOrNull(4_000L) { isAppResumed.first { !it } } != null
                     if (leftApp) {
                         isAppResumed.first { it }
                     }
+                    delay(350L)
                     done.complete(Unit)
                 }
                 if (installedCode(pkg)?.let { it >= details.versionCode } == true) {
@@ -797,6 +798,7 @@ class StoreDownloadHost(
             val allTotalBytes = (spec.sizeBytes.coerceAtLeast(0L) + spec.extraParts.sumOf { it.sizeBytes.coerceAtLeast(0L) })
                 .takeIf { it > 0L && spec.sizeBytes > 0L && spec.extraParts.all { p -> p.sizeBytes > 0L } }
                 ?: if (spec.extraParts.isEmpty()) spec.sizeBytes else 0L
+            if (allTotalBytes > 0L) ApkDownloader.checkDiskSpace(dest, allTotalBytes)
             val knownSizes = listOf(spec.exactSizeBytes) + spec.extraParts.map { it.exactSizeBytes }
             val exactTotal = if (knownSizes.all { it != null && it > 0L }) knownSizes.filterNotNull().sum() else null
             val policy = stateStore.state.value.settings.storePrefs.meteredDownloadPolicy
@@ -931,14 +933,29 @@ class StoreDownloadHost(
                 val passed = verify as VerificationResult.Passed
                 for (i in extraFiles.indices) {
                     val extra = spec.extraParts[i]
-                    val splitFailure = ApkVerifier.verifyFileIntegrity(
+                    val splitVerify = ApkVerifier.verifyApk(
+                        context = appContext,
                         file = extraFiles[i],
+                        expectedPackage = pkg,
                         expectedSize = extra.exactSizeBytes ?: 0L,
                         expectedHash = extra.expectedHash,
+                        requireSignatureMatch = true,
+                        requireInstalled = true,
+                        allowSameVersion = true,
+                        allowZeroVersionCode = true,
                     )
-                    if (splitFailure != null) {
+                    if (splitVerify is VerificationResult.Failed) {
                         createdFiles.forEach { it.delete() }
-                        showFailureIfCurrent(pkg, gen, release.storeId, release.versionCode, StoreDownloadFailure.VERIFY_HASH)
+                        val reason = when (splitVerify.reason) {
+                            VerificationFailure.SIGNATURE_MISMATCH -> {
+                                recordSignature(pkg, release.storeId, "DIFFERENT", app.signatureSha256, release.versionCode, release.checksum)
+                                StoreDownloadFailure.SIGNATURE_MISMATCH
+                            }
+                            VerificationFailure.SIZE_MISMATCH,
+                            VerificationFailure.HASH_MISMATCH -> StoreDownloadFailure.VERIFY_HASH
+                            else -> StoreDownloadFailure.VERIFY_ARCHIVE
+                        }
+                        showFailureIfCurrent(pkg, gen, release.storeId, release.versionCode, reason)
                         return
                     }
                 }
@@ -959,22 +976,26 @@ class StoreDownloadHost(
                         verifiedLengths = (listOf(dest) + extraFiles).map { it.length() },
                         signatureVerified = passed.signature == SignatureVerdict.MATCH, checksum = release.checksum))
             }
-            val previous = stateStore.state.value.storeState.downloaded[pkg]
-            val outcome = replaceRecord(pkg, previous, record, expectedGen = gen)
-            if (outcome.applied && previous != null) filesFor(pkg, previous).forEach { it.delete() }
-            if (!isCurrentGen(pkg, gen)) {
-                if (outcome.applied) discard(pkg, record) else createdFiles.forEach { it.delete() }
-                return
+            val shouldEnqueue = withContext(kotlinx.coroutines.NonCancellable) {
+                val previous = stateStore.state.value.storeState.downloaded[pkg]
+                val outcome = replaceRecord(pkg, previous, record, expectedGen = gen)
+                if (outcome.applied && previous != null) filesFor(pkg, previous).forEach { it.delete() }
+                if (!isCurrentGen(pkg, gen)) {
+                    if (outcome.applied) discard(pkg, record)
+                    else createdFiles.forEach { it.delete() }
+                    return@withContext false
+                }
+                if (stateStore.state.value.storeState.downloaded[pkg] != record) {
+                    if (!outcome.applied) createdFiles.forEach { it.delete() }
+                    return@withContext false
+                }
+                if (!setStateIfCurrent(pkg, gen, ready(record))) {
+                    if (outcome.applied) discard(pkg, record)
+                    return@withContext false
+                }
+                outcome.saved && canAutoInstall(requireNotNull(record.store))
             }
-            if (stateStore.state.value.storeState.downloaded[pkg] != record) {
-                if (!outcome.applied) createdFiles.forEach { it.delete() }
-                return
-            }
-            if (!setStateIfCurrent(pkg, gen, ready(record))) {
-                if (outcome.applied) discard(pkg, record)
-                return
-            }
-            if (outcome.saved && canAutoInstall(requireNotNull(record.store))) {
+            if (shouldEnqueue) {
                 enqueue(pkg, record, target)
             }
         } catch (e: CancellationException) {
@@ -1060,17 +1081,6 @@ class StoreDownloadHost(
         manualBatchJob?.cancel()
         manualBatchJob = null
         _manualBatchState.value = prev.copy(running = false, currentAppName = "", currentFraction = null, currentPhase = "")
-        scope.launch(Dispatchers.IO) {
-            val canSweep = synchronized(this@StoreDownloadHost) {
-                manualBatchActiveGen == 0L && manualActiveGen == 0L && _manualState.value is ManualDownloadState.Idle
-            }
-            if (canSweep) {
-                try {
-                    File(appContext.filesDir, "apks/manual").deleteRecursively()
-                } catch (_: Exception) {
-                }
-            }
-        }
     }
 
     @Synchronized
@@ -1212,6 +1222,7 @@ class StoreDownloadHost(
             val allTotalBytes = (spec.sizeBytes.coerceAtLeast(0L) + spec.extraParts.sumOf { it.sizeBytes.coerceAtLeast(0L) })
                 .takeIf { it > 0L && spec.sizeBytes > 0L && spec.extraParts.all { p -> p.sizeBytes > 0L } }
                 ?: if (spec.extraParts.isEmpty()) spec.sizeBytes else 0L
+            if (allTotalBytes > 0L) ApkDownloader.checkDiskSpace(dest, allTotalBytes)
             var completedBytes = 0L
 
             suspend fun downloadOne(url: String, target: File, expectedSize: Long) {
@@ -1274,8 +1285,19 @@ class StoreDownloadHost(
                 val passed = verify as VerificationResult.Passed
                 for (i in extraFiles.indices) {
                     val extra = spec.extraParts[i]
-                    if (ApkVerifier.verifyFileIntegrity(extraFiles[i], extra.exactSizeBytes ?: 0L, extra.expectedHash) != null) {
-                        return "skipped_err"
+                    val splitVerify = ApkVerifier.verifyApk(
+                        context = appContext,
+                        file = extraFiles[i],
+                        expectedPackage = pkg,
+                        expectedSize = extra.exactSizeBytes ?: 0L,
+                        expectedHash = extra.expectedHash,
+                        requireSignatureMatch = true,
+                        requireInstalled = true,
+                        allowSameVersion = true,
+                        allowZeroVersionCode = true,
+                    )
+                    if (splitVerify is VerificationResult.Failed) {
+                        return if (splitVerify.reason == VerificationFailure.SIGNATURE_MISMATCH) "skipped_sig" else "skipped_err"
                     }
                 }
                 if (extraFiles.isEmpty() &&
@@ -1395,17 +1417,16 @@ class StoreDownloadHost(
 
     @Synchronized
     fun cancelManualDownload() {
-        val prevPkg = _manualState.value.packageName
+        val prevState = _manualState.value
         manualActiveGen = 0L
         manualJob?.cancel()
         manualJob = null
         _manualState.value = ManualDownloadState.Idle
-        if (prevPkg != null) {
+        if (prevState is ManualDownloadState.Ready) {
+            val filesToDelete = prevState.files
             scope.launch(Dispatchers.IO) {
-                val safeToClear = synchronized(this@StoreDownloadHost) {
-                    _manualState.value.packageName != prevPkg && manualBatchCurrentPkg != prevPkg
-                }
-                if (safeToClear) clearManualDir(prevPkg)
+                filesToDelete.forEach { io.candy.tick.util.runQuietly { it.delete() } }
+                io.candy.tick.util.runQuietly { manualApkDir(prevState.packageName).delete() }
             }
         }
     }
@@ -1509,6 +1530,7 @@ class StoreDownloadHost(
             val allTotalBytes = (spec.sizeBytes.coerceAtLeast(0L) + spec.extraParts.sumOf { it.sizeBytes.coerceAtLeast(0L) })
                 .takeIf { it > 0L && spec.sizeBytes > 0L && spec.extraParts.all { p -> p.sizeBytes > 0L } }
                 ?: if (spec.extraParts.isEmpty()) spec.sizeBytes else 0L
+            if (allTotalBytes > 0L) ApkDownloader.checkDiskSpace(dest, allTotalBytes)
             val knownSizes = listOf(spec.exactSizeBytes) + spec.extraParts.map { it.exactSizeBytes }
             val exactTotal = if (knownSizes.all { it != null && it > 0L }) knownSizes.filterNotNull().sum() else null
             val policy = stateStore.state.value.settings.storePrefs.meteredDownloadPolicy
@@ -1601,10 +1623,27 @@ class StoreDownloadHost(
                 val passed = verify as VerificationResult.Passed
                 for (i in extraFiles.indices) {
                     val extra = spec.extraParts[i]
-                    if (ApkVerifier.verifyFileIntegrity(extraFiles[i], extra.exactSizeBytes ?: 0L, extra.expectedHash) != null) {
+                    val splitVerify = ApkVerifier.verifyApk(
+                        context = appContext,
+                        file = extraFiles[i],
+                        expectedPackage = pkg,
+                        expectedSize = extra.exactSizeBytes ?: 0L,
+                        expectedHash = extra.expectedHash,
+                        requireSignatureMatch = true,
+                        requireInstalled = true,
+                        allowSameVersion = true,
+                        allowZeroVersionCode = true,
+                    )
+                    if (splitVerify is VerificationResult.Failed) {
                         createdFiles.forEach { it.delete() }
                         dir.delete()
-                        setManualStateIfCurrent(gen, ManualDownloadState.Failed(pkg, release.storeId, StoreDownloadFailure.VERIFY_HASH))
+                        val reason = when (splitVerify.reason) {
+                            VerificationFailure.SIGNATURE_MISMATCH -> StoreDownloadFailure.SIGNATURE_MISMATCH
+                            VerificationFailure.SIZE_MISMATCH,
+                            VerificationFailure.HASH_MISMATCH -> StoreDownloadFailure.VERIFY_HASH
+                            else -> StoreDownloadFailure.VERIFY_ARCHIVE
+                        }
+                        setManualStateIfCurrent(gen, ManualDownloadState.Failed(pkg, release.storeId, reason))
                         return
                     }
                 }

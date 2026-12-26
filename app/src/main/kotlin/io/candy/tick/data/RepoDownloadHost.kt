@@ -94,6 +94,15 @@ class RepoDownloadHost(
     private val jobGens = ConcurrentHashMap<Long, Long>()
     private val nextGen = AtomicLong(0)
 
+    fun busyRepoIds(): Set<Long> = buildSet {
+        for ((id, job) in jobs) {
+            if (job.isActive) add(id)
+        }
+        for ((id, st) in _states.value) {
+            if (st is RepoDownloadState.Active) add(id)
+        }
+    }
+
     init {
         // Installation can finish after navigation. One process-wide receiver handles all repos.
         scope.launch(Dispatchers.IO) {
@@ -221,9 +230,11 @@ class RepoDownloadHost(
                 var publishedTrackedFile: String? = null
                 var publishedPreviewFile: String? = null
                 try {
+                    val isPrivate = repository.state.value.snapshots[repoId]?.isPrivate == true
                     githubApi.download(
                         asset = asset,
                         dest = part,
+                        isPrivate = isPrivate,
                         onChannel = { host, visible ->
                             _states.update { states ->
                                 val cur = states[repoId] as? RepoDownloadState.Active
@@ -315,9 +326,13 @@ class RepoDownloadHost(
                             }
                             moved
                         }
-                        val old = repository.replaceDownloadedApk(liveSub, record, requireLinkedPackage = fromHeader) { jobGens[repoId] == gen }
-                        old?.let { File(trackedDir, it.fileName).delete() }
                         publishedTrackedFile = finalFile.name
+                        withContext(kotlinx.coroutines.NonCancellable) {
+                            val old = repository.replaceDownloadedApk(liveSub, record, requireLinkedPackage = fromHeader) { jobGens[repoId] == gen }
+                            old?.let {
+                                if (safeName(it.fileName)) File(trackedDir, it.fileName).delete()
+                            }
+                        }
                         if (jobGens[repoId] != gen) return@launch
                         if (io.candy.tick.util.ApkPicker.apkCandidates(release.apkAssets).size > 1) {
                             repository.setPreferredAssetPattern(repoId, io.candy.tick.util.ApkPicker.variantSignature(asset.name))
@@ -400,13 +415,22 @@ class RepoDownloadHost(
         job.start()
     }
 
+    /** 仅取消正在进行的下载任务，保留此前已完成并保留的预览/已下载包。 */
     fun cancel(repoId: Long) {
         synchronized(jobs) {
-            if (_states.value[repoId] is RepoDownloadState.Active) clearLocked(repoId)
+            if (_states.value[repoId] is RepoDownloadState.Active) {
+                jobGens.remove(repoId)
+                jobs.remove(repoId)?.cancel()
+                _states.update { it - repoId }
+            }
         }
     }
 
+    private fun safeName(name: String): Boolean =
+        name.isNotBlank() && name != "." && name != ".." && '/' !in name && '\\' !in name
+
     suspend fun installRetained(repoId: Long, record: DownloadedApk, fromHeader: Boolean): Boolean {
+        if (!safeName(record.fileName)) return false
         val current = repository.state.value.repos.firstOrNull { it.id == repoId }
         if (current != null && current.downloadedApk == record) {
             val file = File(appContext.filesDir, "apks/$repoId/${record.fileName}")
@@ -430,6 +454,7 @@ class RepoDownloadHost(
     }
 
     suspend fun deleteRecord(repoId: Long, record: DownloadedApk) {
+        if (!safeName(record.fileName)) return
         if (_previewDownloads.value[repoId] == record) {
             withContext(Dispatchers.IO) { deletePreviewRecord(repoId, record) }
             return
@@ -441,9 +466,17 @@ class RepoDownloadHost(
 
     /** 清理缓存后同步核对内存中的未订阅临时包记录，移除已从磁盘删除的条目。 */
     fun reconcilePreviewDownloads() {
-        _previewDownloads.update { cur ->
-            if (cur.isEmpty()) cur
-            else cur.filter { (id, rec) -> previewApkFile(id, rec.fileName).isFile }
+        val snapshot = _previewDownloads.value
+        if (snapshot.isEmpty()) return
+        scope.launch(Dispatchers.IO) {
+            val missing = snapshot.filter { (id, rec) ->
+                !safeName(rec.fileName) || !previewApkFile(id, rec.fileName).isFile
+            }
+            if (missing.isNotEmpty()) {
+                _previewDownloads.update { cur ->
+                    cur.filterNot { (id, rec) -> missing[id] == rec }
+                }
+            }
         }
     }
 
@@ -459,7 +492,9 @@ class RepoDownloadHost(
         val preview = _previewDownloads.value[repoId]
         if (preview != null) {
             _previewDownloads.update { it - repoId }
-            scope.launch(Dispatchers.IO) { previewApkFile(repoId, preview.fileName).delete() }
+            if (safeName(preview.fileName)) {
+                scope.launch(Dispatchers.IO) { previewApkFile(repoId, preview.fileName).delete() }
+            }
         }
     }
 }

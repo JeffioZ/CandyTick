@@ -436,21 +436,31 @@ class SelfUpdater(
                 showChannel = curState?.showChannel == true,
             )
             if (asset.size > 0 && temp.length() != asset.size) throw java.io.IOException("Incomplete update")
-            val dest = File(updateDir, temp.nameWithoutExtension + ".apk")
-            if (!temp.renameTo(dest)) throw java.io.IOException("Unable to publish update")
-            // 自更新必须通过完整包名、版本升级与签名一致性校验，拒绝损坏或异签名包覆盖本地更新记录
+            // Android 11+ getPackageArchiveInfo 强制要求 .apk 后缀；先落 staging.apk 再校验，通过后原子发布
+            val staging = File(updateDir, temp.nameWithoutExtension + ".staging.apk")
+            if (!temp.renameTo(staging)) throw java.io.IOException("Unable to stage update")
+            part = staging
+            val expectedHash = asset.sha256?.takeIf { it.isNotBlank() }?.let {
+                io.candy.tick.data.download.ExpectedHash(
+                    algorithm = io.candy.tick.data.download.HashAlgorithm.SHA256,
+                    hex = it,
+                )
+            }
+            // 自更新必须通过完整包名、哈希、版本升级与签名一致性校验，校验通过后再发布为正式文件
             val verification = io.candy.tick.data.download.ApkVerifier.verifyApk(
                 context = context,
-                file = dest,
+                file = staging,
                 expectedPackage = context.packageName,
                 expectedSize = asset.size,
+                expectedHash = expectedHash,
                 requireSignatureMatch = true,
                 requireInstalled = true,
             )
             if (verification is io.candy.tick.data.download.VerificationResult.Failed) {
-                dest.delete()
                 throw java.io.IOException("Invalid update APK: ${verification.reason}")
             }
+            val dest = File(updateDir, temp.nameWithoutExtension + ".apk")
+            if (!staging.renameTo(dest)) throw java.io.IOException("Unable to publish update")
             val saved = DownloadedApk(dest.name, available.tag, context.packageName, asset.name)
             val downloaded = State.Downloaded(available.tag, dest)
             withContext(NonCancellable) {

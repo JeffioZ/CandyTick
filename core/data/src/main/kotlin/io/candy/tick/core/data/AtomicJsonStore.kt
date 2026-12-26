@@ -40,10 +40,12 @@ class AtomicJsonStore<T : Any>(
 
     private val stateLock = Any()
     private val writeMutex = Mutex()
+    @Volatile
+    private var loadFailed: Boolean = false
     private val _state = MutableStateFlow(readInitial())
     val state: StateFlow<T> = _state.asStateFlow()
 
-    private val _saveStatus = MutableStateFlow(SaveStatus.SAVED)
+    private val _saveStatus = MutableStateFlow(if (loadFailed) SaveStatus.FAILED else SaveStatus.SAVED)
     val saveStatus: StateFlow<SaveStatus> = _saveStatus.asStateFlow()
 
     @Volatile
@@ -52,22 +54,42 @@ class AtomicJsonStore<T : Any>(
     val current: T get() = _state.value
 
     suspend fun update(transform: (T) -> T): Boolean {
-        val next = synchronized(stateLock) {
-            val updated = transform(_state.value)
-            _state.value = updated
-            updated
+        synchronized(stateLock) {
+            _state.value = transform(_state.value)
         }
-        return persistLatest(next)
+        return persistLatest()
     }
 
-    suspend fun retrySave(): Boolean {
-        _saveStatus.value = SaveStatus.RETRYING
-        return persistLatest(_state.value)
+    suspend fun retrySave(): Boolean = persistLatest(markRetrying = true)
+
+    suspend fun clearAndDelete(): Boolean = withContext(NonCancellable + ioDispatcher) {
+        writeMutex.withLock {
+            val fresh = defaultValue()
+            synchronized(stateLock) {
+                _state.value = fresh
+            }
+            lastPersisted = fresh
+            loadFailed = false
+            _saveStatus.value = SaveStatus.SAVED
+            runSafely {
+                if (file.exists()) file.delete()
+                val tmp = File(file.parentFile, "${file.name}.tmp")
+                if (tmp.exists()) tmp.delete()
+                true
+            } ?: false
+        }
     }
 
-    private suspend fun persistLatest(target: T): Boolean =
+    private suspend fun persistLatest(markRetrying: Boolean = false): Boolean =
         withContext(NonCancellable + ioDispatcher) {
             writeMutex.withLock {
+                if (loadFailed) {
+                    _saveStatus.value = SaveStatus.FAILED
+                    return@withLock false
+                }
+                if (markRetrying) {
+                    _saveStatus.value = SaveStatus.RETRYING
+                }
                 val latest = _state.value
                 if (latest === lastPersisted && _saveStatus.value == SaveStatus.SAVED) {
                     return@withLock true
@@ -99,6 +121,7 @@ class AtomicJsonStore<T : Any>(
             archiveCorrupt()
             defaultValue()
         } catch (_: IOException) {
+            loadFailed = true
             defaultValue()
         }
     }
@@ -108,6 +131,11 @@ class AtomicJsonStore<T : Any>(
             val parent = file.parentFile ?: return
             val archive = File(parent, "${file.name}.${UUID.randomUUID()}.corrupt")
             Files.move(file.toPath(), archive.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            val prefix = "${file.name}."
+            val corrupts = parent.listFiles { f -> f.isFile && f.name.startsWith(prefix) && f.name.endsWith(".corrupt") }
+                ?.sortedByDescending { it.lastModified() }
+                .orEmpty()
+            corrupts.drop(3).forEach { runSafely { it.delete() } }
         }
     }
 

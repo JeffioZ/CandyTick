@@ -33,6 +33,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
 import kotlinx.serialization.decodeFromString
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private val stateJson = Json {
     ignoreUnknownKeys = true
@@ -78,6 +79,7 @@ class AppStateStore internal constructor(
     private val recoveryMarker = File(noBackupDir, RECOVERY_MARKER)
     private val legacyCorrupt = File(filesDir, "$STATE_FILE.corrupt")
     private var savedToken: String? = null
+    private var tokenReadTransientError = false
     private var needsMigration = false
     private var needsTokenEncryption = false
     private var savedProjection: AppState? = null
@@ -202,7 +204,11 @@ class AppStateStore internal constructor(
     suspend fun importJson(input: InputStream): Int {
         val imported = try {
             stateJson.decodeFromStream<SubscriptionBackup>(input)
-        } catch (_: IllegalArgumentException) { return -1 }
+        } catch (_: IllegalArgumentException) {
+            return -1
+        } catch (_: IOException) {
+            return -1
+        }
         return mergeBackup(imported)
     }
 
@@ -297,6 +303,7 @@ class AppStateStore internal constructor(
         val legacy = state.settings.githubToken
         val tokenRead = readTokenFile()
         savedToken = tokenRead.token
+        tokenReadTransientError = tokenRead.transientError
         needsTokenEncryption = tokenRead.needsRewrite
         // 空文件表示用户明确清除了 token，进程中断时也不会重新启用旧 JSON 的值。
         val token = (savedToken ?: legacy)?.takeIf { it.isNotBlank() }
@@ -340,14 +347,25 @@ class AppStateStore internal constructor(
     private fun markRecovery() = atomicWrite(recoveryMarker) { it.write(System.currentTimeMillis().toString().toByteArray()) }
 
     private fun archiveCorrupt(source: File) {
-        val archive = File(localFile.parentFile, source.name + "." + java.util.UUID.randomUUID() + ".corrupt")
+        val dir = localFile.parentFile ?: return
+        val archive = File(dir, source.name + "." + java.util.UUID.randomUUID() + ".corrupt")
         Files.move(source.toPath(), archive.toPath())
+        val prefix = "${source.name}."
+        runQuietly {
+            val corrupts = dir.listFiles { f -> f.isFile && f.name.startsWith(prefix) && f.name.endsWith(".corrupt") }
+                ?.sortedByDescending { it.lastModified() }
+                .orEmpty()
+            corrupts.drop(3).forEach { it.delete() }
+        }
     }
 
     private fun persist(state: AppState, finishRecovery: Boolean): Boolean =
         try {
             val token = state.settings.githubToken.orEmpty()
-            if (token != savedToken.orEmpty() || (needsMigration && savedToken == null) || needsTokenEncryption) {
+            val shouldWriteToken = token != savedToken.orEmpty() ||
+                (needsMigration && savedToken == null && !tokenReadTransientError) ||
+                needsTokenEncryption
+            if (shouldWriteToken && !(token.isEmpty() && tokenReadTransientError)) {
                 val vault = secretVault
                 if (vault != null) {
                     val ok = if (token.isEmpty()) {
@@ -356,12 +374,16 @@ class AppStateStore internal constructor(
                         vault.write(io.candy.tick.core.data.SecretVault.KEY_GITHUB_TOKEN, token)
                     }
                     if (!ok) throw IOException("SecretVault token persistence unavailable")
-                    if (tokenFile.isFile) runQuietly { tokenFile.delete() }
+                    if (tokenFile.isFile) {
+                        runQuietly { tokenFile.delete() }
+                        deleteTokenKeyAlias()
+                    }
                 } else {
                     val encoded = encodeTokenBytes(token)
                     atomicWrite(tokenFile) { it.write(encoded) }
                 }
                 savedToken = token
+                tokenReadTransientError = false
                 needsTokenEncryption = false
             }
             val projected = state.portable()
@@ -401,17 +423,29 @@ class AppStateStore internal constructor(
             false
         }
 
-    private data class TokenRead(val token: String?, val needsRewrite: Boolean = false)
+    private data class TokenRead(
+        val token: String?,
+        val needsRewrite: Boolean = false,
+        val transientError: Boolean = false,
+    )
+
+    private fun readTokenFromVault(vault: io.candy.tick.core.data.SecretVault): TokenRead =
+        when (val res = vault.readResult(io.candy.tick.core.data.SecretVault.KEY_GITHUB_TOKEN)) {
+            is io.candy.tick.core.data.SecretVault.ReadResult.Found -> TokenRead(res.value)
+            io.candy.tick.core.data.SecretVault.ReadResult.Absent,
+            io.candy.tick.core.data.SecretVault.ReadResult.Corrupted -> TokenRead(null)
+            io.candy.tick.core.data.SecretVault.ReadResult.TransientError -> TokenRead(null, transientError = true)
+        }
 
     private fun readTokenFile(): TokenRead {
         val vault = secretVault
         if (vault != null && !tokenFile.isFile) {
-            return TokenRead(vault.read(io.candy.tick.core.data.SecretVault.KEY_GITHUB_TOKEN))
+            return readTokenFromVault(vault)
         }
         val raw = try {
             Files.readAllBytes(tokenFile.toPath())
         } catch (_: NoSuchFileException) {
-            return TokenRead(vault?.read(io.candy.tick.core.data.SecretVault.KEY_GITHUB_TOKEN))
+            return if (vault != null) readTokenFromVault(vault) else TokenRead(null)
         }
         if (raw.isEmpty()) return TokenRead("", needsRewrite = vault != null)
         val hasMagic = raw.size > TOKEN_MAGIC.size + TOKEN_IV_LENGTH &&
@@ -425,7 +459,7 @@ class AppStateStore internal constructor(
         val ivStart = TOKEN_MAGIC.size
         val cipherStart = ivStart + TOKEN_IV_LENGTH
         return try {
-            val key = getOrCreateTokenKey() ?: return TokenRead("")
+            val key = getOrCreateTokenKey() ?: return TokenRead("", transientError = true)
             val iv = raw.copyOfRange(ivStart, cipherStart)
             val cipherText = raw.copyOfRange(cipherStart, raw.size)
             val cipher = javax.crypto.Cipher.getInstance(TOKEN_TRANSFORMATION)
@@ -437,7 +471,7 @@ class AppStateStore internal constructor(
                 e is java.security.InvalidKeyException ||
                 e is javax.crypto.BadPaddingException ||
                 e is javax.crypto.IllegalBlockSizeException
-            TokenRead("", needsRewrite = permanentCorruption)
+            TokenRead("", needsRewrite = permanentCorruption, transientError = !permanentCorruption)
         }
     }
 
@@ -583,6 +617,19 @@ private fun AppState.mergeSystemRestore(restored: AppState, restoreId: String): 
     )
 }
 
+private fun sanitizeSubscriptionUrlForBackup(raw: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return ""
+    val parsed = trimmed.toHttpUrlOrNull() ?: return ""
+    return parsed.newBuilder()
+        .username("")
+        .password("")
+        .query(null)
+        .fragment(null)
+        .build()
+        .toString()
+}
+
 private fun AppState.portable() = AppState(
     repos = repos.map { if (it.downloadedApk == null) it else it.copy(downloadedApk = null) },
     snapshots = snapshots,
@@ -590,6 +637,9 @@ private fun AppState.portable() = AppState(
         githubToken = null,
         githubUsername = null,
         translationConfig = io.candy.tick.data.model.TranslationConfig(),
+        githubAccel = settings.githubAccel.copy(
+            subscriptionUrl = sanitizeSubscriptionUrlForBackup(settings.githubAccel.subscriptionUrl),
+        ),
     ),
 )
 
@@ -674,6 +724,7 @@ class StateBackupAgent : android.app.backup.BackupAgentHelper() {
             }
         } catch (e: IOException) {
             markerTmp.delete()
+            staged.delete()
             throw e
         }
     }

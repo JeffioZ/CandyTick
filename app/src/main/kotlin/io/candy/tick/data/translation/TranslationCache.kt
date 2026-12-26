@@ -15,10 +15,22 @@ import kotlinx.coroutines.withContext
 internal class TranslationCache(private val cacheDir: File?) {
 
     private val lock = Any()
+    private val pruneMutex = kotlinx.coroutines.sync.Mutex()
     private val writeCounter = AtomicInteger(0)
-    private val memory = object : LinkedHashMap<String, String>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean =
-            size > MAX_MEMORY_ENTRIES
+    private var memoryChars = 0L
+    private val memory = LinkedHashMap<String, String>(64, 0.75f, true)
+
+    private fun putMemoryLocked(key: String, value: String) {
+        val prev = memory.put(key, value)
+        if (prev != null) memoryChars -= prev.length
+        memoryChars += value.length
+        val iter = memory.entries.iterator()
+        while ((memory.size > MAX_MEMORY_ENTRIES || memoryChars > MAX_MEMORY_CHARS) && iter.hasNext()) {
+            val eldest = iter.next()
+            if (eldest.key == key && memory.size == 1) break
+            memoryChars -= eldest.value.length
+            iter.remove()
+        }
     }
 
     private fun digestKey(targetLang: String, model: String, source: String): String {
@@ -53,7 +65,7 @@ internal class TranslationCache(private val cacheDir: File?) {
                 if (now - file.lastModified() >= TOUCH_INTERVAL_MS) {
                     runQuietly { file.setLastModified(now) }
                 }
-                synchronized(lock) { memory[hash] = text }
+                synchronized(lock) { putMemoryLocked(hash, text) }
             }
             text
         }
@@ -62,53 +74,75 @@ internal class TranslationCache(private val cacheDir: File?) {
     suspend fun put(targetLang: String, model: String, source: String, translated: String) {
         if (translated.isBlank()) return
         val hash = digestKey(targetLang, model, source)
-        synchronized(lock) { memory[hash] = translated }
+        synchronized(lock) { putMemoryLocked(hash, translated) }
         withContext(Dispatchers.IO) {
             val file = diskFile(hash) ?: return@withContext
             var tmp: File? = null
             runQuietly {
                 file.parentFile?.mkdirs()
-                tmp = File(file.parentFile, "${file.name}.${System.nanoTime()}.tmp")
-                tmp.writeText(translated, Charsets.UTF_8)
-                if (!tmp.renameTo(file)) {
-                    file.writeText(translated, Charsets.UTF_8)
+                val tmpFile = File(file.parentFile, "${file.name}.${System.nanoTime()}.tmp")
+                tmp = tmpFile
+                tmpFile.writeText(translated, Charsets.UTF_8)
+                try {
+                    java.nio.file.Files.move(
+                        tmpFile.toPath(),
+                        file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    )
+                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                    java.nio.file.Files.move(
+                        tmpFile.toPath(),
+                        file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    )
                 }
             }
             tmp?.let { if (it.exists()) runQuietly { it.delete() } }
             val count = writeCounter.incrementAndGet()
             if (count == 1 || count % PRUNE_EVERY_WRITES == 0) {
-                pruneDiskIfNeeded(file.parentFile)
+                pruneDiskIfNeeded(file.parentFile, keepName = file.name)
             }
         }
     }
 
-    private fun pruneDiskIfNeeded(dir: File?) {
+    private fun pruneDiskIfNeeded(dir: File?, keepName: String? = null) {
         if (dir == null || !dir.isDirectory) return
-        val staleBefore = System.currentTimeMillis() - STALE_TMP_MS
-        dir.listFiles { f -> f.isFile && f.name.endsWith(".tmp") && f.lastModified() < staleBefore }
-            ?.forEach { runQuietly { it.delete() } }
-        val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".txt") } ?: return
-        var totalBytes = files.sumOf { it.length() }
-        if (files.size <= MAX_DISK_ENTRIES && totalBytes <= MAX_DISK_BYTES) return
-        val sorted = files.sortedBy { it.lastModified() }
-        var remaining = sorted.size
-        for (file in sorted) {
-            if (remaining <= MAX_DISK_ENTRIES && totalBytes <= MAX_DISK_BYTES) break
-            val len = file.length()
-            if (runCatching { file.delete() }.getOrDefault(false)) {
-                remaining--
-                totalBytes = (totalBytes - len).coerceAtLeast(0L)
+        if (!pruneMutex.tryLock()) return
+        try {
+            val staleBefore = System.currentTimeMillis() - STALE_TMP_MS
+            dir.listFiles { f -> f.isFile && f.name.endsWith(".tmp") && f.lastModified() < staleBefore }
+                ?.forEach { runQuietly { it.delete() } }
+            val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".txt") } ?: return
+            var totalBytes = files.sumOf { it.length() }
+            if (files.size <= MAX_DISK_ENTRIES && totalBytes <= MAX_DISK_BYTES) return
+            val sorted = files.sortedBy { it.lastModified() }
+            var remaining = sorted.size
+            for (file in sorted) {
+                if (remaining <= MAX_DISK_ENTRIES && totalBytes <= MAX_DISK_BYTES) break
+                if (file.name == keepName) continue
+                val len = file.length()
+                if (runCatching { file.delete() }.getOrDefault(false)) {
+                    remaining--
+                    totalBytes = (totalBytes - len).coerceAtLeast(0L)
+                }
             }
+        } finally {
+            pruneMutex.unlock()
         }
     }
 
     fun clearMemory() {
-        synchronized(lock) { memory.clear() }
+        synchronized(lock) {
+            memory.clear()
+            memoryChars = 0L
+        }
     }
 
     companion object {
         const val DIR_NAME = "translations"
         private const val MAX_MEMORY_ENTRIES = 400
+        private const val MAX_MEMORY_CHARS = 2_000_000L
         internal const val MAX_DISK_ENTRIES = 500
         internal const val MAX_DISK_BYTES = 4L * 1024L * 1024L
         private const val PRUNE_EVERY_WRITES = 20

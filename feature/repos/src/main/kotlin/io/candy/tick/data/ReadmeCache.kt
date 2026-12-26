@@ -35,6 +35,7 @@ class ReadmeCache(private val cacheDir: File?) {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val memoryLock = Any()
+    private val pruneMutex = kotlinx.coroutines.sync.Mutex()
     private val writeCounter = AtomicInteger(0)
     private val memory = object : LinkedHashMap<String, ReadmeDocument>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ReadmeDocument>?): Boolean =
@@ -96,42 +97,63 @@ class ReadmeCache(private val cacheDir: File?) {
                     etag = doc.etag,
                     fetchedAtMs = System.currentTimeMillis(),
                 )
-                tmp.writeText(json.encodeToString(DiskEntry.serializer(), entry), Charsets.UTF_8)
-                if (!tmp.renameTo(file)) {
-                    file.writeText(tmp.readText(Charsets.UTF_8), Charsets.UTF_8)
+                val tmpFile = tmp
+                tmpFile.writeText(json.encodeToString(DiskEntry.serializer(), entry), Charsets.UTF_8)
+                try {
+                    java.nio.file.Files.move(
+                        tmpFile.toPath(),
+                        file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    )
+                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                    java.nio.file.Files.move(
+                        tmpFile.toPath(),
+                        file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    )
                 }
             }
             tmp?.let { if (it.exists()) runQuietly { it.delete() } }
             val count = writeCounter.incrementAndGet()
             if (count == 1 || count % PRUNE_EVERY_WRITES == 0) {
-                pruneDiskIfNeeded(file.parentFile)
+                pruneDiskIfNeeded(file.parentFile, keepName = file.name)
             }
         }
     }
 
-    private fun pruneDiskIfNeeded(dir: File?) {
+    private fun pruneDiskIfNeeded(dir: File?, keepName: String? = null) {
         if (dir == null || !dir.isDirectory) return
-        val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".json") } ?: return
-        var totalBytes = files.sumOf { it.length() }
-        if (files.size <= MAX_DISK_ENTRIES && totalBytes <= MAX_DISK_BYTES) return
-        val sorted = files.sortedBy { it.lastModified() }
-        var remaining = sorted.size
-        for (file in sorted) {
-            if (remaining <= MAX_DISK_ENTRIES && totalBytes <= MAX_DISK_BYTES) break
-            val len = file.length()
-            if (runCatching { file.delete() }.getOrDefault(false)) {
-                remaining--
-                totalBytes = (totalBytes - len).coerceAtLeast(0L)
+        if (!pruneMutex.tryLock()) return
+        try {
+            val staleBefore = System.currentTimeMillis() - STALE_TMP_MS
+            dir.listFiles { f -> f.isFile && f.name.endsWith(".tmp") && f.lastModified() < staleBefore }
+                ?.forEach { runQuietly { it.delete() } }
+            val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".json") } ?: return
+            var totalBytes = files.sumOf { it.length() }
+            if (files.size <= MAX_DISK_ENTRIES && totalBytes <= MAX_DISK_BYTES) return
+            val sorted = files.sortedBy { it.lastModified() }
+            var remaining = sorted.size
+            for (file in sorted) {
+                if (remaining <= MAX_DISK_ENTRIES && totalBytes <= MAX_DISK_BYTES) break
+                if (file.name == keepName) continue
+                val len = file.length()
+                if (runCatching { file.delete() }.getOrDefault(false)) {
+                    remaining--
+                    totalBytes = (totalBytes - len).coerceAtLeast(0L)
+                }
             }
+        } finally {
+            pruneMutex.unlock()
         }
     }
 
     suspend fun evict(repoId: Long, branch: String?, path: String?) {
         val k = key(repoId, branch, path)
-        synchronized(memoryLock) { memory.remove(k) }
         withContext(Dispatchers.IO) {
             diskFile(k)?.let { file -> runCatching { if (file.exists()) file.delete() } }
         }
+        synchronized(memoryLock) { memory.remove(k) }
     }
 
     fun clearMemory() {
@@ -144,6 +166,7 @@ class ReadmeCache(private val cacheDir: File?) {
         const val MAX_DISK_ENTRIES = 60
         const val MAX_DISK_BYTES = 8L * 1024L * 1024L
         private const val PRUNE_EVERY_WRITES = 10
+        private const val STALE_TMP_MS = 5L * 60_000L
         private const val TOUCH_INTERVAL_MS = 10L * 60L * 1000L
     }
 }

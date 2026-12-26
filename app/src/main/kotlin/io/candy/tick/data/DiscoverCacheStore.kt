@@ -31,7 +31,7 @@ internal class DiscoverCacheStore(
     ): List<RepoInfo>? {
         val cached = discoverMemory[category] ?: return null
         return cached.second.take(RepoRepository.DISCOVER_PAGE_SIZE)
-            .takeIf { nowEpochMs - cached.first < RepoRepository.DISCOVER_CACHE_TTL_MS }
+            .takeIf { (nowEpochMs - cached.first) in 0L until RepoRepository.DISCOVER_CACHE_TTL_MS }
     }
 
     fun cachedDiscoverRandomPoolIfFresh(
@@ -39,7 +39,7 @@ internal class DiscoverCacheStore(
         nowEpochMs: Long = System.currentTimeMillis(),
     ): List<RepoInfo>? {
         val cached = discoverRandomMemory[category] ?: return null
-        return cached.second.takeIf { nowEpochMs - cached.first < RepoRepository.DISCOVER_CACHE_TTL_MS }
+        return cached.second.takeIf { (nowEpochMs - cached.first) in 0L until RepoRepository.DISCOVER_CACHE_TTL_MS }
     }
 
     suspend fun readCachedDiscover(
@@ -51,7 +51,7 @@ internal class DiscoverCacheStore(
         if (items.isEmpty()) return null
         return RepoRepository.CachedDiscoverSnapshot(
             repositories = items,
-            isFresh = nowEpochMs - cached.first < RepoRepository.DISCOVER_CACHE_TTL_MS,
+            isFresh = (nowEpochMs - cached.first) in 0L until RepoRepository.DISCOVER_CACHE_TTL_MS,
         )
     }
 
@@ -63,7 +63,7 @@ internal class DiscoverCacheStore(
         if (cached.second.isEmpty()) return null
         return RepoRepository.CachedDiscoverSnapshot(
             repositories = cached.second,
-            isFresh = nowEpochMs - cached.first < RepoRepository.DISCOVER_CACHE_TTL_MS,
+            isFresh = (nowEpochMs - cached.first) in 0L until RepoRepository.DISCOVER_CACHE_TTL_MS,
         )
     }
 
@@ -73,7 +73,7 @@ internal class DiscoverCacheStore(
         nowEpochMs: Long = System.currentTimeMillis(),
     ): DiscoverResult {
         val cached = readDiscoverCache(category, randomPool = true)
-        if (!forceRefresh && cached != null && nowEpochMs - cached.first < RepoRepository.DISCOVER_CACHE_TTL_MS) {
+        if (!forceRefresh && cached != null && (nowEpochMs - cached.first) in 0L until RepoRepository.DISCOVER_CACHE_TTL_MS) {
             return DiscoverResult(cached.second, isStale = false)
         }
         return try {
@@ -100,7 +100,7 @@ internal class DiscoverCacheStore(
         nowEpochMs: Long = System.currentTimeMillis(),
     ): DiscoverResult {
         val cached = readDiscoverCache(category, randomPool = false)
-        if (!forceRefresh && cached != null && nowEpochMs - cached.first < RepoRepository.DISCOVER_CACHE_TTL_MS) {
+        if (!forceRefresh && cached != null && (nowEpochMs - cached.first) in 0L until RepoRepository.DISCOVER_CACHE_TTL_MS) {
             return DiscoverResult(cached.second.take(RepoRepository.DISCOVER_PAGE_SIZE), isStale = false)
         }
         return try {
@@ -155,10 +155,22 @@ internal class DiscoverCacheStore(
             runQuietly {
                 val file = discoverCacheFile(category, randomPool)
                 file.parentFile?.mkdirs()
-                tmp = File(file.parentFile, "${file.name}.${System.nanoTime()}.tmp")
-                tmp.writeText(DiscoverCacheCodec.encode(fetchedAtEpochMs, items))
-                if (!tmp.renameTo(file)) {
-                    file.writeText(tmp.readText())
+                val tmpFile = File(file.parentFile, "${file.name}.${System.nanoTime()}.tmp")
+                tmp = tmpFile
+                tmpFile.writeText(DiscoverCacheCodec.encode(fetchedAtEpochMs, items))
+                try {
+                    java.nio.file.Files.move(
+                        tmpFile.toPath(),
+                        file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    )
+                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                    java.nio.file.Files.move(
+                        tmpFile.toPath(),
+                        file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    )
                 }
             }
             tmp?.let { if (it.exists()) runQuietly { it.delete() } }

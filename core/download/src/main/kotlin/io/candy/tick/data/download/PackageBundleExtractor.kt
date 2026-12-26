@@ -10,65 +10,81 @@ import java.util.zip.ZipFile
  */
 object PackageBundleExtractor {
 
-    private const val MAX_ENTRIES = 256
+    private const val MAX_TOTAL_ZIP_ENTRIES = 4096
+    private const val MAX_APK_ENTRIES = 256
     private const val MAX_EXTRACTED_BYTES = 1024L * 1024L * 1024L // 1 GiB
+    private const val MAX_COMPRESSION_RATIO = 100L
+    private const val RATIO_CHECK_MIN_BYTES = 10L * 1024L * 1024L
 
-    private val abiTokens: Map<String, List<String>> = mapOf(
-        "arm64-v8a" to listOf("arm64_v8a", "arm64-v8a", "arm64", "aarch64"),
-        "armeabi-v7a" to listOf("armeabi_v7a", "armeabi-v7a", "armv7a", "armv7"),
-        "x86_64" to listOf("x86_64", "x86-64", "x64", "amd64"),
-        "x86" to listOf("x86"),
+    private val allAbiPatterns: Map<String, Regex> = mapOf(
+        "arm64-v8a" to Regex("(?<![a-z0-9])(?:arm64_v8a|arm64-v8a|arm64|aarch64)(?![a-z0-9])", RegexOption.IGNORE_CASE),
+        "armeabi-v7a" to Regex("(?<![a-z0-9])(?:armeabi_v7a|armeabi-v7a|armv7a|armv7)(?![a-z0-9])", RegexOption.IGNORE_CASE),
+        "x86_64" to Regex("(?<![a-z0-9])(?:x86_64|x86-64|x64|amd64)(?![a-z0-9])", RegexOption.IGNORE_CASE),
+        "x86" to Regex("(?<![a-z0-9])x86(?![-_]64|[a-z0-9])", RegexOption.IGNORE_CASE),
     )
-
-    private val allAbiPatterns: Map<String, Regex> = abiTokens.mapValues { (_, tokens) ->
-        Regex("(?<![a-z0-9])(?:${tokens.joinToString("|") { Regex.escape(it) }})(?![a-z0-9])", RegexOption.IGNORE_CASE)
-    }
 
     fun extract(
         bundleFile: File,
         outputDir: File,
         supportedAbis: List<String>,
+        isCancelled: () -> Boolean = { false },
     ): List<File>? {
         if (!bundleFile.isFile) return null
         if (!outputDir.exists() && !outputDir.mkdirs()) return null
         val rootCanonical = outputDir.canonicalFile
         val extracted = mutableListOf<File>()
         var totalBytes = 0L
-        var entryCount = 0
+        var totalEntries = 0
+
+        fun failAndCleanup(): List<File>? {
+            extracted.forEach { io.candy.tick.util.runQuietly { it.delete() } }
+            return null
+        }
 
         try {
             ZipFile(bundleFile).use { zip ->
                 val entries = zip.entries()
                 while (entries.hasMoreElements()) {
-                    if (++entryCount > MAX_ENTRIES) return null
+                    if (isCancelled()) return failAndCleanup()
+                    if (++totalEntries > MAX_TOTAL_ZIP_ENTRIES) return failAndCleanup()
                     val entry = entries.nextElement()
                     if (entry.isDirectory) continue
                     val rawName = entry.name.replace('\\', '/')
                     if (!rawName.endsWith(".apk", ignoreCase = true)) continue
-                    if (rawName.contains("..")) return null
+                    if (rawName.split('/').any { it == ".." }) return failAndCleanup()
+                    if (extracted.size >= MAX_APK_ENTRIES) return failAndCleanup()
                     val baseName = rawName.substringAfterLast('/')
                     if (baseName.isBlank() || baseName == ".apk") continue
                     // 扁平落盘并用序号防重名，杜绝 Zip-Slip
                     val safeName = "${extracted.size}_$baseName"
                     val target = File(outputDir, safeName)
-                    if (!target.canonicalFile.path.startsWith(rootCanonical.path + File.separator)) return null
+                    if (!target.canonicalFile.path.startsWith(rootCanonical.path + File.separator)) return failAndCleanup()
+                    val compressedSize = entry.compressedSize
+                    var entryBytes = 0L
+                    extracted += target
                     zip.getInputStream(entry).use { input ->
                         target.outputStream().use { output ->
                             val buf = ByteArray(64 * 1024)
                             while (true) {
+                                if (isCancelled()) return failAndCleanup()
                                 val n = input.read(buf)
                                 if (n < 0) break
+                                entryBytes += n
                                 totalBytes += n
-                                if (totalBytes > MAX_EXTRACTED_BYTES) return null
+                                if (totalBytes > MAX_EXTRACTED_BYTES) return failAndCleanup()
+                                if (compressedSize > 0L && entryBytes > RATIO_CHECK_MIN_BYTES &&
+                                    entryBytes / compressedSize > MAX_COMPRESSION_RATIO
+                                ) {
+                                    return failAndCleanup()
+                                }
                                 output.write(buf, 0, n)
                             }
                         }
                     }
-                    extracted += target
                 }
             }
         } catch (_: Exception) {
-            return null
+            return failAndCleanup()
         }
 
         if (extracted.isEmpty()) return null
@@ -83,7 +99,8 @@ object PackageBundleExtractor {
      */
     fun selectInstallOrder(files: List<File>, supportedAbis: List<String>): List<File> {
         if (files.size <= 1) return files
-        val base = files.firstOrNull { isLikelyBaseApk(originalEntryName(it.name)) }
+        val base = files.firstOrNull { isExactBaseApk(originalEntryName(it.name)) }
+            ?: files.firstOrNull { isLikelyBaseApk(originalEntryName(it.name)) }
         val abiTagged = mutableMapOf<File, Set<String>>()
         val nonAbi = mutableListOf<File>()
         for (file in files) {
@@ -117,8 +134,12 @@ object PackageBundleExtractor {
     private fun originalEntryName(safeName: String): String =
         safeName.substringAfter('_', safeName).lowercase(Locale.ROOT)
 
+    private fun isExactBaseApk(name: String): Boolean =
+        name == "base.apk" || name == "base-master.apk"
+
     private fun isLikelyBaseApk(name: String): Boolean {
-        if (name == "base.apk" || name == "base-master.apk") return true
-        return !name.startsWith("split_") && !name.startsWith("config.") && !name.contains("config.")
+        if (isExactBaseApk(name)) return true
+        if (name.startsWith("base-") || name.startsWith("split_") || name.startsWith("config.") || name.contains("config.")) return false
+        return allAbiPatterns.values.none { it.containsMatchIn(name) }
     }
 }

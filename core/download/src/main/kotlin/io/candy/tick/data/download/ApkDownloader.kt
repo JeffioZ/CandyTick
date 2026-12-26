@@ -14,7 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -46,8 +46,11 @@ class ApkDownloader(
     ): Long = withContext(Dispatchers.IO) {
         try {
             checkDiskSpace(dest, expectedSize)
+            val parsedUrl = url.toHttpUrlOrNull()
+                ?.takeIf { it.isHttps }
+                ?: throw SourceException(SourceError.NetworkUnreachable)
             val request = Request.Builder()
-                .url(url.toHttpUrl())
+                .url(parsedUrl)
                 .apply { headers.forEach { (k, v) -> header(k, v) } }
                 .build()
             val ctx = coroutineContext
@@ -60,15 +63,23 @@ class ApkDownloader(
                     }
                     throw SourceException(error)
                 }
+                if (response.header("Content-Type")?.startsWith("text/html", ignoreCase = true) == true) {
+                    throw SourceException(SourceError.NetworkUnreachable, IOException("Unexpected HTML response"))
+                }
                 val body = response.body
-                val total = body.contentLength().takeIf { it > 0 } ?: expectedSize
+                val declaredLength = body.contentLength().takeIf { it > 0 } ?: 0L
+                val total = if (declaredLength > 0L) declaredLength else expectedSize
                 if (total > MAX_DOWNLOAD_BYTES) {
                     throw SourceException(SourceError.StorageFull, IOException("Download exceeds size limit"))
                 }
                 if (total > expectedSize) checkDiskSpace(dest, total)
-                body.byteStream().use { input ->
+                val written = body.byteStream().use { input ->
                     streamToFile(input, dest, total, ctx, onProgress)
                 }
+                if (declaredLength > 0L && written != declaredLength) {
+                    throw IOException("Incomplete download: expected $declaredLength bytes, got $written")
+                }
+                written
             }
         } catch (e: Exception) {
             rethrowMapped(e)
@@ -101,16 +112,18 @@ class ApkDownloader(
             .readTimeout(TIMEOUT_S, TimeUnit.SECONDS)
             .writeTimeout(TIMEOUT_S, TimeUnit.SECONDS)
             .callTimeout(0, TimeUnit.SECONDS)
+            .followSslRedirects(false)
             .build()
 
-        /** 确保目标父目录存在，并在已知包体大小时预留 64 MiB 安全余量。 */
+        /** 确保目标父目录存在，并始终预留 64 MiB 安全余量（已知包体大小时一并计入）。 */
         fun checkDiskSpace(dest: File, expectedSize: Long) {
             dest.parentFile?.mkdirs()
             if (expectedSize > MAX_DOWNLOAD_BYTES) {
                 throw SourceException(SourceError.StorageFull, IOException("Download exceeds size limit"))
             }
             val usable = dest.parentFile?.usableSpace ?: Long.MAX_VALUE
-            if (expectedSize > 0 && usable - DISK_HEADROOM_BYTES < expectedSize) {
+            val needed = DISK_HEADROOM_BYTES + expectedSize.coerceAtLeast(0L)
+            if (usable < needed) {
                 throw SourceException(SourceError.StorageFull)
             }
         }

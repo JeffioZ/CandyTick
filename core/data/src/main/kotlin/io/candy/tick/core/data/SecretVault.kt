@@ -45,6 +45,13 @@ class SecretVault internal constructor(
         fun isPermanentCorruption(error: Throwable): Boolean
     }
 
+    sealed interface ReadResult {
+        data class Found(val value: String) : ReadResult
+        data object Absent : ReadResult
+        data object TransientError : ReadResult
+        data object Corrupted : ReadResult
+    }
+
     private val lock = Any()
     private val cache = ConcurrentHashMap<String, String?>()
     private val loadedKeys = ConcurrentHashMap.newKeySet<String>()
@@ -53,26 +60,31 @@ class SecretVault internal constructor(
     fun observePresence(keyId: String): StateFlow<Boolean> =
         presenceFlowFor(keyId).asStateFlow()
 
-    fun read(keyId: String): String? = synchronized(lock) {
-        if (loadedKeys.contains(keyId)) return cache[keyId]
+    fun read(keyId: String): String? = (readResult(keyId) as? ReadResult.Found)?.value
+
+    fun readResult(keyId: String): ReadResult = synchronized(lock) {
+        if (loadedKeys.contains(keyId)) {
+            val cached = cache[keyId]
+            return if (cached != null) ReadResult.Found(cached) else ReadResult.Absent
+        }
         val file = fileFor(keyId)
         if (!file.isFile) {
             cache.remove(keyId)
             loadedKeys.add(keyId)
             presenceFlowFor(keyId).value = false
-            return null
+            return ReadResult.Absent
         }
         val raw = try {
             Files.readAllBytes(file.toPath())
         } catch (_: IOException) {
-            return null
+            return ReadResult.TransientError
         }
         if (raw.size <= MAGIC.size + IV_LENGTH) {
             runSafely { file.delete() }
             cache.remove(keyId)
             loadedKeys.add(keyId)
             presenceFlowFor(keyId).value = false
-            return null
+            return ReadResult.Corrupted
         }
         val magicOk = MAGIC.indices.all { raw[it] == MAGIC[it] }
         if (!magicOk) {
@@ -80,30 +92,35 @@ class SecretVault internal constructor(
             cache.remove(keyId)
             loadedKeys.add(keyId)
             presenceFlowFor(keyId).value = false
-            return null
+            return ReadResult.Corrupted
         }
         val ivStart = MAGIC.size
         val cipherStart = ivStart + IV_LENGTH
         val iv = raw.copyOfRange(ivStart, cipherStart)
         val cipherText = raw.copyOfRange(cipherStart, raw.size)
         return try {
-            val plain = String(cipherBackend.decrypt(aliasFor(keyId), iv, cipherText), Charsets.UTF_8)
-                .trim()
-                .takeIf { it.isNotEmpty() }
+            val decrypted = cipherBackend.decrypt(aliasFor(keyId), iv, cipherText)
+            val plain = try {
+                String(decrypted, Charsets.UTF_8).trim().takeIf { it.isNotEmpty() }
+            } finally {
+                decrypted.fill(0)
+            }
             if (plain != null) cache[keyId] = plain else cache.remove(keyId)
             loadedKeys.add(keyId)
             presenceFlowFor(keyId).value = plain != null
-            plain
-        } catch (e: Throwable) {
+            if (plain != null) ReadResult.Found(plain) else ReadResult.Absent
+        } catch (e: Exception) {
             if (cipherBackend.isPermanentCorruption(e)) {
                 runSafely { file.delete() }
                 cipherBackend.deleteAlias(aliasFor(keyId))
                 cache.remove(keyId)
                 loadedKeys.add(keyId)
                 presenceFlowFor(keyId).value = false
+                ReadResult.Corrupted
+            } else {
+                // 锁屏/KeyStore 瞬断时不删除有效密文，等待下次重试
+                ReadResult.TransientError
             }
-            // 锁屏/KeyStore 瞬断时不删除有效密文，仅返回 null 等待下次重试
-            null
         }
     }
 
@@ -121,9 +138,13 @@ class SecretVault internal constructor(
         }
         val alias = aliasFor(keyId)
         val plainBytes = cleaned.toByteArray(Charsets.UTF_8)
-        val encoded = cipherBackend.encrypt(alias, plainBytes) ?: run {
-            cipherBackend.deleteAlias(alias)
-            cipherBackend.encrypt(alias, plainBytes)
+        val encoded = try {
+            cipherBackend.encrypt(alias, plainBytes) ?: run {
+                cipherBackend.deleteAlias(alias)
+                cipherBackend.encrypt(alias, plainBytes)
+            }
+        } finally {
+            plainBytes.fill(0)
         } ?: return false
 
         val ok = atomicWriteBytes(file, encoded)
@@ -140,7 +161,7 @@ class SecretVault internal constructor(
     private fun presenceFlowFor(keyId: String): MutableStateFlow<Boolean> =
         presenceFlows.computeIfAbsent(keyId) {
             val f = fileFor(keyId)
-            MutableStateFlow(f.isFile && f.length() > (MAGIC.size + IV_LENGTH))
+            MutableStateFlow(f.isFile && f.length() > (MAGIC.size + IV_LENGTH + GCM_TAG_BYTES))
         }
 
     private fun fileFor(keyId: String): File {
@@ -199,7 +220,10 @@ class SecretVault internal constructor(
         }
 
         override fun decrypt(alias: String, iv: ByteArray, cipherText: ByteArray): ByteArray {
-            val key = getOrCreateKey(alias) ?: throw IOException("KeyStore key unavailable")
+            if (cipherText.size <= GCM_TAG_BYTES) {
+                throw AEADBadTagException("Truncated AES-GCM payload")
+            }
+            val key = getExistingKey(alias)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, iv))
             return cipher.doFinal(cipherText)
@@ -219,6 +243,13 @@ class SecretVault internal constructor(
                 error is InvalidKeyException ||
                 error is BadPaddingException ||
                 error is IllegalBlockSizeException
+
+        private fun getExistingKey(alias: String): SecretKey {
+            val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            val existing = ks.getEntry(alias, null) as? KeyStore.SecretKeyEntry
+                ?: throw UnrecoverableKeyException("KeyStore alias missing: $alias")
+            return existing.secretKey
+        }
 
         private fun getOrCreateKey(alias: String): SecretKey? = try {
             val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
@@ -244,6 +275,7 @@ class SecretVault internal constructor(
         const val KEY_GITHUB_TOKEN = "provider_github_token"
         const val KEY_TRANSLATION_API_KEY = "llm_translation_api_key"
         internal const val IV_LENGTH = 12
+        internal const val GCM_TAG_BYTES = 16
         internal val MAGIC = byteArrayOf('C'.code.toByte(), 'T'.code.toByte(), 'V'.code.toByte(), '2'.code.toByte())
     }
 }
