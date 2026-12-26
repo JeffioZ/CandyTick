@@ -77,9 +77,10 @@ class AppInspector(
 
     suspend fun clearCachedApps() = withContext(Dispatchers.IO) {
         if (cacheStoreLazy.isInitialized()) {
-            cacheStore.update { emptyList() }
+            cacheStore.clearAndDelete()
+        } else {
+            runCatching { cacheFile.delete() }
         }
-        runCatching { cacheFile.delete() }
     }
 
     suspend fun loadInstalledPackageStamps(): Map<String, InstalledPackageStamp> = withContext(Dispatchers.IO) {
@@ -174,7 +175,8 @@ class AppInspector(
         useIec: Boolean = false,
         ruleLanguage: String = Locale.getDefault().toLanguageTag(),
     ): AppDetailData? = withContext(Dispatchers.IO) {
-        val tempFile = copyUriToTempApk(apkUriString) ?: return@withContext null
+        val currentJob = coroutineContext[kotlinx.coroutines.Job]
+        val tempFile = copyUriToTempApk(apkUriString) { currentJob?.isActive == false } ?: return@withContext null
         try {
             val archiveFlags = PackageManager.GET_META_DATA or
                 PackageManager.GET_SERVICES or
@@ -476,18 +478,39 @@ class AppInspector(
         )
     }
 
-    private fun copyUriToTempApk(uriString: String): File? {
+    private fun copyUriToTempApk(uriString: String, isCancelled: () -> Boolean = { false }): File? {
         val maxApkBytes = 1024L * 1024L * 1024L // 1 GiB upper bound
         val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return null
         if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
             val direct = File(uri.path!!)
-            if (direct.isFile && direct.canRead()) {
-                if (direct.length() > maxApkBytes) return null
+            val canonicalTarget = runCatching { direct.canonicalFile }.getOrNull() ?: return null
+            val privateDataDir = runCatching { context.dataDir.canonicalFile }.getOrNull()
+            val insidePrivateSandbox = privateDataDir != null && (
+                canonicalTarget == privateDataDir ||
+                    canonicalTarget.path.startsWith(privateDataDir.path + File.separator)
+                )
+            if (insidePrivateSandbox) return null
+            if (canonicalTarget.isFile && canonicalTarget.canRead()) {
+                if (canonicalTarget.length() > maxApkBytes) return null
                 val copy = runCatching { File.createTempFile("inspect_apk_", ".apk", context.cacheDir) }.getOrNull()
                     ?: return null
-                return runCatching { direct.copyTo(copy, overwrite = true) }
-                    .onFailure { copy.delete() }
-                    .getOrNull()
+                return runCatching {
+                    canonicalTarget.inputStream().use { input ->
+                        FileOutputStream(copy).use { output ->
+                            val buf = ByteArray(16 * 1024)
+                            var total = 0L
+                            while (true) {
+                                if (isCancelled() || Thread.currentThread().isInterrupted) error("Cancelled")
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                total += read
+                                if (total > maxApkBytes) error("External APK exceeds 1 GiB limit")
+                                output.write(buf, 0, read)
+                            }
+                        }
+                    }
+                    copy
+                }.onFailure { copy.delete() }.getOrNull()
             }
         }
         val dest = runCatching { File.createTempFile("inspect_apk_", ".apk", context.cacheDir) }.getOrNull()
@@ -498,6 +521,7 @@ class AppInspector(
                     val buf = ByteArray(16 * 1024)
                     var total = 0L
                     while (true) {
+                        if (isCancelled() || Thread.currentThread().isInterrupted) error("Cancelled")
                         val read = input.read(buf)
                         if (read <= 0) break
                         total += read

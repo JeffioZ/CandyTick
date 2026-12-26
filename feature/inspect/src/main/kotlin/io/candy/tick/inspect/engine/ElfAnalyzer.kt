@@ -95,19 +95,18 @@ object ElfAnalyzer {
 
         // 1. Parse Program Headers for PT_LOAD minPageSize (16 KB alignment check)
         var minPageSize = Long.MAX_VALUE
-        if (phOff > 0 && phEntSize > 0 && phNum in 1..4096) {
+        val minPhEntSize = if (is64) 56 else 32
+        if (phOff > 0 && phEntSize >= minPhEntSize && phNum in 1..4096) {
             for (i in 0 until phNum) {
                 val entryOff = phOff + i.toLong() * phEntSize
                 if (entryOff < 0 || entryOff > bytes.size.toLong() - phEntSize) break
                 val off = entryOff.toInt()
                 val pType = buf.getInt(off)
                 if (pType == PT_LOAD) {
-                    val pAlign = if (is64 && phEntSize >= 56) {
+                    val pAlign = if (is64) {
                         buf.getLong(off + 48)
-                    } else if (!is64 && phEntSize >= 32) {
-                        buf.getInt(off + 28).toLong() and 0xFFFFFFFFL
                     } else {
-                        0L
+                        buf.getInt(off + 28).toLong() and 0xFFFFFFFFL
                     }
                     if (pAlign > 0L && pAlign < minPageSize) {
                         minPageSize = pAlign
@@ -129,12 +128,12 @@ object ElfAnalyzer {
         val sectionTypes = IntArray(shNum.coerceIn(0, 4096))
 
         if (shOff > 0 && shEntSize >= (if (is64) 64 else 40) && shNum in 1..4096) {
-            val sectionTableEnd = shOff + shNum.toLong() * shEntSize
-            if (sectionTableEnd in 1..bytes.size.toLong()) {
+            val sectionTableBytes = shNum.toLong() * shEntSize
+            if (shOff <= bytes.size.toLong() - sectionTableBytes) {
                 hasSectionHeaders = true
                 for (i in 0 until shNum) {
                     val entryOff = shOff + i.toLong() * shEntSize
-                    if (entryOff < 0 || entryOff + shEntSize > bytes.size) break
+                    if (entryOff < 0 || entryOff > bytes.size.toLong() - shEntSize) break
                     val off = entryOff.toInt()
                     val sType = buf.getInt(off + 4)
                     val sOffset = if (is64) buf.getLong(off + 24) else (buf.getInt(off + 16).toLong() and 0xFFFFFFFFL)
@@ -159,13 +158,16 @@ object ElfAnalyzer {
         }
 
         val neededLibs = mutableListOf<String>()
-        if (dynOff >= 0 && dynSize > 0 && dynLink in sectionOffsets.indices && sectionTypes[dynLink] == SHT_STRTAB) {
+        if (dynOff >= 0 && dynOff < bytes.size.toLong() && dynSize > 0 &&
+            dynLink in sectionOffsets.indices && sectionTypes[dynLink] == SHT_STRTAB
+        ) {
             val strOff = sectionOffsets[dynLink]
             val strSize = sectionSizes[dynLink]
             val entryStep = if (is64) 16 else 8
             var cur = dynOff
-            val end = (dynOff + dynSize).coerceAtMost(bytes.size.toLong())
-            while (cur + entryStep <= end && neededLibs.size < 128) {
+            val maxAvail = bytes.size.toLong() - dynOff
+            val end = dynOff + minOf(dynSize, maxAvail)
+            while (cur <= end - entryStep && neededLibs.size < 128) {
                 val tag = if (is64) buf.getLong(cur.toInt()) else buf.getInt(cur.toInt()).toLong()
                 val value = if (is64) buf.getLong(cur.toInt() + 8) else (buf.getInt(cur.toInt() + 4).toLong() and 0xFFFFFFFFL)
                 if (tag == DT_NULL) break
@@ -446,7 +448,7 @@ object ElfAnalyzer {
                     raf.readFully(locator)
                     if (readUInt32Le(locator, 0) != ZIP64_LOCATOR_SIG) return@use emptyMap()
                     val zip64EocdOffset = readInt64Le(locator, 8)
-                    if (zip64EocdOffset < 0L || zip64EocdOffset + ZIP64_EOCD_MIN_SIZE > fileSize) return@use emptyMap()
+                    if (zip64EocdOffset < 0L || zip64EocdOffset > fileSize - ZIP64_EOCD_MIN_SIZE) return@use emptyMap()
                     val zip64Eocd = ByteArray(ZIP64_EOCD_MIN_SIZE)
                     raf.seek(zip64EocdOffset)
                     raf.readFully(zip64Eocd)
@@ -459,19 +461,20 @@ object ElfAnalyzer {
                 val result = mutableMapOf<String, Long>()
                 val remaining = entryNames.toMutableSet()
                 var cur = cdOffset
-                val end = (cdOffset + cdSize).coerceAtMost(fileSize)
+                val end = cdOffset + minOf(cdSize, fileSize - cdOffset)
                 val header = ByteArray(ZIP_CD_HEADER_SIZE)
                 val localHeader = ByteArray(ZIP_LOCAL_HEADER_SIZE)
 
-                while (cur + ZIP_CD_HEADER_SIZE <= end && remaining.isNotEmpty()) {
+                while (cur <= end - ZIP_CD_HEADER_SIZE && remaining.isNotEmpty()) {
                     raf.seek(cur)
                     raf.readFully(header)
                     if (readUInt32Le(header, 0) != ZIP_CD_SIG) break
                     val nameLen = readUInt16Le(header, 28)
                     val extraLen = readUInt16Le(header, 30)
                     val commentLen = readUInt16Le(header, 32)
-                    val nextOffset = cur + ZIP_CD_HEADER_SIZE + nameLen + extraLen + commentLen
-                    if (nextOffset > fileSize) break
+                    val advance = ZIP_CD_HEADER_SIZE.toLong() + nameLen + extraLen + commentLen
+                    if (advance > fileSize - cur) break
+                    val nextOffset = cur + advance
 
                     val nameBytes = ByteArray(nameLen)
                     raf.readFully(nameBytes)
@@ -479,16 +482,19 @@ object ElfAnalyzer {
                     if (name in remaining) {
                         val extra = if (extraLen > 0) ByteArray(extraLen).also { raf.readFully(it) } else ByteArray(0)
                         val localOffset = readLocalHeaderOffset(header, extra)
-                        if (localOffset >= 0L && localOffset + ZIP_LOCAL_HEADER_SIZE <= fileSize) {
+                        if (localOffset >= 0L && localOffset <= fileSize - ZIP_LOCAL_HEADER_SIZE) {
                             raf.seek(localOffset)
                             raf.readFully(localHeader)
                             if (readUInt32Le(localHeader, 0) == ZIP_LOCAL_HEADER_SIG) {
                                 val localNameLen = readUInt16Le(localHeader, 26)
                                 val localExtraLen = readUInt16Le(localHeader, 28)
-                                val dataOffset = localOffset + ZIP_LOCAL_HEADER_SIZE + localNameLen + localExtraLen
-                                if (dataOffset in 1..fileSize) {
-                                    result[name] = dataOffset
-                                    remaining.remove(name)
+                                val localDelta = ZIP_LOCAL_HEADER_SIZE.toLong() + localNameLen + localExtraLen
+                                if (localDelta <= fileSize - localOffset) {
+                                    val dataOffset = localOffset + localDelta
+                                    if (dataOffset in 1..fileSize) {
+                                        result[name] = dataOffset
+                                        remaining.remove(name)
+                                    }
                                 }
                             }
                         }
@@ -602,21 +608,26 @@ object ElfAnalyzer {
     }
 
     private fun readCString(bytes: ByteArray, tableOff: Long, tableSize: Long, offsetInTable: Long): String? {
-        val start = tableOff + offsetInTable
-        val limit = (tableOff + tableSize).coerceAtMost(bytes.size.toLong())
-        if (start < 0 || start >= limit) return null
-        var end = start.toInt()
-        val maxEnd = (start + 512).coerceAtMost(limit).toInt()
+        val maxLen = bytes.size.toLong()
+        if (tableOff < 0L || tableSize <= 0L || offsetInTable < 0L || tableOff >= maxLen) return null
+        val avail = minOf(tableSize, maxLen - tableOff)
+        if (offsetInTable >= avail) return null
+        val start = (tableOff + offsetInTable).toInt()
+        val limit = (tableOff + avail).toInt()
+        var end = start
+        val maxEnd = minOf(limit, start + 512)
         while (end < maxEnd && bytes[end] != 0.toByte()) {
             end++
         }
-        return String(bytes, start.toInt(), end - start.toInt(), Charsets.UTF_8)
+        return String(bytes, start, end - start, Charsets.UTF_8)
     }
 
     private fun containsAsciiToken(bytes: ByteArray, tableOff: Long, tableSize: Long, token: String): Boolean {
-        if (tableOff < 0L || tableSize <= 0L || tableOff >= bytes.size.toLong()) return false
+        val maxLen = bytes.size.toLong()
+        if (tableOff < 0L || tableSize <= 0L || tableOff >= maxLen) return false
         val start = tableOff.toInt()
-        val end = (tableOff + tableSize).coerceAtMost(bytes.size.toLong()).toInt()
+        val avail = minOf(tableSize, maxLen - tableOff)
+        val end = (tableOff + avail).toInt()
         if (start >= end) return false
         val needle = token.toByteArray(Charsets.US_ASCII)
         if (needle.isEmpty() || end - start < needle.size) return false

@@ -27,8 +27,9 @@ enum class PackageChangeKind {
  * - 120ms 窗口合批防抖，避免连续装卸触发多次刷新。
  */
 class PackageChangeMonitor(
-    private val context: Context,
+    context: Context,
 ) {
+    private val appContext = context.applicationContext
     private val _changes = MutableSharedFlow<Map<String, PackageChangeKind>>(extraBufferCapacity = 8)
     val changes: SharedFlow<Map<String, PackageChangeKind>> = _changes.asSharedFlow()
 
@@ -77,7 +78,7 @@ class PackageChangeMonitor(
                             pendingPackages.clear()
                             copy
                         }
-                        _changes.tryEmit(batch)
+                        _changes.emit(batch)
                     }
                 }
             }
@@ -97,7 +98,7 @@ class PackageChangeMonitor(
             }
             try {
                 ContextCompat.registerReceiver(
-                    context,
+                    appContext,
                     receiver,
                     filter,
                     ContextCompat.RECEIVER_NOT_EXPORTED,
@@ -118,7 +119,7 @@ class PackageChangeMonitor(
             if (!registered) return
             registered = false
             try {
-                context.unregisterReceiver(receiver)
+                appContext.unregisterReceiver(receiver)
             } catch (_: Exception) {
                 // Ignore if already unregistered
             }

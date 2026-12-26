@@ -28,7 +28,7 @@ class RulesDatabase(context: Context) {
     private val rulesDir: File = File(appContext.filesDir, "inspect_rules")
     private val json = Json { ignoreUnknownKeys = true }
 
-    private val lock = Any()
+    private val rwLock = java.util.concurrent.locks.ReentrantReadWriteLock()
     @Volatile
     private var loaded: Boolean = false
     private var db: SQLiteDatabase? = null
@@ -42,98 +42,140 @@ class RulesDatabase(context: Context) {
     val activeDbFile: File get() = File(rulesDir, "rules.db")
     val activeMetadataFile: File get() = File(rulesDir, "metadata.json")
     val storageDir: File get() = rulesDir
-    val hasLocalDb: Boolean get() = activeDbFile.isFile
+    val hasLocalDb: Boolean
+        get() {
+            rwLock.readLock().lock()
+            return try {
+                activeDbFile.isFile
+            } finally {
+                rwLock.readLock().unlock()
+            }
+        }
 
     fun ensureLoaded() {
         if (loaded) return
-        synchronized(lock) {
+        rwLock.writeLock().lock()
+        try {
             if (loaded) return
             reloadLocked()
+        } finally {
+            rwLock.writeLock().unlock()
         }
     }
 
     fun status(latestRemoteVersion: Int? = null): RulesStatus {
         ensureLoaded()
-        val meta = synchronized(lock) { metadata }
-        val hasDb = activeDbFile.isFile
-        return RulesStatus(
-            dataVersion = meta.dataVersion,
-            ruleCount = meta.ruleCount,
-            sourceRevision = meta.sourceRevision,
-            hasLocalDb = hasDb,
-            latestRemoteVersion = latestRemoteVersion,
-            hasUpdate = latestRemoteVersion != null && latestRemoteVersion > meta.dataVersion,
-        )
+        rwLock.readLock().lock()
+        try {
+            val meta = metadata
+            val hasDb = activeDbFile.isFile
+            return RulesStatus(
+                dataVersion = meta.dataVersion,
+                ruleCount = meta.ruleCount,
+                sourceRevision = meta.sourceRevision,
+                hasLocalDb = hasDb,
+                latestRemoteVersion = latestRemoteVersion,
+                hasUpdate = latestRemoteVersion != null && latestRemoteVersion > meta.dataVersion,
+            )
+        } finally {
+            rwLock.readLock().unlock()
+        }
     }
 
     fun reload() {
-        synchronized(lock) {
+        rwLock.writeLock().lock()
+        try {
             reloadLocked()
             _revision.value += 1
+        } finally {
+            rwLock.writeLock().unlock()
         }
     }
 
     /**
-     * Atomically closes the active SQLite handle, runs [swap] while holding [lock],
-     * and guarantees [reloadLocked] runs in `finally` so readers never observe a
-     * permanently null handle even if file promotion fails.
+     * Atomically closes the active SQLite handle, runs [swap] while holding the write lock,
+     * cleans stale journal sidecars, and guarantees [reloadLocked] runs in `finally`.
      */
     fun replaceFiles(swap: () -> Unit) {
-        synchronized(lock) {
+        rwLock.writeLock().lock()
+        try {
             closeLocked()
             try {
                 swap()
+                deleteSqliteSidecarsLocked()
             } finally {
                 reloadLocked()
                 _revision.value += 1
             }
+        } finally {
+            rwLock.writeLock().unlock()
+        }
+    }
+
+    private fun deleteSqliteSidecarsLocked() {
+        for (suffix in listOf("-wal", "-shm", "-journal")) {
+            val sidecar = File(rulesDir, "rules.db$suffix")
+            if (sidecar.exists()) io.candy.tick.util.runQuietly { sidecar.delete() }
         }
     }
 
     private fun reloadLocked() {
-        loaded = true
-        closeLocked()
-        if (!activeDbFile.isFile) {
-            metadata = LocalRulesMetadata()
-            return
-        }
-        val parsedMeta = readMetadataLocked()
-        val opened = runCatching {
-            SQLiteDatabase.openDatabase(
-                activeDbFile.absolutePath,
-                null,
-                SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
-            )
-        }.getOrNull()
-        if (opened == null) {
-            metadata = LocalRulesMetadata()
-            return
-        }
-
-        val initOk = runCatching {
-            val columns = inspectColumnsLocked(opened)
-            hasLabelEnColumn = "labelEn" in columns
-            hasPriorityColumn = "priority" in columns
-            metadata = if (parsedMeta.ruleCount <= 0) {
-                parsedMeta.copy(ruleCount = queryTotalCountLocked(opened))
-            } else {
-                parsedMeta
+        try {
+            closeLocked()
+            val backupDb = File(rulesDir, "rules.db.bak")
+            val backupMeta = File(rulesDir, "metadata.json.bak")
+            if (!activeDbFile.isFile && backupDb.isFile) {
+                backupDb.renameTo(activeDbFile)
             }
-            regexCacheByType = loadRegexRulesLocked(opened)
-        }.isSuccess
-        if (initOk) {
-            db = opened
-        } else {
-            io.candy.tick.util.runQuietly { opened.close() }
-            metadata = LocalRulesMetadata()
-            regexCacheByType = emptyMap()
+            if (!activeMetadataFile.isFile && backupMeta.isFile) {
+                backupMeta.renameTo(activeMetadataFile)
+            }
+            if (!activeDbFile.isFile) {
+                metadata = LocalRulesMetadata()
+                return
+            }
+            val parsedMeta = readMetadataLocked()
+            val opened = runCatching {
+                SQLiteDatabase.openDatabase(
+                    activeDbFile.absolutePath,
+                    null,
+                    SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+                )
+            }.getOrNull()
+            if (opened == null) {
+                metadata = LocalRulesMetadata()
+                return
+            }
+
+            val initOk = runCatching {
+                val columns = inspectColumnsLocked(opened)
+                require(REQUIRED_COLUMNS.all { it in columns }) { "rules_table missing required columns" }
+                hasLabelEnColumn = "labelEn" in columns
+                hasPriorityColumn = "priority" in columns
+                metadata = if (parsedMeta.ruleCount <= 0) {
+                    parsedMeta.copy(ruleCount = queryTotalCountLocked(opened))
+                } else {
+                    parsedMeta
+                }
+                regexCacheByType = loadRegexRulesLocked(opened)
+            }.isSuccess
+            if (initOk) {
+                db = opened
+            } else {
+                io.candy.tick.util.runQuietly { opened.close() }
+                metadata = LocalRulesMetadata()
+                regexCacheByType = emptyMap()
+            }
+        } finally {
+            loaded = true
         }
     }
 
     fun match(name: String, type: Int): RuleEntity? {
         if (name.isBlank()) return null
         ensureLoaded()
-        synchronized(lock) {
+        rwLock.readLock().lock()
+        try {
             val database = db ?: return null
             queryExactLocked(database, name, type)?.let { return it }
             val regexList = regexCacheByType[type] ?: return null
@@ -143,11 +185,18 @@ class RulesDatabase(context: Context) {
                 }
             }
             return null
+        } finally {
+            rwLock.readLock().unlock()
         }
     }
 
     fun close() {
-        synchronized(lock) { closeLocked() }
+        rwLock.writeLock().lock()
+        try {
+            closeLocked()
+        } finally {
+            rwLock.writeLock().unlock()
+        }
     }
 
     private fun closeLocked() {
@@ -226,6 +275,8 @@ class RulesDatabase(context: Context) {
     )
 
     companion object {
+        private val REQUIRED_COLUMNS = setOf("_id", "name", "label", "type", "iconIndex", "isRegexRule", "regexName")
+
         fun validateSqliteFile(file: File): Int {
             require(file.isFile && file.length() > 0L) { "rules.db is missing or empty" }
             val opened = SQLiteDatabase.openDatabase(
@@ -238,6 +289,16 @@ class RulesDatabase(context: Context) {
                     require(c.moveToFirst() && c.getString(0).equals("ok", ignoreCase = true)) {
                         "rules.db integrity check failed"
                     }
+                }
+                val columns = mutableSetOf<String>()
+                db.rawQuery("PRAGMA table_info(rules_table)", null).use { c ->
+                    val nameIdx = c.getColumnIndex("name")
+                    while (c.moveToNext()) {
+                        if (nameIdx >= 0) columns += c.getString(nameIdx)
+                    }
+                }
+                require(REQUIRED_COLUMNS.all { it in columns }) {
+                    "rules_table missing required columns"
                 }
                 db.rawQuery("SELECT COUNT(*) FROM rules_table", null).use { c ->
                     require(c.moveToFirst()) { "rules_table unreadable" }

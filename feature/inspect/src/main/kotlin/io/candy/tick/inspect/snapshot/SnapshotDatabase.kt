@@ -51,6 +51,14 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
         encodeDefaults = false
     }
 
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        io.candy.tick.util.runQuietly { db.enableWriteAheadLogging() }
+        io.candy.tick.util.runQuietly { db.rawQuery("PRAGMA synchronous = NORMAL", null).use { it.moveToFirst() } }
+        io.candy.tick.util.runQuietly { db.rawQuery("PRAGMA busy_timeout = 5000", null).use { it.moveToFirst() } }
+        io.candy.tick.util.runQuietly { db.rawQuery("PRAGMA auto_vacuum = INCREMENTAL", null).use { it.moveToFirst() } }
+    }
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """
@@ -74,28 +82,41 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
             )
             """.trimIndent(),
         )
-        db.execSQL("CREATE INDEX IF NOT EXISTS idx_snapshot_items_ts ON snapshot_items(timestamp)")
         createCurrentCacheTable(db)
+    }
+
+    private fun tableColumns(db: SQLiteDatabase, table: String): Set<String> {
+        val cols = HashSet<String>()
+        db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+            val idx = c.getColumnIndex("name")
+            while (c.moveToNext()) {
+                if (idx >= 0) cols += c.getString(idx)
+            }
+        }
+        return cols
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
-            io.candy.tick.util.runQuietly {
+            val metaCols = tableColumns(db, "snapshots_meta")
+            if ("recent_packages" !in metaCols) {
                 db.execSQL("ALTER TABLE snapshots_meta ADD COLUMN recent_packages TEXT NOT NULL DEFAULT ''")
             }
         }
         if (oldVersion < 3) {
-            io.candy.tick.util.runQuietly {
+            val itemCols = tableColumns(db, "snapshot_items")
+            if ("version_code" !in itemCols) {
                 db.execSQL("ALTER TABLE snapshot_items ADD COLUMN version_code INTEGER NOT NULL DEFAULT -1")
             }
-            io.candy.tick.util.runQuietly {
+            if ("last_update_time" !in itemCols) {
                 db.execSQL("ALTER TABLE snapshot_items ADD COLUMN last_update_time INTEGER NOT NULL DEFAULT -1")
             }
-            io.candy.tick.util.runQuietly {
+            if ("entries_scanned" !in itemCols) {
                 db.execSQL("ALTER TABLE snapshot_items ADD COLUMN entries_scanned INTEGER NOT NULL DEFAULT 0")
             }
             createCurrentCacheTable(db)
         }
+        io.candy.tick.util.runQuietly { db.execSQL("DROP INDEX IF EXISTS idx_snapshot_items_ts") }
     }
 
     private fun createCurrentCacheTable(db: SQLiteDatabase) {
@@ -243,7 +264,7 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
         }
         io.candy.tick.util.runQuietly {
             val db = writableDatabase
-            db.beginTransaction()
+            db.beginTransactionNonExclusive()
             try {
                 db.compileStatement(
                     "UPDATE snapshot_items SET version_code = ?, last_update_time = ?, entries_scanned = ? WHERE timestamp = ? AND package_name = ?",
@@ -362,7 +383,7 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
     ) = withContext(Dispatchers.IO) {
         if (upsert.isEmpty() && removePackages.isEmpty() && pruneNotInPackages == null) return@withContext
         val db = writableDatabase
-        db.beginTransaction()
+        db.beginTransactionNonExclusive()
         try {
             if (upsert.isNotEmpty()) {
                 db.compileStatement(
@@ -414,7 +435,7 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
         autoRemoveThreshold: Int = -1,
     ) = withContext(Dispatchers.IO) {
         val db = writableDatabase
-        db.beginTransaction()
+        db.beginTransactionNonExclusive()
         try {
             if (!keepPrevious) {
                 db.delete("snapshot_items", null, null)
@@ -455,7 +476,7 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
 
     suspend fun deleteSnapshot(timestamp: Long) = withContext(Dispatchers.IO) {
         val db = writableDatabase
-        db.beginTransaction()
+        db.beginTransactionNonExclusive()
         try {
             db.delete("snapshot_items", "timestamp = ?", arrayOf(timestamp.toString()))
             db.delete("snapshots_meta", "timestamp = ?", arrayOf(timestamp.toString()))
@@ -466,12 +487,30 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
     }
 
     suspend fun exportBackupJson(): String = withContext(Dispatchers.IO) {
-        val metas = listSnapshots()
-        val entries = metas.map { meta ->
-            SnapshotBackupEntry(
-                timestamp = meta.timestamp,
-                items = loadSnapshotItems(meta.timestamp),
-            )
+        val db = readableDatabase
+        db.beginTransactionNonExclusive()
+        val entries = try {
+            val timestamps = mutableListOf<Long>()
+            db.rawQuery("SELECT timestamp FROM snapshots_meta ORDER BY timestamp DESC", null).use { c ->
+                while (c.moveToNext()) timestamps += c.getLong(0)
+            }
+            timestamps.map { ts ->
+                val items = mutableListOf<SnapshotAppRecord>()
+                db.rawQuery(
+                    "SELECT payload_json FROM snapshot_items WHERE timestamp = ?",
+                    arrayOf(ts.toString()),
+                ).use { c ->
+                    while (c.moveToNext()) {
+                        val raw = c.getString(0) ?: continue
+                        runCatching { json.decodeFromString<SnapshotAppRecord>(raw) }
+                            .getOrNull()
+                            ?.let { items += it }
+                    }
+                }
+                SnapshotBackupEntry(timestamp = ts, items = items)
+            }.also { db.setTransactionSuccessful() }
+        } finally {
+            db.endTransaction()
         }
         json.encodeToString(
             SnapshotBackupEnvelope(
@@ -484,9 +523,10 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
     suspend fun importBackupJson(rawJson: String): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val envelope = json.decodeFromString<SnapshotBackupEnvelope>(rawJson)
+            require(envelope.formatVersion == 1) { "Unsupported backup formatVersion=${envelope.formatVersion}" }
             require(envelope.snapshots.isNotEmpty()) { "Backup contains no snapshots" }
             val db = writableDatabase
-            db.beginTransaction()
+            db.beginTransactionNonExclusive()
             try {
                 for (entry in envelope.snapshots) {
                     db.delete("snapshot_items", "timestamp = ?", arrayOf(entry.timestamp.toString()))
@@ -506,7 +546,7 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
                             stmt.bindString(2, item.packageName)
                             stmt.bindLong(3, item.versionCode)
                             stmt.bindLong(4, item.lastUpdateTime)
-                            stmt.bindLong(5, if (item.packageEntries.isNotEmpty()) 1L else 0L)
+                            stmt.bindLong(5, 1L)
                             stmt.bindString(6, json.encodeToString(item))
                             stmt.executeInsert()
                         }

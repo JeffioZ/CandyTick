@@ -8,9 +8,9 @@ import io.candy.tick.inspect.RulesRepo
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
-import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipFile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -110,6 +111,7 @@ class RulesUpdater(
     private val httpClient: OkHttpClient,
     val rulesDatabase: RulesDatabase,
     val chartRulesStore: ChartRulesStore? = null,
+    private val directHttpClient: OkHttpClient = httpClient,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val syncMutex = Mutex()
@@ -117,9 +119,19 @@ class RulesUpdater(
     private val _syncing = MutableStateFlow(false)
     val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
 
-    private val detailCache = ConcurrentHashMap<String, CloudDetailFetchResult>()
+    private val detailCacheLock = Any()
+    private val detailCache = object : LinkedHashMap<String, CloudDetailFetchResult>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CloudDetailFetchResult>?): Boolean =
+            size > MAX_DETAIL_CACHE_ENTRIES
+    }
     @Volatile
     private var cachedRevision: Int = -1
+
+    fun clearDetailCache() {
+        synchronized(detailCacheLock) {
+            detailCache.clear()
+        }
+    }
 
     /**
      * Manual one-tap download/update with automatic primary -> fallback repository failover.
@@ -182,6 +194,7 @@ class RulesUpdater(
                     return@withLock RulesSyncResult.UpToDate(local.dataVersion)
                 }
             } else {
+                if (wifiOnly && !isUnmeteredNetwork) return@withLock RulesSyncResult.Skipped
                 if (now - lastAttemptAt < FIRST_DOWNLOAD_RETRY_BACKOFF_MS) return@withLock RulesSyncResult.Skipped
             }
 
@@ -227,23 +240,39 @@ class RulesUpdater(
         }
     }
 
+    /** 先走直连客户端拉取清单（防第三方镜像篡改元数据与哈希），仅直连失败时回退加速客户端。 */
+    private suspend fun <T> executeDirectThenFallback(request: Request, parse: (okhttp3.Response) -> T): T {
+        val clients = if (directHttpClient === httpClient) listOf(httpClient) else listOf(directHttpClient, httpClient)
+        var lastError: Exception? = null
+        for (client in clients) {
+            kotlin.coroutines.coroutineContext.ensureActive()
+            val call = client.newCall(request)
+            val cancelHandle = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+                ?.invokeOnCompletion { call.cancel() }
+            try {
+                return call.execute().use(parse)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                kotlin.coroutines.coroutineContext.ensureActive()
+                lastError = e
+            } finally {
+                cancelHandle?.dispose()
+            }
+        }
+        throw lastError ?: IllegalStateException("Request failed")
+    }
+
     suspend fun fetchManifest(repo: RulesRepo): Result<RemoteV5Manifest> = withContext(Dispatchers.IO) {
         io.candy.tick.util.runCatchingCancellable {
             val url = v5Root(repo) + "manifest.json"
             val request = Request.Builder().url(url).get().build()
-            val call = httpClient.newCall(request)
-            val cancelHandle = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
-                ?.invokeOnCompletion { call.cancel() }
-            try {
-                call.execute().use { response ->
-                    require(response.isSuccessful) { "HTTP ${response.code}" }
-                    val body = readBoundedUtf8(response.body, MAX_MANIFEST_BYTES)
-                    val manifest = json.decodeFromString<RemoteV5Manifest>(body)
-                    manifest.validatedAndroidArtifact()
-                    manifest
-                }
-            } finally {
-                cancelHandle?.dispose()
+            executeDirectThenFallback(request) { response ->
+                require(response.isSuccessful) { "HTTP ${response.code}" }
+                val body = readBoundedUtf8(response.body, MAX_MANIFEST_BYTES)
+                val manifest = json.decodeFromString<RemoteV5Manifest>(body)
+                manifest.validatedAndroidArtifact()
+                manifest
             }
         }
     }
@@ -278,6 +307,7 @@ class RulesUpdater(
                             FileOutputStream(archiveFile).use { output ->
                                 val buf = ByteArray(16 * 1024)
                                 while (true) {
+                                    kotlin.coroutines.coroutineContext.ensureActive()
                                     val read = input.read(buf)
                                     if (read <= 0) break
                                     totalBytes += read
@@ -294,6 +324,9 @@ class RulesUpdater(
                         val shaHex = digest.digest().joinToString("") { "%02x".format(it) }
                         require(shaHex == artifact.sha256) { "Archive SHA-256 mismatch" }
                     }
+                } catch (e: java.io.IOException) {
+                    kotlin.coroutines.coroutineContext.ensureActive()
+                    throw e
                 } finally {
                     cancelHandle?.dispose()
                 }
@@ -373,19 +406,12 @@ class RulesUpdater(
         io.candy.tick.util.runCatchingCancellable {
             val url = v4Root(repo) + "chart/cloud/v1/manifest.json"
             val request = Request.Builder().url(url).get().build()
-            val call = httpClient.newCall(request)
-            val cancelHandle = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
-                ?.invokeOnCompletion { call.cancel() }
-            try {
-                call.execute().use { response ->
-                    require(response.isSuccessful) { "HTTP ${response.code}" }
-                    val body = readBoundedUtf8(response.body, MAX_MANIFEST_BYTES)
-                    val manifest = json.decodeFromString<RemoteChartManifest>(body)
-                    manifest.validate()
-                    manifest
-                }
-            } finally {
-                cancelHandle?.dispose()
+            executeDirectThenFallback(request) { response ->
+                require(response.isSuccessful) { "HTTP ${response.code}" }
+                val body = readBoundedUtf8(response.body, MAX_MANIFEST_BYTES)
+                val manifest = json.decodeFromString<RemoteChartManifest>(body)
+                manifest.validate()
+                manifest
             }
         }
     }
@@ -415,6 +441,7 @@ class RulesUpdater(
                             FileOutputStream(stagingFile).use { output ->
                                 val buf = ByteArray(16 * 1024)
                                 while (true) {
+                                    kotlin.coroutines.coroutineContext.ensureActive()
                                     val read = input.read(buf)
                                     if (read <= 0) break
                                     totalBytes += read
@@ -431,6 +458,9 @@ class RulesUpdater(
                         val shaHex = digest.digest().joinToString("") { "%02x".format(it) }
                         require(shaHex == manifest.bundleSha256) { "Chart bundle SHA-256 mismatch" }
                     }
+                } catch (e: java.io.IOException) {
+                    kotlin.coroutines.coroutineContext.ensureActive()
+                    throw e
                 } finally {
                     cancelHandle?.dispose()
                 }
@@ -446,9 +476,11 @@ class RulesUpdater(
         ruleType: Int,
         rule: RuleEntity?,
     ): CloudDetailFetchResult? {
-        if (cachedRevision != rulesDatabase.revision.value) return null
         val (_, _, cacheKey) = cloudDetailKey(libName, ruleType, rule)
-        return detailCache[cacheKey]
+        return synchronized(detailCacheLock) {
+            if (cachedRevision != rulesDatabase.revision.value) return null
+            detailCache[cacheKey]
+        }
     }
 
     private fun cloudDetailKey(
@@ -474,24 +506,37 @@ class RulesUpdater(
         rule: RuleEntity?,
     ): CloudDetailFetchResult = withContext(Dispatchers.IO) {
         val rev = rulesDatabase.revision.value
-        if (cachedRevision != rev) {
-            detailCache.clear()
-            cachedRevision = rev
+        synchronized(detailCacheLock) {
+            if (cachedRevision != rev) {
+                detailCache.clear()
+                cachedRevision = rev
+            }
         }
 
         val (categoryDir, pathName, cacheKey) = cloudDetailKey(libName, ruleType, rule)
         if (pathName.isBlank() || pathName.contains("..") || pathName.contains('\\') ||
-            pathName.contains('?') || pathName.contains('#') || pathName.startsWith("/")
+            pathName.contains('?') || pathName.contains('#') || pathName.contains('%') || pathName.startsWith("/")
         ) {
             return@withContext CloudDetailFetchResult.NotFound
         }
-        detailCache[cacheKey]?.let { return@withContext it }
+        val pathSegments = pathName.split('/')
+        if (pathSegments.any { it.isEmpty() || it == "." || it == ".." }) {
+            return@withContext CloudDetailFetchResult.NotFound
+        }
+        synchronized(detailCacheLock) { detailCache[cacheKey] }?.let { return@withContext it }
 
         val alternateRepo = if (repo == RulesRepo.GITLAB) RulesRepo.GITHUB else RulesRepo.GITLAB
         var sawNotFound = false
         var lastError: Throwable? = null
         for (candidate in listOf(repo, alternateRepo)) {
-            val url = v4Root(candidate) + "$categoryDir/$pathName.json"
+            val baseHttpUrl = okhttp3.HttpUrl.run { v4Root(candidate).toHttpUrlOrNull() } ?: continue
+            val urlBuilder = baseHttpUrl.newBuilder()
+            categoryDir.split('/').filter { it.isNotEmpty() }.forEach { urlBuilder.addPathSegment(it) }
+            for (i in pathSegments.indices) {
+                val seg = if (i == pathSegments.lastIndex) "${pathSegments[i]}.json" else pathSegments[i]
+                urlBuilder.addPathSegment(seg)
+            }
+            val url = urlBuilder.build()
             val attempt = io.candy.tick.util.runCatchingCancellable {
                 val request = Request.Builder().url(url).get().build()
                 val call = httpClient.newCall(request)
@@ -529,6 +574,9 @@ class RulesUpdater(
                             },
                         )
                     }
+                } catch (e: java.io.IOException) {
+                    kotlin.coroutines.coroutineContext.ensureActive()
+                    throw e
                 } finally {
                     cancelHandle?.dispose()
                 }
@@ -537,7 +585,7 @@ class RulesUpdater(
                 val detail = attempt.getOrNull()
                 if (detail != null) {
                     val found = CloudDetailFetchResult.Found(detail)
-                    detailCache[cacheKey] = found
+                    synchronized(detailCacheLock) { detailCache[cacheKey] = found }
                     return@withContext found
                 } else {
                     sawNotFound = true
@@ -548,7 +596,7 @@ class RulesUpdater(
         }
 
         if (sawNotFound && lastError == null) {
-            detailCache[cacheKey] = CloudDetailFetchResult.NotFound
+            synchronized(detailCacheLock) { detailCache[cacheKey] = CloudDetailFetchResult.NotFound }
             CloudDetailFetchResult.NotFound
         } else {
             CloudDetailFetchResult.Error(lastError?.message)
@@ -605,6 +653,7 @@ class RulesUpdater(
     }
 
     companion object {
+        private const val MAX_DETAIL_CACHE_ENTRIES = 200
         private const val AUTO_UPDATE_INTERVAL_MS = 24L * 60 * 60 * 1000
         private const val FIRST_DOWNLOAD_RETRY_BACKOFF_MS = 10L * 60 * 1000
         private const val MAX_MANIFEST_BYTES = 256 * 1024

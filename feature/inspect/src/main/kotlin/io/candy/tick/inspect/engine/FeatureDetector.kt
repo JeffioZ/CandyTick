@@ -325,7 +325,9 @@ object FeatureDetector {
                         }
                         name == "META-INF/com/android/build/gradle/app-metadata.properties" -> {
                             val props = Properties()
-                            io.candy.tick.util.runQuietly { zip.getInputStream(entry).use { props.load(it) } }
+                            readTinyText(zip, entry, maxBytes = 16 * 1024)?.let { text ->
+                                io.candy.tick.util.runQuietly { props.load(text.reader()) }
+                            }
                             agpVersion = props.getProperty("androidGradlePluginVersion")
                         }
                         name == "META-INF/xposed/module.prop" -> {
@@ -348,8 +350,8 @@ object FeatureDetector {
         )
     }
 
-    private fun readTinyText(zip: ZipFile, entry: java.util.zip.ZipEntry): String? = runCatching {
-        if (entry.size > 4096) return null
+    private fun readTinyText(zip: ZipFile, entry: java.util.zip.ZipEntry, maxBytes: Int = 4096): String? = runCatching {
+        if (entry.size > maxBytes.toLong()) return null
         val out = java.io.ByteArrayOutputStream()
         zip.getInputStream(entry).use { input ->
             val buf = ByteArray(1024)
@@ -358,7 +360,7 @@ object FeatureDetector {
                 val read = input.read(buf)
                 if (read <= 0) break
                 total += read
-                if (total > 4096) return null
+                if (total > maxBytes) return null
                 out.write(buf, 0, read)
             }
         }

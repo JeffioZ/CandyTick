@@ -167,12 +167,17 @@ object DexPackageScanner {
         if (typeIdsOff.toLong() + typeIdsSize.toLong() * 4L > bytes.size) return emptySet()
 
         val stringCache = HashMap<Int, String>()
+        var cachedChars = 0L
         fun readStringById(idx: Int): String? {
             if (idx < 0 || idx >= stringIdsSize) return null
-            return stringCache.getOrPut(idx) {
-                val off = readIntLe(bytes, stringIdsOff + idx * 4)
-                if (off < MIN_DEX_HEADER_SIZE || off >= bytes.size) "" else readMutf8String(bytes, off)
-            }.takeIf { it.isNotEmpty() }
+            stringCache[idx]?.let { return it.takeIf { s -> s.isNotEmpty() } }
+            val off = readIntLe(bytes, stringIdsOff + idx * 4)
+            val decoded = if (off < MIN_DEX_HEADER_SIZE || off >= bytes.size) "" else readMutf8String(bytes, off)
+            if (cachedChars + decoded.length <= 8_000_000L) {
+                stringCache[idx] = decoded
+                cachedChars += decoded.length
+            }
+            return decoded.takeIf { it.isNotEmpty() }
         }
 
         fun readTypeById(typeIdx: Int): String? {
@@ -351,7 +356,7 @@ object DexPackageScanner {
         if (paramsOff == 0) return emptyList()
         if (paramsOff < MIN_DEX_HEADER_SIZE || paramsOff.toLong() + 4L > bytes.size.toLong()) return emptyList()
         val count = readIntLe(bytes, paramsOff)
-        if (count <= 0 || paramsOff.toLong() + 4L + count.toLong() * 2L > bytes.size.toLong()) return emptyList()
+        if (count <= 0 || count > 255 || paramsOff.toLong() + 4L + count.toLong() * 2L > bytes.size.toLong()) return emptyList()
         val list = ArrayList<String>(count)
         for (i in 0 until count) {
             val typeIdx = readU16Le(bytes, paramsOff + 4 + i * 2)
@@ -444,8 +449,9 @@ object DexPackageScanner {
         if (pos >= bytes.size || bytes[pos] != 'L'.code.toByte()) return null
         val start = pos + 1
         var end = start
+        val maxEnd = minOf(bytes.size, start + 4096)
         var lastSlash = -1
-        while (end < bytes.size) {
+        while (end < maxEnd) {
             val b = bytes[end].toInt() and 0xFF
             if (b == 0 || b == ';'.code) break
             if (b == '/'.code) lastSlash = end

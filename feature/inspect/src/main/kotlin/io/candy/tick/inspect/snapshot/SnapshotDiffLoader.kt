@@ -97,6 +97,7 @@ class SnapshotDiffLoader(
     private val rulesDatabase: RulesDatabase,
 ) {
     private val loadMutex = Mutex()
+    private val prewarmLock = Any()
     private val epoch = AtomicLong(0L)
 
     @Volatile
@@ -107,7 +108,7 @@ class SnapshotDiffLoader(
         useIec: Boolean,
         contentChangedLabel: String,
     ): SnapshotDiffPayload? {
-        val candidate = prewarmed ?: return null
+        val candidate = synchronized(prewarmLock) { prewarmed } ?: return null
         return candidate.takeIf {
             !it.suspiciousRemoval &&
                 it.useIec == useIec &&
@@ -117,13 +118,17 @@ class SnapshotDiffLoader(
     }
 
     fun invalidatePrewarm() {
-        epoch.incrementAndGet()
-        prewarmed = null
+        synchronized(prewarmLock) {
+            epoch.incrementAndGet()
+            prewarmed = null
+        }
     }
 
     fun updatePrewarmed(payload: SnapshotDiffPayload) {
         if (!payload.suspiciousRemoval) {
-            prewarmed = payload
+            synchronized(prewarmLock) {
+                prewarmed = payload
+            }
         }
     }
 
@@ -132,15 +137,17 @@ class SnapshotDiffLoader(
         contentChangedLabel: String,
     ): SnapshotDiffPayload = loadMutex.withLock {
         peekPrewarmed(useIec, contentChangedLabel)?.let { return@withLock it }
-        val startEpoch = epoch.get()
+        val startEpoch = synchronized(prewarmLock) { epoch.get() }
         val payload = computeDeltaPayload(
             baselineTimestamp = null,
             useIec = useIec,
             contentChangedLabel = contentChangedLabel,
             clearCache = false,
         )
-        if (epoch.get() == startEpoch && !payload.suspiciousRemoval) {
-            prewarmed = payload
+        synchronized(prewarmLock) {
+            if (epoch.get() == startEpoch && !payload.suspiciousRemoval) {
+                prewarmed = payload
+            }
         }
         payload
     }
@@ -154,25 +161,26 @@ class SnapshotDiffLoader(
         allowReusePrewarm: Boolean = true,
     ): SnapshotDiffPayload = loadMutex.withLock {
         if (clearCache) {
-            epoch.incrementAndGet()
-            prewarmed = null
+            invalidatePrewarm()
             database.clearCurrentCache()
         } else if (allowReusePrewarm && !forceRescan && baselineTimestamp == null) {
             peekPrewarmed(useIec, contentChangedLabel)?.let { return@withLock it }
         }
 
-        val startEpoch = epoch.get()
+        val startEpoch = synchronized(prewarmLock) { epoch.get() }
         val payload = computeDeltaPayload(
             baselineTimestamp = baselineTimestamp,
             useIec = useIec,
             contentChangedLabel = contentChangedLabel,
             clearCache = clearCache,
         )
-        if (epoch.get() == startEpoch &&
-            !payload.suspiciousRemoval &&
-            (payload.snapshots.isEmpty() || payload.activeTimestamp == payload.snapshots.firstOrNull()?.timestamp)
-        ) {
-            prewarmed = payload
+        synchronized(prewarmLock) {
+            if (epoch.get() == startEpoch &&
+                !payload.suspiciousRemoval &&
+                (payload.snapshots.isEmpty() || payload.activeTimestamp == payload.snapshots.firstOrNull()?.timestamp)
+            ) {
+                prewarmed = payload
+            }
         }
         payload
     }
@@ -246,7 +254,8 @@ class SnapshotDiffLoader(
             pruneNotInPackages = if (suspiciousRemoval) null else installedStamps.keys,
         )
 
-        val diffs = withContext(Dispatchers.Default) {
+        val rulesRevisionAtStart = rulesDatabase.revision.value
+        val diffs = withContext(Dispatchers.IO) {
             SnapshotDiffer.computeDiffs(
                 baseline = baselineRecords.values.toList(),
                 current = currentDeltaRecords,
@@ -262,7 +271,7 @@ class SnapshotDiffLoader(
             currentStamps = installedStamps,
             diffs = diffs,
             useIec = useIec,
-            rulesRevision = rulesDatabase.revision.value,
+            rulesRevision = rulesRevisionAtStart,
             contentChangedLabel = contentChangedLabel,
             suspiciousRemoval = suspiciousRemoval,
         )

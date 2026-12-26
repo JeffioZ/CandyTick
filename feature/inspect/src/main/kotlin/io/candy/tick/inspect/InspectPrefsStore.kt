@@ -14,29 +14,34 @@ class InspectPrefsStore(context: Context) {
         encodeDefaults = true
     }
 
+    private val lock = Any()
     private val _state = MutableStateFlow(loadInitial())
     val state: StateFlow<InspectPrefs> = _state.asStateFlow()
 
     val current: InspectPrefs get() = _state.value
 
     fun update(transform: (InspectPrefs) -> InspectPrefs) {
-        val next = transform(_state.value)
-        if (next == _state.value) return
-        _state.value = next
-        persist(next)
+        synchronized(lock) {
+            val next = transform(_state.value)
+            if (next == _state.value) return
+            _state.value = next
+            persist(next)
+        }
     }
 
-    fun resetToDefaults(): InspectPrefs {
+    fun resetToDefaults(): InspectPrefs = synchronized(lock) {
         val previous = _state.value
         val defaults = InspectPrefs()
         _state.value = defaults
         persist(defaults)
-        return previous
+        previous
     }
 
     fun restore(snapshot: InspectPrefs) {
-        _state.value = snapshot
-        persist(snapshot)
+        synchronized(lock) {
+            _state.value = snapshot
+            persist(snapshot)
+        }
     }
 
     var lastRulesCheckAt: Long
