@@ -35,30 +35,26 @@ object PackageBundleExtractor {
         val extracted = mutableListOf<File>()
         var totalBytes = 0L
         var totalEntries = 0
-
-        fun failAndCleanup(): List<File>? {
-            extracted.forEach { io.candy.tick.util.runQuietly { it.delete() } }
-            return null
-        }
+        var succeeded = false
 
         try {
             ZipFile(bundleFile).use { zip ->
                 val entries = zip.entries()
                 while (entries.hasMoreElements()) {
-                    if (isCancelled()) return failAndCleanup()
-                    if (++totalEntries > MAX_TOTAL_ZIP_ENTRIES) return failAndCleanup()
+                    if (isCancelled()) return null
+                    if (++totalEntries > MAX_TOTAL_ZIP_ENTRIES) return null
                     val entry = entries.nextElement()
                     if (entry.isDirectory) continue
                     val rawName = entry.name.replace('\\', '/')
                     if (!rawName.endsWith(".apk", ignoreCase = true)) continue
-                    if (rawName.split('/').any { it == ".." }) return failAndCleanup()
-                    if (extracted.size >= MAX_APK_ENTRIES) return failAndCleanup()
+                    if (rawName.split('/').any { it == ".." }) return null
+                    if (extracted.size >= MAX_APK_ENTRIES) return null
                     val baseName = rawName.substringAfterLast('/')
                     if (baseName.isBlank() || baseName == ".apk") continue
                     // 扁平落盘并用序号防重名，杜绝 Zip-Slip
                     val safeName = "${extracted.size}_$baseName"
                     val target = File(outputDir, safeName)
-                    if (!target.canonicalFile.path.startsWith(rootCanonical.path + File.separator)) return failAndCleanup()
+                    if (!target.canonicalFile.path.startsWith(rootCanonical.path + File.separator)) return null
                     val compressedSize = entry.compressedSize
                     var entryBytes = 0L
                     extracted += target
@@ -66,16 +62,16 @@ object PackageBundleExtractor {
                         target.outputStream().use { output ->
                             val buf = ByteArray(64 * 1024)
                             while (true) {
-                                if (isCancelled()) return failAndCleanup()
+                                if (isCancelled()) return null
                                 val n = input.read(buf)
                                 if (n < 0) break
                                 entryBytes += n
                                 totalBytes += n
-                                if (totalBytes > MAX_EXTRACTED_BYTES) return failAndCleanup()
+                                if (totalBytes > MAX_EXTRACTED_BYTES) return null
                                 if (compressedSize > 0L && entryBytes > RATIO_CHECK_MIN_BYTES &&
                                     entryBytes / compressedSize > MAX_COMPRESSION_RATIO
                                 ) {
-                                    return failAndCleanup()
+                                    return null
                                 }
                                 output.write(buf, 0, n)
                             }
@@ -83,12 +79,17 @@ object PackageBundleExtractor {
                     }
                 }
             }
+            if (extracted.isEmpty()) return null
+            val result = selectInstallOrder(extracted, supportedAbis)
+            succeeded = true
+            return result
         } catch (_: Exception) {
-            return failAndCleanup()
+            return null
+        } finally {
+            if (!succeeded) {
+                extracted.forEach { io.candy.tick.util.runQuietly { it.delete() } }
+            }
         }
-
-        if (extracted.isEmpty()) return null
-        return selectInstallOrder(extracted, supportedAbis)
     }
 
     /**
