@@ -120,6 +120,11 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
+            all { test ->
+                providers.systemProperty("robolectric.dependency.repo.url").orNull
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { test.systemProperty("robolectric.dependency.repo.url", it) }
+            }
         }
     }
 

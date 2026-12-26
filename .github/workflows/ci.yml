@@ -49,12 +49,20 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
+      - name: Cache Robolectric runtime jars
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            robolectric-${{ runner.os }}-
+
       - name: Accept Android SDK licenses
         run: |
           { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
 
       - name: Test and lint
-        run: bash gradlew testDebugUnitTest :core:common:test lintDebug --no-daemon "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS"
+        run: bash gradlew testDebugUnitTest :core:common:test lintDebug --no-daemon "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS" "-Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2"
 
       - name: Upload test and lint reports on failure
         if: failure()
