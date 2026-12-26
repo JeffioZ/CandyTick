@@ -12,7 +12,14 @@ import java.util.concurrent.TimeUnit
  * README 缓存（cache/readme/）、译文缓存（cache/translations/）、图片缓存（cache/image_cache/）与崩溃日志。
  * 「清理缓存」只清安装包与可重建缓存（不动订阅数据与设备状态）；崩溃日志由专属浮层独立管理；App 启动时回收孤儿目录。
  */
-class CacheManager(private val context: Context, private val protectedStorePackages: () -> Set<String> = { emptySet() }) {
+class CacheManager(
+    private val context: Context,
+    private val protectedStorePackages: () -> Set<String> = { emptySet() },
+    private val protectedRepoIds: () -> Set<Long> = { emptySet() },
+    private val isSelfUpdateBusy: () -> Boolean = { false },
+    private val clearLiveImageCache: () -> Long? = { null },
+    private val skipStoreIndexDir: () -> Boolean = { false },
+) {
 
     internal class ScannedFile(private val file: File, private val isProtected: () -> Boolean = { false }) {
         val bytes = file.length()
@@ -43,23 +50,33 @@ class CacheManager(private val context: Context, private val protectedStorePacka
     private val translationsDir: File get() = File(context.cacheDir, TranslationCache.DIR_NAME)
     private val imageCacheDir: File get() = File(context.cacheDir, "image_cache")
     private val crashLogFile: File
-        get() = File(context.getExternalFilesDir(null) ?: context.filesDir, "crash.log")
+        get() = File(context.noBackupFilesDir ?: context.filesDir, "crash.log")
+    private val legacyExternalCrashLogFile: File?
+        get() = runCatching { context.getExternalFilesDir(null) }.getOrNull()?.let { File(it, "crash.log") }
+    private val legacyExternalExitLogFile: File?
+        get() = runCatching { context.getExternalFilesDir(null) }.getOrNull()?.let { File(it, "exit.log") }
 
     /** Use the files counted in this scan for APKs; rebuildable cache dirs are swept live on clean. */
     internal fun scan(): CacheInfo {
         val storeRoot = File(apksRoot, "store")
         val manualRoot = File(apksRoot, "manual")
-        val busy = protectedStorePackages()
+        val busyStore = protectedStorePackages()
+        val busyRepos = protectedRepoIds()
+        val busySelf = isSelfUpdateBusy()
         var apkBytes = 0L
         var otherBytes = 0L
         val apkFiles = buildList {
             for (file in sequenceOf(apksRoot, previewApksDir, updatesDir).flatMap { it.walkTopDown() }) {
                 if (!file.isFile || file.isDownloadPart()) continue
-                val pkg = file.parentFile?.takeIf { it.parentFile == storeRoot || it.parentFile == manualRoot }?.name
+                val parent = file.parentFile
+                val pkg = parent?.takeIf { it.parentFile == storeRoot || it.parentFile == manualRoot }?.name
+                val repoId = parent?.takeIf { it.parentFile == apksRoot || it.parentFile == previewApksDir }?.name?.toLongOrNull()
+                val inUpdates = parent == updatesDir
                 val scanned = when {
-                    pkg == null -> ScannedFile(file)
-                    pkg in busy -> null
-                    else -> ScannedFile(file) { pkg in protectedStorePackages() }
+                    pkg != null -> if (pkg in busyStore) null else ScannedFile(file) { pkg in protectedStorePackages() }
+                    repoId != null -> if (repoId in busyRepos) null else ScannedFile(file) { repoId in protectedRepoIds() }
+                    inUpdates -> if (busySelf) null else ScannedFile(file) { isSelfUpdateBusy() }
+                    else -> ScannedFile(file)
                 } ?: continue
                 add(scanned)
                 apkBytes += scanned.bytes
@@ -68,6 +85,16 @@ class CacheManager(private val context: Context, private val protectedStorePacka
         for (file in otherCacheDirs().flatMap { it.walkTopDown() }) {
             if (!file.isFile || file.isDownloadPart() || file.isLockFile() || file.isTempFile()) continue
             otherBytes += file.length()
+        }
+        val tempCutoff = System.currentTimeMillis() - ACTIVE_TEMP_GRACE_MS
+        for (entry in idleTopLevelCacheEntries(tempCutoff)) {
+            if (entry.isFile) {
+                otherBytes += entry.length()
+            } else if (entry.isDirectory) {
+                for (child in entry.walkTopDown()) {
+                    if (child.isFile) otherBytes += child.length()
+                }
+            }
         }
         return CacheInfo(
             files = apkFiles,
@@ -80,15 +107,30 @@ class CacheManager(private val context: Context, private val protectedStorePacka
     private fun otherCacheDirs(): Sequence<File> =
         sequenceOf(sharesDir, storeIndexDir, discoverDir, readmeDir, translationsDir, imageCacheDir)
 
+    private fun idleTopLevelCacheEntries(cutoffMs: Long): List<File> =
+        context.cacheDir.listFiles().orEmpty().filter { entry ->
+            entry.lastModified() < cutoffMs && (
+                (entry.isFile && entry.name.startsWith("inspect_apk_") && entry.name.endsWith(".apk")) ||
+                    (entry.isDirectory && entry.name.startsWith("bundle-install-"))
+                )
+        }
+
     /**
      * 可重建缓存不做 mtime/size 校验、直接现场遍历删除：
      * 图片/磁盘缓存后台线程在 scan() 与 clean() 之间可能刷写索引，
      * 若沿用 APK 的快照校验会跳过这些文件导致第一次清理后仍残留缓存。
-     * 仍跳过 .part 临时文件与 .lock 锁文件，并顺手回收空子目录。
+     * 存活中的 Coil 磁盘缓存与 F-Droid 索引目录改由各自锁/官方 API 清理，防止破坏打开的句柄或 journal。
      */
     private fun cleanOtherCacheDirs(): Long {
         var freed = 0L
+        val liveImageFreed = clearLiveImageCache()
+        if (liveImageFreed != null) {
+            freed += liveImageFreed
+        }
+        val skipStoreIndex = skipStoreIndexDir()
         for (root in otherCacheDirs()) {
+            if (root == imageCacheDir && liveImageFreed != null) continue
+            if (root == storeIndexDir && skipStoreIndex) continue
             if (!root.exists()) continue
             for (entry in root.walkBottomUp()) {
                 if (entry == root) continue
@@ -100,16 +142,42 @@ class CacheManager(private val context: Context, private val protectedStorePacka
                 }
             }
         }
+        val tempCutoff = System.currentTimeMillis() - ACTIVE_TEMP_GRACE_MS
+        for (entry in idleTopLevelCacheEntries(tempCutoff)) {
+            if (entry.isFile) {
+                val len = entry.length()
+                if (entry.delete()) freed += len
+            } else if (entry.isDirectory) {
+                for (child in entry.walkBottomUp()) {
+                    if (child.isDirectory) {
+                        child.delete()
+                    } else if (child.isFile) {
+                        val len = child.length()
+                        if (child.delete()) freed += len
+                    }
+                }
+            }
+        }
         return freed
     }
 
-    internal fun crashLogBytes(): Long = crashLogFile.takeIf { it.isFile }?.length() ?: 0L
+    internal fun crashLogBytes(): Long {
+        val primary = crashLogFile.takeIf { it.isFile }?.length() ?: 0L
+        if (primary > 0L) return primary
+        return legacyExternalCrashLogFile?.takeIf { it.isFile }?.length() ?: 0L
+    }
 
-    internal fun readCrashLog(): String? =
-        runCatching { crashLogFile.takeIf { it.isFile && it.length() > 0 }?.readText() }.getOrNull()
+    internal fun readCrashLog(): String? = runCatching {
+        crashLogFile.takeIf { it.isFile && it.length() > 0 }?.readText()
+            ?: legacyExternalCrashLogFile?.takeIf { it.isFile && it.length() > 0 }?.readText()
+    }.getOrNull()
 
-    internal fun clearCrashLog(): Boolean =
-        runCatching { !crashLogFile.exists() || crashLogFile.delete() }.getOrDefault(false)
+    internal fun clearCrashLog(): Boolean = runCatching {
+        val primaryOk = !crashLogFile.exists() || crashLogFile.delete()
+        val legacyOk = legacyExternalCrashLogFile?.let { !it.exists() || it.delete() } ?: true
+        legacyExternalExitLogFile?.let { if (it.exists()) it.delete() }
+        primaryOk && legacyOk
+    }.getOrDefault(false)
 
     /**
      * Use the restored snapshot to reclaim files left by earlier processes.
@@ -118,12 +186,15 @@ class CacheManager(private val context: Context, private val protectedStorePacka
     fun cleanStaleFiles(restored: AppState, corruptReset: Boolean = false) {
         val marker = File(context.noBackupFilesDir, AppStateStore.RECOVERY_MARKER)
         val recoveryTime = marker.takeIf { it.isFile }?.lastModified()
+        // 减去 2 秒容差，兼容 1 秒精度文件系统的 mtime 截断与轻微 NTP 时钟校时
         val startedAt = System.currentTimeMillis() -
-            (android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime())
+            (android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()) -
+            CLOCK_GRANULARITY_MARGIN_MS
         if (!corruptReset) {
             fun reclaimable(file: File): Boolean = file.isFile && file.lastModified() < startedAt &&
                 (recoveryTime == null || file.isDownloadPart() || file.lastModified() > recoveryTime)
             val retained = restored.repos.associate { it.id to it.downloadedApk?.fileName }
+            val busyRepos = protectedRepoIds()
             apksRoot.listFiles()?.forEach { dir ->
                 if (dir.name == "store" && dir.isDirectory) {
                     dir.listFiles()?.forEach { pkgDir ->
@@ -151,15 +222,18 @@ class CacheManager(private val context: Context, private val protectedStorePacka
                     return@forEach
                 }
                 val id = dir.name.toLongOrNull() ?: return@forEach
+                if (id in busyRepos) return@forEach
                 val keep = retained[id]
                 dir.listFiles()?.forEach { file ->
                     if (reclaimable(file) && file.name != keep) file.delete()
                 }
                 if (id !in retained) dir.delete() // Succeeds only when empty.
             }
-            updatesDir.listFiles()?.forEach { file ->
-                if (reclaimable(file) && file.name != restored.downloadedSelfUpdate?.fileName) {
-                    file.delete()
+            if (!isSelfUpdateBusy()) {
+                updatesDir.listFiles()?.forEach { file ->
+                    if (reclaimable(file) && file.name != restored.downloadedSelfUpdate?.fileName) {
+                        file.delete()
+                    }
                 }
             }
         }
@@ -184,6 +258,10 @@ class CacheManager(private val context: Context, private val protectedStorePacka
                 entry.deleteRecursively()
             }
         }
+        val rulesStaging = File(File(context.filesDir, "inspect_rules"), "staging")
+        if (rulesStaging.isDirectory && rulesStaging.lastModified() < startedAt) {
+            rulesStaging.deleteRecursively()
+        }
     }
 
     private fun File.isDownloadPart(): Boolean = name.endsWith(".part") || name.substringAfterLast(".part-", "").toLongOrNull() != null
@@ -194,6 +272,8 @@ class CacheManager(private val context: Context, private val protectedStorePacka
 
     companion object {
         const val PREVIEW_APKS_DIR = "preview_apks"
+        private const val ACTIVE_TEMP_GRACE_MS = 10L * 60L * 1000L
+        private const val CLOCK_GRANULARITY_MARGIN_MS = 2_000L
 
         private fun cleanExpiredShares(context: Context) {
             val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)

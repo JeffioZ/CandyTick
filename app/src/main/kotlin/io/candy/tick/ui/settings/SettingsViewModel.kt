@@ -36,6 +36,7 @@ class SettingsViewModel(
     private val translationKeyStore: TranslationKeyStore,
     private val translator: Translator,
     private val clearExtraMemoryCaches: () -> Unit = {},
+    private val clearStoreIndexDiskCaches: suspend () -> Long = { 0L },
 ) : ViewModel() {
 
     enum class TokenTest { TESTING, REMOVING, VALID, REMOVED, INVALID, NETWORK, SAVE_FAILED }
@@ -407,7 +408,10 @@ class SettingsViewModel(
         return try {
             // 文件已删后，即使 UI 离场也要核对相应记录。
             withContext(NonCancellable + Dispatchers.IO) {
-                val freed = scan.clean()
+                repository.clearMemoryCaches()
+                translator.clearMemoryCache()
+                clearExtraMemoryCaches()
+                val freed = scan.clean() + clearStoreIndexDiskCaches()
                 repository.clearMissingDownloads()
                 repository.clearMemoryCaches()
                 translator.clearMemoryCache()
@@ -435,6 +439,6 @@ class SettingsViewModel(
 
     suspend fun importSubscriptions(text: String): Int = withContext(Dispatchers.Default) { repository.importState(text) }
 
-    suspend fun importSubscriptions(input: java.io.InputStream): Int = repository.importState(input)
+    suspend fun importSubscriptions(input: java.io.InputStream): Int = withContext(Dispatchers.IO) { repository.importState(input) }
 
 }

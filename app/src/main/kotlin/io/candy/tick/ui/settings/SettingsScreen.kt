@@ -159,14 +159,11 @@ fun SettingsScreen(
             githubApi = app.container.githubApi,
             selfUpdater = app.container.selfUpdater,
             cacheManager = app.container.cacheManager,
-            reconcileStoreDownloads = { app.container.storeDownloadHost.reconcileFiles() },
+            reconcileStoreDownloads = { app.container.existingStoreDownloads()?.reconcileFiles() },
             translationKeyStore = app.container.translationKeyStore,
             translator = app.container.translator,
-            clearExtraMemoryCaches = {
-                app.container.clearStoreIndexMemoryCaches()
-                app.container.reconcilePreviewDownloadsIfInitialized()
-                io.candy.tick.ui.detail.clearDetailHistoryCache()
-            },
+            clearExtraMemoryCaches = { app.container.clearAllExtraMemoryCaches() },
+            clearStoreIndexDiskCaches = { app.container.clearStoreIndexDiskCaches() },
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()

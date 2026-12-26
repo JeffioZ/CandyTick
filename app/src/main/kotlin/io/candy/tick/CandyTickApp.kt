@@ -29,23 +29,24 @@ class CandyTickApp : Application() {
     override fun onCreate() {
         super.onCreate()
         lastNightMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        // 全局崩溃日志：首行零 IO 注册，惰性解析外部私有目录，避免冷启动主线程触发磁盘/IPC
-        val crashDirLazy = lazy(LazyThreadSafetyMode.PUBLICATION) { getExternalFilesDir(null) ?: filesDir }
+        // 全局崩溃日志：首行零 IO 注册，惰性解析内部不备份目录并严格脱敏，避免冷启动主线程触发磁盘/IPC 或外泄凭据
+        val crashDirLazy = lazy(LazyThreadSafetyMode.PUBLICATION) { noBackupFilesDir ?: filesDir }
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             runQuietly {
+                val raw = buildString {
+                    appendLine("Time: ${java.time.Instant.now()}")
+                    appendLine("Thread: ${thread.name}")
+                    appendLine("Exception: ${throwable.javaClass.name}")
+                    appendLine("Message: ${throwable.message}")
+                    appendLine("Stack:")
+                    throwable.stackTrace.take(30).forEach { appendLine("  at $it") }
+                    appendLine()
+                    appendLine("=== Full stack ===")
+                    appendLine(throwable.stackTraceToString())
+                }
                 java.io.File(crashDirLazy.value, "crash.log").writeText(
-                    buildString {
-                        appendLine("Time: ${java.time.Instant.now()}")
-                        appendLine("Thread: ${thread.name}")
-                        appendLine("Exception: ${throwable.javaClass.name}")
-                        appendLine("Message: ${throwable.message}")
-                        appendLine("Stack:")
-                        throwable.stackTrace.take(30).forEach { appendLine("  at $it") }
-                        appendLine()
-                        appendLine("=== Full stack ===")
-                        appendLine(throwable.stackTraceToString())
-                    },
+                    io.candy.tick.data.DiagnosticLog.redact(raw),
                 )
             }
             defaultHandler?.uncaughtException(thread, throwable)
@@ -58,11 +59,7 @@ class CandyTickApp : Application() {
             visible = visible,
         ).start(
             crashDirLazy = crashDirLazy,
-            onRecordProcessExitReasons = { dir ->
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                    recordProcessExitReasons(dir)
-                }
-            },
+            onRecordProcessExitReasons = { _ -> },
         )
 
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
@@ -98,6 +95,9 @@ class CandyTickApp : Application() {
         val nightMode = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
         if (nightMode != lastNightMode) {
             lastNightMode = nightMode
+            if (!visible.value && ::container.isInitialized) {
+                syncLauncherIcon()
+            }
         }
     }
 
@@ -129,40 +129,7 @@ class CandyTickApp : Application() {
         super.onTrimMemory(level)
         io.candy.tick.ui.common.trimAppIconCache(level)
         if (::container.isInitialized) {
-            container.trimImageMemoryCache()
+            container.trimMemoryCaches(level)
         }
-    }
-
-    @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.R)
-    private fun recordProcessExitReasons(dir: java.io.File) {
-        val am = getSystemService(android.app.ActivityManager::class.java) ?: return
-        val infos = am.getHistoricalProcessExitReasons(packageName, 0, 5)
-        if (infos.isEmpty()) return
-        val fmt = java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME
-        val zone = java.time.ZoneId.systemDefault()
-        val text = buildString {
-            infos.forEach { info ->
-                val reason = when (info.reason) {
-                    android.app.ApplicationExitInfo.REASON_CRASH -> "CRASH"
-                    android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "CRASH_NATIVE"
-                    android.app.ApplicationExitInfo.REASON_ANR -> "ANR"
-                    android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "LOW_MEMORY"
-                    android.app.ApplicationExitInfo.REASON_SIGNALED -> "SIGNALED"
-                    android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "INIT_FAILURE"
-                    android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "EXCESSIVE_RESOURCE_USAGE"
-                    android.app.ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "PERMISSION_CHANGE"
-                    android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "USER_REQUESTED"
-                    android.app.ApplicationExitInfo.REASON_USER_STOPPED -> "USER_STOPPED"
-                    android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "DEPENDENCY_DIED"
-                    android.app.ApplicationExitInfo.REASON_EXIT_SELF -> "EXIT_SELF"
-                    else -> "OTHER(${info.reason})"
-                }
-                appendLine("Time: ${java.time.Instant.ofEpochMilli(info.timestamp).atZone(zone).format(fmt)}")
-                appendLine("Reason: $reason  status=${info.status}  importance=${info.importance}")
-                appendLine("Description: ${info.description}")
-                appendLine()
-            }
-        }
-        java.io.File(dir, "exit.log").writeText(text)
     }
 }

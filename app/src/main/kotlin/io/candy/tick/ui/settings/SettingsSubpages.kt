@@ -990,7 +990,10 @@ fun DiagnosticsSettingsScreen(
                     showReloadAppsConfirm = false
                     scope.launch {
                         app.container.inspectReloadSignal.value = app.container.inspectReloadSignal.value + 1
-                        app.container.installedAppCache.refresh(includeSystemApps = true)
+                        val storePrefs = app.container.appStateStore.state.value.settings.storePrefs
+                        if (storePrefs.isActive) {
+                            app.container.installedAppCache.refresh(includeSystemApps = storePrefs.includeSystemApps)
+                        }
                         feedback.showMessage(resources.getString(R.string.settings_reload_apps_done))
                     }
                 },

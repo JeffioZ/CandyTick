@@ -238,11 +238,32 @@ private val InlineSvgLogoDecoderFactory = Decoder.Factory { result, options, ima
     }
 }
 
+internal fun clearMarkdownParsedStateCache() {
+    parsedStateCache.evictAll()
+}
+
 @Volatile
 private var markdownImageLoader: ImageLoader? = null
 
-internal fun trimMarkdownImageMemoryCache() {
-    markdownImageLoader?.memoryCache?.clear()
+internal fun trimMarkdownImageMemoryCache(level: Int = android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+    val mem = markdownImageLoader?.memoryCache ?: return
+    if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+        mem.clear()
+    } else if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+        mem.trimToSize(mem.maxSize / 2)
+    }
+}
+
+/**
+ * 若 Coil ImageLoader 已在进程内初始化，则走官方 API 安全清空内存与磁盘缓存（避免直接删文件破坏存活中的 DiskLruCache journal），
+ * 并返回清理前磁盘缓存体积；若尚未初始化则返回 null，交由 CacheManager 直接清理目录。
+ */
+internal fun clearLiveMarkdownImageCache(): Long? {
+    val loader = markdownImageLoader ?: return null
+    loader.memoryCache?.clear()
+    val disk = loader.diskCache ?: return 0L
+    val before = runCatching { disk.size }.getOrDefault(0L)
+    return if (runCatching { disk.clear() }.isSuccess) before else 0L
 }
 
 internal fun getMarkdownImageLoader(
@@ -268,9 +289,10 @@ internal fun getMarkdownImageLoader(
                     .build()
             }
             .diskCache {
-                // 显式对齐 CacheManager 管理的 cache/image_cache 目录
+                // 显式对齐 CacheManager 管理的 cache/image_cache 目录，并设定 80 MiB 磁盘上限
                 DiskCache.Builder()
                     .directory(appContext.cacheDir.resolve("image_cache").toOkioPath())
+                    .maxSizeBytes(80L * 1024L * 1024L)
                     .build()
             }
             .build()

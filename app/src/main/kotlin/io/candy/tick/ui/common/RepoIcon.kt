@@ -150,11 +150,22 @@ private val ownerAvatar = AppIconResult(null)
  * 列表滚动复用时同步回查 iconCache，省去每次滑入视口的 PM Binder IPC；
  * 应用安装/卸载时由 CandyTickApp 主动失效，内存紧张时由 onTrimMemory 统一回收。
  */
+private val latestKeyByPackage = java.util.concurrent.ConcurrentHashMap<String, String>()
 private val iconCache = object : android.util.LruCache<String, AppIconResult>(8 * 1024 * 1024) {
     override fun sizeOf(key: String, value: AppIconResult): Int =
         value.bitmap?.let { it.width * it.height * 4 } ?: 0
+
+    override fun entryRemoved(evicted: Boolean, key: String, oldValue: AppIconResult, newValue: AppIconResult?) {
+        if (evicted && newValue == null) {
+            val firstAt = key.indexOf('@')
+            val lastAt = key.lastIndexOf('@')
+            if (firstAt > 0 && lastAt > firstAt) {
+                val hotKey = "${key.substring(0, firstAt)}@${key.substring(lastAt + 1)}"
+                latestKeyByPackage.remove(hotKey, key)
+            }
+        }
+    }
 }
-private val latestKeyByPackage = java.util.concurrent.ConcurrentHashMap<String, String>()
 
 internal fun invalidateAppIconCache(packageName: String) {
     val prefix = "$packageName@"

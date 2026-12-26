@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <!-- Both transports receive the same portable projection. -->
-    <cloud-backup>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
         <include domain="file" path="portable_state.json" />
         <include domain="file" path="app_state.json" />
     </cloud-backup>

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="shared_files" path="shares/" />
+    <cache-path name="preview_packages" path="preview_apks/" />
     <files-path name="repo_packages" path="apks/" />
     <files-path name="self_updates" path="updates/" />
 </paths>

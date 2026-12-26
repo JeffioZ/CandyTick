@@ -114,6 +114,10 @@ internal data class ParsedReadmeChunk(
 /** 进程级分块缓存：后台归一化、切分并预解析 AST 的渲染块，切 Tab / 再次进页 0ms 复用 */
 private val readmeChunksCache = LruCache<ReadmeChunksCacheKey, List<ParsedReadmeChunk>>(24)
 
+internal fun clearReadmeChunksCache() {
+    readmeChunksCache.evictAll()
+}
+
 internal data class ReadmeRenderState(
     val chunks: List<ParsedReadmeChunk>?,
     val galleryImages: List<MarkdownGalleryImage>,
