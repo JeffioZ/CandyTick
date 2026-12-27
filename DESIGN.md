@@ -12,7 +12,7 @@
 ### 1.1 产品定位与扩展边界
 CandyTick 是专注 Android 移动端体验的开源仓库版本追踪、多应用商店更新与应用分析工具，具备持续迭代与多源扩展定位。所有 UI 改版必须尊重以下架构边界，**严禁将扩展入口或状态逻辑写死/删减**：
 - **路由与大屏容器（`AppNavHost`）：** 完整保留 miuix-nav 路由（`RouteHome`、`RouteAdd`、`RouteDetail`、`RoutePreview`、`RouteStoreUpdates`、`RouteStoreSettings`、`RouteSettings`、`RouteInspectSettings`、`RouteDownloadSettings`、`RouteDiagnosticsSettings`、`RouteTabOrderSettings`、`RouteGitHubAccelSettings`、`RouteOpenSourceLicenses`、`RouteAppDetail`、`RouteSnapshotDiff`），维持全局 640dp 内容列居中策略，保证手机、折叠屏与平板自动获得舒适行长。
-- **多源扩展槽位：** 保留 `SourceProvider`（`provider` 字段）与 `StoreCatalog`（13 家应用商店协议与优先级配置）的 UI 展示与筛选扩展能力。
+- **多源扩展槽位：** 保留 `SourceProvider`（`provider` 字段）与 `StoreCatalog`（15 家应用商店协议与优先级配置）的 UI 展示与筛选扩展能力。
 - **核心交互能力：** 保留多语言热切换（简/繁/英/日/韩，不重建 Activity）、三档桌面图标切换、首页五种排序/置顶/内联搜索/滑删撤销、详情三 Tab（README/Releases/Commits）及流式翻译、全局自更新浮层（`UpdateSheet`）与顶层反馈宿主（`FeedbackHost`）。
 
 ### 1.2 渲染与表面体系（铁律）

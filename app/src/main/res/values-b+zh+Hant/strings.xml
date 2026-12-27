@@ -79,7 +79,7 @@
     <string name="filter_all">全部</string>
     <string name="filter_updatable">可更新</string>
     <string name="filter_unread">未讀</string>
-    <string name="empty_store_card_desc">從 13 家應用程式商店檢查已安裝應用程式</string>
+    <string name="empty_store_card_desc">從 15 家應用程式商店檢查已安裝應用程式</string>
     <string name="banner_old_data_kept">仍可查看上次同步的儲存庫資訊</string>
     <string name="banner_dismiss">關閉提示</string>
     <string name="banner_rate_limit_title">GitHub 請求已達上限</string>
@@ -793,6 +793,7 @@
     <string name="store_filter_all">全部</string>
     <string name="store_filter_user">使用者應用程式</string>
     <string name="store_filter_system">系統應用程式</string>
+    <string name="store_badge_system_short">系統</string>
     <string name="store_filter_headless">背景元件</string>
     <string name="store_filter_excluded">已排除</string>
     <string name="store_system_apps_off_title">未開啟檢查系統應用程式</string>

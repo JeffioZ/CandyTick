@@ -79,7 +79,7 @@
     <string name="filter_all">全部</string>
     <string name="filter_updatable">可更新</string>
     <string name="filter_unread">未读</string>
-    <string name="empty_store_card_desc">从 13 家应用商店检查已装应用</string>
+    <string name="empty_store_card_desc">从 15 家应用商店检查已装应用</string>
     <string name="banner_old_data_kept">仍可查看上次同步的仓库信息</string>
     <string name="banner_dismiss">关闭提示</string>
     <string name="banner_rate_limit_title">GitHub 请求已达上限</string>
@@ -793,6 +793,7 @@
     <string name="store_filter_all">全部</string>
     <string name="store_filter_user">用户应用</string>
     <string name="store_filter_system">系统应用</string>
+    <string name="store_badge_system_short">系统</string>
     <string name="store_filter_headless">后台组件</string>
     <string name="store_filter_excluded">已排除</string>
     <string name="store_system_apps_off_title">未开启检查系统应用</string>

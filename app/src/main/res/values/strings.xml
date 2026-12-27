@@ -81,7 +81,7 @@
     <string name="filter_all">All</string>
     <string name="filter_updatable">Updates</string>
     <string name="filter_unread">Unread</string>
-    <string name="empty_store_card_desc">Check 13 app stores for updates</string>
+    <string name="empty_store_card_desc">Check 15 app stores for updates</string>
     <string name="banner_old_data_kept">Saved details are still available</string>
     <string name="banner_dismiss">Dismiss notice</string>
     <string name="banner_rate_limit_title">GitHub rate limit reached</string>
@@ -829,6 +829,7 @@
     <string name="store_filter_all">All</string>
     <string name="store_filter_user">User apps</string>
     <string name="store_filter_system">System apps</string>
+    <string name="store_badge_system_short">System</string>
     <string name="store_filter_headless">Background</string>
     <string name="store_filter_excluded">Excluded</string>
     <string name="store_system_apps_off_title">System app checks are off</string>

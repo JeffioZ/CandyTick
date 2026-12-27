@@ -79,7 +79,7 @@
     <string name="filter_all">すべて</string>
     <string name="filter_updatable">更新あり</string>
     <string name="filter_unread">未読</string>
-    <string name="empty_store_card_desc">13 のアプリストアからインストール済みアプリをチェック</string>
+    <string name="empty_store_card_desc">15 のアプリストアからインストール済みアプリをチェック</string>
     <string name="banner_old_data_kept">前回同期したリポジトリ情報は引き続き閲覧できます</string>
     <string name="banner_dismiss">閉じる</string>
     <string name="banner_rate_limit_title">GitHub のリクエスト上限に達しました</string>
@@ -793,6 +793,7 @@
     <string name="store_filter_all">すべて</string>
     <string name="store_filter_user">ユーザーアプリ</string>
     <string name="store_filter_system">システムアプリ</string>
+    <string name="store_badge_system_short">システム</string>
     <string name="store_filter_headless">バックグラウンドコンポーネント</string>
     <string name="store_filter_excluded">除外済み</string>
     <string name="store_system_apps_off_title">システムアプリのチェックがオフです</string>

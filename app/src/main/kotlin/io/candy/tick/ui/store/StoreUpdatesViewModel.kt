@@ -319,9 +319,13 @@ class StoreUpdatesViewModel(
         }
         return StoreUpdatesUiState(
             enabledStores = prefs.enabledStores,
-            // 进行中或失败的任务保留在「可更新」页，避免签名不兼容自动过滤后卡片静默消失、用户看不到红字原因
+            // 进行中或失败的任务保留在「可更新」页，避免签名不兼容自动过滤后卡片静默消失、用户看不到红字原因；
+            // 同状态内用户应用默认排在系统应用前，便于快速定位日常更新。
             updatable = rows.filter { !it.isExcluded && ((it.best != null && !it.isSkipped) || it.recommendedTask != null) }
-                .sortedBy { it.hasPendingCandidate && it.recommendedTask == null },
+                .sortedWith(
+                    compareBy<StoreUpdateRowItem> { it.hasPendingCandidate && it.recommendedTask == null }
+                        .thenBy { it.local.isSystemApp },
+                ),
             allInstalled = rows,
             skipped = rows.filter { !it.isExcluded && it.isSkipped },
             lastCheckedAt = storeState.lastCheckedAt,

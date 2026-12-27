@@ -13,4 +13,6 @@
     <string name="store_name_taptap">TapTap</string>
     <string name="store_name_huawei">华为应用市场</string>
     <string name="store_name_honor">荣耀应用市场</string>
+    <string name="store_name_lenovo">联想应用商店</string>
+    <string name="store_name_nubia">努比亚应用中心</string>
 </resources>

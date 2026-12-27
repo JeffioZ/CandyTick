@@ -13,4 +13,6 @@
     <string name="store_name_taptap">TapTap</string>
     <string name="store_name_huawei">華為應用市場</string>
     <string name="store_name_honor">榮耀應用市場</string>
+    <string name="store_name_lenovo">聯想應用商店</string>
+    <string name="store_name_nubia">努比亞應用中心</string>
 </resources>

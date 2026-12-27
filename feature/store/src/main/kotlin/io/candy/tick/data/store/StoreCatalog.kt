@@ -52,6 +52,8 @@ object StoreCatalog {
     const val ID_HUAWEI = "huawei"
     const val ID_HONOR = "honor"
     const val ID_SAMSUNG = "samsung"
+    const val ID_LENOVO = "lenovo"
+    const val ID_NUBIA = "nubia"
     const val ID_TAPTAP = "taptap"
     const val ID_APPCHINA = "appchina"
 
@@ -63,6 +65,8 @@ object StoreCatalog {
         StoreDescriptor(ID_OPPO, R.string.store_name_oppo, StoreQuerySpeed.FAST_BATCH, implemented = true, marketPackage = "com.heytap.market"),
         StoreDescriptor(ID_VIVO, R.string.store_name_vivo, StoreQuerySpeed.FAST_BATCH, implemented = true, marketPackage = "com.bbk.appstore"),
         StoreDescriptor(ID_SAMSUNG, R.string.store_name_samsung, StoreQuerySpeed.FAST_BATCH, implemented = true, marketPackage = "com.sec.android.app.samsungapps"),
+        StoreDescriptor(ID_LENOVO, R.string.store_name_lenovo, StoreQuerySpeed.SLOW_PER_APP, implemented = true, marketPackage = "com.lenovo.leos.appstore"),
+        StoreDescriptor(ID_NUBIA, R.string.store_name_nubia, StoreQuerySpeed.SLOW_PER_APP, implemented = true, marketPackage = "cn.nubia.neostore"),
         StoreDescriptor(ID_COOLAPK, R.string.store_name_coolapk, StoreQuerySpeed.SLOW_PER_APP, implemented = true, marketPackage = "com.coolapk.market"),
         StoreDescriptor(ID_TENCENT, R.string.store_name_tencent, StoreQuerySpeed.SLOW_PER_APP, implemented = true, marketPackage = "com.tencent.android.qqdownloader"),
         StoreDescriptor(ID_WANDOUJIA, R.string.store_name_wandoujia, StoreQuerySpeed.FAST_BATCH, implemented = true, marketPackage = "com.wandoujia.phoenix2"),

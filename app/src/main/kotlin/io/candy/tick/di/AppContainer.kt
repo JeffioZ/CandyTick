@@ -26,6 +26,8 @@ import io.candy.tick.data.store.coolapk.CoolapkStore
 import io.candy.tick.data.store.fdroid.FdroidStore
 import io.candy.tick.data.store.honor.HonorStore
 import io.candy.tick.data.store.huawei.HuaweiStore
+import io.candy.tick.data.store.lenovo.LenovoStore
+import io.candy.tick.data.store.nubia.NubiaStore
 import io.candy.tick.data.store.oppo.OppoStore
 import io.candy.tick.data.store.samsung.SamsungStore
 import io.candy.tick.data.store.taptap.TapTapStore
@@ -321,6 +323,8 @@ class AppContainer(
             StoreCatalog.ID_HUAWEI to HuaweiStore(stateDir = File(context.noBackupFilesDir, "huawei-store")),
             StoreCatalog.ID_HONOR to HonorStore(),
             StoreCatalog.ID_SAMSUNG to SamsungStore(stateDir = File(context.noBackupFilesDir, "samsung-store")),
+            StoreCatalog.ID_LENOVO to LenovoStore(),
+            StoreCatalog.ID_NUBIA to NubiaStore(),
             StoreCatalog.ID_TAPTAP to TapTapStore(),
         )
     }

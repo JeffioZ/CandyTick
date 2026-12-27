@@ -15,6 +15,8 @@ object StoreSystemAppPolicy {
         StoreCatalog.ID_HUAWEI,
         StoreCatalog.ID_HONOR,
         StoreCatalog.ID_SAMSUNG,
+        StoreCatalog.ID_LENOVO,
+        StoreCatalog.ID_NUBIA,
     )
 
     private val AOSP_SYSTEM_PREFIXES = listOf(
@@ -24,7 +26,7 @@ object StoreSystemAppPolicy {
 
     /**
      * 识别当前设备品牌对应的自家官方商店 ID；
-     * 若检测不到品牌，或属于非上述 6 大厂商（如 Pixel、Sony、类原生等），返回 null。
+     * 若检测不到品牌，或属于非上述 8 大厂商（如 Pixel、Sony、类原生等），返回 null。
      */
     fun deviceOemStoreId(
         brand: String = Build.BRAND.orEmpty(),
@@ -44,6 +46,8 @@ object StoreSystemAppPolicy {
             token == "honor" -> StoreCatalog.ID_HONOR
             token == "huawei" -> StoreCatalog.ID_HUAWEI
             token == "samsung" -> StoreCatalog.ID_SAMSUNG
+            token in setOf("lenovo", "motorola", "zuk", "legion") -> StoreCatalog.ID_LENOVO
+            token in setOf("nubia", "zte", "redmagic") -> StoreCatalog.ID_NUBIA
             else -> null
         }
     }
@@ -53,8 +57,8 @@ object StoreSystemAppPolicy {
      * 1. AOSP 通用系统包名（android.* / com.android.*，如部分 ROM 已移至可卸载分区的 com.android.email）：
      *    无论 FLAG_SYSTEM 真假，一律仅允许本机品牌商店查询，拦截其他厂商及第三方商店；
      * 2. 普通非系统应用（含米家等厂商常规 App 与可卸载应用）：全部放行；
-     * 3. 其余系统应用 + 厂商商店（小米/OPPO/vivo/华为/荣耀/三星）：
-     *    仅当该商店是本机品牌的官方商店时放行；检测不到品牌或非 6 大厂商时全部拦截；
+     * 3. 其余系统应用 + 厂商商店（小米/OPPO/vivo/华为/荣耀/三星/联想/努比亚）：
+     *    仅当该商店是本机品牌的官方商店时放行；检测不到品牌或非 8 大厂商时全部拦截；
      * 4. 其余系统应用 + 第三方商店（应用宝/豌豆荚/酷安/TapTap/F-Droid 等）：放行。
      */
     fun isAospSystemPackage(packageName: String): Boolean {

@@ -79,7 +79,7 @@
     <string name="filter_all">전체</string>
     <string name="filter_updatable">업데이트 가능</string>
     <string name="filter_unread">읽지 않음</string>
-    <string name="empty_store_card_desc">13개 앱 스토어에서 설치된 앱 업데이트 확인</string>
+    <string name="empty_store_card_desc">15개 앱 스토어에서 설치된 앱 업데이트 확인</string>
     <string name="banner_old_data_kept">마지막으로 동기화된 저장소 정보를 계속 볼 수 있어요</string>
     <string name="banner_dismiss">알림 닫기</string>
     <string name="banner_rate_limit_title">GitHub 요청 한도 초과</string>
@@ -793,6 +793,7 @@
     <string name="store_filter_all">전체</string>
     <string name="store_filter_user">사용자 앱</string>
     <string name="store_filter_system">시스템 앱</string>
+    <string name="store_badge_system_short">시스템</string>
     <string name="store_filter_headless">백그라운드 구성 요소</string>
     <string name="store_filter_excluded">제외됨</string>
     <string name="store_system_apps_off_title">시스템 앱 확인이 꺼져 있어요</string>

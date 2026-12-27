@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
@@ -477,13 +478,32 @@ internal fun StoreAppCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Text(
-                        text = row.local.displayName,
-                        style = MiuixTheme.textStyles.title4,
-                        color = scheme.onSurfaceContainer,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = row.local.displayName,
+                            style = MiuixTheme.textStyles.title4,
+                            color = scheme.onSurfaceContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (row.local.isSystemApp) {
+                            Text(
+                                text = stringResource(R.string.store_badge_system_short),
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = scheme.onSurfaceContainerVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(scheme.surfaceContainerHigh)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
                     val release = row.displayedRelease
                     val needsReview = task == null && release?.let { !row.isConfirmed(it) } == true
                     val sourceId = task?.storeId ?: release?.storeId

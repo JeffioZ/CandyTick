@@ -13,4 +13,6 @@
     <string name="store_name_taptap">TapTap</string>
     <string name="store_name_huawei">Huawei AppGallery</string>
     <string name="store_name_honor">Honor App Market</string>
+    <string name="store_name_lenovo">Lenovo App Store</string>
+    <string name="store_name_nubia">Nubia App Store</string>
 </resources>
