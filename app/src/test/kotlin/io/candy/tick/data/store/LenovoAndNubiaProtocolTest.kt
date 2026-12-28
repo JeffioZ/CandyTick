@@ -99,4 +99,94 @@ class LenovoAndNubiaProtocolTest {
         assertTrue(StoreSystemAppPolicy.isStoreEligibleForApp(sysApp, StoreCatalog.ID_NUBIA, StoreCatalog.ID_NUBIA))
         assertFalse(StoreSystemAppPolicy.isStoreEligibleForApp(sysApp, StoreCatalog.ID_NUBIA, StoreCatalog.ID_XIAOMI))
     }
+
+    @Test
+    fun `lenovo resolveDownload upgrades 302 HTTP CDN redirect to HTTPS and rejects version drift`() = kotlinx.coroutines.runBlocking {
+        val detailHtml = """
+            <a href="down?dlname=DemoApp&amp;dlvc=200&amp;dlsize=12345">下载</a>
+            <span class="label">当前版本：</span><span class="text">2.0.0</span>
+        """.trimIndent()
+        val client = okhttp3.OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                when {
+                    req.url.encodedPath.startsWith("/redsea/") -> okhttp3.Response.Builder()
+                        .request(req)
+                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body(okhttp3.ResponseBody.Companion.run { detailHtml.toResponseBody(null) })
+                        .build()
+                    req.url.encodedPath.startsWith("/w3g/yydownload/") -> okhttp3.Response.Builder()
+                        .request(req)
+                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(302)
+                        .message("Found")
+                        .header("Location", "http://ams.lenovomm.com/download/demo.apk")
+                        .body(okhttp3.ResponseBody.Companion.run { "".toResponseBody(null) })
+                        .build()
+                    else -> error("Unexpected URL: ${req.url}")
+                }
+            }
+            .build()
+        val store = io.candy.tick.data.store.lenovo.LenovoStore(client)
+        val app = LocalInstalledApp("com.example.demo", "Demo", 100L, "1.0.0", isSystemApp = false)
+        val matchingRelease = io.candy.tick.data.model.StoreReleaseInfo(
+            storeId = StoreCatalog.ID_LENOVO,
+            versionCode = 200L,
+            versionName = "2.0.0",
+            sizeBytes = 12345L,
+            downloadUrl = LenovoProtocol.downloadUrl("com.example.demo"),
+        )
+        val spec = store.resolveDownload(app, matchingRelease)
+        assertEquals("https://ams.lenovomm.com/download/demo.apk", spec.url)
+
+        val staleRelease = matchingRelease.copy(versionCode = 199L)
+        val err = runCatching { store.resolveDownload(app, staleRelease) }.exceptionOrNull()
+        assertTrue(err is io.candy.tick.data.SourceException && err.error == io.candy.tick.data.SourceError.NotFound)
+    }
+
+    @Test
+    fun `nubia parsePackageResponse returns null on non-JSON HTML and resolveDownload rejects version drift`() = kotlinx.coroutines.runBlocking {
+        assertNull(NubiaProtocol.parsePackageResponse("<html>WAF blocked</html>", "com.example.app"))
+
+        val freshJson = """
+            {
+              "StateCode": 1,
+              "Data": {
+                "PackageName": "com.example.app",
+                "SoftItem": {
+                  "VersionCode": 400,
+                  "VersionName": "4.0.0",
+                  "DownloadUrl": {
+                    "FullFileUrl": "https://cdn.nubia.com/example.apk",
+                    "FileSize": 50000
+                  }
+                }
+              }
+            }
+        """.trimIndent()
+        val client = okhttp3.OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                okhttp3.Response.Builder()
+                    .request(chain.request())
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(okhttp3.ResponseBody.Companion.run { freshJson.toResponseBody(null) })
+                    .build()
+            }
+            .build()
+        val store = io.candy.tick.data.store.nubia.NubiaStore(client)
+        val app = LocalInstalledApp("com.example.app", "Example", 100L, "1.0.0", isSystemApp = false)
+        val staleRelease = io.candy.tick.data.model.StoreReleaseInfo(
+            storeId = StoreCatalog.ID_NUBIA,
+            versionCode = 310L,
+            versionName = "3.1.0",
+            sizeBytes = 40000L,
+            downloadUrl = "https://cdn.nubia.com/old.apk",
+        )
+        val err = runCatching { store.resolveDownload(app, staleRelease) }.exceptionOrNull()
+        assertTrue(err is io.candy.tick.data.SourceException && err.error == io.candy.tick.data.SourceError.NotFound)
+    }
 }

@@ -34,14 +34,18 @@ class NubiaStore(
         app: LocalInstalledApp,
         release: StoreReleaseInfo,
     ): StoreDownloadSpec {
-        val fresh = StoreHttp.runCatchingCancellable { queryPackage(app.packageName) }.getOrNull() ?: release
-        val url = fresh.downloadUrl.takeIf { it.isNotBlank() } ?: throw SourceException(SourceError.NotFound)
+        val fresh = StoreHttp.runCatchingCancellable { queryPackage(app.packageName) }.getOrNull()
+        if (fresh != null && fresh.versionCode != release.versionCode) {
+            throw SourceException(SourceError.NotFound)
+        }
+        val effective = fresh ?: release
+        val url = effective.downloadUrl.takeIf { it.isNotBlank() } ?: throw SourceException(SourceError.NotFound)
         return StoreDownloadSpec(
             url = url,
-            sizeBytes = fresh.sizeBytes,
-            expectedHash = NubiaProtocol.expectedMd5(fresh.checksum),
+            sizeBytes = effective.sizeBytes,
+            expectedHash = NubiaProtocol.expectedMd5(effective.checksum),
             headers = mapOf("User-Agent" to NubiaProtocol.USER_AGENT),
-            exactSizeBytes = fresh.exactSizeBytes,
+            exactSizeBytes = effective.exactSizeBytes,
         )
     }
 

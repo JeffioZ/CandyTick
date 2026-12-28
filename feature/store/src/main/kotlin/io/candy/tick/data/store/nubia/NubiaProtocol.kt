@@ -42,7 +42,7 @@ object NubiaProtocol {
     }
 
     fun parsePackageResponse(rawJson: String, packageName: String): StoreReleaseInfo? {
-        val root = json.parseToJsonElement(rawJson) as? JsonObject ?: return null
+        val root = runCatching { json.parseToJsonElement(rawJson) }.getOrNull() as? JsonObject ?: return null
         val stateCode = root.number("StateCode")
         if (stateCode != null && stateCode != 1L) {
             throw StoreResponseException(stateCode)
@@ -96,7 +96,7 @@ object NubiaProtocol {
 
     private fun md5Hex(input: String): String {
         val digest = MessageDigest.getInstance("MD5").digest(input.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { b -> "%02x".format(b.toInt() and 0xff) }
+        return digest.joinToString("") { b -> "%02x".format(java.util.Locale.US, b.toInt() and 0xff) }
     }
 
     private fun JsonObject.text(key: String): String? =
