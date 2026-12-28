@@ -272,4 +272,17 @@ class StoreCatalogTest {
         assertNotNull(entry)
         assertEquals("Launch 🚀 update", entry?.release?.changelog)
     }
+
+    @Test
+    fun `StoreHttp noRedirectClient disables redirects and strips inherited network interceptors`() {
+        val base = okhttp3.OkHttpClient.Builder()
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .addNetworkInterceptor { chain -> chain.proceed(chain.request()) }
+            .build()
+        val probe = StoreHttp.noRedirectClient(base)
+        assertFalse(probe.followRedirects)
+        assertFalse(probe.followSslRedirects)
+        assertTrue(probe.networkInterceptors.isEmpty())
+    }
 }

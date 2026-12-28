@@ -22,10 +22,7 @@ class LenovoStore(
     override val speed: StoreQuerySpeed = StoreQuerySpeed.SLOW_PER_APP
 
     private val noRedirectClient: OkHttpClient by lazy {
-        httpClient.newBuilder()
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .build()
+        StoreHttp.noRedirectClient(httpClient)
     }
 
     override suspend fun checkUpdates(apps: List<LocalInstalledApp>): Map<String, StoreReleaseInfo> = buildMap {
@@ -95,7 +92,7 @@ class LenovoStore(
             .header("User-Agent", LenovoProtocol.USER_AGENT)
             .get()
             .build()
-        return StoreHttp.execute(req, httpClient, retryDns = false) { resp ->
+        return StoreHttp.execute(req, httpClient, maxRetries = 2, retryDns = false) { resp ->
             // 联想详情页对未收录包名实测返回空体 500 或 404，直接判定未收录且不触发重试。
             if (resp.code == 404 || resp.code == 500) return@execute null
             if (!resp.isSuccessful) throw SourceException(SourceError.Http(resp.code))

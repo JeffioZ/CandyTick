@@ -24,7 +24,7 @@ class VivoStore : StoreSource {
     override val speed: StoreQuerySpeed = StoreQuerySpeed.FAST_BATCH
     override val batchSize: Int = VivoProtocol.MAX_BATCH
 
-    private val noRedirectClient = StoreHttp.client.newBuilder().followRedirects(false).followSslRedirects(false).build()
+    private val noRedirectClient = StoreHttp.noRedirectClient()
 
     override suspend fun checkUpdates(apps: List<LocalInstalledApp>): Map<String, StoreReleaseInfo> {
         if (apps.isEmpty()) return emptyMap()

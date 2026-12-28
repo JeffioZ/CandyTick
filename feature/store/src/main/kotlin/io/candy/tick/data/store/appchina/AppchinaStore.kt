@@ -21,10 +21,7 @@ class AppchinaStore(
     override val id: String = StoreCatalog.ID_APPCHINA
     override val speed: StoreQuerySpeed = StoreQuerySpeed.SLOW_PER_APP
 
-    private val noRedirectClient: OkHttpClient = httpClient.newBuilder()
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .build()
+    private val noRedirectClient: OkHttpClient = StoreHttp.noRedirectClient(httpClient)
 
     override suspend fun checkUpdates(apps: List<LocalInstalledApp>): Map<String, StoreReleaseInfo> = buildMap {
         for (local in apps) {

@@ -153,6 +153,17 @@ object StoreHttp {
             .build()
     }
 
+    /**
+     * 仅用于手动读取 302 Location 并显式升级 HTTPS 的探针客户端：
+     * 禁用自动重定向并移除根客户端上的降级阻断网络拦截器，避免在读取 Location 升级前就被提前拦截。
+     */
+    fun noRedirectClient(base: OkHttpClient = client): OkHttpClient =
+        base.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .apply { networkInterceptors().clear() }
+            .build()
+
     /** 协程安全的 runCatching：遇到 CancellationException 立即重抛，避免吞掉协程取消信号。 */
     inline fun <T> runCatchingCancellable(block: () -> T): Result<T> = try {
         Result.success(block())

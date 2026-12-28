@@ -27,7 +27,7 @@ class CoolapkStore : StoreSource {
     private val deviceCode = CoolapkProtocol.randomDeviceCode()
     private val headerMutex = kotlinx.coroutines.sync.Mutex()
     private val cachedHeaders = java.util.concurrent.atomic.AtomicReference<Pair<Long, Map<String, String>>?>(null)
-    private val noRedirectClient = StoreHttp.client.newBuilder().followRedirects(false).followSslRedirects(false).build()
+    private val noRedirectClient = StoreHttp.noRedirectClient()
 
     private suspend fun currentHeaders(): Map<String, String> {
         val nowSec = System.currentTimeMillis() / 1000L
