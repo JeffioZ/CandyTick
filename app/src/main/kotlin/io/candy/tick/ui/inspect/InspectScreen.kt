@@ -406,7 +406,7 @@ internal fun InspectScreen(
                                 .progressiveTextureBlur(
                                     backdrop = backdrop,
                                     shape = RectangleShape,
-                                    blurRadius = 20f,
+                                    blurRadius = GlassTopAppBarDefaults.ProgressiveBlurRadius.value,
                                     gradient = ProgressiveBlur.Top.copy(startFraction = 0.45f, endFraction = 0.92f),
                                 )
                                 .background(
@@ -495,10 +495,11 @@ internal fun InspectScreen(
         },
     ) { innerPadding ->
         val contentTopPad = innerPadding.calculateTopPadding()
+        val navBottomPad = innerPadding.calculateBottomPadding() + contentBottomPadding
         val imeBottomPad = WindowInsets.ime
             .asPaddingValues()
             .calculateBottomPadding()
-        val effectiveBottomPad = maxOf(contentBottomPadding, imeBottomPad)
+        val effectiveBottomPad = maxOf(navBottomPad, imeBottomPad)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -522,7 +523,7 @@ internal fun InspectScreen(
                     },
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = contentTopPad, bottom = contentBottomPadding),
+                        .padding(top = contentTopPad, bottom = navBottomPad),
                 )
             } else {
                 HorizontalPager(

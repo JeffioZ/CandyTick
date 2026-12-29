@@ -603,7 +603,7 @@ fun ListScreen(
                                         .progressiveTextureBlur(
                                             backdrop = topBackdrop,
                                             shape = RectangleShape,
-                                            blurRadius = 22f,
+                                            blurRadius = GlassTopAppBarDefaults.ProgressiveBlurRadius.value,
                                             gradient = ProgressiveBlur.Top.copy(startFraction = 0.52f, endFraction = 0.94f),
                                         )
                                         .background(

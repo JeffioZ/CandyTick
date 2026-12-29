@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.utils.SinkFeedback
@@ -39,7 +40,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -244,12 +244,13 @@ internal fun rememberFeedbackController(): io.candy.tick.core.ui.FeedbackControl
 
 private val feedbackRadius = 24.dp
 private val feedbackActionInset = 6.dp
-private val feedbackShape = RoundedCornerShape(feedbackRadius)
+private val feedbackBaseShape = GlassShape(feedbackRadius)
 
 /** 置于导航与浮层上方，底部居中展示。 */
 @Composable
 fun FeedbackHost() {
     val scheme = MiuixTheme.colorScheme
+    val feedbackShape = rememberSquircleShape(feedbackBaseShape)
     val msg by Feedback.current.collectAsStateWithLifecycle()
     val accessibility = LocalAccessibilityManager.current
     val dark = LocalDarkTheme.current
@@ -352,7 +353,7 @@ fun FeedbackHost() {
                     Modifier
                         .glass(
                             backdrop = glassBackdrop,
-                            shape = GlassShape(feedbackRadius),
+                            shape = feedbackShape,
                             stroke = GlassTopAppBarDefaults.buttonStroke(),
                         )
                         .background(toastBg.copy(alpha = if (dark) 0.62f else 0.70f), feedbackShape)

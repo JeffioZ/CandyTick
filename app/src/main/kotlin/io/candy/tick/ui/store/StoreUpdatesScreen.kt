@@ -688,7 +688,7 @@ fun StoreUpdatesScreen(
                                 .progressiveTextureBlur(
                                     backdrop = topBackdrop,
                                     shape = RectangleShape,
-                                    blurRadius = 20f,
+                                    blurRadius = GlassTopAppBarDefaults.ProgressiveBlurRadius.value,
                                     gradient = ProgressiveBlur.Top.copy(startFraction = 0.45f, endFraction = 0.92f),
                                 )
                                 .background(

@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -29,6 +32,7 @@ import io.candy.tick.ui.theme.LocalGlassEffectEnabled
 import io.candy.tick.ui.theme.LocalRootBackdrop
 import io.candy.tick.ui.theme.MonoTokenStyle
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -61,16 +65,22 @@ internal fun CandyDropdownRow(
         { PrefLeadingIcon(icon = it) }
     }
     val rootBackdrop = LocalRootBackdrop.current
-    // GlassDropdownPreference 仅接受纯文本列表；当选项携带说明副标题（如移动网络策略、F-Droid 镜像源）时，
-    // 统一走支持 DropdownItem.summary 的 OverlaySpinnerPreference，避免玻璃态下静默丢失选项解释。
-    val hasSummary = items.any { !it.summary.isNullOrBlank() }
-    if (LocalGlassEffectEnabled.current && rootBackdrop != null && !hasSummary) {
+    if (LocalGlassEffectEnabled.current && rootBackdrop != null) {
+        val currentOnSelectedIndexChange by rememberUpdatedState(onSelectedIndexChange)
+        val entry = remember(items, selectedIndex) {
+            DropdownEntry(
+                items = items.mapIndexed { index, item ->
+                    item.copy(
+                        selected = index == selectedIndex,
+                        onClick = { currentOnSelectedIndexChange(index) },
+                    )
+                },
+            )
+        }
         GlassDropdownPreference(
+            entry = entry,
             title = title,
             summary = summary,
-            items = items.map { it.text },
-            selectedIndex = selectedIndex,
-            onSelectedIndexChange = onSelectedIndexChange,
             backdrop = rootBackdrop,
             startAction = startSlot,
             insideMargin = insideMargin,

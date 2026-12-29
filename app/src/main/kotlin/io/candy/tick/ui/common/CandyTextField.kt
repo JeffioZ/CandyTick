@@ -35,6 +35,8 @@ import top.yukonga.miuix.kmp.glass.glass
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+private val ControlGlassShape = GlassShape(CandyRadius.Control)
+
 /**
  * 全 App 输入框唯一来源：原生 Miuix 0.9.5 状态式 [TextField]（L2 `surfaceContainerHigh` 实底无描边，零自绘）；
  * 开启液态玻璃时，页面浮动搜索框与玻璃浮层内的输入框改用 [GlassTextField]（半透明填充），
@@ -110,7 +112,7 @@ fun CandyTextField(
                     if (glassBackdrop != null) {
                         Modifier.glass(
                             backdrop = glassBackdrop,
-                            shape = GlassShape(CandyRadius.Control),
+                            shape = ControlGlassShape,
                             stroke = GlassTopAppBarDefaults.buttonStroke(),
                         )
                     } else Modifier,

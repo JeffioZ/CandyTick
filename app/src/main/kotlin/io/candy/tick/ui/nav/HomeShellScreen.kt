@@ -19,16 +19,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -725,15 +722,13 @@ private fun GlassBottomNavigationBar(
             } else null,
         )
     }
-    // onSizeChanged 置于 padding(bottom = 10.dp) 之前：上报高度 = 胶囊本体 + 下方 10dp 浮空，
-    // 使列表底部的 FooterText 与胶囊顶边保持 24dp/24dp 严格上下对称
+    // 使用 Miuix 0.9.5-rc07 原生按屏幕圆角自适应底距（defaultWindowInsetsPadding = true）；
+    // 上报高度时扣除 navigationBars.Bottom，避免各 Tab 页 Scaffold 底部安全区与 extraBottomPadding 双重叠加。
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-            .onSizeChanged { onContentHeightChanged(it.height) }
-            .padding(horizontal = 24.dp)
-            .padding(bottom = 10.dp),
+            .reportBottomBarContentHeight(onContentHeightChanged)
+            .padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
         GlassNavigationBar(
@@ -743,7 +738,7 @@ private fun GlassBottomNavigationBar(
                 destinations.getOrNull(idx)?.let { onSelect(it.tab) }
             },
             backdrop = backdrop,
-            defaultWindowInsetsPadding = false,
+            defaultWindowInsetsPadding = true,
             visible = true,
             selectedColor = scheme.primaryVariant,
             unselectedColor = scheme.onSurfaceContainer,
@@ -768,38 +763,57 @@ private fun NativeBottomNavigationBar(
         unselectedContentColor = scheme.onSurfaceContainer,
         selectedContentColor = scheme.primaryVariant,
     )
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(scheme.surfaceContainer)
-            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+    // 使用 Miuix 0.9.5-rc07 原生按屏幕圆角留白、防标签贴底与三键栏紧凑适配（defaultWindowInsetsPadding = true）；
+    // 上报高度时扣除 navigationBars.Bottom，与各 Tab 页 Scaffold 底部安全区严格对齐不双算。
+    NavigationBar(
+        modifier = modifier.reportBottomBarContentHeight(onContentHeightChanged),
+        color = scheme.surfaceContainer,
+        showDivider = true,
+        defaultWindowInsetsPadding = true,
     ) {
-        NavigationBar(
-            modifier = Modifier.onSizeChanged { onContentHeightChanged(it.height) },
-            color = scheme.surfaceContainer,
-            showDivider = true,
-            defaultWindowInsetsPadding = false,
-        ) {
-            destinations.forEach { dest ->
-                val isSelected = selected == dest.tab
-                NavigationBarItem(
-                    selected = isSelected,
-                    onClick = { onSelect(dest.tab) },
-                    icon = ImageVector.vectorResource(if (isSelected) dest.selectedIconRes else dest.iconRes),
-                    label = dest.label,
-                    colors = itemColors,
-                    badge = if (dest.badgeCount > 0) {
-                        {
-                            NavBadge(
-                                count = dest.badgeCount,
-                                selected = isSelected,
-                                a11yDescription = dest.badgeA11y,
-                            )
-                        }
-                    } else null,
-                )
-            }
+        destinations.forEach { dest ->
+            val isSelected = selected == dest.tab
+            NavigationBarItem(
+                selected = isSelected,
+                onClick = { onSelect(dest.tab) },
+                icon = ImageVector.vectorResource(if (isSelected) dest.selectedIconRes else dest.iconRes),
+                label = dest.label,
+                colors = itemColors,
+                badge = if (dest.badgeCount > 0) {
+                    {
+                        NavBadge(
+                            count = dest.badgeCount,
+                            selected = isSelected,
+                            a11yDescription = dest.badgeA11y,
+                        )
+                    }
+                } else null,
+            )
         }
+    }
+}
+
+/**
+ * 测量底栏含原生安全区后的总高度，并实时扣除 `navigationBars.Bottom` 后上报，
+ * 既避免首帧延迟，也在手势导航与三键栏动态切换时保持与各 Tab 页 Scaffold 底距严格对齐。
+ */
+@Composable
+private fun Modifier.reportBottomBarContentHeight(
+    onContentHeightChanged: (Int) -> Unit,
+): Modifier {
+    val density = LocalDensity.current
+    val navBarBottomPx = WindowInsets.navigationBars.getBottom(density)
+    val latestNavBarBottomPx by rememberUpdatedState(navBarBottomPx)
+    val latestOnContentHeightChanged by rememberUpdatedState(onContentHeightChanged)
+    var totalBarHeightPx by remember { mutableIntStateOf(0) }
+    LaunchedEffect(navBarBottomPx) {
+        if (totalBarHeightPx > 0) {
+            latestOnContentHeightChanged((totalBarHeightPx - navBarBottomPx).coerceAtLeast(0))
+        }
+    }
+    return this.onSizeChanged {
+        totalBarHeightPx = it.height
+        latestOnContentHeightChanged((it.height - latestNavBarBottomPx).coerceAtLeast(0))
     }
 }
 

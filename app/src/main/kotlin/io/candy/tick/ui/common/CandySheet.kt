@@ -703,7 +703,7 @@ private fun resolveBalancedCenteredText(
 }
 
 /**
- * 全应用浮层统一封装（基于 miuix-ui 0.9.5-rc06 原生 `OverlayBottomSheet`）：
+ * 全应用浮层统一封装（基于 miuix-ui 0.9.5-rc07 原生 `OverlayBottomSheet`）：
  * - 全应用唯一浮层载体：贴底贴边、20dp 顶圆角、支持手势下拉关闭；
  * - 统一采用 L3 实底表面（`surfaceContainerHighest`）+ 色板冷墨遮罩（`DarkWindowDimming` / `LightWindowDimming`）；
  * - 统一处理导航栏与软键盘避让、[CandySheetTracker] 占位计数及 [toastClearance] 避让。

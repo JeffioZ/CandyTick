@@ -99,6 +99,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
+import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
@@ -181,7 +182,7 @@ fun AddScreen(
                                 .progressiveTextureBlur(
                                     backdrop = topBackdrop,
                                     shape = RectangleShape,
-                                    blurRadius = 20f,
+                                    blurRadius = GlassTopAppBarDefaults.ProgressiveBlurRadius.value,
                                     gradient = ProgressiveBlur.Top.copy(startFraction = 0.45f, endFraction = 0.92f),
                                 )
                                 .background(
