@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[2.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v2.2.0
 [2.1.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v2.1.1
 [2.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v2.1.0
 [2.0.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v2.0.1
@@ -33,6 +34,33 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [2.2.0] - 2026-12-29
+
+### 新增
+
+- **新增联想应用商店与努比亚应用中心**：多商店更新现已接入联想与努比亚商店，并在商店更新卡片中为系统应用新增「系统」标识；同步补齐相关开源协议说明。
+- **后台下载保活**：下载安装包切到后台时自动启用免弹窗保活与进度提示，减少大文件下载中途被系统中断的情况。
+
+### 优化
+
+- **液态玻璃与手势交互打磨**：带说明副标题的设置项下拉菜单（移动网络下载策略、F-Droid 镜像源、GitHub 加速范围与节点选择模式）现已统一呈现液态玻璃风格；平滑圆角与顶部渐进模糊过渡更自然，提示胶囊边缘更贴合；弹窗/弹层退场期间及返回手势被打断时响应更跟手，不再误吞底层点击。
+- **底部导航栏与异形屏适配**：底部导航栏按屏幕圆角自适应底部留白，隐藏手势提示条时标签不再贴底，三键导航模式下布局更紧凑；宽屏液态玻璃侧边栏与顶栏安全区齐平。
+- **缓存清理与内存优化**：统一管理应用内各类可清理缓存，清理更彻底，并在系统内存紧张时自动释放冗余缓存以降低内存占用。
+- **网络、下载与应用分析稳定性加固**：全面加固 GitHub 同步、加速路由、翻译、各应用商店请求、安装包校验与分包解压、本地配置读写，以及特征规则更新、二进制解析与快照存储，减少弱网、异常响应或并发场景下的偶发失败。
+
+### 修复
+
+- 修复应用分析页在手势导航条与三键导航栏下底部留白偏少、可能被底栏遮挡的问题。
+- 修复底部弹层越界回弹期间关闭时偶发缺少退场动画，以及部分小窗/分屏场景下的挖孔安全区偏移问题。
+- 修复部分应用商店（含联想、努比亚）在重定向跳转或接口异常时下载失败的问题，以及分包解压异常中断后残留文件未及时清理的问题。
+
+### English summary
+
+- **Lenovo & Nubia Stores**: Added Lenovo and Nubia app stores to multi-store update checks, added a "System" badge for system apps on store cards, and updated open-source license attributions.
+- **Background Download Keep-Alive**: Added zero-prompt background keep-alive with progress notifications so large APK downloads are less likely to be interrupted when switching away.
+- **Liquid Glass, Gestures & Bottom Bar Polish**: Unified Liquid Glass dropdown menus for all settings options (including items with descriptions); refined smooth-corner silhouettes, progressive top-bar blur, toast alignment, popup exit touch release, and interrupted back-navigation physics; scaled bottom navigation bar spacing to screen corner radius with proper label clearance and compact three-button layout.
+- **Cache, Reliability & Fixes**: Unified clearable cache management and memory trimming; hardened networking, store protocols, APK download/verification/bundle extraction, storage, and App Inspect scanning/snapshots; fixed missing bottom bar inset on App Inspect, missing sheet dismiss animation during overscroll rebound, split-screen/floating-window cutout insets, and store redirect/partial-bundle cleanup edge cases.
 
 ## [2.1.1] - 2026-12-26
 
