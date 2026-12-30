@@ -722,7 +722,7 @@ private fun GlassBottomNavigationBar(
             } else null,
         )
     }
-    // 使用 Miuix 0.9.5-rc07 原生按屏幕圆角自适应底距（defaultWindowInsetsPadding = true）；
+    // 使用 Miuix 0.9.5-rc08 原生按屏幕圆角自适应底距（defaultWindowInsetsPadding = true）；
     // 上报高度时扣除 navigationBars.Bottom，避免各 Tab 页 Scaffold 底部安全区与 extraBottomPadding 双重叠加。
     Box(
         modifier = modifier
@@ -763,7 +763,7 @@ private fun NativeBottomNavigationBar(
         unselectedContentColor = scheme.onSurfaceContainer,
         selectedContentColor = scheme.primaryVariant,
     )
-    // 使用 Miuix 0.9.5-rc07 原生按屏幕圆角留白、防标签贴底与三键栏紧凑适配（defaultWindowInsetsPadding = true）；
+    // 使用 Miuix 0.9.5-rc08 原生按屏幕圆角留白、防标签贴底与三键栏紧凑适配（defaultWindowInsetsPadding = true）；
     // 上报高度时扣除 navigationBars.Bottom，与各 Tab 页 Scaffold 底部安全区严格对齐不双算。
     NavigationBar(
         modifier = modifier.reportBottomBarContentHeight(onContentHeightChanged),

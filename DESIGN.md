@@ -1,7 +1,7 @@
 # CandyTick Design System Specification (`DESIGN.md`)
 
 > **版本状态：** 现行设计系统基线（`main` 分支）  
-> **目标平台：** Android 原生（API 29–37，Jetpack Compose + miuix-nav + `miuix-ui / miuix-preference / miuix-glass 0.9.5-rc07`）  
+> **目标平台：** Android 原生（API 29–37，Jetpack Compose + miuix-nav + `miuix-ui / miuix-preference / miuix-glass 0.9.5-rc08`）  
 > **设计模式：** `Operate`（列表/追踪/更新/设置）+ `Read`（README/发布说明/提交记录）  
 > **目标风格：** **克制的原生工具风格（Restrained Precision Native Utility）** — 充足留白、清晰的实底色阶层级、0.5dp 极细描边、轻量阴影与等宽数字排版；Android 13+ 可选液态玻璃增强（见 §1.2），关闭或低版本回到实底体系。
 
@@ -80,7 +80,7 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪、多应�
 ### 2.4 多态与动态取色规则（ThemeMode & Dynamic Color）
 1. **主题模式：** 保留 `ThemeMode` 三档切换（`SYSTEM` 跟随系统、`LIGHT` 浅色、`DARK` 深色）。
 2. **动态取色（Material You / Monet，Android 12+ 可选扩展）：**
-   - 直接依托 `miuix-ui 0.9.5-rc07` 原生提供的 `ThemeController` + `ColorSchemeMode`（`System` / `Light` / `Dark` / `MonetSystem` / `MonetLight` / `MonetDark`）与 `DynamicColors_androidKt` 能力，不手写脆弱的反射取色。
+   - 直接依托 `miuix-ui 0.9.5-rc08` 原生提供的 `ThemeController` + `ColorSchemeMode`（`System` / `Light` / `Dark` / `MonetSystem` / `MonetLight` / `MonetDark`）与 `DynamicColors_androidKt` 能力，不手写脆弱的反射取色。
    - **默认开启静态 Mineral Cobalt 色板**，当用户在设置中开启「动态取色（跟随壁纸）」且系统为 Android 12+ 时，切换至 `Monet*` 模式；Android 10–11 自动回退静态色板。
    - **动态取色约束：** 无论是否启用动态取色，**表面阶梯必须保持实底与低饱和度**，**四大语义色（Success / Warning / Error / Info）保持固定高辨识度不随壁纸漂移**，避免绿色壁纸下分不清成功与普通按钮、红色壁纸下分不清错误与主按钮。
 3. **53 槽全量映射：** 静态主题通过 `lightColorScheme(...)` / `darkColorScheme(...)` 全量覆盖 `miuix-ui` `Colors` 的全部 53 个槽位，严禁残留库默认蓝色。
@@ -98,10 +98,10 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪、多应�
 
 ## 3. 排版与字号字重（Typography）
 
-### 3.1 字体栈与 `miuix 0.9.5-rc07` `TextStyles` 映射
+### 3.1 字体栈与 `miuix 0.9.5-rc08` `TextStyles` 映射
 遵循 Android 原生阅读习惯，采用**系统无衬线字体**（英文 Roboto / 中文系统默认 Noto Sans CJK）作为界面主字体，**系统等宽字体（`FontFamily.Monospace`）**专用于技术标识符（版本号、Commit SHA、包名、文件路径、错误码）。
 
-通过 `MiuixTheme(colors = ..., textStyles = CandyTextStyles)` 统一覆写 `miuix-ui 0.9.5-rc07` 的 `TextStyles` 14 槽位，**禁止在业务页面随意硬编码零散字号**：
+通过 `MiuixTheme(colors = ..., textStyles = CandyTextStyles)` 统一覆写 `miuix-ui 0.9.5-rc08` 的 `TextStyles` 14 槽位，**禁止在业务页面随意硬编码零散字号**：
 
 | 语义角色 | `MiuixTheme.textStyles` 槽位 | 字号 (`sp`) | 行高 (`sp`) | 字重 (`FontWeight`) | 字距 (`sp`) | 使用场景 |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
@@ -248,10 +248,10 @@ CandyTick 是专注 Android 移动端体验的开源仓库版本追踪、多应�
   - 提示胶囊 / 状态标签 / 筛选胶囊 / 计数微标：`999dp`（全圆角胶囊，与 `12dp` 方圆角操作按钮形成清晰视觉语法区分）或 `6dp`（紧凑技术标签）
 - **最小触控热区：** 所有图标按钮、卡片内次级操作、折叠开关、徽章可点击项均满足 **`≥ 48×48dp`**（视觉图标可为 `20dp–24dp`，通过外围透明热区补足），相邻可点击目标间距 **`≥ 8dp`**。
 
-### 6.5 `miuix 0.9.5-rc07` 真实组件库能力与工程约束
-基于对本地 `top.yukonga.miuix.kmp:miuix-ui / miuix-preference:0.9.5-rc07` 的实际核对，全应用遵循「非必要不自绘、优先使用原生能力与官方参数定制」原则：
+### 6.5 `miuix 0.9.5-rc08` 真实组件库能力与工程约束
+基于对本地 `top.yukonga.miuix.kmp:miuix-ui / miuix-preference:0.9.5-rc08` 的实际核对，全应用遵循「非必要不自绘、优先使用原生能力与官方参数定制」原则：
 
-| 维度 | 允许且优先使用的 `miuix 0.9.5-rc07` 真实 API | 禁用 / 规避项与工程注意事项 |
+| 维度 | 允许且优先使用的 `miuix 0.9.5-rc08` 真实 API | 禁用 / 规避项与工程注意事项 |
 | :--- | :--- | :--- |
 | **主题入口与反馈** | `MiuixTheme(controller: ThemeController, textStyles, content)`；`ColorSchemeMode`（含 `MonetSystem/Light/Dark`）；全局 `LocalIndication` 统一使用 `MiuixIndication`（浮层内由 `CandyDialog` / `CandyConfirmDialog` 按表面档位覆写为 `SheetPressIndication` 防融底） | 静态 `MiuixTheme(colors = ...)` 不会自动同步 `LocalContentColor`，在 `CandyTickTheme` 中统一补齐 |
 | **页面脚手架与顶栏** | `Scaffold`、`SmallTopAppBar`、`TopAppBar`、`GlassTopAppBar`、`MiuixScrollBehavior`、`rememberTopAppBarState` | 开启玻璃时用 `GlassTopAppBar`（带渐进模糊，此时不再叠 `topEdgeFeather`）；关闭或 API < 33 回退 **L0 实底不变色 + 20dp `topEdgeFeather` 顶缘渐隐羽化** |

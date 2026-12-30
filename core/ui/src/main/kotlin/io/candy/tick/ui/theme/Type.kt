@@ -19,7 +19,7 @@ val OpticalCenterLineHeightStyle = LineHeightStyle(
 
 /*
  * CandyTick 排版阶梯（对齐 DESIGN.md §3.1）：
- * - 系统无衬线字体作为主字体，覆盖 miuix-ui 0.9.5-rc05 的 TextStyles 全部 14 个槽位；
+ * - 系统无衬线字体作为主字体，覆盖 miuix-ui 0.9.5-rc08 的 TextStyles 全部 14 个槽位；
  * - 等宽与语义扩展样式作为独立 Token，不侵入 14 槽，供业务组件收敛复用。
  */
 val CandyTextStyles: TextStyles = defaultTextStyles(
