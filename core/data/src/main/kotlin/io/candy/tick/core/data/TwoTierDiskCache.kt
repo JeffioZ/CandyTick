@@ -3,15 +3,17 @@ package io.candy.tick.core.data
 import io.candy.tick.util.HexEncoding
 import io.candy.tick.util.runQuietly
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
 /**
- * 通用两级 LRU 磁盘缓存（内存 LinkedHashMap LRU + 原子落盘 + `fd.sync()` + 单次 stat 裁剪）。
+ * 通用两级 LRU 磁盘缓存（内存 LinkedHashMap LRU + 原子落盘 + 单次 stat 裁剪）。
  * 统一服务于 `ReadmeCache` 与 `TranslationCache`，消除重复实现并修复掉电截断与 O(N log N) stat 抖动。
  */
 class TwoTierDiskCache<V : Any>(
@@ -23,6 +25,7 @@ class TwoTierDiskCache<V : Any>(
     private val maxDiskEntries: Int,
     private val maxDiskBytes: Long,
     private val pruneEveryWrites: Int = 10,
+    private val syncDisk: Boolean = false,
     private val weightOf: (V) -> Long = { 1L },
     private val decode: (InputStream) -> V?,
     private val encode: (V, OutputStream) -> Unit,
@@ -31,6 +34,7 @@ class TwoTierDiskCache<V : Any>(
     private val pruneMutex = Mutex()
     private val writeCounter = AtomicInteger(0)
     private var memoryWeight = 0L
+    private var mutationSeq = 0L
     private val memory = LinkedHashMap<String, V>(minOf(maxMemoryEntries, 64).coerceAtLeast(16), 0.75f, true)
 
     fun hashKey(rawKey: String): String = HexEncoding.sha256Hex(rawKey, maxBytes = 16)
@@ -56,31 +60,56 @@ class TwoTierDiskCache<V : Any>(
     fun peekByHash(hashedKey: String): V? = synchronized(lock) { memory[hashedKey] }
 
     suspend fun getByHash(hashedKey: String): V? {
-        synchronized(lock) { memory[hashedKey] }?.let { return it }
+        val seqAtStart: Long
+        synchronized(lock) {
+            memory[hashedKey]?.let { return it }
+            seqAtStart = mutationSeq
+        }
         return withContext(Dispatchers.IO) {
             val file = diskFile(hashedKey) ?: return@withContext null
             if (!file.isFile) return@withContext null
-            val parsed = runCatching { file.inputStream().buffered().use(decode) }.getOrNull()
+            var deleteCorrupt = false
+            val parsed = try {
+                file.inputStream().buffered().use(decode).also {
+                    if (it == null) deleteCorrupt = true
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: IOException) {
+                // Transient I/O failure: do not destroy potentially valid cache file
+                null
+            } catch (_: Exception) {
+                deleteCorrupt = true
+                null
+            }
             if (parsed == null) {
-                runQuietly { file.delete() }
+                if (deleteCorrupt) runQuietly { file.delete() }
                 null
             } else {
                 val now = System.currentTimeMillis()
                 if (now - file.lastModified() >= TOUCH_INTERVAL_MS) {
                     runQuietly { file.setLastModified(now) }
                 }
-                synchronized(lock) { putMemoryLocked(hashedKey, parsed) }
+                synchronized(lock) {
+                    // Only populate memory if no put/evict/clear raced while reading from disk
+                    if (mutationSeq == seqAtStart) {
+                        putMemoryLocked(hashedKey, parsed)
+                    }
+                }
                 parsed
             }
         }
     }
 
     suspend fun putByHash(hashedKey: String, value: V) {
-        synchronized(lock) { putMemoryLocked(hashedKey, value) }
+        synchronized(lock) {
+            mutationSeq++
+            putMemoryLocked(hashedKey, value)
+        }
         withContext(Dispatchers.IO) {
             val file = diskFile(hashedKey) ?: return@withContext
             runQuietly {
-                AtomicFiles.writeAtomically(file, sync = true, uniqueTemp = true) { out ->
+                AtomicFiles.writeAtomically(file, sync = syncDisk, uniqueTemp = true) { out ->
                     val buffered = out.buffered()
                     encode(value, buffered)
                     buffered.flush()
@@ -94,16 +123,18 @@ class TwoTierDiskCache<V : Any>(
     }
 
     suspend fun evictByHash(hashedKey: String) {
+        synchronized(lock) {
+            mutationSeq++
+            memory.remove(hashedKey)?.let { memoryWeight -= weightOf(it) }
+        }
         withContext(Dispatchers.IO) {
             diskFile(hashedKey)?.let { file -> runQuietly { if (file.exists()) file.delete() } }
-        }
-        synchronized(lock) {
-            memory.remove(hashedKey)?.let { memoryWeight -= weightOf(it) }
         }
     }
 
     fun clearMemory() {
         synchronized(lock) {
+            mutationSeq++
             memory.clear()
             memoryWeight = 0L
         }

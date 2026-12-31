@@ -542,7 +542,7 @@ data class SnapshotDiffItem(
                 (oldUpdateTime != null && oldUpdateTime != updateTime)
             )
 
-    private val rowKindMask: Int by lazy(LazyThreadSafetyMode.NONE) {
+    private val rowKindMask: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
         var mask = 0
         for (row in allRows()) {
             mask = mask or when (row.kind) {

@@ -289,24 +289,15 @@ class AppInspector(
             cache[pkg] = direct
             return direct
         }
-        var cur = pkg
-        while (true) {
-            val dot = cur.lastIndexOf('.')
-            if (dot <= 0) break
-            cur = cur.substring(0, dot)
-            if (cur.indexOf('.') <= 0 && cur.length <= 3) break
-            val hit = if (cache.containsKey(cur)) {
-                cache[cur]
-            } else {
-                rulesDatabase.match(cur, RuleType.DEX).also { cache[cur] = it }
-            }
-            if (hit != null) {
-                cache[pkg] = hit
-                return hit
-            }
+        val dot = pkg.lastIndexOf('.')
+        val parent = if (dot > 0) pkg.substring(0, dot) else null
+        val resolved = if (parent != null && (parent.indexOf('.') > 0 || parent.length > 3)) {
+            matchDexRuleMemoized(parent, cache)
+        } else {
+            null
         }
-        cache[pkg] = null
-        return null
+        cache[pkg] = resolved
+        return resolved
     }
 
     private fun buildAppDetail(

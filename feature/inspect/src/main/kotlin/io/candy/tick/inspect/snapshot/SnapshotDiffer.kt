@@ -56,13 +56,13 @@ object SnapshotDiffer {
     ): SnapshotDiffItem {
         val kind = if (added) DiffKind.ADDED else DiffKind.REMOVED
         val intFmt = NumberFormat.getIntegerInstance(Locale.US)
-        fun row(name: String, detail: String?, ruleType: Int = 0) = DiffItemRow(
+        fun row(name: String, detail: String?, ruleType: Int? = null) = DiffItemRow(
             name = name,
             kind = kind,
             oldDetail = if (added) null else detail,
             newDetail = if (added) detail else null,
             ruleType = ruleType,
-            rule = if (ruleType != 0) ruleLookup?.invoke(name, ruleType) else null,
+            rule = if (ruleType != null) ruleLookup?.invoke(name, ruleType) else null,
         )
         return SnapshotDiffItem(
             packageName = record.packageName,

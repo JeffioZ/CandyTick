@@ -201,7 +201,8 @@ class GitHubAccelerationEngine internal constructor(
                 node.enabled -> 5
                 else -> 6
             }
-            Triple(node, (tier.toLong() shl 32) or (probe.latencyMs ?: Int.MAX_VALUE).toLong(), idx)
+            val latencyBits = (probe.latencyMs ?: Int.MAX_VALUE).coerceAtLeast(0).toLong() and 0xFFFF_FFFFL
+            Triple(node, (tier.toLong() shl 32) or latencyBits, idx)
         }
         return entries.sortedWith(compareBy<Triple<AccelNode, Long, Int>>({ it.second }, { it.third })).map { it.first }
     }

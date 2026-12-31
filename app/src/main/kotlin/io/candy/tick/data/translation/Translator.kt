@@ -397,20 +397,19 @@ class Translator(
                         gate.withPermit {
                             if (fatalError.get() != null) return@withPermit
                             val part = chunks[i]
-                            when (val outcome = callChatCompletion(cfg, systemPrompt, part)) {
+                            val cached = cache.peek(targetLang, cfg.model, part)
+                            val outcome = if (cached != null) CallOutcome.Success(cached)
+                            else callChatCompletion(cfg, systemPrompt, part)
+                            when (outcome) {
                                 is CallOutcome.Success -> {
-                                    cache.put(targetLang, cfg.model, part, outcome.text)
-                                    val snapshotText: String
-                                    val snapshotDone: Int
+                                    if (cached == null) cache.put(targetLang, cfg.model, part, outcome.text)
                                     progressMutex.withLock {
                                         currentParts[i] = outcome.text
                                         translated[i] = true
                                         done++
                                         anyTranslated = true
-                                        snapshotDone = done
-                                        snapshotText = currentParts.joinToString("\n\n")
+                                        onChunkProgress?.invoke(done, total, currentParts.joinToString("\n\n"))
                                     }
-                                    onChunkProgress?.invoke(snapshotDone, total, snapshotText)
                                 }
                                 is CallOutcome.Failure -> {
                                     progressMutex.withLock { lastErr = outcome.code }

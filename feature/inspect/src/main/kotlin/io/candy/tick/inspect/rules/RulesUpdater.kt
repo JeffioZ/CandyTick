@@ -338,41 +338,14 @@ class RulesUpdater(
 
                 val targetDb = rulesDatabase.activeDbFile
                 val targetMeta = rulesDatabase.activeMetadataFile
-                val backupDb = File(dir, "rules.db.bak")
-                val backupMeta = File(dir, "metadata.json.bak")
 
                 rulesDatabase.replaceFiles {
-                    val hadDb = targetDb.isFile
-                    val dbBackedUp = if (hadDb) {
-                        backupDb.delete()
-                        targetDb.renameTo(backupDb)
-                    } else {
-                        false
-                    }
-                    if (hadDb && !dbBackedUp) {
-                        error("Failed to back up existing rules.db")
-                    }
-                    val hadMeta = targetMeta.isFile
-                    val metaBackedUp = if (hadMeta) {
-                        backupMeta.delete()
-                        targetMeta.renameTo(backupMeta)
-                    } else {
-                        false
-                    }
-                    val dbPromoted = extractedDb.renameTo(targetDb)
-                    val metaPromoted = dbPromoted && (
-                        extractedMeta.renameTo(targetMeta) ||
-                            runCatching { extractedMeta.copyTo(targetMeta, overwrite = true); true }.getOrDefault(false)
-                        )
-                    if (!metaPromoted) {
-                        targetDb.delete()
-                        targetMeta.delete()
-                        if (dbBackedUp && backupDb.isFile) backupDb.renameTo(targetDb)
-                        if (metaBackedUp && backupMeta.isFile) backupMeta.renameTo(targetMeta)
-                        error("Failed to publish rules.db")
-                    }
-                    backupDb.delete()
-                    backupMeta.delete()
+                    AtomicFilePairPublisher.promotePair(
+                        primaryTemp = extractedDb,
+                        primaryActive = targetDb,
+                        metaTemp = extractedMeta,
+                        metaActive = targetMeta,
+                    )
                 }
                 validatedCount
             } finally {

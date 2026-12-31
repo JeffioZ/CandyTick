@@ -52,8 +52,10 @@ internal object BinaryIo {
             if (off == size) {
                 val extra = input.read()
                 if (extra < 0) return out
+                if (size >= maxBytes) return null
                 // Rare mismatch with declared entry.size: fall back to dynamic buffer
-                val dyn = ByteArrayOutputStream(minOf(size + 16 * 1024, maxBytes))
+                val cap = minOf(size.toLong() + 16_384L, maxBytes.toLong()).toInt()
+                val dyn = ByteArrayOutputStream(cap)
                 dyn.write(out)
                 dyn.write(extra)
                 return readRemainingInto(input, dyn, size + 1, maxBytes, isCancelled)

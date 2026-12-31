@@ -6,7 +6,6 @@ import io.candy.tick.data.model.StoreReleaseInfo
 import io.candy.tick.data.store.StoreCatalog
 import io.candy.tick.data.store.StoreHttp
 import io.candy.tick.data.store.StoreResponseException
-import java.security.MessageDigest
 import java.util.Base64
 import kotlin.random.Random
 import kotlinx.serialization.SerializationException

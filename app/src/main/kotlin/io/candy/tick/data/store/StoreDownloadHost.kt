@@ -743,28 +743,37 @@ class StoreDownloadHost(
 
     /** 清理本机应用更新全部非忙态的已下载安装包（单次原子落盘，避免 N 次全量 fsync），返回总释放字节数。 */
     suspend fun clearAllDownloaded(): Long = withContext(Dispatchers.IO) {
-        val busy = busyPackages()
-        val snapshot = stateStore.state.value.storeState.downloaded.filterKeys { it !in busy }
-        if (snapshot.isEmpty()) return@withContext 0L
+        val removed = LinkedHashMap<String, DownloadedApk>()
+        val ok = stateStore.updateAndConfirm { st ->
+            removed.clear()
+            val busy = busyPackages()
+            val remaining = LinkedHashMap<String, DownloadedApk>(st.storeState.downloaded.size)
+            for ((pkg, rec) in st.storeState.downloaded) {
+                if (pkg in busy || rec.store?.sessionId != null) {
+                    remaining[pkg] = rec
+                } else {
+                    removed[pkg] = rec
+                }
+            }
+            if (removed.isEmpty()) st
+            else st.copy(storeState = st.storeState.copy(downloaded = remaining))
+        }
+        if (!ok || removed.isEmpty()) return@withContext 0L
         var total = 0L
-        val deletedPkgs = LinkedHashSet<String>(snapshot.size)
-        for ((pkg, record) in snapshot) {
+        for ((pkg, record) in removed) {
             for (file in filesFor(pkg, record)) {
                 val len = if (file.isFile) file.length() else 0L
                 if (file.delete()) total += len
             }
             io.candy.tick.util.runQuietly { storeApkDir(pkg).delete() }
-            deletedPkgs += pkg
-        }
-        stateStore.updateAndConfirm { st ->
-            val next = st.storeState.downloaded.filterNot { (pkg, rec) -> pkg in deletedPkgs && rec == snapshot[pkg] }
-            if (next.size == st.storeState.downloaded.size) st
-            else st.copy(storeState = st.storeState.copy(downloaded = next))
         }
         _states.update { cur ->
             var updated = cur
-            for (pkg in deletedPkgs) {
-                if (updated[pkg] is StoreTaskState.ReadyToInstall) updated = updated - pkg
+            for ((pkg, record) in removed) {
+                val st = updated[pkg]
+                if (st is StoreTaskState.ReadyToInstall && st.fileName == record.fileName) {
+                    updated = updated - pkg
+                }
             }
             updated
         }
@@ -1469,18 +1478,12 @@ class StoreDownloadHost(
         manualJob?.cancel()
         manualJob = null
         _manualState.value = ManualDownloadState.Idle
-        val pkgToClean = when (prevState) {
-            is ManualDownloadState.Ready -> prevState.packageName
-            is ManualDownloadState.Installing -> prevState.packageName
-            is ManualDownloadState.Failed -> prevState.packageName
-            else -> null
-        }
-        if (pkgToClean != null) {
+        if (prevState is ManualDownloadState.Ready) {
+            val filesToDelete = prevState.files
+            val pkgToClean = prevState.packageName
             scope.launch(Dispatchers.IO) {
-                if (prevState is ManualDownloadState.Ready) {
-                    prevState.files.forEach { io.candy.tick.util.runQuietly { it.delete() } }
-                }
-                io.candy.tick.util.runQuietly { manualApkDir(pkgToClean).deleteRecursively() }
+                filesToDelete.forEach { io.candy.tick.util.runQuietly { it.delete() } }
+                io.candy.tick.util.runQuietly { manualApkDir(pkgToClean).delete() }
             }
         }
     }

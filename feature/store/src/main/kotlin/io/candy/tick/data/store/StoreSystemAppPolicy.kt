@@ -63,13 +63,13 @@ object StoreSystemAppPolicy {
 
     private fun mapBrandToken(raw: String): String? {
         if (raw.isEmpty()) return null
-        val token = raw.trim().lowercase()
+        val token = raw.trim().lowercase(java.util.Locale.ROOT)
         if (token.isEmpty()) return null
         return BRAND_TO_STORE[token]
     }
 
     fun isAospSystemPackage(packageName: String): Boolean {
-        val pkg = packageName.lowercase()
+        val pkg = packageName.lowercase(java.util.Locale.ROOT)
         return AOSP_SYSTEM_PREFIXES.any { pkg.startsWith(it) }
     }
 

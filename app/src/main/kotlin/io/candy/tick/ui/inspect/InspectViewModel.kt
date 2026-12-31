@@ -226,26 +226,56 @@ internal class InspectViewModel(
     private val appSortFlow = prefs.map { it.toSortKey() }.distinctUntilChanged()
     private val hideNoCompFlow = prefs.map { it.snapshotHideNoCompChange }.distinctUntilChanged()
 
-    private val baseFilteredApps: StateFlow<List<InspectAppItem>> = combine(
+    private data class FilteredAppsSnapshot(
+        val apps: List<InspectAppItem>,
+        val filterBitmask: Int,
+        val ready: Boolean,
+    )
+
+    private data class VisibleDiffsSnapshot(
+        val diffs: List<SnapshotDiffItem>,
+        val hasLoadedOnce: Boolean,
+        val hasSnapshots: Boolean,
+        val hideNoComp: Boolean,
+    )
+
+    private val baseFilteredSnapshot: StateFlow<FilteredAppsSnapshot> = combine(
         _allApps,
         appFilterFlow,
-    ) { apps, filter ->
-        filterInspectBaseApps(apps, filter)
+        _appsReady,
+    ) { apps, filter, ready ->
+        FilteredAppsSnapshot(
+            apps = filterInspectBaseApps(apps, filter),
+            filterBitmask = filter.bitmask,
+            ready = ready,
+        )
     }.flowOn(Dispatchers.Default)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            FilteredAppsSnapshot(
+                apps = initialBaseFiltered,
+                filterBitmask = initialPrefs.appFilterBitmask(),
+                ready = initialCachedApps.isNotEmpty(),
+            ),
+        )
+
+    private val baseFilteredApps: StateFlow<List<InspectAppItem>> = baseFilteredSnapshot
+        .map { it.apps }
+        .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, initialBaseFiltered)
 
-    val appsBaseCount: StateFlow<Int> = combine(
-        baseFilteredApps,
-        appFilterFlow,
-        _appsReady,
-    ) { filtered, filter, ready ->
-        if (ready) {
-            container.inspectPrefsStore.saveAppsTabCount(filter.bitmask, filtered.size)
-            filtered.size
-        } else {
-            container.inspectPrefsStore.cachedAppsTabCount(filter.bitmask) ?: 0
+    val appsBaseCount: StateFlow<Int> = baseFilteredSnapshot
+        .map { snap ->
+            if (snap.ready) {
+                container.inspectPrefsStore.saveAppsTabCount(snap.filterBitmask, snap.apps.size)
+                snap.apps.size
+            } else {
+                container.inspectPrefsStore.cachedAppsTabCount(snap.filterBitmask) ?: 0
+            }
         }
-    }.flowOn(Dispatchers.IO)
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.Eagerly, initialAppsBaseCount)
 
     val filteredApps: StateFlow<List<InspectAppItem>> = combine(
@@ -282,33 +312,49 @@ internal class InspectViewModel(
     private val _snapshotSearchQuery = MutableStateFlow("")
     val snapshotSearchQuery: StateFlow<String> = _snapshotSearchQuery.asStateFlow()
 
-    private val snapshotDiffsFlow = _snapshotState.map { it.diffs }.distinctUntilChanged()
-
-    val visibleDiffs: StateFlow<List<SnapshotDiffItem>> = combine(
-        snapshotDiffsFlow,
-        hideNoCompFlow,
-    ) { diffs, hideNoComp ->
-        filterVisibleSnapshotDiffs(diffs, hideNoComp)
-    }.flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, initialVisibleDiffs)
-
-    private val snapshotLoadedMetaFlow = _snapshotState
-        .map { it.hasLoadedOnce to it.snapshots.isNotEmpty() }
+    private val snapshotInputFlow = _snapshotState
+        .map { Triple(it.diffs, it.hasLoadedOnce, it.snapshots.isNotEmpty()) }
         .distinctUntilChanged()
 
-    val snapshotTabBadgeCount: StateFlow<Int> = combine(
-        snapshotLoadedMetaFlow,
-        visibleDiffs,
+    private val visibleDiffsSnapshot: StateFlow<VisibleDiffsSnapshot> = combine(
+        snapshotInputFlow,
         hideNoCompFlow,
-    ) { (hasLoadedOnce, hasSnapshots), visible, hideNoComp ->
-        if (hasLoadedOnce) {
-            val count = if (hasSnapshots) visible.size else 0
-            container.inspectPrefsStore.saveSnapshotDiffCount(hideNoComp, count)
-            count
-        } else {
-            container.inspectPrefsStore.cachedSnapshotDiffCount(hideNoComp) ?: 0
+    ) { (diffs, hasLoadedOnce, hasSnapshots), hideNoComp ->
+        VisibleDiffsSnapshot(
+            diffs = filterVisibleSnapshotDiffs(diffs, hideNoComp),
+            hasLoadedOnce = hasLoadedOnce,
+            hasSnapshots = hasSnapshots,
+            hideNoComp = hideNoComp,
+        )
+    }.flowOn(Dispatchers.Default)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            VisibleDiffsSnapshot(
+                diffs = initialVisibleDiffs,
+                hasLoadedOnce = initialSnapshotState.hasLoadedOnce,
+                hasSnapshots = initialSnapshotState.snapshots.isNotEmpty(),
+                hideNoComp = initialPrefs.snapshotHideNoCompChange,
+            ),
+        )
+
+    val visibleDiffs: StateFlow<List<SnapshotDiffItem>> = visibleDiffsSnapshot
+        .map { it.diffs }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, initialVisibleDiffs)
+
+    val snapshotTabBadgeCount: StateFlow<Int> = visibleDiffsSnapshot
+        .map { snap ->
+            if (snap.hasLoadedOnce) {
+                val count = if (snap.hasSnapshots) snap.diffs.size else 0
+                container.inspectPrefsStore.saveSnapshotDiffCount(snap.hideNoComp, count)
+                count
+            } else {
+                container.inspectPrefsStore.cachedSnapshotDiffCount(snap.hideNoComp) ?: 0
+            }
         }
-    }.flowOn(Dispatchers.IO)
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.Eagerly, initialSnapshotBadgeCount)
 
     val filteredDiffs: StateFlow<List<SnapshotDiffItem>> = combine(

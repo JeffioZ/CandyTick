@@ -365,8 +365,12 @@ class SamsungStore(
                         val seconds = trimmed.substringAfter('=').trim().toLongOrNull()
                         if (seconds != null) {
                             hasMaxAge = true
-                            if (seconds <= 0L) expired = true
-                            else expiresAtMs = nowMs + seconds.coerceAtMost(365L * 86_400L) * 1000L
+                            if (seconds <= 0L) {
+                                expired = true
+                            } else {
+                                expired = false
+                                expiresAtMs = nowMs + seconds.coerceAtMost(365L * 86_400L) * 1000L
+                            }
                         }
                     }
                     !hasMaxAge && trimmed.startsWith("expires=", ignoreCase = true) -> {

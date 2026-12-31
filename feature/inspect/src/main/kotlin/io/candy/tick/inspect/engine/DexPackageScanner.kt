@@ -609,28 +609,73 @@ object DexPackageScanner {
         var b = startB
         val limit = bytes.size
         while (a < limit && b < limit) {
-            val ca = bytes[a].toInt() and 0xFF
-            val cb = bytes[b].toInt() and 0xFF
-            if (ca != cb) return ca - cb
-            if (ca == 0) return 0
-            a++
-            b++
+            val b0a = bytes[a].toInt() and 0xFF
+            val b0b = bytes[b].toInt() and 0xFF
+            if (b0a < 0x80 && b0b < 0x80) {
+                if (b0a != b0b) return b0a - b0b
+                if (b0a == 0) return 0
+                a++
+                b++
+                continue
+            }
+            val cuA: Int
+            when {
+                b0a == 0 -> cuA = -1
+                b0a < 0x80 -> { cuA = b0a; a++ }
+                (b0a and 0xE0) == 0xC0 && a + 1 < limit -> {
+                    cuA = ((b0a and 0x1F) shl 6) or (bytes[a + 1].toInt() and 0x3F)
+                    a += 2
+                }
+                (b0a and 0xF0) == 0xE0 && a + 2 < limit -> {
+                    cuA = ((b0a and 0x0F) shl 12) or
+                        ((bytes[a + 1].toInt() and 0x3F) shl 6) or
+                        (bytes[a + 2].toInt() and 0x3F)
+                    a += 3
+                }
+                else -> { cuA = b0a; a++ }
+            }
+            val cuB: Int
+            when {
+                b0b == 0 -> cuB = -1
+                b0b < 0x80 -> { cuB = b0b; b++ }
+                (b0b and 0xE0) == 0xC0 && b + 1 < limit -> {
+                    cuB = ((b0b and 0x1F) shl 6) or (bytes[b + 1].toInt() and 0x3F)
+                    b += 2
+                }
+                (b0b and 0xF0) == 0xE0 && b + 2 < limit -> {
+                    cuB = ((b0b and 0x0F) shl 12) or
+                        ((bytes[b + 1].toInt() and 0x3F) shl 6) or
+                        (bytes[b + 2].toInt() and 0x3F)
+                    b += 3
+                }
+                else -> { cuB = b0b; b++ }
+            }
+            if (cuA != cuB) return cuA - cuB
+            if (cuA == -1) return 0
         }
         return 0
     }
 
     private fun compareMutf8WithBytes(bytes: ByteArray, dataStart: Int, target: ByteArray): Int {
         val len = bytes.size
+        var idx = dataStart
         for (i in target.indices) {
-            val idx = dataStart + i
             if (idx >= len) return -1
             val a = bytes[idx].toInt() and 0xFF
             if (a == 0) return -1
             val b = target[i].toInt() and 0xFF
+            if (a >= 0x80) {
+                // MUTF-8 encodes U+0000 as 0xC0 0x80, which sorts before ASCII (0x01..0x7F) in UTF-16 order;
+                // all other multi-byte sequences decode to >= 0x0080 and sort after ASCII.
+                if (a == 0xC0 && idx + 1 < len && (bytes[idx + 1].toInt() and 0xFF) == 0x80) {
+                    return -1
+                }
+                return 1
+            }
             if (a != b) return a - b
+            idx++
         }
-        val endIdx = dataStart + target.size
-        if (endIdx >= len || bytes[endIdx] == 0.toByte()) return 0
+        if (idx >= len || bytes[idx] == 0.toByte()) return 0
         return 1
     }
 

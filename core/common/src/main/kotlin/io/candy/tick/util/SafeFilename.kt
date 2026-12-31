@@ -10,6 +10,5 @@ object SafeFilename {
             name != ".." &&
             '/' !in name &&
             '\\' !in name &&
-            '\u0000' !in name &&
-            !name.contains("..")
+            '\u0000' !in name
 }

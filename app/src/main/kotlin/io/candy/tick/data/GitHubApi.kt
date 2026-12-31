@@ -721,14 +721,23 @@ class GitHubApi(
     suspend fun fetchRateLimit(): RateLimitInfo? = withContext(Dispatchers.IO) {
         val activeToken = if (!rejected.value) sanitizeToken(tokenProvider()) else null
         try {
-            fetchRateLimitForToken(activeToken).also { updateRateLimit(it, force = true) }
+            fetchRateLimitForToken(activeToken).also {
+                val currentToken = if (!rejected.value) sanitizeToken(tokenProvider()) else null
+                if (currentToken == activeToken) updateRateLimit(it, force = true)
+            }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: SourceException) {
-            if (activeToken != null && e.error == SourceError.Http(401)) {
+            if (activeToken != null && e.error == SourceError.Http(401) &&
+                sanitizeToken(tokenProvider()) == activeToken
+            ) {
                 rejected.value = true
                 io.candy.tick.util.runCatchingCancellable {
-                    fetchRateLimitForToken(null).also { updateRateLimit(it, force = true) }
+                    fetchRateLimitForToken(null).also {
+                        if (rejected.value || sanitizeToken(tokenProvider()) == null) {
+                            updateRateLimit(it, force = true)
+                        }
+                    }
                 }.getOrNull()
             } else null
         } catch (_: Exception) {
@@ -752,7 +761,9 @@ class GitHubApi(
                     200 -> json.decodeFromString<GhUser>(readLimitedUtf8(it.body, MAX_API_BODY_BYTES))
                         .login.takeIf { login -> login.isNotBlank() }
                     401 -> {
-                        rejected.value = true
+                        if (sanitizeToken(tokenProvider()) == activeToken) {
+                            rejected.value = true
+                        }
                         null
                     }
                     else -> null
