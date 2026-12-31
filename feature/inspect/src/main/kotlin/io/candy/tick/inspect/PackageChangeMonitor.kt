@@ -71,7 +71,7 @@ class PackageChangeMonitor(
                         delay(PACKAGE_BATCH_WINDOW_MS)
                         val batch = synchronized(lock) {
                             if (pendingPackages.isEmpty()) {
-                                dispatchJob = null
+                                if (dispatchJob === coroutineContext[kotlinx.coroutines.Job]) dispatchJob = null
                                 return@launch
                             }
                             val copy = pendingPackages.toMap()
@@ -81,7 +81,7 @@ class PackageChangeMonitor(
                         _changes.emit(batch)
                         synchronized(lock) {
                             if (pendingPackages.isEmpty()) {
-                                dispatchJob = null
+                                if (dispatchJob === coroutineContext[kotlinx.coroutines.Job]) dispatchJob = null
                                 return@launch
                             }
                         }

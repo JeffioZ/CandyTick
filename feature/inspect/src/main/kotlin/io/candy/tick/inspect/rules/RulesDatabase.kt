@@ -32,7 +32,6 @@ class RulesDatabase(context: Context) {
     private val rwLock = java.util.concurrent.locks.ReentrantReadWriteLock()
     @Volatile
     private var loaded: Boolean = false
-    private var db: SQLiteDatabase? = null
     private var exactCacheByType: Map<Int, Map<String, RuleEntity>> = emptyMap()
     private var regexCacheByType: Map<Int, List<Pair<Regex, RuleEntity>>> = emptyMap()
     private var metadata: LocalRulesMetadata = LocalRulesMetadata()
@@ -157,7 +156,6 @@ class RulesDatabase(context: Context) {
             if (initOk) {
                 // All exact + regex rules are now in memory; close SQLite handle immediately to free page cache & FDs
                 runQuietly { opened.close() }
-                db = null
             } else {
                 runQuietly { opened.close() }
                 metadata = LocalRulesMetadata()
@@ -197,8 +195,6 @@ class RulesDatabase(context: Context) {
     }
 
     private fun closeLocked() {
-        runQuietly { db?.close() }
-        db = null
         exactCacheByType = emptyMap()
         regexCacheByType = emptyMap()
         loaded = false

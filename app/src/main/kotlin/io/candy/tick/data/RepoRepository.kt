@@ -1256,7 +1256,8 @@ class RepoRepository(
             completed = true
             order
         } catch (ce: kotlinx.coroutines.CancellationException) {
-            created.cancel(ce)
+            // Do not propagate leader cancellation to unrelated concurrent waiters (e.g. SyncRunner / DetailViewModel)
+            created.complete(null)
             completed = true
             throw ce
         } catch (t: Throwable) {

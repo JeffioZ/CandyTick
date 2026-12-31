@@ -15,11 +15,23 @@ internal object AtomicFilePairPublisher {
     fun recoverBackups(primaryActive: File, metaActive: File) {
         val primaryBak = backupOf(primaryActive)
         val metaBak = backupOf(metaActive)
-        if (!primaryActive.isFile && primaryBak.isFile) {
-            runQuietly { AtomicFiles.moveReplacing(primaryBak, primaryActive) }
-        }
-        if (!metaActive.isFile && metaBak.isFile) {
-            runQuietly { AtomicFiles.moveReplacing(metaBak, metaActive) }
+        val hasAnyBackup = primaryBak.isFile || metaBak.isFile
+        if (!primaryActive.isFile || !metaActive.isFile) {
+            if (hasAnyBackup) {
+                if (primaryBak.isFile) {
+                    runQuietly { AtomicFiles.moveReplacing(primaryBak, primaryActive) }
+                } else if (primaryActive.isFile) {
+                    runQuietly { primaryActive.delete() }
+                }
+                if (metaBak.isFile) {
+                    runQuietly { AtomicFiles.moveReplacing(metaBak, metaActive) }
+                } else if (metaActive.isFile) {
+                    runQuietly { metaActive.delete() }
+                }
+            }
+        } else if (hasAnyBackup) {
+            if (primaryBak.isFile) runQuietly { primaryBak.delete() }
+            if (metaBak.isFile) runQuietly { metaBak.delete() }
         }
     }
 

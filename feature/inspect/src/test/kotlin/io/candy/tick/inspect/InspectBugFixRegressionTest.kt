@@ -115,4 +115,100 @@ class InspectBugFixRegressionTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `SnapshotDiffer resolves RuleType NATIVE rules and leaves packageDiffs ruleType null for added apps`() {
+        val addedApp = SnapshotAppRecord(
+            packageName = "com.demo.added",
+            label = "Added",
+            versionName = "1.0",
+            versionCode = 1L,
+            abi = AbiCode.ARMV8,
+            targetSdk = 35,
+            minSdk = 29,
+            compileSdk = 35,
+            firstInstallTime = 1_000L,
+            lastUpdateTime = 1_000L,
+            packageSizeBytes = 2048L,
+            isSystem = false,
+            nativeLibs = listOf(SnapshotNativeEntry("libfoo.so", 1024L)),
+            packageEntries = listOf(SnapshotPackageEntry("classes.dex", 1024L, 10)),
+        )
+        val nativeRule = RuleEntity(
+            id = 1,
+            name = "libfoo.so",
+            label = "Foo Native SDK",
+            labelEn = "Foo Native SDK",
+            type = RuleType.NATIVE,
+            iconIndex = 0,
+            isRegexRule = false,
+            regexName = null,
+            priority = 0,
+        )
+        val diffs = io.candy.tick.inspect.snapshot.SnapshotDiffer.computeDiffs(
+            baseline = emptyList(),
+            current = listOf(addedApp),
+            ruleLookup = { name, type -> if (name == "libfoo.so" && type == RuleType.NATIVE) nativeRule else null },
+        )
+        assertEquals(1, diffs.size)
+        val diff = diffs.single()
+        assertEquals(1, diff.nativeDiffs.size)
+        assertEquals(RuleType.NATIVE, diff.nativeDiffs.single().ruleType)
+        assertEquals("Foo Native SDK", diff.nativeDiffs.single().rule?.label)
+        assertEquals(1, diff.packageDiffs.size)
+        assertEquals(null, diff.packageDiffs.single().ruleType)
+        assertEquals(null, diff.packageDiffs.single().rule)
+    }
+
+    @Test
+    fun `BinaryIo readBytesBounded rejects maxBytes+1 stream when expectedSize equals maxBytes`() {
+        val data = ByteArray(101) { it.toByte() }
+        val result = io.candy.tick.inspect.engine.BinaryIo.readBytesBounded(
+            input = data.inputStream(),
+            expectedSize = 100L,
+            maxBytes = 100,
+        )
+        assertEquals(null, result)
+    }
+
+    @Test
+    fun `ElfAnalyzer parseElfStream preserves header alignment for over-12MiB deflated stream with unknown entrySize`() {
+        val huge = ByteArray(12 * 1024 * 1024 + 1024)
+        huge[0] = 0x7F; huge[1] = 'E'.code.toByte(); huge[2] = 'L'.code.toByte(); huge[3] = 'F'.code.toByte()
+        huge[4] = 2 // ELFCLASS64
+        huge[5] = 1 // ELFDATA2LSB
+        val bb = ByteBuffer.wrap(huge).order(ByteOrder.LITTLE_ENDIAN)
+        bb.putShort(18, 183)
+        bb.putLong(32, 64L)
+        bb.putShort(54, 56)
+        bb.putShort(56, 1)
+        bb.putInt(64, 1)
+        bb.putLong(64 + 48, 16_384L)
+
+        val info = ElfAnalyzer.parseElfStream(huge.inputStream(), entrySize = -1L)
+        assertTrue("Over-12MiB ELF stream must preserve isElf via 64KB prefix fallback", info.isElf)
+        assertTrue(info.is64Bit)
+        assertTrue(info.isElf16KbAligned)
+        assertEquals(16_384L, info.minPageSize)
+    }
+
+    @Test
+    fun `AtomicFilePairPublisher recoverBackups rolls back both files after crash mid-promotion`() {
+        val dir = Files.createTempDirectory("pair_recover_test").toFile()
+        try {
+            val primary = File(dir, "rules.db").apply { writeText("v2-primary") }
+            val meta = File(dir, "metadata.json") // missing: crashed before meta promotion
+            val primaryBak = File(dir, "rules.db.bak").apply { writeText("v1-primary") }
+            val metaBak = File(dir, "metadata.json.bak").apply { writeText("v1-meta") }
+
+            AtomicFilePairPublisher.recoverBackups(primary, meta)
+
+            assertEquals("v1-primary", primary.readText())
+            assertEquals("v1-meta", meta.readText())
+            assertFalse(primaryBak.exists())
+            assertFalse(metaBak.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

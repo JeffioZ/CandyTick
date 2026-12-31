@@ -668,9 +668,14 @@ fun DetailScreen(
             translating = true
             try {
                 var anySucceeded = false
+                var switchedTab = false
                 var lastErrCode: String? = null
                 // 已展开的更新日志优先翻译：用户点开卡片正盯着正文等，先响应视线焦点
                 for (body in markdownMissing) {
+                    if (currentTab != activeTab) {
+                        switchedTab = true
+                        break
+                    }
                     val res = translator.translateMarkdown(body, targetLang)
                     if (res.text != null) {
                         anySucceeded = true
@@ -681,7 +686,10 @@ fun DetailScreen(
                         failedBodies = failedBodies + body
                     }
                 }
-                if (shortMissing.isNotEmpty()) {
+                if (currentTab != activeTab) {
+                    switchedTab = true
+                }
+                if (!switchedTab && shortMissing.isNotEmpty()) {
                     val batchRes = translator.translateBatch(shortMissing.toList(), targetLang)
                     if (batchRes.translations.isNotEmpty()) {
                         anySucceeded = true
@@ -695,7 +703,7 @@ fun DetailScreen(
                         failedShortTexts = failedShortTexts + missedShorts
                     }
                 }
-                if (!anySucceeded && cachedHits.isEmpty()) {
+                if (!switchedTab && !anySucceeded && cachedHits.isEmpty()) {
                     val openTrans = currentOnOpenTranslationSettings
                     feedback.showMessage(
                         text = translateFailedMsg,

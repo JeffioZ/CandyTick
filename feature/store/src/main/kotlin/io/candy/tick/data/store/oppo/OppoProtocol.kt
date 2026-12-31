@@ -201,23 +201,13 @@ object OppoProtocol {
                 }
             }
             for (field in msg.fields) {
-                if (field.wireType == 2 && field.bytes != null && field.len >= 4 && field.number != 127 && !looksLikePlainAsciiText(field.bytes, field.offset, field.len)) {
+                if (field.wireType == 2 && field.bytes != null && field.len >= 4 && field.number != 127) {
                     walk(parseProto(field.bytes, field.offset, field.offset + field.len), depth + 1)
                 }
             }
         }
         walk(parseProto(bytes, 0, bytes.size, strict = true))
         return out
-    }
-
-    /** Quickly skips obvious ASCII strings (class tags, URLs, hex hashes) before attempting speculative protobuf parsing. */
-    private fun looksLikePlainAsciiText(bytes: ByteArray, offset: Int, len: Int): Boolean {
-        val sample = minOf(len, 16)
-        for (i in 0 until sample) {
-            val b = bytes[offset + i].toInt() and 0xFF
-            if (b < 0x20 || b > 0x7E) return false
-        }
-        return true
     }
 
     fun parseDownloadFileWrap(bytes: ByteArray, expectedVersion: Long? = null): StoreDownloadSpec? {

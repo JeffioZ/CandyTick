@@ -487,27 +487,41 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
         out.append("{\"formatVersion\":1,\"exportedAt\":")
             .append(System.currentTimeMillis())
             .append(",\"snapshots\":[")
-        val timestamps = mutableListOf<Long>()
-        db.rawQuery("SELECT timestamp FROM snapshots_meta ORDER BY timestamp DESC", null).use { c ->
-            while (c.moveToNext()) timestamps += c.getLong(0)
+        if (android.os.Build.VERSION.SDK_INT >= 35) {
+            db.beginTransactionReadOnly()
+        } else {
+            db.beginTransactionNonExclusive()
         }
-        timestamps.forEachIndexed { snapIdx, ts ->
-            if (snapIdx > 0) out.append(',')
-            out.append("{\"timestamp\":").append(ts).append(",\"items\":[")
-            var itemIdx = 0
-            db.rawQuery(
-                "SELECT payload_json FROM snapshot_items WHERE timestamp = ?",
-                arrayOf(ts.toString()),
-            ).use { c ->
-                while (c.moveToNext()) {
-                    val raw = c.getString(0)?.trim()
-                    if (raw.isNullOrEmpty() || !raw.startsWith("{")) continue
-                    if (itemIdx > 0) out.append(',')
-                    out.append(raw)
-                    itemIdx++
-                }
+        try {
+            val timestamps = mutableListOf<Long>()
+            db.rawQuery("SELECT timestamp FROM snapshots_meta ORDER BY timestamp DESC", null).use { c ->
+                while (c.moveToNext()) timestamps += c.getLong(0)
             }
-            out.append("]}")
+            timestamps.forEachIndexed { snapIdx, ts ->
+                if (snapIdx > 0) out.append(',')
+                out.append("{\"timestamp\":").append(ts).append(",\"items\":[")
+                var itemIdx = 0
+                db.rawQuery(
+                    "SELECT payload_json FROM snapshot_items WHERE timestamp = ? AND version_code != ?",
+                    arrayOf(ts.toString(), STAMP_CORRUPT.toString()),
+                ).use { c ->
+                    while (c.moveToNext()) {
+                        val raw = c.getString(0)?.trim()
+                        if (raw.isNullOrEmpty() || !raw.startsWith("{") || !raw.endsWith("}")) continue
+                        val validObj = runCatching {
+                            json.parseToJsonElement(raw) is kotlinx.serialization.json.JsonObject
+                        }.getOrDefault(false)
+                        if (!validObj) continue
+                        if (itemIdx > 0) out.append(',')
+                        out.append(raw)
+                        itemIdx++
+                    }
+                }
+                out.append("]}")
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
         out.append("]}")
         out.toString()
@@ -536,7 +550,7 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
                         put("recent_packages", recentPackages)
                     }
                     db.insertWithOnConflict("snapshots_meta", null, metaValues, SQLiteDatabase.CONFLICT_REPLACE)
-                    insertSnapshotItemsLocked(db, ts, encodedItems, forceScanned = false)
+                    insertSnapshotItemsLocked(db, ts, encodedItems, forceScanned = true)
                 }
                 db.setTransactionSuccessful()
             } finally {

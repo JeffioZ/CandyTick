@@ -87,7 +87,7 @@ object StoreHttp {
         raw.toLongOrNull()?.let { sec -> return sec.takeIf { it >= 0L } }
         return runCatching {
             val target = ZonedDateTime.parse(raw, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
-            ((target - clockMillis()) / 1_000L).takeIf { it >= 0L }
+            (target - clockMillis()).takeIf { it >= 0L }?.div(1_000L)
         }.getOrNull()
     }
 

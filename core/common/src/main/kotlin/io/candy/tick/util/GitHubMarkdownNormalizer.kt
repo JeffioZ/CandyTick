@@ -213,6 +213,7 @@ object GitHubMarkdownNormalizer {
         for (i in start until end) {
             val d = s[i] - '0'
             if (d !in 0..9) return -1
+            if (value > (Int.MAX_VALUE - d) / 10) return -1
             value = value * 10 + d
         }
         return value
@@ -246,7 +247,10 @@ object GitHubMarkdownNormalizer {
 
         if ('<' in text) {
             // 3.5) <details>/<summary>：在分块渲染模式下保留原生折叠语义，纯文本模式展平为加粗标题 + 正文
-            if (text.contains("<details", ignoreCase = true) || text.contains("<summary", ignoreCase = true)) {
+            if (text.contains("<details", ignoreCase = true) ||
+                text.contains("</details", ignoreCase = true) ||
+                text.contains("<summary", ignoreCase = true)
+            ) {
                 if (keepCenterMarkers) {
                     text = detailsBlockRegex.replace(text) { m ->
                         val rawTitle = normalizeInlineHtml(m.groupValues[1], isDark)

@@ -244,14 +244,19 @@ class ChartRulesStore(context: Context) {
             check(chartDir.mkdirs() || chartDir.isDirectory) { "Cannot create chart rules directory" }
             val tmpCatalog = File(chartDir, "catalog.json.tmp")
             val tmpMeta = File(chartDir, "metadata.json.tmp")
-            writeTextSynced(tmpCatalog, rawCatalog)
-            writeTextSynced(tmpMeta, metaJson)
-            AtomicFilePairPublisher.promotePair(
-                primaryTemp = tmpCatalog,
-                primaryActive = activeCatalogFile,
-                metaTemp = tmpMeta,
-                metaActive = activeMetadataFile,
-            )
+            try {
+                writeTextSynced(tmpCatalog, rawCatalog)
+                writeTextSynced(tmpMeta, metaJson)
+                AtomicFilePairPublisher.promotePair(
+                    primaryTemp = tmpCatalog,
+                    primaryActive = activeCatalogFile,
+                    metaTemp = tmpMeta,
+                    metaActive = activeMetadataFile,
+                )
+            } finally {
+                if (tmpCatalog.exists()) io.candy.tick.util.runQuietly { tmpCatalog.delete() }
+                if (tmpMeta.exists()) io.candy.tick.util.runQuietly { tmpMeta.delete() }
+            }
             cachedDefinitions = stableDefs
             metadata = metaObj
             loaded = true

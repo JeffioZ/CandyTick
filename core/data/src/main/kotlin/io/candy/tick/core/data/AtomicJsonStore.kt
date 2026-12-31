@@ -77,10 +77,10 @@ class AtomicJsonStore<T : Any>(
             loadFailed = false
             _saveStatus.value = SaveStatus.SAVED
             runSafely {
-                if (file.exists()) file.delete()
+                val mainRemoved = !file.exists() || file.delete()
                 val tmp = File(file.parentFile, "${file.name}.tmp")
                 if (tmp.exists()) tmp.delete()
-                true
+                mainRemoved
             } ?: false
         }
     }
@@ -108,12 +108,12 @@ class AtomicJsonStore<T : Any>(
                     _saveStatus.value = SaveStatus.FAILED
                     return@withLock false
                 }
-                if (markRetrying) {
-                    _saveStatus.value = SaveStatus.RETRYING
-                }
                 val latest = _state.value
                 if (latest === lastPersisted && _saveStatus.value == SaveStatus.SAVED) {
                     return@withLock true
+                }
+                if (markRetrying) {
+                    _saveStatus.value = SaveStatus.RETRYING
                 }
                 val ok = writeAtomically(latest)
                 if (ok) {
@@ -147,8 +147,12 @@ class AtomicJsonStore<T : Any>(
             loadFailed = false
             defaultValue()
         } catch (_: SerializationException) {
-            AtomicFiles.archiveCorrupt(file)
-            loadFailed = false
+            try {
+                AtomicFiles.archiveCorrupt(file)
+                loadFailed = false
+            } catch (_: IOException) {
+                loadFailed = true
+            }
             defaultValue()
         } catch (_: IOException) {
             loadFailed = true

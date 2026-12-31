@@ -102,4 +102,55 @@ class DataCoreRegressionTest {
             root.deleteRecursively()
         }
     }
+
+    @Test
+    fun `TwoTierDiskCache does not delete valid disk file on IOException during decode`() = runBlocking {
+        val root = Files.createTempDirectory("two_tier_io_test").toFile()
+        try {
+            var failIo = false
+            val cache = TwoTierDiskCache<String>(
+                cacheDir = root,
+                dirName = "items",
+                fileExtension = "txt",
+                maxMemoryEntries = 4,
+                maxDiskEntries = 8,
+                maxDiskBytes = 4096L,
+                decode = { input ->
+                    if (failIo) throw java.io.IOException("transient io error")
+                    input.readBytes().toString(Charsets.UTF_8)
+                },
+                encode = { v, out -> out.write(v.toByteArray(Charsets.UTF_8)) },
+            )
+            val key = cache.hashKey("k-io")
+            cache.putByHash(key, "persisted-value")
+            cache.clearMemory()
+
+            failIo = true
+            assertNull(cache.getByHash(key))
+            // Disk file must remain intact after transient IOException
+            failIo = false
+            assertEquals("persisted-value", cache.getByHash(key))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `AtomicFiles archiveCorrupt propagates IOException when archive target cannot be created`() {
+        val root = Files.createTempDirectory("atomic_archive_fail_test").toFile()
+        try {
+            val f = File(root, "state.json").apply { writeText("corrupt") }
+            val blockingFile = File(root, "not_a_dir").apply { writeText("blocker") }
+            var threw = false
+            try {
+                AtomicFiles.archiveCorrupt(f, keepCount = 3, archiveDir = blockingFile)
+            } catch (_: java.io.IOException) {
+                threw = true
+            }
+            assertTrue("Expected IOException to propagate when archiveDir is not a directory", threw)
+            assertTrue("Source file must still exist after failed move", f.isFile)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }

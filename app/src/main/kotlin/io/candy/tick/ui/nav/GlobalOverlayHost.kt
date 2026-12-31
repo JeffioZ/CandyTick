@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import io.candy.tick.data.SelfUpdater
@@ -40,22 +39,23 @@ class GlobalOverlayState {
         translationSheetMounted = true
         showTranslationSheet = true
     }
+
+    companion object {
+        val Saver = androidx.compose.runtime.saveable.listSaver<GlobalOverlayState, Boolean>(
+            save = { listOf(it.tokenSheetMounted, it.showTokenSheet) },
+            restore = { saved ->
+                GlobalOverlayState().apply {
+                    tokenSheetMounted = saved.getOrElse(0) { false }
+                    showTokenSheet = saved.getOrElse(1) { false }
+                }
+            },
+        )
+    }
 }
 
 @Composable
-fun rememberGlobalOverlayState(): GlobalOverlayState {
-    val state = remember { GlobalOverlayState() }
-    var savedTokenMounted by rememberSaveable { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(state.tokenSheetMounted) {
-        if (state.tokenSheetMounted) savedTokenMounted = true
-    }
-    if (savedTokenMounted && !state.tokenSheetMounted) {
-        androidx.compose.runtime.LaunchedEffect(Unit) {
-            state.tokenSheetMounted = true
-        }
-    }
-    return state
-}
+fun rememberGlobalOverlayState(): GlobalOverlayState =
+    rememberSaveable(saver = GlobalOverlayState.Saver) { GlobalOverlayState() }
 
 @Composable
 fun GlobalOverlayHost(

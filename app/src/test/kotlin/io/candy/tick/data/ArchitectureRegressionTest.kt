@@ -25,14 +25,18 @@ class ArchitectureRegressionTest {
     }
 
     @Test
-    fun `GitHubAtomFallback atomHtmlToMarkdown preserves generic angle brackets inside code tags`() {
-        val md = GitHubAtomFallback.atomHtmlToMarkdown("<p>Fixed <code>List&lt;String&gt;</code> and <code>Map<K, V></code> parsing.</p>")
+    fun `GitHubAtomFallback atomHtmlToMarkdown strips syntax highlight spans inside code while preserving generics`() {
+        val md = GitHubAtomFallback.atomHtmlToMarkdown(
+            "<p>Fixed <code>List&lt;String&gt;</code>, <code>Map<K, V></code>, and <code><span class=\"pl-k\">val</span> x = 1</code>.</p>",
+        )
         assertTrue("Expected <String> preserved in code span: $md", md.contains("`List<String>`"))
         assertTrue("Expected <K, V> preserved in code span: $md", md.contains("`Map<K, V>`"))
+        assertTrue("Expected syntax-highlight span stripped inside code: $md", md.contains("`val x = 1`"))
+        assertTrue("Raw <span must not leak: $md", !md.contains("<span"))
     }
 
     @Test
-    fun `SamsungProtocol handles unclosed tag in changelog without truncating later apps`() {
+    fun `SamsungProtocol handles unclosed quote inside tag in changelog without truncating later apps`() {
         val xml = """
             <SamsungProtocol><response returnCode="0">
               <list>
@@ -41,7 +45,7 @@ class ArchitectureRegressionTest {
                 <value name="versionCode">20</value>
                 <value name="version">2.0</value>
                 <value name="realContentSize">1024</value>
-                <value name="newFeature">size <abc unclosed</value>
+                <value name="newFeature">size <abc "unclosed</value>
               </list>
               <list>
                 <value name="GUID">com.demo.second</value>
@@ -82,5 +86,75 @@ class ArchitectureRegressionTest {
 
         val pinned = StoreCatalog.selectBestCandidate(listOf(c1, c2, c3), priority, pinnedStoreId = StoreCatalog.ID_OPPO)
         assertEquals(StoreCatalog.ID_OPPO, pinned?.storeId)
+    }
+
+    @Test
+    fun `OppoProtocol parseUpgradeResponse parses submessage whose first 16 bytes are all printable ASCII`() {
+        fun varint(v: Long): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            var n = v
+            while (n >= 0x80L) {
+                out.write(((n and 0x7FL) or 0x80L).toInt())
+                n = n ushr 7
+            }
+            out.write(n.toInt())
+            return out.toByteArray()
+        }
+        fun fieldBytes(num: Int, data: ByteArray): ByteArray =
+            varint(((num shl 3) or 2).toLong()) + varint(data.size.toLong()) + data
+        fun fieldVarint(num: Int, v: Long): ByteArray =
+            varint(((num shl 3) or 0).toLong()) + varint(v)
+
+        // Field 7 (tag 0x3A = ':'), 33-char package (len 0x21 = '!') -> first 16 bytes are all printable ASCII!
+        val pkg = "com.google.android.apps.messaging"
+        val appMsg = fieldBytes(7, pkg.toByteArray()) +
+            fieldBytes(8, "2.0.0".toByteArray()) +
+            fieldVarint(9, 200L) +
+            fieldVarint(10, 4096L) +
+            fieldBytes(22, "https://cdn.example.com/app.apk".toByteArray())
+        val root = fieldBytes(2, appMsg)
+        val installed = mapOf(pkg to LocalInstalledApp(pkg, "Messages", 100L, "1.0.0", false))
+        val parsed = io.candy.tick.data.store.oppo.OppoProtocol.parseUpgradeResponse(root, installed)
+        assertEquals(1, parsed.size)
+        assertEquals(200L, parsed[pkg]?.release?.versionCode)
+    }
+
+    @Test
+    fun `StoreUpdateChecker reconcileInstalledAppsState invalidates sourceChecks when signing cert changes`() {
+        val pkg = "com.demo.certchange"
+        val candidate = StoreReleaseInfo(StoreCatalog.ID_OPPO, versionCode = 200L, versionName = "2.0")
+        val initial = io.candy.tick.data.model.AppState(
+            storeState = io.candy.tick.data.model.StoreState(
+                updates = mapOf(
+                    pkg to io.candy.tick.data.model.StoreAppUpdate(
+                        packageName = pkg,
+                        displayName = "Demo",
+                        installedVersionCode = 100L,
+                        installedVersionName = "1.0",
+                        candidates = listOf(candidate),
+                        installedCertSha256 = "cert-old",
+                    ),
+                ),
+                sourceChecks = mapOf(
+                    pkg to io.candy.tick.data.model.StoreAppChecks(
+                        installedVersionCode = 100L,
+                        installedCertSha256 = "cert-old",
+                        sources = mapOf(
+                            StoreCatalog.ID_OPPO to io.candy.tick.data.model.StoreSourceCheck(
+                                confirmedAt = java.time.Instant.ofEpochSecond(1_000L),
+                                versionCode = 200L,
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val scan = io.candy.tick.data.store.InstalledAppScan(
+            apps = listOf(LocalInstalledApp(pkg, "Demo", 100L, "1.0", false, signatureSha256 = "cert-new")),
+            complete = true,
+        )
+        val next = io.candy.tick.data.store.StoreUpdateChecker.reconcileInstalledAppsState(initial, scan)
+        assertEquals(null, next.storeState.sourceChecks[pkg])
+        assertEquals("cert-new", next.storeState.updates[pkg]?.installedCertSha256)
     }
 }

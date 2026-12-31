@@ -226,10 +226,13 @@ object ElfAnalyzer {
     internal fun parseElfFromRaf(
         raf: RandomAccessFile,
         baseOffset: Long,
-        entrySize: Long,
+        rawEntrySize: Long,
         zipAlignment: Long = -1L,
     ): ElfInfo {
-        if (entrySize < 52L || baseOffset < 0L) return ElfInfo(isElf = false, zipAlignment = zipAlignment)
+        if (baseOffset < 0L) return ElfInfo(isElf = false, zipAlignment = zipAlignment)
+        val available = (raf.length() - baseOffset).coerceAtLeast(0L)
+        val entrySize = minOf(rawEntrySize, available)
+        if (entrySize < 52L) return ElfInfo(isElf = false, zipAlignment = zipAlignment)
         val hdrSize = minOf(64L, entrySize).toInt()
         val hdr = ByteArray(hdrSize)
         raf.seek(baseOffset)
@@ -399,19 +402,41 @@ object ElfAnalyzer {
     }
 
     fun parseElfStream(input: InputStream, entrySize: Long, zipAlignment: Long = -1L): ElfInfo {
-        if (entrySize > MAX_ELF_PARSE_BYTES) {
-            val head = ByteArray(64 * 1024)
-            var total = 0
-            while (total < head.size) {
-                val read = input.read(head, total, head.size - total)
-                if (read <= 0) break
-                total += read
-            }
-            return parseElfBytes(head.copyOf(total), zipAlignment)
+        val head = ByteArray(64 * 1024)
+        var headLen = 0
+        while (headLen < head.size) {
+            val read = input.read(head, headLen, head.size - headLen)
+            if (read <= 0) break
+            headLen += read
         }
-        val bytes = BinaryIo.readBytesBounded(input, entrySize, MAX_ELF_PARSE_BYTES)
-        if (bytes != null) return parseElfBytes(bytes, zipAlignment)
-        return ElfInfo(isElf = false, zipAlignment = zipAlignment)
+        if (headLen < head.size || entrySize > MAX_ELF_PARSE_BYTES) {
+            return parseElfBytes(if (headLen == head.size) head else head.copyOf(headLen), zipAlignment)
+        }
+        val extra = input.read()
+        if (extra < 0) {
+            return parseElfBytes(head, zipAlignment)
+        }
+        val initialCap = if (entrySize in (head.size + 1L)..MAX_ELF_PARSE_BYTES.toLong()) {
+            entrySize.toInt()
+        } else {
+            128 * 1024
+        }
+        val out = java.io.ByteArrayOutputStream(initialCap)
+        out.write(head)
+        out.write(extra)
+        val buf = ByteArray(16 * 1024)
+        var total = headLen + 1
+        while (true) {
+            val n = input.read(buf)
+            if (n <= 0) break
+            total += n
+            if (total > MAX_ELF_PARSE_BYTES) {
+                // Exceeded 12 MiB full-parse budget: preserve ELF header / 16 KB alignment via 64 KB prefix
+                return parseElfBytes(head, zipAlignment)
+            }
+            out.write(buf, 0, n)
+        }
+        return parseElfBytes(out.toByteArray(), zipAlignment)
     }
 
     fun resolvePrimaryAbi(packageInfo: PackageInfo, isExternalApk: Boolean = false): Int {

@@ -53,8 +53,17 @@ class CommonRegressionTest {
     }
 
     @Test
-    fun `SafeFilename rejects path traversal and control characters`() {
+    fun `GitHubMarkdownNormalizer strips closing details tag after fenced code block`() {
+        val md = "<details><summary>Logs</summary>\n\n```kotlin\nval x = 1\n```\n\n</details>"
+        val out = GitHubMarkdownNormalizer.normalize(md, isDark = false)
+        assertFalse("Raw </details> must not leak after fenced code block: $out", out.contains("</details>", ignoreCase = true))
+        assertTrue("Fenced code body must remain: $out", out.contains("val x = 1"))
+    }
+
+    @Test
+    fun `SafeFilename rejects path traversal and control characters while allowing benign double dots`() {
         assertTrue(SafeFilename.isValid("app-release-v1.2.apk"))
+        assertTrue(SafeFilename.isValid("app..v2.apk"))
         assertFalse(SafeFilename.isValid(""))
         assertFalse(SafeFilename.isValid("."))
         assertFalse(SafeFilename.isValid(".."))

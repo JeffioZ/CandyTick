@@ -8,12 +8,14 @@ import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 统一原子落盘与损坏归档原语：
  * 写入 `.tmp` -> 可选 `fd.sync()` -> `ATOMIC_MOVE`（自动回退 `REPLACE_EXISTING`），异常时清理临时文件。
  */
 object AtomicFiles {
+    private val tmpCounter = AtomicLong(0L)
 
     fun moveReplacing(source: File, target: File) {
         try {
@@ -38,7 +40,11 @@ object AtomicFiles {
         if (!parent.exists() && !parent.mkdirs() && !parent.isDirectory) {
             throw IOException("Failed to create parent directory: ${parent.path}")
         }
-        val tmpName = if (uniqueTemp) "${target.name}.${System.nanoTime()}.tmp" else "${target.name}.tmp"
+        val tmpName = if (uniqueTemp) {
+            "${target.name}.${System.nanoTime()}.${tmpCounter.incrementAndGet()}.tmp"
+        } else {
+            "${target.name}.tmp"
+        }
         val tmp = File(parent, tmpName)
         var moved = false
         try {
@@ -69,12 +75,14 @@ object AtomicFiles {
     }
 
     fun archiveCorrupt(file: File, keepCount: Int = 3, archiveDir: File? = null) {
+        val parent = archiveDir ?: file.parentFile ?: return
+        if (!file.exists()) return
+        if (!parent.exists() && !parent.mkdirs() && !parent.isDirectory) {
+            throw IOException("Failed to create archive directory: ${parent.path}")
+        }
+        val archive = File(parent, "${file.name}.${UUID.randomUUID()}.corrupt")
+        Files.move(file.toPath(), archive.toPath(), StandardCopyOption.REPLACE_EXISTING)
         runSafely {
-            val parent = archiveDir ?: file.parentFile ?: return
-            if (!file.exists()) return
-            parent.mkdirs()
-            val archive = File(parent, "${file.name}.${UUID.randomUUID()}.corrupt")
-            Files.move(file.toPath(), archive.toPath(), StandardCopyOption.REPLACE_EXISTING)
             val prefix = "${file.name}."
             val corrupts = parent.listFiles { f ->
                 f.isFile && f.name.startsWith(prefix) && f.name.endsWith(".corrupt")

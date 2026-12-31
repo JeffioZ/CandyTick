@@ -27,6 +27,10 @@ object GitHubAtomFallback {
     private val BR_REGEX = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
     private val BLOCK_END_REGEX = Regex("""</(?:p|ul|ol|div|blockquote)>""", RegexOption.IGNORE_CASE)
     private val HTML_TAG_REGEX = Regex("""<[^>]+>""")
+    private val CODE_INNER_HTML_TAG_REGEX = Regex(
+        """</?(?:span|a|strong|em|b|i|br|div|p|code|pre|mark|small|sub|sup|ins|del|u|s)(?:\s+[^>]*)?/?>""",
+        RegexOption.IGNORE_CASE,
+    )
     private val MULTI_BLANK_LINE_REGEX = Regex("""\n{3,}""")
 
     fun parseSelfReleasesAtom(xml: String, owner: String, repo: String): List<ReleaseRecord> {
@@ -106,11 +110,13 @@ object GitHubAtomFallback {
     fun atomHtmlToMarkdown(html: String): String {
         if (html.isBlank()) return ""
         var text = html.replace("\r\n", "\n").replace('\r', '\n')
-        // Protect <code>...</code> inner text from subsequent HTML_TAG_REGEX stripping (e.g. List<String>).
+        // Protect <code>...</code> inner text from subsequent HTML_TAG_REGEX stripping (e.g. List<String>),
+        // while still stripping GitHub syntax-highlighting / inline HTML wrapper tags (e.g. <span class="pl-k">).
         val codeSpans = ArrayList<String>()
         text = CODE_REGEX.replace(text) { m ->
             val token = "\u0000CODE${codeSpans.size}\u0000"
-            codeSpans += "`${m.groupValues[1]}`"
+            val cleaned = CODE_INNER_HTML_TAG_REGEX.replace(m.groupValues[1], "")
+            codeSpans += "`$cleaned`"
             token
         }
         text = HEADING_REGEX.replace(text) { m ->

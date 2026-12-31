@@ -123,7 +123,7 @@ class StoreUpdateChecker(
         val start = stateStore.state.value
         val prefs = start.settings.storePrefs
         if (!prefs.enabled) return summary(start, checked = 0, complete = false)
-        val ids = prefs.enabledStores.filter { it in sources }
+        val ids = prefs.enabledStores.filter { it in sources }.distinct()
         if (ids.isEmpty()) return summary(start, checked = 0, complete = false)
 
         val lastAttempt = start.storeState.lastAttemptAt ?: start.storeState.lastCheckedAt
@@ -401,22 +401,31 @@ class StoreUpdateChecker(
                     }
                 }
                 val existingChecks = st.storeState.sourceChecks[packageName]
-                val nextSourceChecks = if (existingChecks != null && nextUpdates[packageName] != null) {
-                    val survivingStores = nextUpdates.getValue(packageName).candidates.mapTo(HashSet()) { it.storeId }
-                    val filteredSources = existingChecks.sources.filterKeys { it in survivingStores }
-                    if (filteredSources.isEmpty()) {
+                val certChanged = current != null && current.installedCertSha256 != effectiveCert
+                val versionChanged = current != null && current.installedVersionCode != installedCode
+                val nextSourceChecks = when {
+                    existingChecks == null -> st.storeState.sourceChecks
+                    certChanged || (current != null && nextUpdates[packageName] == null) ->
                         st.storeState.sourceChecks - packageName
-                    } else {
-                        st.storeState.sourceChecks + (packageName to existingChecks.copy(
-                            installedVersionCode = installedCode,
-                            installedCertSha256 = effectiveCert,
-                            sources = filteredSources,
-                        ))
+                    nextUpdates[packageName] != null && versionChanged -> {
+                        if (existingChecks.installedCertSha256 != effectiveCert ||
+                            existingChecks.installedVersionCode != current.installedVersionCode
+                        ) {
+                            st.storeState.sourceChecks - packageName
+                        } else {
+                            val survivingStores = nextUpdates.getValue(packageName).candidates.mapTo(HashSet()) { it.storeId }
+                            val filteredSources = existingChecks.sources.filterKeys { it in survivingStores }
+                            if (filteredSources.isEmpty()) {
+                                st.storeState.sourceChecks - packageName
+                            } else {
+                                st.storeState.sourceChecks + (packageName to existingChecks.copy(
+                                    installedVersionCode = installedCode,
+                                    sources = filteredSources,
+                                ))
+                            }
+                        }
                     }
-                } else if (existingChecks != null && current != null && nextUpdates[packageName] == null) {
-                    st.storeState.sourceChecks - packageName
-                } else {
-                    st.storeState.sourceChecks
+                    else -> st.storeState.sourceChecks
                 }
                 val skippedThrough = st.settings.storePrefs.skippedVersions[packageName]
                 val nextPrefs = if (skippedThrough != null && skippedThrough <= installedCode) {
@@ -578,18 +587,30 @@ class StoreUpdateChecker(
                     updatesChanged = true
                     val existingChecks = nextChecks[pkg]
                     if (existingChecks != null) {
-                        val survivingStores = remaining.mapTo(HashSet()) { it.storeId }
-                        val filteredSources = existingChecks.sources.filterKeys { it in survivingStores }
-                        if (filteredSources.isEmpty()) {
+                        val certChanged = entry.installedCertSha256 != local.signatureSha256
+                        val versionChanged = entry.installedVersionCode != local.versionCode
+                        if (certChanged ||
+                            existingChecks.installedCertSha256 != local.signatureSha256
+                        ) {
                             nextChecks.remove(pkg)
-                        } else {
-                            nextChecks[pkg] = existingChecks.copy(
-                                installedVersionCode = local.versionCode,
-                                installedCertSha256 = local.signatureSha256,
-                                sources = filteredSources,
-                            )
+                            checksChanged = true
+                        } else if (versionChanged) {
+                            if (existingChecks.installedVersionCode != entry.installedVersionCode) {
+                                nextChecks.remove(pkg)
+                            } else {
+                                val survivingStores = remaining.mapTo(HashSet()) { it.storeId }
+                                val filteredSources = existingChecks.sources.filterKeys { it in survivingStores }
+                                if (filteredSources.isEmpty()) {
+                                    nextChecks.remove(pkg)
+                                } else {
+                                    nextChecks[pkg] = existingChecks.copy(
+                                        installedVersionCode = local.versionCode,
+                                        sources = filteredSources,
+                                    )
+                                }
+                            }
+                            checksChanged = true
                         }
-                        checksChanged = true
                     }
                 }
             }
