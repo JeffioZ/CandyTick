@@ -96,7 +96,7 @@ object NubiaProtocol {
 
     private fun md5Hex(input: String): String {
         val digest = MessageDigest.getInstance("MD5").digest(input.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { b -> "%02x".format(java.util.Locale.US, b.toInt() and 0xff) }
+        return io.candy.tick.util.HexEncoding.encodeLower(digest)
     }
 
     private fun JsonObject.text(key: String): String? =

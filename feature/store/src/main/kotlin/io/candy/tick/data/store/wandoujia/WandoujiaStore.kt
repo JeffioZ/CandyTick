@@ -23,7 +23,7 @@ class WandoujiaStore : StoreSource {
     override val id: String = StoreCatalog.ID_WANDOUJIA
     override val speed: StoreQuerySpeed = StoreQuerySpeed.FAST_BATCH
 
-    private val identity: String = ByteArray(16).also(Random.Default::nextBytes).joinToString("") { "%02x".format(it) }
+    private val identity: String = io.candy.tick.util.HexEncoding.encodeLower(ByteArray(16).also(Random.Default::nextBytes))
     private val joinedAt: Long = System.currentTimeMillis()
 
     override suspend fun checkUpdates(apps: List<LocalInstalledApp>): Map<String, StoreReleaseInfo> {

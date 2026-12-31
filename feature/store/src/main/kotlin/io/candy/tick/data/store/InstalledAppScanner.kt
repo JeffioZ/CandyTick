@@ -37,8 +37,10 @@ object InstalledAppScanner {
         }
         val launcherLabels = LinkedHashMap<String, String>(activities.size)
         for (ri in activities) {
-            val pkg = ri.activityInfo?.packageName ?: continue
+            val ai = ri.activityInfo ?: continue
+            val pkg = ai.packageName ?: continue
             if (pkg == selfPkg || pkg in launcherLabels) continue
+            if (!includeSystemApps && isSystemPackage(ai.applicationInfo)) continue
             val label = appDisplayName(pkg, runCatching { ri.loadLabel(pm) }.getOrNull()) ?: ""
             launcherLabels[pkg] = label
         }

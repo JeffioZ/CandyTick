@@ -160,7 +160,7 @@ object TapTapProtocol {
     private fun md5Hex(input: String): String =
         MessageDigest.getInstance("MD5")
             .digest(input.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+            .let(io.candy.tick.util.HexEncoding::encodeLower)
 
     private fun JsonObject.str(key: String): String =
         (this[key] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()

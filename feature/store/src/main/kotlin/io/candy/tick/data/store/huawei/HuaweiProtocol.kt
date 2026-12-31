@@ -38,7 +38,7 @@ object HuaweiProtocol {
     fun deriveDeviceId(seed: String): String =
         MessageDigest.getInstance("SHA-256")
             .digest(seed.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+            .let(io.candy.tick.util.HexEncoding::encodeLower)
 
     fun buildFrontFields(
         deviceId: String,

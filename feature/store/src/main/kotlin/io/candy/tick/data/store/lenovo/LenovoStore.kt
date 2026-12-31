@@ -70,7 +70,8 @@ class LenovoStore(
                     val location = resp.header("Location")?.trim().orEmpty()
                     val resolved = location.takeIf { it.isNotEmpty() }?.let { req.url.resolve(it)?.toString() }
                     if (!resolved.isNullOrBlank()) {
-                        return@execute StoreHttp.upgradeToHttps(resolved)
+                        val upgraded = StoreHttp.upgradeToHttps(resolved)
+                        if (upgraded.isNotBlank()) return@execute upgraded
                     }
                 }
                 entryUrl

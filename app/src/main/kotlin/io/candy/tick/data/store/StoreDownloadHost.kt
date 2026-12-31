@@ -282,10 +282,21 @@ class StoreDownloadHost(
         if (!checker.isConfirmedUninstalled(pkg)) return
         val record = synchronized(this) {
             cancel(pkg)
+            if (_manualState.value.matchesPackage(pkg)) cancelManualDownload()
             _states.update { it - pkg }
             stateStore.state.value.storeState.downloaded[pkg]
         }
         if (record != null) discard(pkg, record, previousState = null)
+    }
+
+    private fun ManualDownloadState.matchesPackage(pkg: String): Boolean = when (this) {
+        is ManualDownloadState.Downloading -> packageName == pkg
+        is ManualDownloadState.Verifying -> packageName == pkg
+        is ManualDownloadState.Ready -> packageName == pkg
+        is ManualDownloadState.Installing -> packageName == pkg
+        is ManualDownloadState.Failed -> packageName == pkg
+        is ManualDownloadState.Identical -> packageName == pkg
+        ManualDownloadState.Idle -> false
     }
 
     private fun installedCode(pkg: String): Long? = runCatching {
@@ -536,7 +547,7 @@ class StoreDownloadHost(
             is StoreTaskState.Installing -> true
             else -> false
         }
-        if (matches) _states.update { if (it[pkg] === previousState) it - pkg else it }
+        if (matches) _states.update { if (it[pkg] == previousState) it - pkg else it }
         return deletedBytes
     }
 
@@ -730,11 +741,32 @@ class StoreDownloadHost(
         discard(packageName, record)
     }
 
-    /** 清理本机应用更新全部非忙态的已下载安装包，返回总释放字节数。 */
+    /** 清理本机应用更新全部非忙态的已下载安装包（单次原子落盘，避免 N 次全量 fsync），返回总释放字节数。 */
     suspend fun clearAllDownloaded(): Long = withContext(Dispatchers.IO) {
+        val busy = busyPackages()
+        val snapshot = stateStore.state.value.storeState.downloaded.filterKeys { it !in busy }
+        if (snapshot.isEmpty()) return@withContext 0L
         var total = 0L
-        for (pkg in stateStore.state.value.storeState.downloaded.keys.toList()) {
-            total += deleteDownloaded(pkg)
+        val deletedPkgs = LinkedHashSet<String>(snapshot.size)
+        for ((pkg, record) in snapshot) {
+            for (file in filesFor(pkg, record)) {
+                val len = if (file.isFile) file.length() else 0L
+                if (file.delete()) total += len
+            }
+            io.candy.tick.util.runQuietly { storeApkDir(pkg).delete() }
+            deletedPkgs += pkg
+        }
+        stateStore.updateAndConfirm { st ->
+            val next = st.storeState.downloaded.filterNot { (pkg, rec) -> pkg in deletedPkgs && rec == snapshot[pkg] }
+            if (next.size == st.storeState.downloaded.size) st
+            else st.copy(storeState = st.storeState.copy(downloaded = next))
+        }
+        _states.update { cur ->
+            var updated = cur
+            for (pkg in deletedPkgs) {
+                if (updated[pkg] is StoreTaskState.ReadyToInstall) updated = updated - pkg
+            }
+            updated
         }
         total
     }
@@ -931,6 +963,7 @@ class StoreDownloadHost(
                     return
                 }
                 val passed = verify as VerificationResult.Passed
+                val combinedAbis = LinkedHashSet<String>(passed.nativeAbis)
                 for (i in extraFiles.indices) {
                     val extra = spec.extraParts[i]
                     val splitVerify = ApkVerifier.verifyApk(
@@ -958,10 +991,10 @@ class StoreDownloadHost(
                         showFailureIfCurrent(pkg, gen, release.storeId, release.versionCode, reason)
                         return
                     }
+                    combinedAbis.addAll((splitVerify as VerificationResult.Passed).nativeAbis)
                 }
 
-                // 合并主包与全部分包的 ABI，避免 32 位原生库放在 split APK 时漏报警告
-                val combinedAbis = (listOf(dest) + extraFiles).flatMapTo(mutableSetOf()) { ApkVerifier.extractApkAbis(it) }
+                // 直接复用已验证的 ABI 集合，避免重复打开并扫描主包与全部分包 ZIP
                 val is32BitWarning = ApkVerifier.is32BitOnlyOn64Bit(combinedAbis, Build.SUPPORTED_ABIS.toList())
 
                 if (passed.signature == SignatureVerdict.MATCH) {
@@ -1418,6 +1451,7 @@ class StoreDownloadHost(
         val pkg = app.packageName
         if (!safeName(pkg) || release.versionCode < app.versionCode) return false
         val source = sources[release.storeId] ?: return false
+        if (_manualBatchState.value.running) cancelManualBatch()
         cancelManualDownload()
         val gen = manualGenSeq.incrementAndGet()
         manualActiveGen = gen
@@ -1435,11 +1469,18 @@ class StoreDownloadHost(
         manualJob?.cancel()
         manualJob = null
         _manualState.value = ManualDownloadState.Idle
-        if (prevState is ManualDownloadState.Ready) {
-            val filesToDelete = prevState.files
+        val pkgToClean = when (prevState) {
+            is ManualDownloadState.Ready -> prevState.packageName
+            is ManualDownloadState.Installing -> prevState.packageName
+            is ManualDownloadState.Failed -> prevState.packageName
+            else -> null
+        }
+        if (pkgToClean != null) {
             scope.launch(Dispatchers.IO) {
-                filesToDelete.forEach { io.candy.tick.util.runQuietly { it.delete() } }
-                io.candy.tick.util.runQuietly { manualApkDir(prevState.packageName).delete() }
+                if (prevState is ManualDownloadState.Ready) {
+                    prevState.files.forEach { io.candy.tick.util.runQuietly { it.delete() } }
+                }
+                io.candy.tick.util.runQuietly { manualApkDir(pkgToClean).deleteRecursively() }
             }
         }
     }
@@ -1634,6 +1675,7 @@ class StoreDownloadHost(
                     return
                 }
                 val passed = verify as VerificationResult.Passed
+                val combinedAbis = LinkedHashSet<String>(passed.nativeAbis)
                 for (i in extraFiles.indices) {
                     val extra = spec.extraParts[i]
                     val splitVerify = ApkVerifier.verifyApk(
@@ -1659,6 +1701,7 @@ class StoreDownloadHost(
                         setManualStateIfCurrent(gen, ManualDownloadState.Failed(pkg, release.storeId, reason))
                         return
                     }
+                    combinedAbis.addAll((splitVerify as VerificationResult.Passed).nativeAbis)
                 }
                 if (extraFiles.isEmpty() &&
                     ApkVerifier.isIdenticalToInstalled(appContext, dest, pkg, passed.versionCode, passed.versionName)
@@ -1668,7 +1711,6 @@ class StoreDownloadHost(
                     setManualStateIfCurrent(gen, ManualDownloadState.Identical(pkg, release.storeId))
                     return
                 }
-                val combinedAbis = (listOf(dest) + extraFiles).flatMapTo(mutableSetOf()) { ApkVerifier.extractApkAbis(it) }
                 is32BitWarning = ApkVerifier.is32BitOnlyOn64Bit(combinedAbis, Build.SUPPORTED_ABIS.toList())
             }
             val readyFiles = listOf(dest) + extraFiles

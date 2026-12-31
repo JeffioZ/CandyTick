@@ -65,8 +65,9 @@ class TapTapStore : StoreSource {
         }
         if (info == null) {
             // apk_id 可能已更新或过期，补查一次单包 mini-multi-get 刷新 apk_id 后重试
+            val probeApp = if (release.versionCode <= app.versionCode) app.copy(versionCode = 0L) else app
             val refreshed = StoreHttp.runCatchingCancellable {
-                checkUpdates(listOf(app))[app.packageName]
+                checkUpdates(listOf(probeApp))[app.packageName]
             }.getOrNull()
             if (refreshed != null && refreshed.versionCode == release.versionCode &&
                 refreshed.appId > 0L && refreshed.appId != release.appId

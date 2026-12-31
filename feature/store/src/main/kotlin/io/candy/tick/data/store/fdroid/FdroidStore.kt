@@ -106,7 +106,7 @@ class FdroidStore(
                 if (cached != null) return@withLock cached
                 indexFile.delete()
             }
-            readIndex(repoBase, probeMap)
+            readIndex(repoBase, probeMap, rememberScan = false)
         }
     }
 
@@ -126,7 +126,11 @@ class FdroidStore(
         )
     }
 
-    private suspend fun readIndex(repoBase: String, apps: Map<String, LocalInstalledApp>): StoreQueryResult {
+    private suspend fun readIndex(
+        repoBase: String,
+        apps: Map<String, LocalInstalledApp>,
+        rememberScan: Boolean = true,
+    ): StoreQueryResult {
         val dir = File(cacheDir, "store-index/$id").apply { mkdirs() }
         val indexFile = File(dir, "index-v2.json")
         val etagFile = File(dir, "index-v2.etag")
@@ -146,6 +150,7 @@ class FdroidStore(
             IndexRevision(repoBase, etag, lastModified, indexFile.length(), indexFile.lastModified())
 
         fun remember(etag: String?, lastModified: String?, result: StoreQueryResult): StoreQueryResult {
+            if (!rememberScan) return result
             val tag = etag?.trim().orEmpty()
             val mod = lastModified?.trim().orEmpty()
             lastScan = if (tag.isNotBlank() || mod.isNotBlank()) {
@@ -192,13 +197,13 @@ class FdroidStore(
                 val result = scan(part)
                 currentCoroutineContext().ensureActive()
                 // With no validators after a crash the next request must fetch a full index.
-                if (etagFile.exists()) check(etagFile.delete())
-                if (lastModifiedFile.exists()) check(lastModifiedFile.delete())
-                try {
-                    Files.move(part.toPath(), indexFile.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-                    Files.move(part.toPath(), indexFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                if (etagFile.exists() && !etagFile.delete() && etagFile.exists()) {
+                    throw java.io.IOException("Failed to remove stale etag file")
                 }
+                if (lastModifiedFile.exists() && !lastModifiedFile.delete() && lastModifiedFile.exists()) {
+                    throw java.io.IOException("Failed to remove stale lastModified file")
+                }
+                io.candy.tick.core.data.AtomicFiles.moveReplacing(part, indexFile)
                 urlFile.writeText(repoBase)
                 if (newEtag.isNotBlank()) etagFile.writeText(newEtag)
                 if (newLastModified.isNotBlank()) lastModifiedFile.writeText(newLastModified)

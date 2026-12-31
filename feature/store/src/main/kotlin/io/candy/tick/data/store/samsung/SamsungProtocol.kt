@@ -456,7 +456,11 @@ object SamsungProtocol {
                         index = lt + 1
                     } else {
                         val end = xmlTagEnd(raw, lt + 1)
-                        if (end < 0) break
+                        if (end < 0) {
+                            stack.last().text.append('<')
+                            index = lt + 1
+                            continue
+                        }
                         var body = raw.substring(lt + 1, end).trim()
                         val selfClosing = body.endsWith('/')
                         if (selfClosing) body = body.dropLast(1).trimEnd()
@@ -555,5 +559,5 @@ object SamsungProtocol {
     private fun sha256Hex(input: String): String =
         MessageDigest.getInstance("SHA-256")
             .digest(input.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+            .let(io.candy.tick.util.HexEncoding::encodeLower)
 }

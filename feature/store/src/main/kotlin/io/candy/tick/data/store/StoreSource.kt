@@ -145,7 +145,10 @@ suspend fun StoreSource.queryWithCoverage(
     val pending = unconfirmed.toMutableSet()
     var firstError: String? = null
     var firstErrorDetail: String? = null
-    val workers = if (speed == StoreQuerySpeed.SLOW_PER_APP) minOf(4, batches.size) else 1
+    val workers = when (speed) {
+        StoreQuerySpeed.SLOW_PER_APP -> minOf(4, batches.size)
+        StoreQuerySpeed.FAST_BATCH, StoreQuerySpeed.LOCAL_INDEX -> 1
+    }
     val abortedByCooldown = AtomicBoolean(false)
     var firstRateLimitedPkg: String? = null
 
@@ -194,8 +197,8 @@ suspend fun StoreSource.queryWithCoverage(
     } == true
     val completedAll = finished && !abortedByCooldown.get()
     val resume = if (completedAll) null else firstRateLimitedPkg
-        ?: batches.getOrNull(next.get())?.firstOrNull()?.packageName
         ?: ordered.firstOrNull { it.packageName in pending }?.packageName
+        ?: batches.getOrNull(next.get())?.firstOrNull()?.packageName
     val reason = firstError ?: if (!finished && unconfirmed.isNotEmpty()) SourceError.Timeout.errorCode else null
     if (reason != null) {
         val detailSuffix = firstErrorDetail?.takeIf { it.isNotBlank() }?.let { " - $it" }.orEmpty()

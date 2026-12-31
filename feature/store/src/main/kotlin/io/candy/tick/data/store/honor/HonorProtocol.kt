@@ -258,8 +258,13 @@ object HonorProtocol {
                 else -> ""
             }.trim().takeIf { it.isNotBlank() }
         }
-        // 优先选择原生 https:// 节点，避免盲取仅支持 HTTP 的首节点强升 HTTPS 失败
-        rawUrls.firstOrNull { it.startsWith("https://", ignoreCase = true) }?.let { return it }
+        // 优先选择原生 https:// 节点，同时经由 StoreHttp.upgradeToHttps 校验语法并拦截带凭据 URL
+        for (raw in rawUrls) {
+            if (raw.startsWith("https://", ignoreCase = true)) {
+                val validated = StoreHttp.upgradeToHttps(raw)
+                if (validated.startsWith("https://", ignoreCase = true)) return validated
+            }
+        }
         for (raw in rawUrls) {
             val url = StoreHttp.upgradeToHttps(raw)
             if (url.startsWith("https://", ignoreCase = true)) return url
@@ -394,7 +399,7 @@ object HonorProtocol {
     private fun sha256Hex(input: String): String =
         MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8)).toHexLower()
 
-    private fun ByteArray.toHexLower(): String = joinToString("") { "%02x".format(it) }
+    private fun ByteArray.toHexLower(): String = io.candy.tick.util.HexEncoding.encodeLower(this)
 
     private fun JsonObject.sha256(key: String): String? = str(key).lowercase().takeIf(sha256Regex::matches)
 

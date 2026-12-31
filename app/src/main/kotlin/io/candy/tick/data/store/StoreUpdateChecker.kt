@@ -277,12 +277,13 @@ class StoreUpdateChecker(
         state: AppState,
         signatures: MutableMap<String, StoreSignatureRecord>,
         now: Instant,
+        oem: String? = StoreSystemAppPolicy.deviceOemStoreId(),
     ): StoreAppUpdate? {
         val pkg = local.packageName
         val previous = state.storeState.updates[pkg]
         val prefs = state.settings.storePrefs
-        val candidates = prefs.enabledStores.mapNotNull { id ->
-            if (!StoreSystemAppPolicy.isStoreEligibleForApp(local, id)) return@mapNotNull null
+        val candidates = prefs.enabledStores.distinct().mapNotNull { id ->
+            if (!StoreSystemAppPolicy.isStoreEligibleForApp(local, id, oem)) return@mapNotNull null
             val result = results[id]
             val fresh = result?.updates?.get(pkg)
             val old = previous?.candidates?.firstOrNull { it.storeId == id }
@@ -293,8 +294,6 @@ class StoreUpdateChecker(
                 if (rel === fresh && old?.versionCode == rel.versionCode && old.checksum.isNotBlank() &&
                     !rel.matchesArtifactChecksum(old.checksum)) signatures.remove(key)
                 if (rel === fresh && local.signatureSha256.isNotBlank() && rel.signerSha256s.size == 1) {
-                    // A store's metadata may advertise a rotated signer without its history.
-                    // A different digest alone cannot rule out a valid signing lineage.
                     val verdict = ApkVerifier.compareSignatures(local.signatureSha256.split('+').toSet(), rel.signerSha256s.toSet())
                     if (verdict == SignatureVerdict.MATCH && validSignatureVerdict(signatures[key], local.signatureSha256, rel) != SignatureVerdict.DIFFERENT) {
                         signatures[key] = StoreSignatureRecord("MATCH", local.signatureSha256, rel.versionCode, rel.checksum)
@@ -307,7 +306,7 @@ class StoreUpdateChecker(
             packageName = pkg, displayName = local.displayName, installedVersionCode = local.versionCode,
             installedVersionName = local.versionName, isSystemApp = local.isSystemApp, installedCertSha256 = local.signatureSha256,
             candidates = candidates,
-            checkedAt = if (results.any { (id, r) -> StoreSystemAppPolicy.isStoreEligibleForApp(local, id) && r.checkedNow(pkg) }) {
+            checkedAt = if (results.any { (id, r) -> StoreSystemAppPolicy.isStoreEligibleForApp(local, id, oem) && r.checkedNow(pkg) }) {
                 now
             } else previous?.checkedAt ?: now,
             unread = previous?.unread == true,
@@ -320,7 +319,8 @@ class StoreUpdateChecker(
             if (currentCode != local.versionCode) return@withLock SingleStoreCheckResult.INCOMPLETE
             val prefs = stateStore.state.value.settings.storePrefs
             if (!prefs.enabled) return@withLock SingleStoreCheckResult.NO_ELIGIBLE_STORE
-            val ids = prefs.enabledStores.filter { it in sources && StoreSystemAppPolicy.isStoreEligibleForApp(local, it) }
+            val oem = StoreSystemAppPolicy.deviceOemStoreId()
+            val ids = prefs.enabledStores.distinct().filter { it in sources && StoreSystemAppPolicy.isStoreEligibleForApp(local, it, oem) }
             if (ids.isEmpty() || local.packageName in prefs.excludedPackages || (local.isSystemApp && !prefs.includeSystemApps)) {
                 return@withLock SingleStoreCheckResult.NO_ELIGIBLE_STORE
             }
@@ -334,11 +334,14 @@ class StoreUpdateChecker(
                     status = SingleStoreCheckResult.NO_ELIGIBLE_STORE
                     return@update cur
                 }
-                val currentResults = if (prefs.fdroidMirror == latestPrefs.fdroidMirror) results else results - StoreCatalog.ID_FDROID
+                var currentResults = if (prefs.fdroidMirror == latestPrefs.fdroidMirror) results else results - StoreCatalog.ID_FDROID
+                if (prefs.xiaomiGrayProbe != latestPrefs.xiaomiGrayProbe) {
+                    currentResults = currentResults - StoreCatalog.ID_XIAOMI
+                }
                 val sigs = cur.storeState.signatures.toMutableMap()
                 val now = Instant.now()
-                val entry = mergePackage(local, currentResults, cur, sigs, now)
-                val currentIds = latestPrefs.enabledStores.filter { it in sources && StoreSystemAppPolicy.isStoreEligibleForApp(local, it) }
+                val entry = mergePackage(local, currentResults, cur, sigs, now, oem)
+                val currentIds = latestPrefs.enabledStores.distinct().filter { it in sources && StoreSystemAppPolicy.isStoreEligibleForApp(local, it, oem) }
                 val appChecks = recordSourceChecks(local, currentIds, currentResults, cur.storeState, now)
                 val best = entry?.let {
                     StoreCatalog.actionableCandidate(it, latestPrefs, sigs, local, includeSkipped = true) { release ->
@@ -370,7 +373,7 @@ class StoreUpdateChecker(
         }
     }
 
-    /** 装包完成后即时清理已升至最新版本的记录与已追平的忽略标记。 */
+    /** 装包完成后即时清理已升至最新版本的记录与已追平的忽略标记，并保持更高版本候选的 sourceChecks 有效。 */
     suspend fun reconcilePackage(packageName: String) = withContext(Dispatchers.IO) {
         checkMutex.withLock {
             val pkgInfo = runCatching {
@@ -381,6 +384,7 @@ class StoreUpdateChecker(
             val installedCert = InstalledAppScanner.extractSignatureSha256(pkgInfo.signingInfo)
             stateStore.update { st ->
                 val current = st.storeState.updates[packageName]
+                val effectiveCert = installedCert.ifEmpty { current?.installedCertSha256.orEmpty() }
                 val nextUpdates = if (current == null) {
                     st.storeState.updates
                 } else {
@@ -391,10 +395,28 @@ class StoreUpdateChecker(
                         st.storeState.updates + (packageName to current.copy(
                             installedVersionCode = installedCode,
                             installedVersionName = installedName,
-                            installedCertSha256 = installedCert.ifEmpty { current.installedCertSha256 },
+                            installedCertSha256 = effectiveCert,
                             candidates = remaining,
                         ))
                     }
+                }
+                val existingChecks = st.storeState.sourceChecks[packageName]
+                val nextSourceChecks = if (existingChecks != null && nextUpdates[packageName] != null) {
+                    val survivingStores = nextUpdates.getValue(packageName).candidates.mapTo(HashSet()) { it.storeId }
+                    val filteredSources = existingChecks.sources.filterKeys { it in survivingStores }
+                    if (filteredSources.isEmpty()) {
+                        st.storeState.sourceChecks - packageName
+                    } else {
+                        st.storeState.sourceChecks + (packageName to existingChecks.copy(
+                            installedVersionCode = installedCode,
+                            installedCertSha256 = effectiveCert,
+                            sources = filteredSources,
+                        ))
+                    }
+                } else if (existingChecks != null && current != null && nextUpdates[packageName] == null) {
+                    st.storeState.sourceChecks - packageName
+                } else {
+                    st.storeState.sourceChecks
                 }
                 val skippedThrough = st.settings.storePrefs.skippedVersions[packageName]
                 val nextPrefs = if (skippedThrough != null && skippedThrough <= installedCode) {
@@ -404,6 +426,7 @@ class StoreUpdateChecker(
                 }
                 val nextObserved = st.storeState.observedPreferencePackages.intersect(nextPrefs.trackedPackages)
                 if (nextUpdates == st.storeState.updates &&
+                    nextSourceChecks == st.storeState.sourceChecks &&
                     nextPrefs == st.settings.storePrefs &&
                     nextObserved == st.storeState.observedPreferencePackages
                 ) {
@@ -413,6 +436,7 @@ class StoreUpdateChecker(
                         settings = st.settings.copy(storePrefs = nextPrefs),
                         storeState = st.storeState.copy(
                             updates = nextUpdates,
+                            sourceChecks = nextSourceChecks,
                             observedPreferencePackages = nextObserved,
                         ),
                     )
@@ -529,13 +553,16 @@ class StoreUpdateChecker(
             if (scan.apps.isEmpty()) return st
             val byPkg = scan.apps.associateBy { it.packageName }
             var updatesChanged = false
+            var checksChanged = false
             val nextUpdates = st.storeState.updates.toMutableMap()
+            val nextChecks = st.storeState.sourceChecks.toMutableMap()
             for ((pkg, entry) in st.storeState.updates) {
                 val local = byPkg[pkg] ?: continue
                 val remaining = entry.candidates.filter { it.versionCode > local.versionCode }
                 if (remaining.isEmpty()) {
                     nextUpdates.remove(pkg)
                     updatesChanged = true
+                    if (nextChecks.remove(pkg) != null) checksChanged = true
                 } else if (
                     remaining.size != entry.candidates.size ||
                     entry.installedVersionCode != local.versionCode ||
@@ -549,6 +576,21 @@ class StoreUpdateChecker(
                         candidates = remaining,
                     )
                     updatesChanged = true
+                    val existingChecks = nextChecks[pkg]
+                    if (existingChecks != null) {
+                        val survivingStores = remaining.mapTo(HashSet()) { it.storeId }
+                        val filteredSources = existingChecks.sources.filterKeys { it in survivingStores }
+                        if (filteredSources.isEmpty()) {
+                            nextChecks.remove(pkg)
+                        } else {
+                            nextChecks[pkg] = existingChecks.copy(
+                                installedVersionCode = local.versionCode,
+                                installedCertSha256 = local.signatureSha256,
+                                sources = filteredSources,
+                            )
+                        }
+                        checksChanged = true
+                    }
                 }
             }
             val nextSkipped = st.settings.storePrefs.skippedVersions.filterNot { (pkg, skippedThrough) ->
@@ -556,7 +598,7 @@ class StoreUpdateChecker(
                 local != null && skippedThrough <= local.versionCode
             }
             val skippedChanged = nextSkipped.size != st.settings.storePrefs.skippedVersions.size
-            if (!updatesChanged && !skippedChanged) return st
+            if (!updatesChanged && !checksChanged && !skippedChanged) return st
             val nextPrefs = if (skippedChanged) {
                 st.settings.storePrefs.copy(skippedVersions = nextSkipped)
             } else {
@@ -567,6 +609,7 @@ class StoreUpdateChecker(
                 settings = st.settings.copy(storePrefs = nextPrefs),
                 storeState = st.storeState.copy(
                     updates = if (updatesChanged) nextUpdates else st.storeState.updates,
+                    sourceChecks = if (checksChanged) nextChecks else st.storeState.sourceChecks,
                     observedPreferencePackages = nextObserved,
                 ),
             )
