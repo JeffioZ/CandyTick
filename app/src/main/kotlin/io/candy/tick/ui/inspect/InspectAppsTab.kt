@@ -300,110 +300,20 @@ internal fun InspectFilterSortBar(
     val sortDirLabel = stringResource(if (prefs.sortAscending) R.string.sort_ascending else R.string.sort_descending)
     val sortA11y = "${stringResource(R.string.sort_title)}: $sortFullLabel, $sortDirLabel"
 
-    val filterInteraction = remember { MutableInteractionSource() }
-    val sortInteraction = remember { MutableInteractionSource() }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(io.candy.tick.ui.common.compactTouchHeightModifier(36.dp))
-            .padding(horizontal = horizontalPadding),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val filterBg = if (prefs.isFilterCustomized) scheme.primaryContainer else scheme.surfaceContainerHigh
-        val filterFg = if (prefs.isFilterCustomized) scheme.onPrimaryContainer else scheme.onBackgroundVariant
-        Box(
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .semantics(mergeDescendants = true) {
-                    contentDescription = filterA11y
-                }
-                .clickable(
-                    interactionSource = filterInteraction,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onFilterClick,
-                ),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Row(
-                modifier = Modifier
-                    .then(if (motionEnabled) Modifier.pressable(filterInteraction, SinkFeedback()) else Modifier)
-                    .squircleSurface(color = filterBg, cornerRadius = CandyRadius.Control)
-                    .indication(filterInteraction, indication)
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Text(
-                    text = filterLabel,
-                    style = io.candy.tick.ui.theme.LabelStrongStyle,
-                    color = filterFg,
-                    maxLines = 1,
-                )
-                Text(
-                    text = count.toString(),
-                    style = MiuixTheme.textStyles.footnote2.copy(
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = filterFg.copy(alpha = 0.78f),
-                    maxLines = 1,
-                )
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_down),
-                    contentDescription = null,
-                    tint = filterFg.copy(alpha = 0.72f),
-                    modifier = Modifier.size(13.dp),
-                )
-            }
-        }
-
-        if (showSort) {
-            val sortBg = if (prefs.isSortCustomized) scheme.primaryContainer else scheme.surfaceContainerHigh
-            val sortFg = if (prefs.isSortCustomized) scheme.onPrimaryContainer else scheme.onBackgroundVariant
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = sortA11y
-                    }
-                    .clickable(
-                        interactionSource = sortInteraction,
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onSortClick,
-                    ),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .then(if (motionEnabled) Modifier.pressable(sortInteraction, SinkFeedback()) else Modifier)
-                        .squircleSurface(color = sortBg, cornerRadius = CandyRadius.Control)
-                        .indication(sortInteraction, indication)
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_sort),
-                        contentDescription = null,
-                        tint = sortFg,
-                        modifier = Modifier
-                            .size(14.dp)
-                            .graphicsLayer { rotationX = if (prefs.sortAscending) 180f else 0f },
-                    )
-                    Text(
-                        text = sortLabel,
-                        style = io.candy.tick.ui.theme.LabelStrongStyle,
-                        color = sortFg,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
-        }
-    }
+    io.candy.tick.ui.common.CandyFilterSortBar(
+        filterLabel = filterLabel,
+        filterCount = count,
+        filterCustomized = prefs.isFilterCustomized,
+        filterContentDescription = filterA11y,
+        onFilterClick = onFilterClick,
+        showSort = showSort,
+        sortLabel = sortLabel,
+        sortAscending = prefs.sortAscending,
+        sortCustomized = prefs.isSortCustomized,
+        sortContentDescription = sortA11y,
+        onSortClick = onSortClick,
+        horizontalPadding = horizontalPadding,
+    )
 }
 
 @Composable

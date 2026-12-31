@@ -619,9 +619,11 @@ class ListViewModel(
     }
 
     private fun applyReleaseSuccess(id: Long, check: RepoReleaseCheck) {
-        val card = cards.value[id] ?: return
-        if (card.addedAt != check.addedAt || check.order <= card.releaseCheckOrder) return
-        cards.value += id to card.copy(releasesFailed = false, releaseCheckOrder = check.order)
+        cards.update { map ->
+            val card = map[id] ?: return@update map
+            if (card.addedAt != check.addedAt || check.order <= card.releaseCheckOrder) return@update map
+            map + (id to card.copy(releasesFailed = false, releaseCheckOrder = check.order))
+        }
     }
 
     private fun retryFailedPreview(id: Long, previous: CardExtras) {
@@ -832,8 +834,8 @@ class ListViewModel(
                         releaseCheckOrder = if (acceptReleaseResult) order else active.releaseCheckOrder,
                         error = nextError,
                     )
-                    if (!updated.failed && !stale) silentLoaded.value += id
-                    cards.value += id to updated
+                    if (!updated.failed && !stale) silentLoaded.update { it + id }
+                    cards.update { it + (id to updated) }
                     break
                 }
             } finally {

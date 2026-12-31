@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,6 +92,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 @Composable
 internal fun SnapshotTabContent(
     state: SnapshotUiState,
+    captureProgressFlow: kotlinx.coroutines.flow.StateFlow<Pair<Int, Int>?>,
     visibleDiffs: List<SnapshotDiffItem>,
     diffs: List<SnapshotDiffItem>,
     searchQuery: String,
@@ -133,12 +135,15 @@ internal fun SnapshotTabContent(
         label = "snapshotSurfacePhase",
     ) { phase ->
         when (phase) {
-            0 -> SnapshotCapturingView(
-                progress = state.captureProgress,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = topPadding, bottom = bottomPadding),
-            )
+            0 -> {
+                val progress by captureProgressFlow.collectAsStateWithLifecycle()
+                SnapshotCapturingView(
+                    progress = progress,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = topPadding, bottom = bottomPadding),
+                )
+            }
             1 -> Box(Modifier.fillMaxSize())
             2 -> Box(
                 modifier = Modifier
@@ -371,10 +376,13 @@ internal fun SnapshotTabContent(
                                 label = "snapshotListStatusSlot",
                             ) { slot ->
                                 when (slot) {
-                                    0 -> SnapshotCapturingView(
-                                        progress = state.captureProgress,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
+                                    0 -> {
+                                        val progress by captureProgressFlow.collectAsStateWithLifecycle()
+                                        SnapshotCapturingView(
+                                            progress = progress,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
                                     1 -> Box(
                                         modifier = Modifier.fillMaxSize(),
                                         contentAlignment = Alignment.Center,

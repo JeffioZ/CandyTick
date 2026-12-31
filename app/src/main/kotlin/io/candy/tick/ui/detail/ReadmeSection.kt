@@ -111,8 +111,13 @@ internal data class ParsedReadmeChunk(
     val summaryTitle: String? = null,
 )
 
-/** 进程级分块缓存：后台归一化、切分并预解析 AST 的渲染块，切 Tab / 再次进页 0ms 复用 */
-private val readmeChunksCache = LruCache<ReadmeChunksCacheKey, List<ParsedReadmeChunk>>(24)
+private data class ParsedReadmeBundle(
+    val chunks: List<ParsedReadmeChunk>,
+    val galleryImages: List<MarkdownGalleryImage>,
+)
+
+/** 进程级分块缓存：后台归一化、切分、提取画廊图片并预解析 AST 的渲染块，切 Tab / 再次进页 0ms 复用 */
+private val readmeChunksCache = LruCache<ReadmeChunksCacheKey, ParsedReadmeBundle>(24)
 
 internal fun clearReadmeChunksCache() {
     readmeChunksCache.evictAll()
@@ -145,6 +150,9 @@ internal fun rememberReadmeRenderState(
     onHasTranslationChange: (Boolean) -> Unit,
 ): ReadmeRenderState {
     val isDark = LocalDarkTheme.current
+    val currentRequestTranslate by androidx.compose.runtime.rememberUpdatedState(onRequestTranslateMarkdown)
+    val currentOnTranslatingChange by androidx.compose.runtime.rememberUpdatedState(onTranslatingChange)
+    val currentOnHasTranslationChange by androidx.compose.runtime.rememberUpdatedState(onHasTranslationChange)
     val docScope = remember(owner, repo, document?.branch, document?.path) {
         document?.let { "$owner/$repo|${it.branch}|${it.path}" }.orEmpty()
     }
@@ -157,7 +165,7 @@ internal fun rememberReadmeRenderState(
     var translateProgress by remember(docKey, targetLang, translationConfigKey) { mutableStateOf<Pair<Int, Int>?>(null) }
 
     LaunchedEffect(docKey, targetLang, translationConfigKey) {
-        onHasTranslationChange(false)
+        currentOnHasTranslationChange(false)
     }
 
     LaunchedEffect(docKey, activeTabIsReadme, translateEnabled, targetLang, translationConfigKey) {
@@ -167,37 +175,37 @@ internal fun rememberReadmeRenderState(
             if (!translateEnabled) {
                 translatedMarkdown = null
                 translationComplete = false
-                onHasTranslationChange(false)
+                currentOnHasTranslationChange(false)
             }
-            onTranslatingChange(false)
+            currentOnTranslatingChange(false)
             return@LaunchedEffect
         }
         if (translationComplete && translatedMarkdown != null) {
-            onHasTranslationChange(true)
-            onTranslatingChange(false)
+            currentOnHasTranslationChange(true)
+            currentOnTranslatingChange(false)
             return@LaunchedEffect
         }
-        onTranslatingChange(true)
+        currentOnTranslatingChange(true)
         try {
-            val ok = onRequestTranslateMarkdown(activeDoc.markdown) { done, total, partial ->
+            val ok = currentRequestTranslate(activeDoc.markdown) { done, total, partial ->
                 translateProgress = if (total > 1) done to total else null
                 if (done > 0) {
                     translatedMarkdown = partial
-                    onHasTranslationChange(true)
+                    currentOnHasTranslationChange(true)
                 }
             }
             translationComplete = ok
             if (!ok && translatedMarkdown == null) {
-                onHasTranslationChange(false)
+                currentOnHasTranslationChange(false)
             }
         } finally {
             translateProgress = null
-            onTranslatingChange(false)
+            currentOnTranslatingChange(false)
         }
     }
 
     DisposableEffect(Unit) {
-        onDispose { onTranslatingChange(false) }
+        onDispose { currentOnTranslatingChange(false) }
     }
 
     val rawMarkdown = if (translateEnabled && translatedMarkdown != null) {
@@ -212,12 +220,12 @@ internal fun rememberReadmeRenderState(
         } else null
     }
     val cached = remember(cacheKey) { cacheKey?.let { readmeChunksCache.get(it) } }
-    var chunks by remember(docScope) { mutableStateOf(cached) }
-    if (cached != null && chunks !== cached) {
-        chunks = cached
+    var bundle by remember(docScope) { mutableStateOf(cached) }
+    if (cached != null && bundle !== cached) {
+        bundle = cached
     }
 
-    // 进场转场期间即在后台并行完成归一化、分块与 AST 预解析；UI 挂载仍由 allowRender 门控
+    // 进场转场期间即在后台并行完成归一化、分块、画廊图片提取与 AST 预解析；UI 挂载仍由 allowRender 门控
     LaunchedEffect(cacheKey) {
         if (cacheKey == null) return@LaunchedEffect
         if (cached != null) return@LaunchedEffect
@@ -230,7 +238,7 @@ internal fun rememberReadmeRenderState(
                 currentPath = cacheKey.path,
             )
             val normalized = GitHubMarkdownNormalizer.normalizeForChunking(rewritten, isDark = cacheKey.isDark)
-            GitHubMarkdownNormalizer.splitIntoStyledChunks(normalized).map { chunk ->
+            val parsedChunks = GitHubMarkdownNormalizer.splitIntoStyledChunks(normalized).map { chunk ->
                 ParsedReadmeChunk(
                     markdown = chunk.markdown,
                     state = parseMarkdown(chunk.markdown),
@@ -238,26 +246,21 @@ internal fun rememberReadmeRenderState(
                     summaryTitle = chunk.summaryTitle,
                 )
             }
-        }
-        readmeChunksCache.put(cacheKey, built)
-        chunks = built
-    }
-
-    val visibleChunks = if (allowRender) chunks else null
-    val galleryImages = remember(visibleChunks) {
-        if (visibleChunks.isNullOrEmpty()) {
-            emptyList()
-        } else {
             val seen = LinkedHashSet<String>()
-            val collected = ArrayList<MarkdownGalleryImage>()
-            for (chunk in visibleChunks) {
+            val collectedImages = ArrayList<MarkdownGalleryImage>()
+            for (chunk in parsedChunks) {
                 for (img in extractMarkdownGalleryImages(chunk.markdown)) {
-                    if (seen.add(img.url)) collected += img
+                    if (seen.add(img.url)) collectedImages += img
                 }
             }
-            collected
+            ParsedReadmeBundle(parsedChunks, collectedImages)
         }
+        readmeChunksCache.put(cacheKey, built)
+        bundle = built
     }
+
+    val visibleChunks = if (allowRender) bundle?.chunks else null
+    val galleryImages = if (allowRender) bundle?.galleryImages.orEmpty() else emptyList()
     // 两帧分批挂载：仅首次进入该文档时第 1 帧先挂 Hero 块、下一帧放行后续块；
     // 不以 allowRender 为 key，避免切页再切回已加载 README 时 tailReady 归零导致单帧高度骤缩跳顶
     var tailReady by remember(docScope) { mutableStateOf(false) }

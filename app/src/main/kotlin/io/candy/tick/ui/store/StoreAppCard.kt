@@ -113,10 +113,6 @@ internal fun InstalledFilterBar(
             append(selectedCount)
         }
     }
-    val filterPress = remember { MutableInteractionSource() }
-    val filterBg = if (isCustomFilter) scheme.primaryContainer else scheme.surfaceContainerHigh
-    val filterFg = if (isCustomFilter) scheme.onPrimaryContainer else scheme.onBackgroundVariant
-
     val isCustomSort = !(sortMode == io.candy.tick.data.model.InstalledAppSortMode.NAME && sortAscending)
     val sortShortLabel = stringResource(
         when (sortMode) {
@@ -136,136 +132,48 @@ internal fun InstalledFilterBar(
     )
     val sortDirLabel = stringResource(if (sortAscending) R.string.sort_ascending else R.string.sort_descending)
     val sortA11y = "${stringResource(R.string.sort_title)}: $sortFullLabel, $sortDirLabel"
-    val sortPress = remember { MutableInteractionSource() }
-    val sortBg = if (isCustomSort) scheme.primaryContainer else scheme.surfaceContainerHigh
-    val sortFg = if (isCustomSort) scheme.onPrimaryContainer else scheme.onBackgroundVariant
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(io.candy.tick.ui.common.compactTouchHeightModifier(36.dp)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .heightIn(min = 48.dp)
-                    .semantics(mergeDescendants = true) { contentDescription = filterA11y }
-                    .clickable(
-                        interactionSource = filterPress,
-                        indication = null,
-                        role = androidx.compose.ui.semantics.Role.Button,
-                        onClick = onOpenFilter,
-                    ),
-                contentAlignment = Alignment.CenterStart,
+    io.candy.tick.ui.common.CandyFilterSortBar(
+        filterLabel = filterLabel,
+        filterCount = selectedCount.takeIf { it > 0 },
+        filterCustomized = isCustomFilter,
+        filterContentDescription = filterA11y,
+        onFilterClick = onOpenFilter,
+        sortLabel = sortShortLabel,
+        sortAscending = sortAscending,
+        sortCustomized = isCustomSort,
+        sortContentDescription = sortA11y,
+        onSortClick = onOpenSort,
+        trailingContent = {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showRestoreAll,
+                enter = if (motion) fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) else EnterTransition.None,
+                exit = if (motion) fadeOut(tween(Motion.PRESS, easing = Motion.Decelerate)) else ExitTransition.None,
+                label = "restoreAllExcludedAction",
             ) {
-                Row(
-                    modifier = Modifier
-                        .then(if (motion) Modifier.pressable(filterPress, SinkFeedback()) else Modifier)
-                        .squircleSurface(color = filterBg, cornerRadius = CandyRadius.Control)
-                        .indication(filterPress, indication)
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Text(
-                        text = filterLabel,
-                        style = LabelStrongStyle,
-                        color = filterFg,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (selectedCount > 0) {
-                        Text(
-                            text = selectedCount.toString(),
-                            style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
-                            color = if (isCustomFilter) filterFg else scheme.onSurfaceContainerVariant,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                    Icon(
-                        imageVector = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_chevron_down),
-                        contentDescription = null,
-                        tint = filterFg,
-                        modifier = Modifier.size(13.dp),
-                    )
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .semantics(mergeDescendants = true) { contentDescription = sortA11y }
-                    .clickable(
-                        interactionSource = sortPress,
-                        indication = null,
-                        role = androidx.compose.ui.semantics.Role.Button,
-                        onClick = onOpenSort,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .then(if (motion) Modifier.pressable(sortPress, SinkFeedback()) else Modifier)
-                        .squircleSurface(color = sortBg, cornerRadius = CandyRadius.Control)
-                        .indication(sortPress, indication)
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                io.candy.tick.ui.common.CompactTextAction(
+                    onClick = onRestoreAll,
+                    modifier = Modifier.offset(x = io.candy.tick.ui.common.TextActionInset),
+                    alignment = Alignment.CenterEnd,
+                    spacing = 4.dp,
                 ) {
                     Icon(
-                        imageVector = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_sort),
+                        imageVector = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_refresh),
                         contentDescription = null,
-                        tint = sortFg,
-                        modifier = Modifier
-                            .size(14.dp)
-                            .then(if (sortAscending) Modifier.graphicsLayer { rotationX = 180f } else Modifier),
+                        tint = scheme.primaryVariant,
+                        modifier = Modifier.size(14.dp),
                     )
                     Text(
-                        text = sortShortLabel,
-                        style = LabelStrongStyle,
-                        color = sortFg,
+                        text = stringResource(R.string.store_settings_restore_all),
+                        style = io.candy.tick.ui.theme.SectionLabelStyle,
+                        color = scheme.primaryVariant,
                         maxLines = 1,
                         softWrap = false,
                     )
                 }
             }
-        }
-        androidx.compose.animation.AnimatedVisibility(
-            visible = showRestoreAll,
-            enter = if (motion) fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) else EnterTransition.None,
-            exit = if (motion) fadeOut(tween(Motion.PRESS, easing = Motion.Decelerate)) else ExitTransition.None,
-            label = "restoreAllExcludedAction",
-        ) {
-            io.candy.tick.ui.common.CompactTextAction(
-                onClick = onRestoreAll,
-                modifier = Modifier.offset(x = io.candy.tick.ui.common.TextActionInset),
-                alignment = Alignment.CenterEnd,
-                spacing = 4.dp,
-            ) {
-                Icon(
-                    imageVector = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_refresh),
-                    contentDescription = null,
-                    tint = scheme.primaryVariant,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = stringResource(R.string.store_settings_restore_all),
-                    style = io.candy.tick.ui.theme.SectionLabelStyle,
-                    color = scheme.primaryVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        }
-    }
+        },
+    )
 }
 
 private sealed interface StoreCardRightAction {

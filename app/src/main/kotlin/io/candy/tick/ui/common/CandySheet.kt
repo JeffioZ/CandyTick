@@ -909,6 +909,7 @@ internal fun CandyConfirmButton(
             text = text,
             style = MiuixTheme.textStyles.button,
             maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
     }
 }

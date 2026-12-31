@@ -74,27 +74,40 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 
+/**
+ * 通用分组卡片列表容器：统一 6 个组件/库/权限/元数据标签页的 LazyColumn 装饰、
+ * 稳定键、contentType 复用、微动效、分组圆角表面、长按复制与底部分隔线。
+ */
 @Composable
-internal fun NativeLibGroupedCardList(
-    libs: List<NativeLibItem>,
-    prefs: InspectPrefs,
+private fun <T> InspectGroupedCardList(
+    items: List<T>,
+    keyPrefix: (T) -> String,
+    contentType: String,
     listState: LazyListState,
     navBarBottom: androidx.compose.ui.unit.Dp,
-    onItemClick: (NativeLibItem) -> Unit,
+    tabLabel: String = "",
+    isSearching: Boolean = false,
+    onClearSearch: (() -> Unit)? = null,
+    onClick: (T) -> Unit,
+    longClickCopyText: ((T) -> String)? = null,
+    rowContent: @Composable (T) -> Unit,
 ) {
-    if (libs.isEmpty()) {
-        EmptyDetailTabPlaceholder()
+    if (items.isEmpty()) {
+        EmptyDetailTabPlaceholder(
+            tabLabel = tabLabel,
+            isSearching = isSearching,
+            onClearSearch = onClearSearch,
+        )
         return
     }
     val scheme = MiuixTheme.colorScheme
-    val semantic = LocalCandySemanticColors.current
     val motionEnabled = rememberMotionEnabled()
     val indication = LocalIndication.current
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
 
-    val keyedLibs = remember(libs) { libs.withUniqueKeys { "${it.abiDir}_${it.sourcePath}_${it.name}" } }
-    val animatePlacement = keyedLibs.size <= 24
+    val keyed = remember(items) { items.withUniqueKeys(keyPrefix) }
+    val animatePlacement = keyed.size <= 24
 
     LazyColumn(
         state = listState,
@@ -116,9 +129,10 @@ internal fun NativeLibGroupedCardList(
         ),
     ) {
         itemsIndexed(
-            items = keyedLibs,
+            items = keyed,
             key = { _, (stableKey, _) -> stableKey },
-        ) { idx, (_, lib) ->
+            contentType = { _, _ -> contentType },
+        ) { idx, (_, item) ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -127,70 +141,105 @@ internal fun NativeLibGroupedCardList(
                         placementSpec = if (motionEnabled && animatePlacement) tween(Motion.MICRO, easing = Motion.Decelerate) else null,
                         fadeOutSpec = if (motionEnabled) tween(Motion.PRESS) else null,
                     )
-                    .groupedCardSurface(idx, keyedLibs.lastIndex, scheme.surfaceContainer),
+                    .groupedCardSurface(idx, keyed.lastIndex, scheme.surfaceContainer),
             ) {
-                Row(
+                val clickMod = if (longClickCopyText != null) {
+                    Modifier.combinedClickable(
+                        interactionSource = null,
+                        indication = indication,
+                        onClick = { onClick(item) },
+                        onLongClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            val copy = longClickCopyText(item)
+                            copyTextWithFeedback(context, copy, copy)
+                        },
+                    )
+                } else {
+                    Modifier.clickable(
+                        interactionSource = null,
+                        indication = indication,
+                        onClick = { onClick(item) },
+                    )
+                }
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .combinedClickable(
-                            interactionSource = null,
-                            indication = indication,
-                            onClick = { onItemClick(lib) },
-                            onLongClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                copyTextWithFeedback(context, lib.name, lib.name)
-                            },
-                        )
+                        .then(clickMod)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = lib.name,
-                            style = MiuixTheme.textStyles.body2.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            color = scheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = formatBytes(lib.sizeBytes, useIec = prefs.snapshotUseIecUnit),
-                                style = MiuixTheme.textStyles.footnote2.copy(
-                                    fontFeatureSettings = "tnum",
-                                ),
-                                color = scheme.onSurfaceContainerVariant,
-                            )
-                            if (lib.elfInfo.isElf && lib.elfInfo.is64Bit) {
-                                val badgeLabel = if (lib.elfInfo.isElf16KbAligned && !lib.elfInfo.isZip16KbAligned) {
-                                    "ZIP ${lib.elfInfo.zipAlignmentLabel}"
-                                } else {
-                                    lib.elfInfo.pageSizeLabel
-                                }
-                                SemanticPillBadge(
-                                    text = badgeLabel,
-                                    containerColor = if (lib.elfInfo.is16KbAligned) scheme.primaryContainer else semantic.warningContainer,
-                                    contentColor = if (lib.elfInfo.is16KbAligned) scheme.onPrimaryContainer else semantic.warning,
-                                )
-                            }
-                        }
-                    }
-                    lib.rule?.let { rule ->
-                        RuleBadgeWithShield(rule.displayLabel(prefs.ruleLanguage))
-                    }
+                    rowContent(item)
                 }
-                if (idx < libs.lastIndex) {
+                if (idx < keyed.lastIndex) {
                     SectionDivider(modifier = Modifier.padding(horizontal = 16.dp))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun NativeLibGroupedCardList(
+    libs: List<NativeLibItem>,
+    prefs: InspectPrefs,
+    listState: LazyListState,
+    navBarBottom: androidx.compose.ui.unit.Dp,
+    onItemClick: (NativeLibItem) -> Unit,
+) {
+    val scheme = MiuixTheme.colorScheme
+    val semantic = LocalCandySemanticColors.current
+    InspectGroupedCardList(
+        items = libs,
+        keyPrefix = { "${it.abiDir}_${it.sourcePath}_${it.name}" },
+        contentType = "native_lib",
+        listState = listState,
+        navBarBottom = navBarBottom,
+        onClick = onItemClick,
+        longClickCopyText = { it.name },
+    ) { lib ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = lib.name,
+                    style = MiuixTheme.textStyles.body2.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    color = scheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = formatBytes(lib.sizeBytes, useIec = prefs.snapshotUseIecUnit),
+                        style = MiuixTheme.textStyles.footnote2.copy(fontFeatureSettings = "tnum"),
+                        color = scheme.onSurfaceContainerVariant,
+                    )
+                    if (lib.elfInfo.isElf && lib.elfInfo.is64Bit) {
+                        val badgeLabel = if (lib.elfInfo.isElf16KbAligned && !lib.elfInfo.isZip16KbAligned) {
+                            "ZIP ${lib.elfInfo.zipAlignmentLabel}"
+                        } else {
+                            lib.elfInfo.pageSizeLabel
+                        }
+                        SemanticPillBadge(
+                            text = badgeLabel,
+                            containerColor = if (lib.elfInfo.is16KbAligned) scheme.primaryContainer else semantic.warningContainer,
+                            contentColor = if (lib.elfInfo.is16KbAligned) scheme.onPrimaryContainer else semantic.warning,
+                        )
+                    }
+                }
+            }
+            lib.rule?.let { rule ->
+                RuleBadgeWithShield(rule.displayLabel(prefs.ruleLanguage))
             }
         }
     }
@@ -209,6 +258,7 @@ internal fun ComponentGroupedCardList(
     navBarBottom: androidx.compose.ui.unit.Dp,
     onItemClick: (LibDetailTarget) -> Unit,
 ) {
+    val scheme = MiuixTheme.colorScheme
     val filtered = remember(items, query, ascending, prefs.ruleLanguage) {
         val base = items.filter {
             query.isEmpty() ||
@@ -221,110 +271,47 @@ internal fun ComponentGroupedCardList(
         )
         if (ascending) sorted else sorted.reversed()
     }
-    if (filtered.isEmpty()) {
-        EmptyDetailTabPlaceholder(
-            tabLabel = tabLabel,
-            isSearching = query.isNotEmpty(),
-            onClearSearch = onClearSearch,
-        )
-        return
-    }
-    val scheme = MiuixTheme.colorScheme
-    val motionEnabled = rememberMotionEnabled()
-    val indication = LocalIndication.current
-    val context = LocalContext.current
-    val haptics = LocalHapticFeedback.current
-
-    val keyedFiltered = remember(filtered) { filtered.withUniqueKeys { "comp_${it.name}" } }
-    val animatePlacement = keyedFiltered.size <= 24
-
-    LazyColumn(
-        state = listState,
-        overscrollEffect = null,
-        modifier = Modifier
-            .fillMaxSize()
-            .overScrollVertical(isEnabled = { motionEnabled })
-            .scrollEndHaptic()
-            .candyScrollBar(
-                state = listState,
-                trackPadding = PaddingValues(bottom = navBarBottom),
+    InspectGroupedCardList(
+        items = filtered,
+        keyPrefix = { "comp_${it.name}" },
+        contentType = "component",
+        listState = listState,
+        navBarBottom = navBarBottom,
+        tabLabel = tabLabel,
+        isSearching = query.isNotEmpty(),
+        onClearSearch = onClearSearch,
+        onClick = { item ->
+            onItemClick(LibDetailTarget(name = item.name, ruleType = ruleType, rule = item.rule))
+        },
+        longClickCopyText = { it.name },
+    ) { item ->
+        val disabledStyle = !item.enabled
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(
+                text = item.name,
+                style = MiuixTheme.textStyles.body2.copy(
+                    fontFamily = FontFamily.Monospace,
+                    textDecoration = if (disabledStyle) TextDecoration.LineThrough else TextDecoration.None,
+                ),
+                color = if (disabledStyle) scheme.onSurfaceContainerVariant else scheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
-            .topEdgeFeather(progress = { topFeatherProgress(listState) }),
-        contentPadding = PaddingValues(
-            start = CandySpacing.ScreenHorizontal,
-            end = CandySpacing.ScreenHorizontal,
-            top = 6.dp,
-            bottom = navBarBottom + 24.dp,
-        ),
-    ) {
-        itemsIndexed(
-            items = keyedFiltered,
-            key = { _, (stableKey, _) -> stableKey },
-        ) { idx, (_, item) ->
-            val disabledStyle = !item.enabled
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .animateItem(
-                        fadeInSpec = if (motionEnabled) tween(Motion.MICRO) else null,
-                        placementSpec = if (motionEnabled && animatePlacement) tween(Motion.MICRO, easing = Motion.Decelerate) else null,
-                        fadeOutSpec = if (motionEnabled) tween(Motion.PRESS) else null,
-                    )
-                    .groupedCardSurface(idx, keyedFiltered.lastIndex, scheme.surfaceContainer),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .combinedClickable(
-                            interactionSource = null,
-                            indication = indication,
-                            onClick = {
-                                onItemClick(
-                                    LibDetailTarget(
-                                        name = item.name,
-                                        ruleType = ruleType,
-                                        rule = item.rule,
-                                    ),
-                                )
-                            },
-                            onLongClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                copyTextWithFeedback(context, item.name, item.name)
-                            },
-                        )
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
+            if (disabledStyle || item.rule != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = item.name,
-                        style = MiuixTheme.textStyles.body2.copy(
-                            fontFamily = FontFamily.Monospace,
-                            textDecoration = if (disabledStyle) TextDecoration.LineThrough else TextDecoration.None,
-                        ),
-                        color = if (disabledStyle) scheme.onSurfaceContainerVariant else scheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (disabledStyle || item.rule != null) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (disabledStyle) {
-                                SemanticPillBadge(
-                                    stringResource(R.string.inspect_component_disabled),
-                                    scheme.surfaceContainerHigh,
-                                    scheme.onSurfaceContainerVariant,
-                                )
-                            }
-                            item.rule?.let { rule ->
-                                RuleBadgeWithShield(rule.displayLabel(prefs.ruleLanguage))
-                            }
-                        }
+                    if (disabledStyle) {
+                        SemanticPillBadge(
+                            stringResource(R.string.inspect_component_disabled),
+                            scheme.surfaceContainerHigh,
+                            scheme.onSurfaceContainerVariant,
+                        )
                     }
-                }
-                if (idx < filtered.lastIndex) {
-                    SectionDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    item.rule?.let { rule ->
+                        RuleBadgeWithShield(rule.displayLabel(prefs.ruleLanguage))
+                    }
                 }
             }
         }
@@ -342,6 +329,8 @@ internal fun PermissionGroupedCardList(
     navBarBottom: androidx.compose.ui.unit.Dp,
     onItemClick: (PermissionItem) -> Unit,
 ) {
+    val scheme = MiuixTheme.colorScheme
+    val semantic = LocalCandySemanticColors.current
     val filtered = remember(items, query, ascending) {
         val base = items.filter { query.isEmpty() || it.name.contains(query, ignoreCase = true) }
         val sorted = base.sortedWith(
@@ -349,91 +338,36 @@ internal fun PermissionGroupedCardList(
         )
         if (ascending) sorted else sorted.reversed()
     }
-    if (filtered.isEmpty()) {
-        EmptyDetailTabPlaceholder(
-            tabLabel = tabLabel,
-            isSearching = query.isNotEmpty(),
-            onClearSearch = onClearSearch,
-        )
-        return
-    }
-    val scheme = MiuixTheme.colorScheme
-    val semantic = LocalCandySemanticColors.current
-    val motionEnabled = rememberMotionEnabled()
-    val indication = LocalIndication.current
-
-    val keyedFiltered = remember(filtered) { filtered.withUniqueKeys { "perm_${it.name}" } }
-    val animatePlacement = keyedFiltered.size <= 24
-
-    LazyColumn(
-        state = listState,
-        overscrollEffect = null,
-        modifier = Modifier
-            .fillMaxSize()
-            .overScrollVertical(isEnabled = { motionEnabled })
-            .scrollEndHaptic()
-            .candyScrollBar(
-                state = listState,
-                trackPadding = PaddingValues(bottom = navBarBottom),
+    InspectGroupedCardList(
+        items = filtered,
+        keyPrefix = { "perm_${it.name}" },
+        contentType = "permission",
+        listState = listState,
+        navBarBottom = navBarBottom,
+        tabLabel = tabLabel,
+        isSearching = query.isNotEmpty(),
+        onClearSearch = onClearSearch,
+        onClick = onItemClick,
+        longClickCopyText = { it.name },
+    ) { perm ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = perm.name,
+                style = MiuixTheme.textStyles.body2.copy(fontFamily = FontFamily.Monospace),
+                color = scheme.onSurface,
+                modifier = Modifier.weight(1f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
-            .topEdgeFeather(progress = { topFeatherProgress(listState) }),
-        contentPadding = PaddingValues(
-            start = CandySpacing.ScreenHorizontal,
-            end = CandySpacing.ScreenHorizontal,
-            top = 6.dp,
-            bottom = navBarBottom + 24.dp,
-        ),
-    ) {
-        itemsIndexed(
-            items = keyedFiltered,
-            key = { _, (stableKey, _) -> stableKey },
-        ) { idx, (_, perm) ->
-            val context = LocalContext.current
-            val haptics = LocalHapticFeedback.current
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .animateItem(
-                        fadeInSpec = if (motionEnabled) tween(Motion.MICRO) else null,
-                        placementSpec = if (motionEnabled && animatePlacement) tween(Motion.MICRO, easing = Motion.Decelerate) else null,
-                        fadeOutSpec = if (motionEnabled) tween(Motion.PRESS) else null,
-                    )
-                    .groupedCardSurface(idx, keyedFiltered.lastIndex, scheme.surfaceContainer),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .combinedClickable(
-                            interactionSource = null,
-                            indication = indication,
-                            onClick = { onItemClick(perm) },
-                            onLongClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                copyTextWithFeedback(context, perm.name, perm.name)
-                            },
-                        )
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = perm.name,
-                        style = MiuixTheme.textStyles.body2.copy(fontFamily = FontFamily.Monospace),
-                        color = scheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    SemanticPillBadge(
-                        text = if (perm.granted) stringResource(R.string.inspect_perm_granted) else permissionLevelLabel(perm.protectionLevel),
-                        containerColor = if (perm.granted) semantic.successContainer else scheme.surfaceContainerHigh,
-                        contentColor = if (perm.granted) semantic.success else scheme.onSurfaceContainerVariant,
-                    )
-                }
-                if (idx < filtered.lastIndex) {
-                    SectionDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                }
-            }
+            SemanticPillBadge(
+                text = if (perm.granted) stringResource(R.string.inspect_perm_granted) else permissionLevelLabel(perm.protectionLevel),
+                containerColor = if (perm.granted) semantic.successContainer else scheme.surfaceContainerHigh,
+                contentColor = if (perm.granted) semantic.success else scheme.onSurfaceContainerVariant,
+            )
         }
     }
 }
@@ -450,6 +384,7 @@ internal fun MetadataGroupedCardList(
     navBarBottom: androidx.compose.ui.unit.Dp,
     onItemClick: (MetadataItem) -> Unit,
 ) {
+    val scheme = MiuixTheme.colorScheme
     val filtered = remember(items, query, ascending) {
         val base = items.filter {
             query.isEmpty() ||
@@ -461,86 +396,34 @@ internal fun MetadataGroupedCardList(
         )
         if (ascending) sorted else sorted.reversed()
     }
-    if (filtered.isEmpty()) {
-        EmptyDetailTabPlaceholder(
-            tabLabel = tabLabel,
-            isSearching = query.isNotEmpty(),
-            onClearSearch = onClearSearch,
-        )
-        return
-    }
-    val scheme = MiuixTheme.colorScheme
-    val motionEnabled = rememberMotionEnabled()
-    val indication = LocalIndication.current
-
-    val keyedFiltered = remember(filtered) { filtered.withUniqueKeys { "meta_${it.name}" } }
-    val animatePlacement = keyedFiltered.size <= 24
-
-    LazyColumn(
-        state = listState,
-        overscrollEffect = null,
-        modifier = Modifier
-            .fillMaxSize()
-            .overScrollVertical(isEnabled = { motionEnabled })
-            .scrollEndHaptic()
-            .candyScrollBar(
-                state = listState,
-                trackPadding = PaddingValues(bottom = navBarBottom),
+    InspectGroupedCardList(
+        items = filtered,
+        keyPrefix = { "meta_${it.name}" },
+        contentType = "metadata",
+        listState = listState,
+        navBarBottom = navBarBottom,
+        tabLabel = tabLabel,
+        isSearching = query.isNotEmpty(),
+        onClearSearch = onClearSearch,
+        onClick = onItemClick,
+    ) { meta ->
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = meta.name,
+                style = MiuixTheme.textStyles.body2.copy(fontFamily = FontFamily.Monospace),
+                color = scheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
-            .topEdgeFeather(progress = { topFeatherProgress(listState) }),
-        contentPadding = PaddingValues(
-            start = CandySpacing.ScreenHorizontal,
-            end = CandySpacing.ScreenHorizontal,
-            top = 6.dp,
-            bottom = navBarBottom + 24.dp,
-        ),
-    ) {
-        itemsIndexed(
-            items = keyedFiltered,
-            key = { _, (stableKey, _) -> stableKey },
-        ) { idx, (_, meta) ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .animateItem(
-                        fadeInSpec = if (motionEnabled) tween(Motion.MICRO) else null,
-                        placementSpec = if (motionEnabled && animatePlacement) tween(Motion.MICRO, easing = Motion.Decelerate) else null,
-                        fadeOutSpec = if (motionEnabled) tween(Motion.PRESS) else null,
-                    )
-                    .groupedCardSurface(idx, keyedFiltered.lastIndex, scheme.surfaceContainer),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(
-                            interactionSource = null,
-                            indication = indication,
-                            onClick = { onItemClick(meta) },
-                        )
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Text(
-                        text = meta.name,
-                        style = MiuixTheme.textStyles.body2.copy(fontFamily = FontFamily.Monospace),
-                        color = scheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = meta.value.ifBlank { "—" },
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = scheme.onSurfaceContainerVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    meta.rule?.let { rule ->
-                        RuleBadgeWithShield(rule.displayLabel(prefs.ruleLanguage))
-                    }
-                }
-                if (idx < filtered.lastIndex) {
-                    SectionDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                }
+            Text(
+                text = meta.value.ifBlank { "—" },
+                style = MiuixTheme.textStyles.footnote1,
+                color = scheme.onSurfaceContainerVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            meta.rule?.let { rule ->
+                RuleBadgeWithShield(rule.displayLabel(prefs.ruleLanguage))
             }
         }
     }
@@ -558,6 +441,7 @@ internal fun DexGroupedCardList(
     navBarBottom: androidx.compose.ui.unit.Dp,
     onItemClick: (DexLibItem) -> Unit,
 ) {
+    val scheme = MiuixTheme.colorScheme
     val filtered = remember(items, query, ascending, prefs.ruleLanguage) {
         val base = items.filter {
             query.isEmpty() ||
@@ -569,90 +453,36 @@ internal fun DexGroupedCardList(
         )
         if (ascending) sorted else sorted.reversed()
     }
-    if (filtered.isEmpty()) {
-        EmptyDetailTabPlaceholder(
-            tabLabel = tabLabel,
-            isSearching = query.isNotEmpty(),
-            onClearSearch = onClearSearch,
-        )
-        return
-    }
-    val scheme = MiuixTheme.colorScheme
-    val motionEnabled = rememberMotionEnabled()
-    val indication = LocalIndication.current
-    val context = LocalContext.current
-    val haptics = LocalHapticFeedback.current
-
-    val keyedFiltered = remember(filtered) { filtered.withUniqueKeys { "dex_${it.name}" } }
-    val animatePlacement = keyedFiltered.size <= 24
-
-    LazyColumn(
-        state = listState,
-        overscrollEffect = null,
-        modifier = Modifier
-            .fillMaxSize()
-            .overScrollVertical(isEnabled = { motionEnabled })
-            .scrollEndHaptic()
-            .candyScrollBar(
-                state = listState,
-                trackPadding = PaddingValues(bottom = navBarBottom),
+    InspectGroupedCardList(
+        items = filtered,
+        keyPrefix = { "dex_${it.name}" },
+        contentType = "dex_lib",
+        listState = listState,
+        navBarBottom = navBarBottom,
+        tabLabel = tabLabel,
+        isSearching = query.isNotEmpty(),
+        onClearSearch = onClearSearch,
+        onClick = onItemClick,
+        longClickCopyText = { it.name },
+    ) { item ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = item.name,
+                style = MiuixTheme.textStyles.body2.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = scheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-            .topEdgeFeather(progress = { topFeatherProgress(listState) }),
-        contentPadding = PaddingValues(
-            start = CandySpacing.ScreenHorizontal,
-            end = CandySpacing.ScreenHorizontal,
-            top = 6.dp,
-            bottom = navBarBottom + 24.dp,
-        ),
-    ) {
-        itemsIndexed(
-            items = keyedFiltered,
-            key = { _, (stableKey, _) -> stableKey },
-        ) { idx, (_, item) ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .animateItem(
-                        fadeInSpec = if (motionEnabled) tween(Motion.MICRO) else null,
-                        placementSpec = if (motionEnabled && animatePlacement) tween(Motion.MICRO, easing = Motion.Decelerate) else null,
-                        fadeOutSpec = if (motionEnabled) tween(Motion.PRESS) else null,
-                    )
-                    .groupedCardSurface(idx, keyedFiltered.lastIndex, scheme.surfaceContainer),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .combinedClickable(
-                            interactionSource = null,
-                            indication = indication,
-                            onClick = { onItemClick(item) },
-                            onLongClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                copyTextWithFeedback(context, item.name, item.name)
-                            },
-                        )
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = item.name,
-                        style = MiuixTheme.textStyles.body2.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        color = scheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    item.rule?.let { rule ->
-                        RuleBadgeWithShield(rule.displayLabel(prefs.ruleLanguage))
-                    }
-                }
-                if (idx < filtered.lastIndex) {
-                    SectionDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                }
+            item.rule?.let { rule ->
+                RuleBadgeWithShield(rule.displayLabel(prefs.ruleLanguage))
             }
         }
     }
@@ -670,6 +500,7 @@ internal fun StaticLibGroupedCardList(
     navBarBottom: androidx.compose.ui.unit.Dp,
     onItemClick: (StaticLibItem) -> Unit,
 ) {
+    val scheme = MiuixTheme.colorScheme
     val filtered = remember(items, query, ascending) {
         val base = items.filter {
             query.isEmpty() ||
@@ -681,90 +512,33 @@ internal fun StaticLibGroupedCardList(
         )
         if (ascending) sorted else sorted.reversed()
     }
-    if (filtered.isEmpty()) {
-        EmptyDetailTabPlaceholder(
-            tabLabel = tabLabel,
-            isSearching = query.isNotEmpty(),
-            onClearSearch = onClearSearch,
-        )
-        return
-    }
-    val scheme = MiuixTheme.colorScheme
-    val motionEnabled = rememberMotionEnabled()
-    val indication = LocalIndication.current
-
-    val keyedFiltered = remember(filtered) { filtered.withUniqueKeys { "static_${it.path}_${it.name}" } }
-    val animatePlacement = keyedFiltered.size <= 24
-
-    LazyColumn(
-        state = listState,
-        overscrollEffect = null,
-        modifier = Modifier
-            .fillMaxSize()
-            .overScrollVertical(isEnabled = { motionEnabled })
-            .scrollEndHaptic()
-            .candyScrollBar(
-                state = listState,
-                trackPadding = PaddingValues(bottom = navBarBottom),
+    InspectGroupedCardList(
+        items = filtered,
+        keyPrefix = { "static_${it.path}_${it.name}" },
+        contentType = "static_lib",
+        listState = listState,
+        navBarBottom = navBarBottom,
+        tabLabel = tabLabel,
+        isSearching = query.isNotEmpty(),
+        onClearSearch = onClearSearch,
+        onClick = onItemClick,
+        longClickCopyText = { it.name },
+    ) { item ->
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = item.name,
+                style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
+                color = scheme.onSurface,
             )
-            .topEdgeFeather(progress = { topFeatherProgress(listState) }),
-        contentPadding = PaddingValues(
-            start = CandySpacing.ScreenHorizontal,
-            end = CandySpacing.ScreenHorizontal,
-            top = 6.dp,
-            bottom = navBarBottom + 24.dp,
-        ),
-    ) {
-        itemsIndexed(
-            items = keyedFiltered,
-            key = { _, (stableKey, _) -> stableKey },
-        ) { idx, (_, item) ->
-            val context = LocalContext.current
-            val haptics = LocalHapticFeedback.current
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .animateItem(
-                        fadeInSpec = if (motionEnabled) tween(Motion.MICRO) else null,
-                        placementSpec = if (motionEnabled && animatePlacement) tween(Motion.MICRO, easing = Motion.Decelerate) else null,
-                        fadeOutSpec = if (motionEnabled) tween(Motion.PRESS) else null,
-                    )
-                    .groupedCardSurface(idx, keyedFiltered.lastIndex, scheme.surfaceContainer),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .combinedClickable(
-                            interactionSource = null,
-                            indication = indication,
-                            onClick = { onItemClick(item) },
-                            onLongClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                copyTextWithFeedback(context, item.name, item.name)
-                            },
-                        )
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Text(
-                        text = item.name,
-                        style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
-                        color = scheme.onSurface,
-                    )
-                    Text(
-                        text = item.path,
-                        style = MiuixTheme.textStyles.footnote1.copy(fontFamily = FontFamily.Monospace),
-                        color = scheme.onSurfaceContainerVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    item.rule?.let { rule ->
-                        RuleBadgeWithShield(rule.displayLabel(prefs.ruleLanguage))
-                    }
-                }
-                if (idx < filtered.lastIndex) {
-                    SectionDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                }
+            Text(
+                text = item.path,
+                style = MiuixTheme.textStyles.footnote1.copy(fontFamily = FontFamily.Monospace),
+                color = scheme.onSurfaceContainerVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            item.rule?.let { rule ->
+                RuleBadgeWithShield(rule.displayLabel(prefs.ruleLanguage))
             }
         }
     }
@@ -803,7 +577,7 @@ internal fun SignatureList(
         ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(keyedSigs, key = { (stableKey, _) -> stableKey }) { (_, sig) ->
+        items(keyedSigs, key = { (stableKey, _) -> stableKey }, contentType = { "signature" }) { (_, sig) ->
             CandyCard(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(CandySpacing.CardPadding),

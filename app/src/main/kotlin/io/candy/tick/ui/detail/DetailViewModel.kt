@@ -344,9 +344,10 @@ class DetailViewModel(
         }
         viewModelScope.launch {
             resolvedRepoId.filterNotNull().distinctUntilChanged().flatMapLatest { id ->
-                repository.state.map { s -> id to s }
-            }.collect { (id, s) ->
-                val tracked = s.repos.find { it.id == id }
+                repository.state.map { s ->
+                    Triple(id, s.repos.find { it.id == id }, s.snapshots[id])
+                }.distinctUntilChanged()
+            }.collect { (id, tracked, snap) ->
                 _state.update {
                     val shown = it.repo
                     if (tracked == null && it.previewInfo != null) {
@@ -367,8 +368,8 @@ class DetailViewModel(
                         } else tracked,
                         snapshot = when {
                             holdOverview -> it.snapshot
-                            tracked != null -> s.snapshots[id] ?: it.snapshot
-                            else -> s.snapshots[id]
+                            tracked != null -> snap ?: it.snapshot
+                            else -> snap
                         },
                         linkSuggestion = if ((it.repo?.repo ?: it.previewInfo?.repo) == tracked?.repo) it.linkSuggestion else null,
                     )

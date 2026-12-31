@@ -744,13 +744,14 @@ fun GlobalImportSheet(
             val (done, total) = shownProgress
             val fraction = if (total > 0) (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
             val importMotion = io.candy.tick.ui.common.rememberMotionEnabled()
-            val animatedFraction by animateFloatAsState(
+            val animatedFraction = animateFloatAsState(
                 targetValue = fraction,
                 animationSpec = if (importMotion) {
                     tween(Motion.PROGRESS, easing = androidx.compose.animation.core.LinearEasing)
                 } else androidx.compose.animation.core.snap(),
                 label = "importProgressBar",
             )
+            val showImportBarFg by remember { androidx.compose.runtime.derivedStateOf { animatedFraction.value > 0.002f } }
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -760,11 +761,10 @@ fun GlobalImportSheet(
                     style = MiuixTheme.textStyles.body2.copy(fontFeatureSettings = "tnum"),
                     color = MiuixTheme.colorScheme.onSurfaceContainerVariant,
                 )
-                val importBarFgAlpha = (animatedFraction / 0.005f).coerceIn(0f, 1f)
                 top.yukonga.miuix.kmp.basic.LinearProgressIndicator(
-                    progress = { animatedFraction.coerceIn(0f, 1f) },
+                    progress = { animatedFraction.value.coerceIn(0f, 1f) },
                     colors = top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults.progressIndicatorColors(
-                        foregroundColor = MiuixTheme.colorScheme.primary.copy(alpha = importBarFgAlpha),
+                        foregroundColor = if (showImportBarFg) MiuixTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
                     ),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -781,18 +781,9 @@ fun GlobalImportSheet(
     }
 }
 
-/**
- * 全局原地 Token 配置浮层：挂在根 Scaffold 内（与 UpdateSheet 同级），供首页/详情/更新弹层直接唤起，
- * 避免为了配一个 Token 把用户强行切走去设置页。
- */
 @Composable
-fun GlobalTokenSheet(
-    show: Boolean,
-    onDismiss: () -> Unit,
-) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val app = context.applicationContext as io.candy.tick.CandyTickApp
-    val vm: SettingsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "globalTokenSheet") {
+private fun rememberGlobalSettingsViewModel(app: io.candy.tick.CandyTickApp): SettingsViewModel =
+    androidx.lifecycle.viewmodel.compose.viewModel(key = "globalSettingsSheet") {
         SettingsViewModel(
             repository = app.container.repoRepository,
             githubApi = app.container.githubApi,
@@ -805,6 +796,19 @@ fun GlobalTokenSheet(
             clearStoreIndexDiskCaches = { app.container.clearStoreIndexDiskCaches() },
         )
     }
+
+/**
+ * 全局原地 Token 配置浮层：挂在根 Scaffold 内（与 UpdateSheet 同级），供首页/详情/更新弹层直接唤起，
+ * 避免为了配一个 Token 把用户强行切走去设置页。
+ */
+@Composable
+fun GlobalTokenSheet(
+    show: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val app = context.applicationContext as io.candy.tick.CandyTickApp
+    val vm = rememberGlobalSettingsViewModel(app)
     val state by vm.state.collectAsStateWithLifecycle()
     val links = io.candy.tick.ui.common.rememberExternalUriHandler()
     var tokenVisible by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -845,19 +849,7 @@ fun GlobalTranslationSheet(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val app = context.applicationContext as io.candy.tick.CandyTickApp
-    val vm: SettingsViewModel = androidx.lifecycle.viewmodel.compose.viewModel(key = "globalTranslationSheet") {
-        SettingsViewModel(
-            repository = app.container.repoRepository,
-            githubApi = app.container.githubApi,
-            selfUpdater = app.container.selfUpdater,
-            cacheManager = app.container.cacheManager,
-            reconcileStoreDownloads = { app.container.existingStoreDownloads()?.reconcileFiles() },
-            translationKeyStore = app.container.translationKeyStore,
-            translator = app.container.translator,
-            clearExtraMemoryCaches = { app.container.clearAllExtraMemoryCaches() },
-            clearStoreIndexDiskCaches = { app.container.clearStoreIndexDiskCaches() },
-        )
-    }
+    val vm = rememberGlobalSettingsViewModel(app)
     val state by vm.state.collectAsStateWithLifecycle()
     val hasKey by app.container.translator.isConfigured.collectAsStateWithLifecycle()
     TranslationSettingsSheet(
@@ -1236,15 +1228,15 @@ private fun TokenRateLimitCard(
                     animationSpec = if (motionEnabled) tween(Motion.PHASE) else androidx.compose.animation.core.snap(),
                     label = "rateLimitBarColor",
                 )
+                val showQuotaFg by remember { androidx.compose.runtime.derivedStateOf { animatedFraction.value > 0.002f } }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     // 原生 lambda 版 LinearProgressIndicator（绘制期读值零重组）+ 6dp 清晰高度；0 额度时隐去左端圆帽
-                    val quotaFgAlpha = (animatedFraction.value / 0.005f).coerceIn(0f, 1f)
                     top.yukonga.miuix.kmp.basic.LinearProgressIndicator(
                         progress = { animatedFraction.value.coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth(),
                         height = 6.dp,
                         colors = top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults.progressIndicatorColors(
-                            foregroundColor = barColor.copy(alpha = quotaFgAlpha),
+                            foregroundColor = if (showQuotaFg) barColor else androidx.compose.ui.graphics.Color.Transparent,
                             backgroundColor = scheme.onSurfaceContainer.copy(alpha = 0.16f),
                         ),
                     )

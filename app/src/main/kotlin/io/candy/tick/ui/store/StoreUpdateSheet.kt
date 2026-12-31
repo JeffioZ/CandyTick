@@ -557,8 +557,9 @@ internal fun StoreUpdateSheet(
         var showManualPicker by remember(current.local.packageName) { mutableStateOf(false) }
         val sheetMotion = rememberMotionEnabled()
         androidx.compose.runtime.LaunchedEffect(show) {
-            if (!show) {
+            if (show) {
                 showManualPicker = false
+            } else {
                 if (!preserveManualDownload &&
                     manualDownloadState.packageName == current.local.packageName &&
                     manualDownloadState !is ManualDownloadState.Idle &&
