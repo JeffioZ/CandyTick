@@ -190,26 +190,20 @@ class GitHubAccelerationEngine internal constructor(
         if (!rt.hasEverTested && rt.nodeProbes.isEmpty() && rt.cooldownUntilMs.isEmpty()) {
             return prefs.nodes
         }
-        return prefs.nodes.withIndex().sortedWith(
-            compareBy<IndexedValue<AccelNode>>(
-                { (_, node) ->
-                    val probe = rt.effectiveProbe(node.id, nowMs)
-                    when {
-                        node.enabled && probe.status == AccelProbeStatus.AVAILABLE -> 0
-                        node.enabled && probe.status == AccelProbeStatus.UNTESTED -> 1
-                        node.enabled && probe.status == AccelProbeStatus.COOLING -> 2
-                        !node.enabled && probe.status == AccelProbeStatus.AVAILABLE -> 3
-                        !node.enabled && probe.status == AccelProbeStatus.UNTESTED -> 4
-                        node.enabled -> 5
-                        else -> 6
-                    }
-                },
-                { (_, node) ->
-                    rt.effectiveProbe(node.id, nowMs).latencyMs ?: Int.MAX_VALUE
-                },
-                { (idx, _) -> idx },
-            ),
-        ).map { it.value }
+        val entries = prefs.nodes.mapIndexed { idx, node ->
+            val probe = rt.effectiveProbe(node.id, nowMs)
+            val tier = when {
+                node.enabled && probe.status == AccelProbeStatus.AVAILABLE -> 0
+                node.enabled && probe.status == AccelProbeStatus.UNTESTED -> 1
+                node.enabled && probe.status == AccelProbeStatus.COOLING -> 2
+                !node.enabled && probe.status == AccelProbeStatus.AVAILABLE -> 3
+                !node.enabled && probe.status == AccelProbeStatus.UNTESTED -> 4
+                node.enabled -> 5
+                else -> 6
+            }
+            Triple(node, (tier.toLong() shl 32) or (probe.latencyMs ?: Int.MAX_VALUE).toLong(), idx)
+        }
+        return entries.sortedWith(compareBy<Triple<AccelNode, Long, Int>>({ it.second }, { it.third })).map { it.first }
     }
 
     /** 计算某次请求应依次尝试的加速节点列表（空列表表示直接直连）。 */
@@ -227,22 +221,27 @@ class GitHubAccelerationEngine internal constructor(
                 listOfNotNull(fixed)
             }
             AccelRoutingMode.AUTO_FASTEST -> {
-                val enabled = prefs.nodes.filter { it.enabled }
-                if (enabled.isEmpty()) return emptyList()
-                val available = enabled
-                    .mapNotNull { n ->
-                        val p = rt.effectiveProbe(n.id, nowMs)
-                        if (p.status == AccelProbeStatus.AVAILABLE && p.latencyMs != null) n to p.latencyMs else null
+                val available = ArrayList<Pair<AccelNode, Int>>()
+                val untested = ArrayList<AccelNode>()
+                val cooling = ArrayList<AccelNode>()
+                for (n in prefs.nodes) {
+                    if (!n.enabled) continue
+                    val p = rt.effectiveProbe(n.id, nowMs)
+                    when {
+                        p.status == AccelProbeStatus.AVAILABLE && p.latencyMs != null -> available.add(n to p.latencyMs)
+                        p.status == AccelProbeStatus.UNTESTED -> untested.add(n)
+                        p.status == AccelProbeStatus.COOLING -> cooling.add(n)
                     }
-                    .sortedBy { it.second }
-                    .map { it.first }
-                val untested = enabled.filter { rt.effectiveProbe(it.id, nowMs).status == AccelProbeStatus.UNTESTED }
-                val healthy = available + untested
-                if (healthy.isNotEmpty()) {
-                    healthy
+                }
+                if (available.isNotEmpty() || untested.isNotEmpty()) {
+                    available.sortBy { it.second }
+                    val out = ArrayList<AccelNode>(available.size + untested.size)
+                    available.forEach { out.add(it.first) }
+                    out.addAll(untested)
+                    out
                 } else {
                     // 全部都在冷却或已测失败：优先尝试冷却中的节点，仍不阻塞用户
-                    enabled.filter { rt.effectiveProbe(it.id, nowMs).status == AccelProbeStatus.COOLING }
+                    cooling
                 }
             }
         }
@@ -310,7 +309,6 @@ class GitHubAccelerationEngine internal constructor(
                 testing = true,
                 testDone = 0,
                 testTotal = total,
-                hasEverTested = true,
                 lastTestStartedAtMs = startedAt,
                 cooldownUntilMs = emptyMap(),
             )
@@ -325,6 +323,7 @@ class GitHubAccelerationEngine internal constructor(
                             if (testGeneration.get() == gen) {
                                 _runtime.update { cur ->
                                     cur.copy(
+                                        hasEverTested = true,
                                         directProbe = res,
                                         testDone = (cur.testDone + 1).coerceAtMost(cur.testTotal),
                                     )
@@ -340,6 +339,7 @@ class GitHubAccelerationEngine internal constructor(
                                 if (testGeneration.get() == gen) {
                                     _runtime.update { cur ->
                                         cur.copy(
+                                            hasEverTested = true,
                                             nodeProbes = cur.nodeProbes + (node.id to res),
                                             testDone = (cur.testDone + 1).coerceAtMost(cur.testTotal),
                                         )

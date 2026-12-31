@@ -63,23 +63,10 @@ object ReadmeLinkResolver {
         ) return markdown
         val lines = markdown.lines()
         val out = StringBuilder(markdown.length + 64)
-        var inFence = false
-        var fenceChar = '`'
+        val fence = MarkdownFences.Tracker()
         for ((idx, line) in lines.withIndex()) {
             if (idx > 0) out.append('\n')
-            val trimmed = line.trimStart()
-            if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
-                val ch = trimmed[0]
-                if (!inFence) {
-                    inFence = true
-                    fenceChar = ch
-                } else if (ch == fenceChar) {
-                    inFence = false
-                }
-                out.append(line)
-                continue
-            }
-            if (inFence) {
+            if (fence.consumeLine(line)) {
                 out.append(line)
                 continue
             }

@@ -554,6 +554,7 @@ class RepoRepository(
         var outcome: SyncTagOutcome = SyncTagOutcome.Missing
         store.update { s ->
             val currentTracked = s.repos.firstOrNull { it.id == id && it.addedAt == tracked.addedAt } ?: return@update s
+            if (currentTracked.includePrerelease != tracked.includePrerelease) return@update s
             val old = s.snapshots[id] ?: return@update s
             val linked = currentTracked.linkedPackage != null
             val apkMoved = old.currentReleaseTag != baseline.currentReleaseTag || old.releasePageEtag != baseline.releasePageEtag
@@ -865,8 +866,16 @@ class RepoRepository(
         providerName: String = PROVIDER_GITHUB,
         startRequest: (String) -> Boolean = { true },
         onDate: (String, Instant?) -> Unit,
+    ) = fetchBranchDates(provider(providerName), owner, repo, names, startRequest, onDate)
+
+    private suspend fun fetchBranchDates(
+        source: SourceProvider,
+        owner: String,
+        repo: String,
+        names: List<String>,
+        startRequest: (String) -> Boolean,
+        onDate: (String, Instant?) -> Unit,
     ) {
-        val source = provider(providerName)
         coroutineScope {
             val gate = Semaphore(6)
             names.distinct().map { name ->
@@ -1064,25 +1073,7 @@ class RepoRepository(
         onDate: (String, Instant?) -> Unit,
     ) {
         val tracked = trackedOrNull(repoId) ?: return
-        val source = provider(tracked.provider)
-        coroutineScope {
-            val gate = Semaphore(6)
-            names.distinct().map { name ->
-                async {
-                    val date = gate.withPermit {
-                        if (!startRequest(name)) return@async
-                        try {
-                            source.branchTipDate(tracked.owner, tracked.repo, name)
-                        } catch (_: SourceException) {
-                            null
-                        }
-                    }
-                    // 逐条回调而非 awaitAll 后批量返回：副标题随到达逐个出现，
-                    // 不再「等最慢的一个、然后 20 条同帧齐刷刷弹出」（真机反馈突兀）
-                    onDate(name, date)
-                }
-            }.awaitAll()
-        }
+        fetchBranchDates(provider(tracked.provider), tracked.owner, tracked.repo, names, startRequest, onDate)
     }
 
     /** 浏览分支（null = 仓库默认分支；仅影响提交视图，状态/版本仍按仓库级） */
@@ -1129,14 +1120,16 @@ class RepoRepository(
         val commits = provider(t.provider).commits(t.owner, t.repo, page, t.branch)
         val head = commits.firstOrNull()?.sha
         if (page == 1 && baseline != null && head != null) {
-            val shas = commits.map { it.sha }.newerThan(baseline.lastCommitSha)
+            val allShas = commits.map { it.sha }
             store.update { s ->
                 val cur = s.snapshots[repoId] ?: return@update s
                 val tracked = s.repos.firstOrNull { it.id == repoId } ?: return@update s
                 if (tracked.addedAt != t.addedAt || tracked.branch != t.branch ||
                     (cur.lastCommitSha != baseline.lastCommitSha && cur.lastCommitSha != head)
                 ) return@update s
-                val activity = if (SnapshotDiff.commitChanged(baseline, head)) cur.activity.discoverCommits(shas) else cur.activity
+                val activity = if (SnapshotDiff.commitChanged(cur, head)) {
+                    cur.activity.discoverCommits(allShas.newerThan(cur.lastCommitSha))
+                } else cur.activity
                 val next = cur.copy(
                     lastCommitSha = head,
                     lastCommitDate = commits.first().date ?: cur.lastCommitDate.takeIf { cur.lastCommitSha == head },
@@ -1235,6 +1228,7 @@ class RepoRepository(
         val created = kotlinx.coroutines.CompletableDeferred<Int?>()
         val existing = commitCompareInFlight.putIfAbsent(key, created)
         if (existing != null) return existing.await()
+        var completed = false
         return try {
             val result = provider(t.provider).compareCommits(
                 owner = t.owner,
@@ -1245,7 +1239,11 @@ class RepoRepository(
             val order: Int? = when (result) {
                 is CommitCompareResult.Ordered -> result.order
                 CommitCompareResult.Incomparable -> null
-                CommitCompareResult.Failed -> return null
+                CommitCompareResult.Failed -> {
+                    created.complete(null)
+                    completed = true
+                    return null
+                }
             }
             store.update { s ->
                 val cur = s.snapshots[repoId] ?: return@update s
@@ -1254,11 +1252,19 @@ class RepoRepository(
                 if (cur.commitVersionOrder == entry) s
                 else s.copy(snapshots = s.snapshots + (repoId to cur.copy(commitVersionOrder = entry)))
             }
+            created.complete(order)
+            completed = true
             order
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            created.cancel(ce)
+            completed = true
+            throw ce
+        } catch (t: Throwable) {
+            created.completeExceptionally(t)
+            completed = true
+            throw t
         } finally {
-            created.complete(store.state.value.snapshots[repoId]?.commitVersionOrder?.takeIf {
-                it.remote == remote && it.local == local
-            }?.order)
+            if (!completed) created.complete(null)
             commitCompareInFlight.remove(key, created)
         }
     }

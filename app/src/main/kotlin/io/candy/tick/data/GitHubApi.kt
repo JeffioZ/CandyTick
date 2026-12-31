@@ -54,7 +54,10 @@ class GitHubApi(
         .writeTimeout(TIMEOUT_S, TimeUnit.SECONDS)
         .callTimeout(TIMEOUT_S, TimeUnit.SECONDS) // 整体超时 15s（四类失败约定）
         .build()
-    private val downloadClient = client.newBuilder().callTimeout(0, TimeUnit.SECONDS).build()
+    private val downloadClient = client.newBuilder()
+        .followSslRedirects(false)
+        .callTimeout(0, TimeUnit.SECONDS)
+        .build()
     private val noRedirectClient = client.newBuilder().followRedirects(false).followSslRedirects(false).build()
 
     /** GitHub core API 额度快照（来自每次响应头或免费 /rate_limit 接口） */
@@ -591,9 +594,10 @@ class GitHubApi(
                                 }
                                 checkHttp(response)
                                 val body = response.body
-                                val total = body.contentLength().takeIf { it > 0 } ?: asset.size
+                                val contentLength = body.contentLength()
+                                val total = contentLength.takeIf { it > 0 } ?: asset.size
                                 if (total > asset.size) ApkDownloader.checkDiskSpace(dest, total)
-                                body.byteStream().use { input ->
+                                val written = body.byteStream().use { input ->
                                     ApkDownloader.streamToFile(
                                         input = input,
                                         dest = dest,
@@ -601,6 +605,9 @@ class GitHubApi(
                                         context = downloadContext,
                                         onProgress = onProgress,
                                     )
+                                }
+                                if (contentLength > 0L && written != contentLength) {
+                                    throw IOException("Truncated download: $written/$contentLength")
                                 }
                             }
                             engine.reportNodeSuccess(node.id)
@@ -653,9 +660,10 @@ class GitHubApi(
                 readAuthenticated(request, downloadClient, blocking = true) { response ->
                     checkHttp(response)
                     val body = response.body
-                    val total = body.contentLength().takeIf { it > 0 } ?: asset.size
+                    val contentLength = body.contentLength()
+                    val total = contentLength.takeIf { it > 0 } ?: asset.size
                     if (total > asset.size) ApkDownloader.checkDiskSpace(dest, total)
-                    body.byteStream().use { input ->
+                    val written = body.byteStream().use { input ->
                         ApkDownloader.streamToFile(
                             input = input,
                             dest = dest,
@@ -663,6 +671,9 @@ class GitHubApi(
                             context = downloadContext,
                             onProgress = onProgress,
                         )
+                    }
+                    if (contentLength > 0L && written != contentLength) {
+                        throw IOException("Truncated download: $written/$contentLength")
                     }
                 }
                 dest
@@ -709,9 +720,20 @@ class GitHubApi(
     /** 免费查询当前 core API 额度（官方不消耗配额）；未填或已失效时查匿名额度 */
     suspend fun fetchRateLimit(): RateLimitInfo? = withContext(Dispatchers.IO) {
         val activeToken = if (!rejected.value) sanitizeToken(tokenProvider()) else null
-        io.candy.tick.util.runCatchingCancellable {
+        try {
             fetchRateLimitForToken(activeToken).also { updateRateLimit(it, force = true) }
-        }.getOrNull()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: SourceException) {
+            if (activeToken != null && e.error == SourceError.Http(401)) {
+                rejected.value = true
+                io.candy.tick.util.runCatchingCancellable {
+                    fetchRateLimitForToken(null).also { updateRateLimit(it, force = true) }
+                }.getOrNull()
+            } else null
+        } catch (_: Exception) {
+            null
+        }
     }
 
     /** 已配置有效 Token 但本地未缓存用户名时，补拉一次当前登录用户名 */
@@ -726,9 +748,15 @@ class GitHubApi(
             .build()
         io.candy.tick.util.runCatchingCancellable {
             readResponse(request, client) {
-                if (it.code == 200) {
-                    json.decodeFromString<GhUser>(readLimitedUtf8(it.body, MAX_API_BODY_BYTES)).login.takeIf { login -> login.isNotBlank() }
-                } else null
+                when (it.code) {
+                    200 -> json.decodeFromString<GhUser>(readLimitedUtf8(it.body, MAX_API_BODY_BYTES))
+                        .login.takeIf { login -> login.isNotBlank() }
+                    401 -> {
+                        rejected.value = true
+                        null
+                    }
+                    else -> null
+                }
             }
         }.getOrNull()
     }
@@ -793,6 +821,7 @@ class GitHubApi(
     private fun parseRateLimitHeader(response: Response, authenticated: Boolean): RateLimitInfo? {
         val resource = response.header("x-ratelimit-resource")
         if (resource != null && resource != "core") return null
+        if (resource == null && response.request.url.encodedPath.startsWith("/search/")) return null
         val limit = response.header("x-ratelimit-limit")?.toIntOrNull() ?: return null
         val remaining = response.header("x-ratelimit-remaining")?.toIntOrNull() ?: return null
         val used = response.header("x-ratelimit-used")?.toIntOrNull() ?: (limit - remaining).coerceAtLeast(0)

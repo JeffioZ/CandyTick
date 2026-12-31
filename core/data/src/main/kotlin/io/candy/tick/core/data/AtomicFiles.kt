@@ -68,10 +68,11 @@ object AtomicFiles {
         }
     }
 
-    fun archiveCorrupt(file: File, keepCount: Int = 3) {
+    fun archiveCorrupt(file: File, keepCount: Int = 3, archiveDir: File? = null) {
         runSafely {
-            val parent = file.parentFile ?: return
+            val parent = archiveDir ?: file.parentFile ?: return
             if (!file.exists()) return
+            parent.mkdirs()
             val archive = File(parent, "${file.name}.${UUID.randomUUID()}.corrupt")
             Files.move(file.toPath(), archive.toPath(), StandardCopyOption.REPLACE_EXISTING)
             val prefix = "${file.name}."

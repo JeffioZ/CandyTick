@@ -461,10 +461,12 @@ class SelfUpdater(
             }
             val dest = File(updateDir, temp.nameWithoutExtension + ".apk")
             if (!staging.renameTo(dest)) throw java.io.IOException("Unable to publish update")
+            part = dest
             val saved = DownloadedApk(dest.name, available.tag, context.packageName, asset.name)
             val downloaded = State.Downloaded(available.tag, dest)
             withContext(NonCancellable) {
                 store.update { it.copy(downloadedSelfUpdate = saved) }
+                part = null
                 _state.value = downloaded
                 if (store.saveStatus.value == AppStateStore.SaveStatus.SAVED) {
                     updateDir.listFiles()?.filter { it != dest }?.forEach { it.delete() }
