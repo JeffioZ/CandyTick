@@ -486,16 +486,23 @@ object XiaomiProtocol {
         val qIdx = decodedUrl.indexOf('?')
         val pathPart = if (qIdx >= 0) decodedUrl.substring(0, qIdx) else decodedUrl
         val query = if (qIdx >= 0 && qIdx + 1 < decodedUrl.length) decodedUrl.substring(qIdx + 1) else ""
-        val sb = StringBuilder()
+        val sb = StringBuilder(decodedUrl.length + 64)
         var slashes = 0
-        var rev = true
-        for (ch in pathPart) {
-            if (ch == '/' && rev) {
+        var splitIdx = -1
+        for (i in pathPart.indices) {
+            if (pathPart[i] == '/') {
                 slashes++
                 if (slashes == 3) {
-                    sb.append('\n').append(ch); rev = false
-                } else sb.insert(0, ch)
-            } else if (rev) sb.insert(0, ch) else sb.append(ch)
+                    splitIdx = i
+                    break
+                }
+            }
+        }
+        if (splitIdx >= 0) {
+            for (i in splitIdx - 1 downTo 0) sb.append(pathPart[i])
+            sb.append('\n').append(pathPart, splitIdx, pathPart.length)
+        } else {
+            for (i in pathPart.lastIndex downTo 0) sb.append(pathPart[i])
         }
         sb.append('\n')
         val params = query.split('&')

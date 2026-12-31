@@ -79,6 +79,12 @@ class PackageChangeMonitor(
                             copy
                         }
                         _changes.emit(batch)
+                        synchronized(lock) {
+                            if (pendingPackages.isEmpty()) {
+                                dispatchJob = null
+                                return@launch
+                            }
+                        }
                     }
                 }
             }

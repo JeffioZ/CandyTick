@@ -83,7 +83,7 @@ object GitHubAtomFallback {
                 tag = tag,
                 publishedAt = updated,
                 body = atomHtmlToMarkdown(contentHtml),
-                prerelease = tag.contains('-'),
+                prerelease = VersionCompare.isPrerelease(tag),
             )
         }
         return result
@@ -106,6 +106,13 @@ object GitHubAtomFallback {
     fun atomHtmlToMarkdown(html: String): String {
         if (html.isBlank()) return ""
         var text = html.replace("\r\n", "\n").replace('\r', '\n')
+        // Protect <code>...</code> inner text from subsequent HTML_TAG_REGEX stripping (e.g. List<String>).
+        val codeSpans = ArrayList<String>()
+        text = CODE_REGEX.replace(text) { m ->
+            val token = "\u0000CODE${codeSpans.size}\u0000"
+            codeSpans += "`${m.groupValues[1]}`"
+            token
+        }
         text = HEADING_REGEX.replace(text) { m ->
             val level = m.groupValues[1].toInt().coerceIn(1, 6)
             val inner = HTML_TAG_REGEX.replace(m.groupValues[2], "").trim()
@@ -119,12 +126,33 @@ object GitHubAtomFallback {
             val label = HTML_TAG_REGEX.replace(m.groupValues[2], "").trim().ifEmpty { href }
             "[$label]($href)"
         }
-        text = CODE_REGEX.replace(text) { m -> "`${m.groupValues[1]}`" }
         text = STRONG_REGEX.replace(text) { m -> "**${m.groupValues[1]}**" }
         text = EM_REGEX.replace(text) { m -> "*${m.groupValues[1]}*" }
         text = BR_REGEX.replace(text, "\n")
         text = BLOCK_END_REGEX.replace(text, "\n\n")
         text = HTML_TAG_REGEX.replace(text, "")
+        if (codeSpans.isNotEmpty()) {
+            val restored = StringBuilder(text.length + 32)
+            var pos = 0
+            while (pos < text.length) {
+                val start = text.indexOf("\u0000CODE", pos)
+                if (start < 0) {
+                    restored.append(text, pos, text.length)
+                    break
+                }
+                restored.append(text, pos, start)
+                val end = text.indexOf('\u0000', start + 5)
+                val idx = if (end > start + 5) text.substring(start + 5, end).toIntOrNull() else null
+                if (idx != null && idx in codeSpans.indices) {
+                    restored.append(codeSpans[idx])
+                    pos = end + 1
+                } else {
+                    restored.append(text[start])
+                    pos = start + 1
+                }
+            }
+            text = restored.toString()
+        }
         text = text
             .replace("&lt;", "<")
             .replace("&gt;", ">")
@@ -149,7 +177,7 @@ object GitHubAtomFallback {
         prerelease: Boolean,
     ): ReleaseRecord {
         val apkName = "candytick-$tag.apk"
-        val apkUrl = "https://github.com".toHttpUrl().newBuilder()
+        val apkUrl = GITHUB_WEB_URL.newBuilder()
             .addPathSegment(owner)
             .addPathSegment(repo)
             .addPathSegment("releases")
@@ -169,11 +197,21 @@ object GitHubAtomFallback {
         )
     }
 
+    private val GITHUB_WEB_URL = "https://github.com".toHttpUrl()
+
     fun pickLatestRelease(releases: List<ReleaseRecord>): ReleaseRecord? {
         if (releases.isEmpty()) return null
-        return releases.reduce { best, candidate ->
-            val cmp = VersionCompare.compare(candidate.tagName, best.tagName)
-            if (cmp != null && cmp > 0) candidate else best
+        var bestComparable: ReleaseRecord? = null
+        for (candidate in releases) {
+            if (!VersionCompare.isComparableFormat(candidate.tagName)) continue
+            val current = bestComparable
+            if (current == null) {
+                bestComparable = candidate
+            } else {
+                val cmp = VersionCompare.compare(candidate.tagName, current.tagName)
+                if (cmp != null && cmp > 0) bestComparable = candidate
+            }
         }
+        return bestComparable ?: releases.first()
     }
 }

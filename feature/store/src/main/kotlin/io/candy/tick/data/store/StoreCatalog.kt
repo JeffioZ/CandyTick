@@ -1,7 +1,6 @@
 package io.candy.tick.data.store
 
 import androidx.annotation.StringRes
-import io.candy.tick.feature.store.R
 import io.candy.tick.data.download.SignatureVerdict
 import io.candy.tick.data.model.StoreAppUpdate
 import io.candy.tick.data.model.StorePreferences
@@ -9,6 +8,7 @@ import io.candy.tick.data.model.StoreReleaseInfo
 import io.candy.tick.data.model.StoreSignatureRecord
 import io.candy.tick.data.model.StoreSourceCheck
 import io.candy.tick.data.model.StoreState
+import io.candy.tick.feature.store.R
 
 private val apkChecksum = Regex("(?:[a-fA-F0-9]{32}|[a-fA-F0-9]{64})")
 
@@ -30,7 +30,7 @@ data class StoreDescriptor(
 )
 
 /**
- * 商店注册表与候选版本排序策略。
+ * 商店注册表与候选版本排序策略（O(1) 查找表 + 零多余 Map/Sort 分配的精选器）。
  */
 object StoreCatalog {
     fun checksFor(state: StoreState, local: LocalInstalledApp): Map<String, StoreSourceCheck> =
@@ -76,7 +76,10 @@ object StoreCatalog {
         StoreDescriptor(ID_IZZYONDROID, R.string.store_name_izzyondroid, StoreQuerySpeed.LOCAL_INDEX, implemented = true),
     )
 
-    fun descriptorOf(id: String): StoreDescriptor? = all.firstOrNull { it.id == id }
+    private val descriptorById: Map<String, StoreDescriptor> = all.associateBy { it.id }
+    private val catalogIndexById: Map<String, Int> = all.withIndex().associate { (i, desc) -> desc.id to i }
+
+    fun descriptorOf(id: String): StoreDescriptor? = descriptorById[id]
 
     fun eligibleCandidates(
         update: StoreAppUpdate,
@@ -109,11 +112,12 @@ object StoreCatalog {
         val candidates = eligibleCandidates(update, prefs, local).filter {
             (includeSkipped || it.versionCode > skippedThrough) && matches(it)
         }
+        if (candidates.isEmpty()) return null
+        val localCert = local?.signatureSha256 ?: update.installedCertSha256
+        val candidateByStore = if (candidates.size > 1) candidates.associateBy { it.storeId } else null
         return selectBestCandidate(candidates, prefs.enabledStores, prefs.pinnedSources[update.packageName]) { id ->
-            val candidate = candidates.first { it.storeId == id }
-            validSignatureVerdict(
-                signatures["${update.packageName}|$id"], local?.signatureSha256 ?: update.installedCertSha256, candidate,
-            )
+            val candidate = candidateByStore?.get(id) ?: candidates.first { it.storeId == id }
+            validSignatureVerdict(signatures["${update.packageName}|$id"], localCert, candidate)
         }
     }
 
@@ -150,26 +154,19 @@ object StoreCatalog {
         return actionableCandidate(update, prefs, state.signatures, local) { checks[it.storeId]?.confirms(it) == true }
     }
 
-    /**
-     * 按默认推荐权重整理已开启渠道：本机品牌商店排第 1，其余按目录固定顺序（主流厂商 → 综合社区 → 开源商店）。
-     * 用户未手动拖拽过优先级时调用，避免「后勾的本机商店排在前面第三方商店之后」。
-     */
     fun sortByDefaultPriority(
         storeIds: Collection<String>,
         deviceOemStoreId: String? = StoreSystemAppPolicy.deviceOemStoreId(),
-    ): List<String> {
-        val catalogIndex = all.withIndex().associate { (i, desc) -> desc.id to i }
-        return storeIds.distinct().sortedWith(
-            compareBy<String> { if (deviceOemStoreId != null && it == deviceOemStoreId) 0 else 1 }
-                .thenBy { catalogIndex[it] ?: Int.MAX_VALUE },
-        )
-    }
+    ): List<String> = storeIds.distinct().sortedWith(
+        compareBy<String> { if (deviceOemStoreId != null && it == deviceOemStoreId) 0 else 1 }
+            .thenBy { catalogIndexById[it] ?: Int.MAX_VALUE },
+    )
 
     /**
-     * 从同一应用的多个商店候选中选出默认推荐项：
+     * 单趟无排序/无 Map 分配最优候选挑选：
      * 1. 排除已知签名不兼容的商店；
      * 2. 若用户固定了来源且该来源有可用候选，优先；
-     * 3. 否则按「版本号更高 > 签名已知一致 > 商店优先级靠前」排序。
+     * 3. 否则按「版本号更高 > 签名已知一致 > 商店优先级靠前」选出最佳候选。
      */
     fun selectBestCandidate(
         candidates: List<StoreReleaseInfo>,
@@ -177,16 +174,31 @@ object StoreCatalog {
         pinnedStoreId: String? = null,
         verdictOf: (storeId: String) -> SignatureVerdict = { SignatureVerdict.UNKNOWN },
     ): StoreReleaseInfo? {
-        val eligible = candidates.filter { verdictOf(it.storeId) != SignatureVerdict.DIFFERENT }
-        if (eligible.isEmpty()) return null
-        if (!pinnedStoreId.isNullOrBlank()) {
-            eligible.firstOrNull { it.storeId == pinnedStoreId }?.let { return it }
+        if (candidates.isEmpty()) return null
+        val hasPin = !pinnedStoreId.isNullOrBlank()
+        var best: StoreReleaseInfo? = null
+        var bestMatch = false
+        var bestRank = Int.MAX_VALUE
+
+        for (i in candidates.indices) {
+            val c = candidates[i]
+            val verdict = verdictOf(c.storeId)
+            if (verdict == SignatureVerdict.DIFFERENT) continue
+            if (hasPin && c.storeId == pinnedStoreId) return c
+            val isMatch = verdict == SignatureVerdict.MATCH
+            val rank = enabledOrder.indexOf(c.storeId).let { if (it >= 0) it else Int.MAX_VALUE }
+            if (best == null ||
+                c.versionCode > best.versionCode ||
+                (c.versionCode == best.versionCode && (
+                    (isMatch && !bestMatch) ||
+                        (isMatch == bestMatch && rank < bestRank)
+                    ))
+            ) {
+                best = c
+                bestMatch = isMatch
+                bestRank = rank
+            }
         }
-        val orderIndex = enabledOrder.withIndex().associate { (i, id) -> id to i }
-        return eligible.sortedWith(
-            compareByDescending<StoreReleaseInfo> { it.versionCode }
-                .thenByDescending { verdictOf(it.storeId) == SignatureVerdict.MATCH }
-                .thenBy { orderIndex[it.storeId] ?: Int.MAX_VALUE },
-        ).firstOrNull()
+        return best
     }
 }

@@ -88,12 +88,19 @@ object OppoProtocol {
         )
     }
 
+    private val SIGN_KEY2 = (OAK + SECOND_KEY.substring(18, 34) + SECOND_KEY.substring(2, 18)).toByteArray(Charsets.UTF_8)
+    private val OBSCURE_CODE_BYTES = OBSCURE_CODE.toByteArray(Charsets.UTF_8)
+    private val openIdCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     internal fun computeSign(input: String): String {
-        val key2 = (OAK + SECOND_KEY.substring(18, 34) + SECOND_KEY.substring(2, 18)).toByteArray(Charsets.UTF_8)
-        val payload = key2 + input.toByteArray(Charsets.UTF_8) +
-            (input.length + 48).toString().toByteArray(Charsets.UTF_8) +
-            OBSCURE_CODE.toByteArray(Charsets.UTF_8)
-        return md5(payload).toHexLower()
+        val inputBytes = input.toByteArray(Charsets.UTF_8)
+        val lenBytes = (input.length + 48).toString().toByteArray(Charsets.UTF_8)
+        val md = MessageDigest.getInstance("MD5")
+        md.update(SIGN_KEY2)
+        md.update(inputBytes)
+        md.update(lenBytes)
+        md.update(OBSCURE_CODE_BYTES)
+        return md.digest().toHexLower()
     }
 
     internal fun computeSecondarySign(input: String, sign: String): String {
@@ -194,22 +201,32 @@ object OppoProtocol {
                 }
             }
             for (field in msg.fields) {
-                if (field.wireType == 2 && field.raw != null && field.raw.size >= 4) {
-                    walk(parseProto(field.raw), depth + 1)
+                if (field.wireType == 2 && field.bytes != null && field.len >= 4 && field.number != 127 && !looksLikePlainAsciiText(field.bytes, field.offset, field.len)) {
+                    walk(parseProto(field.bytes, field.offset, field.offset + field.len), depth + 1)
                 }
             }
         }
-        walk(parseProto(bytes, strict = true))
+        walk(parseProto(bytes, 0, bytes.size, strict = true))
         return out
     }
 
+    /** Quickly skips obvious ASCII strings (class tags, URLs, hex hashes) before attempting speculative protobuf parsing. */
+    private fun looksLikePlainAsciiText(bytes: ByteArray, offset: Int, len: Int): Boolean {
+        val sample = minOf(len, 16)
+        for (i in 0 until sample) {
+            val b = bytes[offset + i].toInt() and 0xFF
+            if (b < 0x20 || b > 0x7E) return false
+        }
+        return true
+    }
+
     fun parseDownloadFileWrap(bytes: ByteArray, expectedVersion: Long? = null): StoreDownloadSpec? {
-        val root = parseProto(bytes, strict = true)
+        val root = parseProto(bytes, 0, bytes.size, strict = true)
         if (root.first(1)?.varint != 200L) return null
         if (expectedVersion != null && root.long(2) > 0L && root.long(2) != expectedVersion) return null
         val entries = buildList {
             for (field in root.all(3)) {
-                val file = field.raw?.let { parseProto(it, strict = true) } ?: return null
+                val file = field.bytes?.let { parseProto(it, field.offset, field.offset + field.len, strict = true) } ?: return null
                 val typeTag = file.string(127)
                 val cdnUrl = StoreHttp.upgradeToHttps(file.string(7).trim())
                 val fallbackUrl = StoreHttp.upgradeToHttps(file.string(8).trim())
@@ -255,53 +272,58 @@ object OppoProtocol {
         val md5: String?,
     )
 
-    private data class ProtoField(
+    private class ProtoField(
         val number: Int,
         val wireType: Int,
-        val raw: ByteArray? = null,
+        val bytes: ByteArray? = null,
+        val offset: Int = 0,
+        val len: Int = 0,
         val varint: Long? = null,
-    )
+    ) {
+        fun decodeString(): String =
+            if (bytes != null && len > 0) String(bytes, offset, len, Charsets.UTF_8) else ""
+    }
 
     private class ProtoMsg(val fields: List<ProtoField>) {
         fun first(number: Int): ProtoField? = fields.firstOrNull { it.number == number }
         fun all(number: Int): List<ProtoField> = fields.filter { it.number == number }
         fun long(number: Int): Long = first(number)?.varint ?: 0L
-        fun string(number: Int): String = first(number)?.raw?.decodeToString().orEmpty()
+        fun string(number: Int): String = first(number)?.decodeString().orEmpty()
     }
 
-    private fun parseProto(bytes: ByteArray, strict: Boolean = false): ProtoMsg {
+    private fun parseProto(bytes: ByteArray, start: Int, limit: Int, strict: Boolean = false): ProtoMsg {
         fun invalid(): ProtoMsg {
             require(!strict) { "Invalid OPPO protobuf message" }
             return ProtoMsg(emptyList())
         }
         val fields = ArrayList<ProtoField>()
-        var offset = 0
-        while (offset < bytes.size) {
-            val (key, next1) = readVarint(bytes, offset) ?: return invalid()
+        var offset = start
+        while (offset < limit) {
+            val (key, next1) = readVarint(bytes, offset, limit) ?: return invalid()
             offset = next1
             val number = (key ushr 3).toInt()
             val wireType = (key and 7L).toInt()
             if (number <= 0) return invalid()
             when (wireType) {
                 0 -> {
-                    val (v, next2) = readVarint(bytes, offset) ?: return invalid()
+                    val (v, next2) = readVarint(bytes, offset, limit) ?: return invalid()
                     offset = next2
                     fields += ProtoField(number, wireType, varint = v)
                 }
                 1 -> {
-                    if (offset + 8 > bytes.size) return invalid()
+                    if (offset + 8 > limit) return invalid()
                     offset += 8
                 }
                 2 -> {
-                    val (len, next2) = readVarint(bytes, offset) ?: return invalid()
+                    val (len, next2) = readVarint(bytes, offset, limit) ?: return invalid()
                     offset = next2
-                    if (len < 0L || len > bytes.size - offset) return invalid()
-                    val end = offset + len.toInt()
-                    fields += ProtoField(number, wireType, raw = bytes.copyOfRange(offset, end))
-                    offset = end
+                    if (len < 0L || len > limit - offset) return invalid()
+                    val lenInt = len.toInt()
+                    fields += ProtoField(number, wireType, bytes = bytes, offset = offset, len = lenInt)
+                    offset += lenInt
                 }
                 5 -> {
-                    if (offset + 4 > bytes.size) return invalid()
+                    if (offset + 4 > limit) return invalid()
                     offset += 4
                 }
                 else -> return invalid()
@@ -310,11 +332,11 @@ object OppoProtocol {
         return ProtoMsg(fields)
     }
 
-    private fun readVarint(bytes: ByteArray, start: Int): Pair<Long, Int>? {
+    private fun readVarint(bytes: ByteArray, start: Int, limit: Int): Pair<Long, Int>? {
         var result = 0L
         var shift = 0
         var idx = start
-        while (idx < bytes.size && shift < 64) {
+        while (idx < limit && shift < 64) {
             val b = bytes[idx++].toInt() and 0xFF
             result = result or ((b and 0x7F).toLong() shl shift)
             if ((b and 0x80) == 0) return result to idx
@@ -347,10 +369,10 @@ object OppoProtocol {
         writeBytes(out, fieldNumber, value.toByteArray(Charsets.UTF_8))
     }
 
-    private fun deriveOpenId(seed: String): String {
+    private fun deriveOpenId(seed: String): String = openIdCache.computeIfAbsent(seed) { s ->
         fun part(kind: String): String =
-            sha256("candytick/oppo-open-id/v1/$kind\u0000$seed".toByteArray(Charsets.UTF_8)).toHexLower()
-        return "/${part("guid")}/${part("ouid")}/${part("duid")}"
+            sha256("candytick/oppo-open-id/v1/$kind\u0000$s".toByteArray(Charsets.UTF_8)).toHexLower()
+        "/${part("guid")}/${part("ouid")}/${part("duid")}"
     }
 
     private fun formUrlEncode(value: String): String {
@@ -373,5 +395,5 @@ object OppoProtocol {
     private fun md5(bytes: ByteArray): ByteArray = MessageDigest.getInstance("MD5").digest(bytes)
     private fun sha1(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-1").digest(bytes)
     private fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
-    private fun ByteArray.toHexLower(): String = joinToString("") { "%02x".format(it) }
+    private fun ByteArray.toHexLower(): String = io.candy.tick.util.HexEncoding.encodeLower(this)
 }

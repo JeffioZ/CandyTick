@@ -184,80 +184,83 @@ fun <T> CandyFilterChipBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (item in renderItems) {
-                val isSelected = item.key == selectedKey
-                val bg by animateColorAsState(
-                    targetValue = if (isSelected) scheme.primary else scheme.surfaceContainer,
-                    animationSpec = tween(if (motionEnabled) 150 else 0),
-                    label = "filterChipBg",
-                )
-                val fg by animateColorAsState(
-                    targetValue = if (isSelected) scheme.onPrimary else scheme.onSurfaceContainer,
-                    animationSpec = tween(if (motionEnabled) 150 else 0),
-                    label = "filterChipFg",
-                )
-                val borderColor by animateColorAsState(
-                    targetValue = if (isSelected) Color.Transparent else scheme.outline,
-                    animationSpec = tween(if (motionEnabled) 150 else 0),
-                    label = "filterChipBorder",
-                )
-                val pressSrc = remember(item.key) { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .compactChipTouchHeight(32.dp)
-                        .heightIn(min = 48.dp)
-                        .semantics { selected = isSelected }
-                        .clickable(
-                            interactionSource = pressSrc,
-                            indication = null,
-                            role = Role.Tab,
-                        ) { onSelect(item.key) },
-                    contentAlignment = Alignment.Center,
-                ) {
+                androidx.compose.runtime.key(item.key) {
+                    val isSelected = item.key == selectedKey
+                    val bg by animateColorAsState(
+                        targetValue = if (isSelected) scheme.primary else scheme.surfaceContainer,
+                        animationSpec = tween(if (motionEnabled) 150 else 0),
+                        label = "filterChipBg",
+                    )
+                    val fg by animateColorAsState(
+                        targetValue = if (isSelected) scheme.onPrimary else scheme.onSurfaceContainer,
+                        animationSpec = tween(if (motionEnabled) 150 else 0),
+                        label = "filterChipFg",
+                    )
+                    val borderColor by animateColorAsState(
+                        targetValue = if (isSelected) Color.Transparent else scheme.outline,
+                        animationSpec = tween(if (motionEnabled) 150 else 0),
+                        label = "filterChipBorder",
+                    )
+                    val pressSrc = remember(item.key) { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
-                            .then(if (motionEnabled) Modifier.pressable(pressSrc, SinkFeedback()) else Modifier)
-                            .clip(CircleShape)
-                            .background(bg)
-                            .border(BorderStroke(0.5.dp, borderColor), CircleShape)
-                            .indication(pressSrc, LocalIndication.current)
-                            .animateContentSize(animationSpec = tween(if (motionEnabled) 150 else 0))
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .compactChipTouchHeight(32.dp)
+                            .heightIn(min = 48.dp)
+                            .semantics { selected = isSelected }
+                            .clickable(
+                                interactionSource = pressSrc,
+                                indication = null,
+                                role = Role.Tab,
+                            ) { onSelect(item.key) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Box(
+                            modifier = Modifier
+                                .then(if (motionEnabled) Modifier.pressable(pressSrc, SinkFeedback()) else Modifier)
+                                .clip(CircleShape)
+                                .background(bg)
+                                .border(BorderStroke(0.5.dp, borderColor), CircleShape)
+                                .indication(pressSrc, LocalIndication.current)
+                                .animateContentSize(animationSpec = tween(if (motionEnabled) 150 else 0))
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = item.label,
-                                color = fg,
-                                style = MiuixTheme.textStyles.footnote1.copy(
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                                maxLines = 1,
-                            )
-                            val count = item.count
-                            if (count != null) {
-                                AnimatedContent(
-                                    targetState = count,
-                                    transitionSpec = {
-                                        if (motionEnabled) {
-                                            fadeIn(tween(120)) togetherWith fadeOut(tween(100))
-                                        } else {
-                                            EnterTransition.None togetherWith ExitTransition.None
-                                        }
-                                    },
-                                    label = "filterChipCount",
-                                ) { shownCount ->
-                                    Text(
-                                        text = shownCount.toString(),
-                                        color = fg.copy(alpha = if (isSelected) 0.9f else 0.72f),
-                                        style = MiuixTheme.textStyles.footnote1.copy(
-                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                            fontFeatureSettings = "tnum",
-                                        ),
-                                        maxLines = 1,
-                                    )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = item.label,
+                                    color = fg,
+                                    style = MiuixTheme.textStyles.footnote1.copy(
+                                        fontWeight = FontWeight.Medium,
+                                    ),
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                                val count = item.count
+                                if (count != null) {
+                                    AnimatedContent(
+                                        targetState = count,
+                                        transitionSpec = {
+                                            if (motionEnabled) {
+                                                fadeIn(tween(120)) togetherWith fadeOut(tween(100))
+                                            } else {
+                                                EnterTransition.None togetherWith ExitTransition.None
+                                            }
+                                        },
+                                        label = "filterChipCount",
+                                    ) { shownCount ->
+                                        Text(
+                                            text = shownCount.toString(),
+                                            color = fg.copy(alpha = if (isSelected) 0.9f else 0.72f),
+                                            style = MiuixTheme.textStyles.footnote1.copy(
+                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                                fontFeatureSettings = "tnum",
+                                            ),
+                                            maxLines = 1,
+                                        )
+                                    }
                                 }
                             }
                         }

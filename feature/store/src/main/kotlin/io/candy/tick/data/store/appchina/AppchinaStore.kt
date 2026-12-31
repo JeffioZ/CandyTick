@@ -21,7 +21,7 @@ class AppchinaStore(
     override val id: String = StoreCatalog.ID_APPCHINA
     override val speed: StoreQuerySpeed = StoreQuerySpeed.SLOW_PER_APP
 
-    private val noRedirectClient: OkHttpClient = StoreHttp.noRedirectClient(httpClient)
+    private val noRedirectClient: OkHttpClient by lazy { StoreHttp.noRedirectClient(httpClient) }
 
     override suspend fun checkUpdates(apps: List<LocalInstalledApp>): Map<String, StoreReleaseInfo> = buildMap {
         for (local in apps) {
@@ -56,7 +56,7 @@ class AppchinaStore(
         )
     }
 
-    /** 应用汇对 HEAD 只返回文件大小，仅 GET 才返回带签名的 302 跳转地址。 */
+    /** 应用汇对 HEAD 只返回文件大小，仅 GET 才返回带签名的 3xx 跳转地址。 */
     private suspend fun resolveGatewayRedirect(rawUrl: String): String? {
         if (!AppchinaProtocol.isDownloadGateway(rawUrl)) return null
         val req = Request.Builder()
@@ -67,7 +67,7 @@ class AppchinaStore(
             .build()
         return StoreHttp.runCatchingCancellable {
             StoreHttp.execute(req, noRedirectClient, retryDns = false) { resp ->
-                if (resp.code != 302) return@execute null
+                if (!resp.isRedirect) return@execute null
                 AppchinaProtocol.upgradeGatewayRedirect(rawUrl, resp.header("Location"))
             }
         }.getOrNull()

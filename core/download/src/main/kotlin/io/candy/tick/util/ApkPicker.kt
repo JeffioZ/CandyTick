@@ -20,6 +20,17 @@ object ApkPicker {
         Regex("(?<![a-z0-9])(?:${aliases.joinToString("|")})(?![a-z0-9])", RegexOption.IGNORE_CASE)
     }
 
+    /** 精确分包 ABI 模式（供 PackageBundleExtractor 共用，不含过于宽泛的裸 arm 词） */
+    private val splitAbiPatterns: Map<String, Regex> = mapOf(
+        "arm64-v8a" to Regex("(?<![a-z0-9])(?:arm64_v8a|arm64-v8a|arm64|aarch64)(?![a-z0-9])", RegexOption.IGNORE_CASE),
+        "armeabi-v7a" to Regex("(?<![a-z0-9])(?:armeabi_v7a|armeabi-v7a|armv7a|armv7)(?![a-z0-9])", RegexOption.IGNORE_CASE),
+        "x86_64" to Regex("(?<![a-z0-9])(?:x86_64|x86-64|x64|amd64)(?![a-z0-9])", RegexOption.IGNORE_CASE),
+        "x86" to Regex("(?<![a-z0-9])x86(?![-_]64|[a-z0-9])", RegexOption.IGNORE_CASE),
+    )
+
+    internal fun matchedSplitAbis(name: String): Set<String> =
+        splitAbiPatterns.filterValues { it.containsMatchIn(name) }.keys
+
     /** release 资产中的 Android 安装包候选（.apk/.apks/.xapk/.apkm，与 GitHubApi 过滤口径一致） */
     fun apkCandidates(assets: List<ApkAsset>): List<ApkAsset> =
         assets.filter { isPackageAsset(it.name) }

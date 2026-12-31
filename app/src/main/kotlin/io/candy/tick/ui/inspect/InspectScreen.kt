@@ -558,6 +558,7 @@ internal fun InspectScreen(
                         )
                         InspectSubTab.SNAPSHOT -> SnapshotTabContent(
                             state = snapState,
+                            captureProgressFlow = vm.captureProgress,
                             visibleDiffs = visibleDiffs,
                             diffs = diffs,
                             searchQuery = snapQuery,

@@ -50,12 +50,15 @@ class OppoStore : StoreSource {
         app: LocalInstalledApp,
         release: StoreReleaseInfo,
     ): StoreDownloadSpec {
-        val fresh = StoreHttp.runCatchingCancellable {
-            queryBatch(listOf(app), mapOf(app.packageName to app))[app.packageName]
-        }.getOrNull()
+        val probeApp = if (release.versionCode <= app.versionCode) app.copy(versionCode = 0L) else app
+        val freshResult = StoreHttp.runCatchingCancellable {
+            queryBatch(listOf(probeApp), mapOf(probeApp.packageName to probeApp))[app.packageName]
+        }
+        val fresh = freshResult.getOrNull()
         if (fresh != null && fresh.release.versionCode != release.versionCode) throw SourceException(SourceError.NotFound)
         val rawUrl = fresh?.rawUrl?.takeIf { it.isNotBlank() }
             ?: cachedUrls[app.packageName]?.takeIf { it.first == release.versionCode }?.second
+            ?: freshResult.exceptionOrNull()?.let { throw it }
             ?: throw SourceException(SourceError.NotFound)
 
         if (OppoProtocol.isIncompletePackageUrl(rawUrl)) {

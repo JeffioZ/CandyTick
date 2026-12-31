@@ -266,7 +266,7 @@ object WandoujiaProtocol {
         io.candy.tick.data.store.StoreHttp.gunzipBounded(bytes)
 
     private fun md5Hex(input: String): String =
-        MessageDigest.getInstance("MD5").digest(input.toByteArray()).joinToString("") { "%02x".format(it) }
+        io.candy.tick.util.HexEncoding.md5Hex(input)
 
     private fun stripHtml(raw: String): String = raw
         .replace(htmlBreak, "\n").replace(htmlTag, "")

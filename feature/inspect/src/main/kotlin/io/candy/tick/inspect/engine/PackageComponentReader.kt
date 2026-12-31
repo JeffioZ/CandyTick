@@ -3,6 +3,7 @@ package io.candy.tick.inspect.engine
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.ComponentInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
@@ -15,6 +16,7 @@ import io.candy.tick.inspect.RuleType
 import io.candy.tick.inspect.SignatureInfo
 import io.candy.tick.inspect.StaticLibItem
 import io.candy.tick.inspect.rules.RulesDatabase
+import io.candy.tick.util.HexEncoding
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.security.MessageDigest
@@ -22,10 +24,11 @@ import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Step-by-step PackageManager component reader with Binder TransactionTooLargeException isolation
- * and external `.apk` archive support.
+ * Step-by-step PackageManager component reader with Binder TransactionTooLargeException isolation,
+ * cached permission protection-level lookups, and external `.apk` archive support.
  */
 class PackageComponentReader(
     private val context: Context,
@@ -56,58 +59,37 @@ class PackageComponentReader(
         info
     }.getOrNull()
 
-    fun readServices(packageName: String, archivePath: String? = null, preloadedPi: PackageInfo? = null): List<ComponentItem> {
-        val flags = PackageManager.GET_SERVICES or PackageManager.MATCH_DISABLED_COMPONENTS
-        val pi = preloadedPi ?: load(packageName, archivePath, flags) ?: return emptyList()
-        return pi.services.orEmpty().map { svc ->
-            ComponentItem(
-                name = svc.name,
-                processName = svc.processName.orEmpty(),
-                enabled = svc.isEnabled,
-                exported = svc.exported,
-                rule = rulesDatabase.match(svc.name, RuleType.SERVICE),
-            )
-        }
-    }
+    fun readServices(packageName: String, archivePath: String? = null, preloadedPi: PackageInfo? = null): List<ComponentItem> =
+        readComponents(packageName, archivePath, preloadedPi, PackageManager.GET_SERVICES, RuleType.SERVICE) { it.services }
 
-    fun readActivities(packageName: String, archivePath: String? = null, preloadedPi: PackageInfo? = null): List<ComponentItem> {
-        val flags = PackageManager.GET_ACTIVITIES or PackageManager.MATCH_DISABLED_COMPONENTS
-        val pi = preloadedPi ?: load(packageName, archivePath, flags) ?: return emptyList()
-        return pi.activities.orEmpty().map { act ->
-            ComponentItem(
-                name = act.name,
-                processName = act.processName.orEmpty(),
-                enabled = act.isEnabled,
-                exported = act.exported,
-                rule = rulesDatabase.match(act.name, RuleType.ACTIVITY),
-            )
-        }
-    }
+    fun readActivities(packageName: String, archivePath: String? = null, preloadedPi: PackageInfo? = null): List<ComponentItem> =
+        readComponents(packageName, archivePath, preloadedPi, PackageManager.GET_ACTIVITIES, RuleType.ACTIVITY) { it.activities }
 
-    fun readReceivers(packageName: String, archivePath: String? = null, preloadedPi: PackageInfo? = null): List<ComponentItem> {
-        val flags = PackageManager.GET_RECEIVERS or PackageManager.MATCH_DISABLED_COMPONENTS
-        val pi = preloadedPi ?: load(packageName, archivePath, flags) ?: return emptyList()
-        return pi.receivers.orEmpty().map { rcv ->
-            ComponentItem(
-                name = rcv.name,
-                processName = rcv.processName.orEmpty(),
-                enabled = rcv.isEnabled,
-                exported = rcv.exported,
-                rule = rulesDatabase.match(rcv.name, RuleType.RECEIVER),
-            )
-        }
-    }
+    fun readReceivers(packageName: String, archivePath: String? = null, preloadedPi: PackageInfo? = null): List<ComponentItem> =
+        readComponents(packageName, archivePath, preloadedPi, PackageManager.GET_RECEIVERS, RuleType.RECEIVER) { it.receivers }
 
-    fun readProviders(packageName: String, archivePath: String? = null, preloadedPi: PackageInfo? = null): List<ComponentItem> {
-        val flags = PackageManager.GET_PROVIDERS or PackageManager.MATCH_DISABLED_COMPONENTS
-        val pi = preloadedPi ?: load(packageName, archivePath, flags) ?: return emptyList()
-        return pi.providers.orEmpty().map { prv ->
+    fun readProviders(packageName: String, archivePath: String? = null, preloadedPi: PackageInfo? = null): List<ComponentItem> =
+        readComponents(packageName, archivePath, preloadedPi, PackageManager.GET_PROVIDERS, RuleType.PROVIDER) { it.providers }
+
+    private inline fun <T : ComponentInfo> readComponents(
+        packageName: String,
+        archivePath: String?,
+        preloadedPi: PackageInfo?,
+        componentFlag: Int,
+        ruleType: Int,
+        selector: (PackageInfo) -> Array<T>?,
+    ): List<ComponentItem> {
+        val pi = preloadedPi ?: load(packageName, archivePath, componentFlag or PackageManager.MATCH_DISABLED_COMPONENTS)
+            ?: return emptyList()
+        val array = selector(pi) ?: return emptyList()
+        return array.map { comp ->
+            val compName = comp.name.orEmpty()
             ComponentItem(
-                name = prv.name,
-                processName = prv.processName.orEmpty(),
-                enabled = prv.isEnabled,
-                exported = prv.exported,
-                rule = rulesDatabase.match(prv.name, RuleType.PROVIDER),
+                name = compName,
+                processName = comp.processName.orEmpty(),
+                enabled = comp.isEnabled,
+                exported = comp.exported,
+                rule = rulesDatabase.match(compName, ruleType),
             )
         }
     }
@@ -121,11 +103,10 @@ class PackageComponentReader(
                 reqFlags != null &&
                 idx < reqFlags.size &&
                 (reqFlags[idx] and PackageInfo.REQUESTED_PERMISSION_GRANTED) != 0
-            val protection = resolveProtectionLevel(permName)
             PermissionItem(
                 name = permName,
                 granted = granted,
-                protectionLevel = protection,
+                protectionLevel = resolveProtectionLevel(permName),
                 rule = rulesDatabase.match(permName, RuleType.PERMISSION),
             )
         }
@@ -163,8 +144,7 @@ class PackageComponentReader(
     }
 
     fun readSignatures(packageName: String, archivePath: String? = null, preloadedPi: PackageInfo? = null): List<SignatureInfo> {
-        val flags = PackageManager.GET_SIGNING_CERTIFICATES
-        val pi = preloadedPi ?: load(packageName, archivePath, flags) ?: return emptyList()
+        val pi = preloadedPi ?: load(packageName, archivePath, PackageManager.GET_SIGNING_CERTIFICATES) ?: return emptyList()
         val signingInfo = pi.signingInfo ?: return emptyList()
         val certs = if (signingInfo.hasMultipleSigners()) {
             signingInfo.apkContentsSigners
@@ -182,9 +162,9 @@ class PackageComponentReader(
                     issuer = cert.issuerX500Principal.name,
                     validFrom = fmt.format(cert.notBefore),
                     validUntil = fmt.format(cert.notAfter),
-                    md5 = digestHex(raw, "MD5"),
-                    sha1 = digestHex(raw, "SHA-1"),
-                    sha256 = digestHex(raw, "SHA-256"),
+                    md5 = digestColonHex(raw, "MD5"),
+                    sha1 = digestColonHex(raw, "SHA-1"),
+                    sha256 = digestColonHex(raw, "SHA-256"),
                     algorithm = cert.sigAlgName.orEmpty(),
                 )
             }.getOrNull()
@@ -206,11 +186,12 @@ class PackageComponentReader(
         }.getOrDefault(emptyList())
         return resolved.mapNotNull { ri ->
             val act = ri.activityInfo ?: return@mapNotNull null
-            val label = runCatching { ri.loadLabel(pm).toString() }.getOrDefault(act.name)
+            val actName = act.name.orEmpty()
+            val label = runCatching { ri.loadLabel(pm).toString() }.getOrDefault(actName)
             LaunchActivityItem(
-                label = label.ifBlank { act.name.substringAfterLast('.') },
-                className = act.name,
-                packageName = act.packageName,
+                label = label.ifBlank { actName.substringAfterLast('.') },
+                className = actName,
+                packageName = act.packageName.orEmpty(),
             )
         }
     }
@@ -237,19 +218,22 @@ class PackageComponentReader(
         if (archivePath != null) getArchivePackageInfo(archivePath, flags)
         else getPackageInfoSafe(packageName, flags)
 
-    private fun resolveProtectionLevel(permissionName: String): String = runCatching {
-        val info = pm.getPermissionInfo(permissionName, 0)
-        val base = info.protection
-        when (base) {
-            PermissionInfo.PROTECTION_NORMAL -> "normal"
-            PermissionInfo.PROTECTION_DANGEROUS -> "dangerous"
-            PermissionInfo.PROTECTION_SIGNATURE -> "signature"
-            else -> "other"
+    private fun resolveProtectionLevel(permissionName: String): String =
+        protectionLevelCache.computeIfAbsent(permissionName) { name ->
+            runCatching {
+                when (pm.getPermissionInfo(name, 0).protection) {
+                    PermissionInfo.PROTECTION_NORMAL -> "normal"
+                    PermissionInfo.PROTECTION_DANGEROUS -> "dangerous"
+                    PermissionInfo.PROTECTION_SIGNATURE -> "signature"
+                    else -> "other"
+                }
+            }.getOrDefault("normal")
         }
-    }.getOrDefault("normal")
 
-    private fun digestHex(bytes: ByteArray, algorithm: String): String {
-        val digest = MessageDigest.getInstance(algorithm).digest(bytes)
-        return digest.joinToString(":") { "%02X".format(it) }
+    private fun digestColonHex(bytes: ByteArray, algorithm: String): String =
+        HexEncoding.encodeColonUpper(MessageDigest.getInstance(algorithm).digest(bytes))
+
+    companion object {
+        private val protectionLevelCache = ConcurrentHashMap<String, String>(128)
     }
 }

@@ -163,7 +163,12 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val NoOpAnimateTextSize: Modifier.() -> Modifier = { this }
 
-private data class ParsedDocKey(val markdown: String, val isDark: Boolean, val cacheScope: String)
+private data class ParsedDocKey(
+    val markdown: String,
+    val isDark: Boolean,
+    val cacheScope: String,
+    val alreadyNormalized: Boolean = false,
+)
 
 /** 进程级已解析 Markdown State 缓存：跨 Tab 切回或再次进入同一仓库 0ms 复用 */
 private val parsedStateCache = LruCache<ParsedDocKey, State>(24)
@@ -624,7 +629,9 @@ internal fun CandyMarkdown(
     val activeState: State? = if (preParsedState != null) {
         preParsedState
     } else {
-        val cacheKey = remember(markdown, isDark, cacheScope) { ParsedDocKey(markdown, isDark, cacheScope) }
+        val cacheKey = remember(markdown, isDark, cacheScope, alreadyNormalized) {
+            ParsedDocKey(markdown, isDark, cacheScope, alreadyNormalized)
+        }
         val cached = remember(cacheKey) { parsedStateCache.get(cacheKey) }
         var parsedState by remember(cacheScope) { mutableStateOf(cached) }
         if (cached != null && parsedState !== cached) {
@@ -976,11 +983,11 @@ internal fun CandyMarkdown(
 
     if (enableSelection) {
         val view = LocalView.current
-        var containerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-        val contextMenuToolbarProvider = remember(view) {
+        val containerCoordsRef = remember { CoordinatesRef() }
+        val contextMenuToolbarProvider = remember(view, containerCoordsRef) {
             ReadOnlyTextContextMenuToolbarProvider(
                 view = view,
-                coordinatesProvider = { containerCoords },
+                coordinatesProvider = { containerCoordsRef.value },
             )
         }
         CompositionLocalProvider(
@@ -988,7 +995,7 @@ internal fun CandyMarkdown(
         ) {
             Box(
                 modifier = Modifier.onGloballyPositioned { coords ->
-                    containerCoords = coords
+                    containerCoordsRef.value = coords
                 },
             ) {
                 SelectionContainer { render() }
@@ -998,6 +1005,8 @@ internal fun CandyMarkdown(
         render()
     }
 }
+
+private class CoordinatesRef(var value: LayoutCoordinates? = null)
 
 /**
  * Compose 1.10+ `SelectionContainer` 专用原生悬浮工具条提供者：

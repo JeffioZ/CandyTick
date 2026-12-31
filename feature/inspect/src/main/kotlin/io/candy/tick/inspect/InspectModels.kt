@@ -307,11 +307,11 @@ data class ElfInfo(
         get() = formatAlignment(zipAlignment)
 
     private fun formatAlignment(bytes: Long): String = when {
-        bytes >= 65_536L -> "${bytes / 1024} KB"
+        bytes <= 0L -> "—"
+        bytes >= 1_024L && bytes % 1_024L == 0L -> "${bytes / 1_024L} KB"
         bytes >= 16_384L -> "16 KB"
         bytes >= 4_096L -> "4 KB"
-        bytes > 0L -> "$bytes B"
-        else -> "—"
+        else -> "$bytes B"
     }
 }
 
@@ -542,17 +542,31 @@ data class SnapshotDiffItem(
                 (oldUpdateTime != null && oldUpdateTime != updateTime)
             )
 
+    private val rowKindMask: Int by lazy(LazyThreadSafetyMode.NONE) {
+        var mask = 0
+        for (row in allRows()) {
+            mask = mask or when (row.kind) {
+                DiffKind.ADDED -> 1
+                DiffKind.REMOVED -> 2
+                DiffKind.CHANGED -> 4
+                DiffKind.MOVED -> 8
+            }
+            if (mask == 15) break
+        }
+        mask
+    }
+
     val hasRowAdded: Boolean
-        get() = allRows().any { it.kind == DiffKind.ADDED }
+        get() = (rowKindMask and 1) != 0
 
     val hasRowRemoved: Boolean
-        get() = allRows().any { it.kind == DiffKind.REMOVED }
+        get() = (rowKindMask and 2) != 0
 
     val hasRowChanged: Boolean
-        get() = allRows().any { it.kind == DiffKind.CHANGED }
+        get() = (rowKindMask and 4) != 0
 
     val hasRowMoved: Boolean
-        get() = allRows().any { it.kind == DiffKind.MOVED }
+        get() = (rowKindMask and 8) != 0
 
     val hasAdded: Boolean
         get() = isNewInstalled || hasRowAdded

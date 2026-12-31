@@ -275,7 +275,7 @@ class SamsungStore(
             runCatching { it.readText().trim().lowercase(Locale.ROOT) }.getOrNull()
         }?.takeIf { INSTALL_ID_REGEX.matches(it) }
         if (existing != null) return existing
-        val generated = ByteArray(16).also(Random.Default::nextBytes).joinToString("") { "%02x".format(it) }
+        val generated = io.candy.tick.util.HexEncoding.encodeLower(ByteArray(16).also(Random.Default::nextBytes))
         if (file != null) {
             writeTextAtomically(file, generated)
         }
@@ -295,35 +295,13 @@ class SamsungStore(
     }
 
     private fun writeTextAtomically(target: File, text: String) {
-        runQuietly {
-            val dir = target.parentFile ?: return@runQuietly
-            dir.mkdirs()
-            val tmp = File.createTempFile(target.name + ".", ".tmp", dir)
-            try {
-                tmp.writeText(text)
-                try {
-                    java.nio.file.Files.move(
-                        tmp.toPath(),
-                        target.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                    )
-                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-                    java.nio.file.Files.move(
-                        tmp.toPath(),
-                        target.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    )
-                }
-            } finally {
-                if (tmp.exists()) tmp.delete()
-            }
-        }
+        runQuietly { io.candy.tick.core.data.AtomicFiles.writeTextAtomically(target, text) }
     }
 
     /** 仅在内存中按主机名维护会话 Cookie，避免依赖已被裁掉的 PublicSuffixDatabase。 */
     private class SamsungSessionCookieInterceptor : Interceptor {
-        private val cookiesByHost = ConcurrentHashMap<String, ConcurrentHashMap<String, String>>()
+        private data class StoredCookie(val value: String, val expiresAtMs: Long?)
+        private val cookiesByHost = ConcurrentHashMap<String, ConcurrentHashMap<String, StoredCookie>>()
 
         fun clearHost(host: String) {
             cookiesByHost.remove(host.lowercase(Locale.ROOT))
@@ -338,8 +316,21 @@ class SamsungStore(
             val reqHost = original.url.host.lowercase(Locale.ROOT)
             val hostCookies = cookiesByHost[reqHost]
             val outgoing = if (original.header("Cookie") == null && !hostCookies.isNullOrEmpty()) {
-                val cookieHeader = hostCookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
-                if (cookieHeader.isNotBlank()) original.newBuilder().header("Cookie", cookieHeader).build() else original
+                val nowMs = System.currentTimeMillis()
+                val cookieHeader = buildString {
+                    val iter = hostCookies.entries.iterator()
+                    while (iter.hasNext()) {
+                        val entry = iter.next()
+                        val exp = entry.value.expiresAtMs
+                        if (exp != null && exp <= nowMs) {
+                            hostCookies.remove(entry.key, entry.value)
+                            continue
+                        }
+                        if (isNotEmpty()) append("; ")
+                        append(entry.key).append('=').append(entry.value.value)
+                    }
+                }
+                if (cookieHeader.isNotEmpty()) original.newBuilder().header("Cookie", cookieHeader).build() else original
             } else {
                 original
             }
@@ -355,7 +346,7 @@ class SamsungStore(
             return response
         }
 
-        private fun applySetCookie(store: ConcurrentHashMap<String, String>, raw: String) {
+        private fun applySetCookie(store: ConcurrentHashMap<String, StoredCookie>, raw: String) {
             val parts = raw.split(';')
             val pair = parts.firstOrNull()?.trim().orEmpty()
             val eq = pair.indexOf('=')
@@ -364,14 +355,21 @@ class SamsungStore(
             val value = pair.substring(eq + 1).trim()
             if (!isValidCookieName(name)) return
             val nowMs = System.currentTimeMillis()
-            val expired = parts.drop(1).any { attr ->
-                val trimmed = attr.trim()
+            var expiresAtMs: Long? = null
+            var hasMaxAge = false
+            var expired = false
+            for (i in 1 until parts.size) {
+                val trimmed = parts[i].trim()
                 when {
                     trimmed.startsWith("max-age=", ignoreCase = true) -> {
                         val seconds = trimmed.substringAfter('=').trim().toLongOrNull()
-                        seconds != null && seconds <= 0L
+                        if (seconds != null) {
+                            hasMaxAge = true
+                            if (seconds <= 0L) expired = true
+                            else expiresAtMs = nowMs + seconds.coerceAtMost(365L * 86_400L) * 1000L
+                        }
                     }
-                    trimmed.startsWith("expires=", ignoreCase = true) -> {
+                    !hasMaxAge && trimmed.startsWith("expires=", ignoreCase = true) -> {
                         val rawDate = trimmed.substringAfter('=').trim()
                         val parsedMs = runCatching {
                             java.time.ZonedDateTime.parse(rawDate, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
@@ -382,15 +380,17 @@ class SamsungStore(
                                 java.time.format.DateTimeFormatter.ofPattern("EEE, dd-MMM-yyyy HH:mm:ss zzz", java.util.Locale.US),
                             ).toInstant().toEpochMilli()
                         }.getOrNull()
-                        parsedMs != null && parsedMs <= nowMs
+                        if (parsedMs != null) {
+                            if (parsedMs <= nowMs) expired = true
+                            else expiresAtMs = parsedMs
+                        }
                     }
-                    else -> false
                 }
             }
             if (expired || value.isEmpty()) {
                 store.remove(name)
             } else if (isValidCookieValue(value) && (store.size < MAX_COOKIES_PER_HOST || store.containsKey(name))) {
-                store[name] = value
+                store[name] = StoredCookie(value, expiresAtMs)
             }
         }
 

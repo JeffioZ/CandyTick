@@ -31,7 +31,7 @@ object CoolapkProtocol {
     private val htmlTag = Regex("<[^>]*>")
 
     fun randomDeviceCode(): String {
-        val aid = ByteArray(16).also(Random.Default::nextBytes).joinToString("") { "%02X".format(it) }
+        val aid = io.candy.tick.util.HexEncoding.encodeUpper(ByteArray(16).also(Random.Default::nextBytes))
         val mac = List(6) { "%02x".format(Random.nextInt(256)) }.joinToString(":")
         return b64("$aid; ; ; $mac; Google; Google; Pixel 5a; SQ1D.220105.007")
     }
@@ -122,7 +122,7 @@ object CoolapkProtocol {
 
     private fun b64(s: String): String = Base64.getEncoder().encodeToString(s.toByteArray())
     private fun md5Hex(s: String): String =
-        MessageDigest.getInstance("MD5").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
+        io.candy.tick.util.HexEncoding.md5Hex(s)
 
     private fun plainText(raw: String): String = raw
         .replace(htmlBreak, "\n").replace(htmlTag, "")

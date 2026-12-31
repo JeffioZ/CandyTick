@@ -56,6 +56,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -390,8 +391,18 @@ private fun MarkdownImageViewerContent(
         animationSpec = colorSpec,
         label = "viewerChromeStroke",
     )
-    val bgAlpha = (1f - dismissProgress * 0.72f).coerceIn(0.18f, 1f)
-    val dragChromeAlpha = (1f - dismissProgress * 2.4f).coerceIn(0f, 1f)
+    val pagerScrollEnabled by remember {
+        androidx.compose.runtime.derivedStateOf { currentPageScale <= 1.01f && dismissProgress <= 0.001f }
+    }
+    val showZoomBadge by remember {
+        androidx.compose.runtime.derivedStateOf { currentPageScale > 1.05f }
+    }
+    val zoomLabel by remember {
+        androidx.compose.runtime.derivedStateOf {
+            val tenths = kotlin.math.round(currentPageScale * 10f).toInt().coerceAtLeast(10)
+            "${tenths / 10}.${tenths % 10}×"
+        }
+    }
 
     val currentImage = images.getOrNull(pagerState.currentPage) ?: images.first()
     val imageLinkLabel = stringResource(R.string.copy_label_image_link)
@@ -403,7 +414,10 @@ private fun MarkdownImageViewerContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(baseCanvasColor.copy(alpha = bgAlpha))
+            .drawBehind {
+                val bgAlpha = (1f - dismissProgress * 0.72f).coerceIn(0.18f, 1f)
+                drawRect(baseCanvasColor.copy(alpha = bgAlpha))
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -412,7 +426,7 @@ private fun MarkdownImageViewerContent(
     ) {
         HorizontalPager(
             state = pagerState,
-            userScrollEnabled = currentPageScale <= 1.01f && dismissProgress <= 0.001f,
+            userScrollEnabled = pagerScrollEnabled,
             beyondViewportPageCount = 1,
             modifier = Modifier.fillMaxSize(),
         ) { page ->
@@ -441,7 +455,7 @@ private fun MarkdownImageViewerContent(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .graphicsLayer { alpha = dragChromeAlpha },
+                .graphicsLayer { alpha = (1f - dismissProgress * 2.4f).coerceIn(0f, 1f) },
         ) {
             Row(
                 modifier = Modifier
@@ -473,11 +487,11 @@ private fun MarkdownImageViewerContent(
                         )
                     }
                     var lastZoomLabel by remember { mutableStateOf("2.5×") }
-                    if (currentPageScale > 1.05f) {
-                        lastZoomLabel = String.format(Locale.US, "%.1f×", currentPageScale)
+                    if (showZoomBadge && lastZoomLabel != zoomLabel) {
+                        lastZoomLabel = zoomLabel
                     }
                     AnimatedVisibility(
-                        visible = currentPageScale > 1.05f,
+                        visible = showZoomBadge,
                         enter = if (motion) {
                             fadeIn(tween(Motion.MICRO, easing = Motion.Decelerate)) +
                                 scaleIn(initialScale = 0.9f, animationSpec = tween(Motion.MICRO, easing = Motion.Decelerate))
@@ -520,7 +534,7 @@ private fun MarkdownImageViewerContent(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .graphicsLayer { alpha = dragChromeAlpha },
+                .graphicsLayer { alpha = (1f - dismissProgress * 2.4f).coerceIn(0f, 1f) },
         ) {
             Column(
                 modifier = Modifier
@@ -916,7 +930,6 @@ private fun ZoomableImagePage(
                 .then(gestureModifier),
             contentAlignment = Alignment.Center,
         ) {
-            val dismissScale = (1f - (dismissY / (dismissThresholdPx * 5f)).coerceIn(0f, 0.16f))
             Image(
                 painter = painter,
                 contentDescription = image.alt.takeIf { it.isNotBlank() },
@@ -924,6 +937,7 @@ private fun ZoomableImagePage(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
+                        val dismissScale = (1f - (dismissY / (dismissThresholdPx * 5f)).coerceIn(0f, 0.16f))
                         val effectiveScale = scale * dismissScale
                         scaleX = effectiveScale
                         scaleY = effectiveScale

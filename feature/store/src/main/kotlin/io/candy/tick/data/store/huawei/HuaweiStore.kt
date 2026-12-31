@@ -66,13 +66,16 @@ class HuaweiStore(
         app: LocalInstalledApp,
         release: StoreReleaseInfo,
     ): StoreDownloadSpec {
-        // 现查一次单应用以拿到未过期的直链，失败时回退到检查阶段缓存的直链
-        val fresh = StoreHttp.runCatchingCancellable {
-            queryDiffUpgrade(listOf(app), mapOf(app.packageName to app))[app.packageName]
-        }.getOrNull()
+        // 现查一次单应用以拿到未过期的直链，失败时回退到检查阶段缓存的直链；同版本手动下载需以 versionCode=0 探测
+        val probeApp = if (release.versionCode <= app.versionCode) app.copy(versionCode = 0L) else app
+        val freshResult = StoreHttp.runCatchingCancellable {
+            queryDiffUpgrade(listOf(probeApp), mapOf(probeApp.packageName to probeApp))[app.packageName]
+        }
+        val fresh = freshResult.getOrNull()
         if (fresh != null && fresh.release.versionCode != release.versionCode) throw SourceException(SourceError.NotFound)
         val url = fresh?.downloadUrl?.takeIf { it.isNotBlank() }
             ?: cachedUrls[app.packageName]?.takeIf { it.first == release.versionCode }?.second
+            ?: freshResult.exceptionOrNull()?.let { throw it }
             ?: throw SourceException(SourceError.NotFound)
         val sha256 = fresh?.release?.checksum?.ifBlank { release.checksum } ?: release.checksum
         val size = fresh?.release?.sizeBytes?.takeIf { it > 0L } ?: release.sizeBytes
@@ -148,30 +151,7 @@ class HuaweiStore(
 
     private fun savePersistedSession(id: String, sign: String, ts: Long) {
         val dir = stateDir ?: return
-        runQuietly {
-            dir.mkdirs()
-            val target = File(dir, FILE_SESSION)
-            val tmp = File.createTempFile("$FILE_SESSION.", ".tmp", dir)
-            try {
-                tmp.writeText("$id\n$sign\n$ts")
-                try {
-                    java.nio.file.Files.move(
-                        tmp.toPath(),
-                        target.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                    )
-                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-                    java.nio.file.Files.move(
-                        tmp.toPath(),
-                        target.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    )
-                }
-            } finally {
-                if (tmp.exists()) tmp.delete()
-            }
-        }
+        runQuietly { io.candy.tick.core.data.AtomicFiles.writeTextAtomically(File(dir, FILE_SESSION), "$id\n$sign\n$ts") }
     }
 
     private suspend fun postGzip(fields: Map<String, String>): String {

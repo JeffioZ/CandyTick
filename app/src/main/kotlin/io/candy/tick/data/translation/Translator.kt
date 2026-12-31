@@ -10,9 +10,14 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
@@ -156,7 +161,7 @@ class Translator(
             val lang = sysLocale.language.lowercase(Locale.ROOT)
             if (lang == "zh") {
                 val isTraditional = sysLocale.script.equals("Hant", ignoreCase = true) ||
-                    sysLocale.country.uppercase(Locale.ROOT) in setOf("TW", "HK", "MO")
+                    sysLocale.country.uppercase(Locale.ROOT) in TRADITIONAL_CHINESE_COUNTRIES
                 if (isTraditional) "zh-TW" else "zh-CN"
             } else {
                 lang.ifBlank { "en" }
@@ -371,8 +376,7 @@ class Translator(
         var lastErr: String? = null
         var anyTranslated = false
         for (i in chunks.indices) {
-            val part = chunks[i]
-            val cached = cache.get(targetLang, cfg.model, part)
+            val cached = cache.get(targetLang, cfg.model, chunks[i])
             if (cached != null) {
                 currentParts[i] = cached
                 translated[i] = true
@@ -381,34 +385,47 @@ class Translator(
             }
         }
         onChunkProgress?.invoke(done, total, currentParts.joinToString("\n\n"))
-        for (i in chunks.indices) {
-            if (translated[i]) continue
-            val part = chunks[i]
-            val cached = cache.peek(targetLang, cfg.model, part)
-            if (cached != null) {
-                currentParts[i] = cached
-                translated[i] = true
-                done++
-                anyTranslated = true
-                onChunkProgress?.invoke(done, total, currentParts.joinToString("\n\n"))
-                continue
-            }
-            when (val outcome = callChatCompletion(cfg, systemPrompt, part)) {
-                is CallOutcome.Success -> {
-                    cache.put(targetLang, cfg.model, part, outcome.text)
-                    currentParts[i] = outcome.text
-                    translated[i] = true
-                    done++
-                    anyTranslated = true
-                    onChunkProgress?.invoke(done, total, currentParts.joinToString("\n\n"))
-                }
-                is CallOutcome.Failure -> {
-                    lastErr = outcome.code
-                    if (isFatalError(outcome.code)) {
-                        return if (anyTranslated) MarkdownResult(currentParts.joinToString("\n\n"), errorCode = lastErr)
-                        else MarkdownResult(null, errorCode = lastErr)
+        val pendingIndices = chunks.indices.filter { !translated[it] }
+        if (pendingIndices.isNotEmpty()) {
+            val gate = kotlinx.coroutines.sync.Semaphore(MARKDOWN_CHUNK_CONCURRENCY)
+            val progressMutex = kotlinx.coroutines.sync.Mutex()
+            val fatalError = java.util.concurrent.atomic.AtomicReference<String?>(null)
+            coroutineScope {
+                pendingIndices.map { i ->
+                    async {
+                        if (fatalError.get() != null) return@async
+                        gate.withPermit {
+                            if (fatalError.get() != null) return@withPermit
+                            val part = chunks[i]
+                            when (val outcome = callChatCompletion(cfg, systemPrompt, part)) {
+                                is CallOutcome.Success -> {
+                                    cache.put(targetLang, cfg.model, part, outcome.text)
+                                    val snapshotText: String
+                                    val snapshotDone: Int
+                                    progressMutex.withLock {
+                                        currentParts[i] = outcome.text
+                                        translated[i] = true
+                                        done++
+                                        anyTranslated = true
+                                        snapshotDone = done
+                                        snapshotText = currentParts.joinToString("\n\n")
+                                    }
+                                    onChunkProgress?.invoke(snapshotDone, total, snapshotText)
+                                }
+                                is CallOutcome.Failure -> {
+                                    progressMutex.withLock { lastErr = outcome.code }
+                                    if (isFatalError(outcome.code)) {
+                                        fatalError.compareAndSet(null, outcome.code)
+                                    }
+                                }
+                            }
+                        }
                     }
-                }
+                }.awaitAll()
+            }
+            fatalError.get()?.let { fatal ->
+                return if (anyTranslated) MarkdownResult(currentParts.joinToString("\n\n"), errorCode = fatal)
+                else MarkdownResult(null, errorCode = fatal)
             }
         }
         if (!anyTranslated) return MarkdownResult(null, errorCode = lastErr)
@@ -577,9 +594,11 @@ class Translator(
         private const val BATCH_MAX_ITEMS = 12
         private const val BATCH_MAX_CHARS = 1800
         internal const val MARKDOWN_CHUNK_MAX_CHARS = 3500
+        private const val MARKDOWN_CHUNK_CONCURRENCY = 2
+        private val TRADITIONAL_CHINESE_COUNTRIES = setOf("TW", "HK", "MO")
+        private val FATAL_ERROR_CODES = setOf("HTTP 401", "HTTP 403", "HTTP 404", "HTTP 429", "E-URL", "E-NET", "E-KEY", "E-CFG")
 
-        private fun isFatalError(code: String?): Boolean =
-            code in setOf("HTTP 401", "HTTP 403", "HTTP 404", "HTTP 429", "E-URL", "E-NET", "E-KEY", "E-CFG")
+        private fun isFatalError(code: String?): Boolean = code in FATAL_ERROR_CODES
 
         internal fun extractErrorHint(rawBody: String): String {
             if (rawBody.isBlank()) return ""
@@ -611,22 +630,9 @@ class Translator(
             val lines = markdown.lines()
             val blocks = ArrayList<String>()
             val currentBlock = StringBuilder()
-            var inFence = false
-            var fenceChar = '`'
-            var fenceLen = 0
+            val fence = io.candy.tick.util.MarkdownFences.Tracker()
             for (line in lines) {
-                val t = line.trimStart()
-                if (t.startsWith("```") || t.startsWith("~~~")) {
-                    val ch = t[0]
-                    val runLen = t.takeWhile { it == ch }.length
-                    if (!inFence) {
-                        inFence = true
-                        fenceChar = ch
-                        fenceLen = runLen
-                    } else if (ch == fenceChar && runLen >= fenceLen && t.drop(runLen).isBlank()) {
-                        inFence = false
-                    }
-                }
+                val inFence = fence.consumeLine(line)
                 if (!inFence && line.isBlank() && currentBlock.isNotEmpty()) {
                     blocks.add(currentBlock.toString())
                     currentBlock.setLength(0)

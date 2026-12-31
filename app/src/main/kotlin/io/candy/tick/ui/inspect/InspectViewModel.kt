@@ -31,23 +31,58 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-private const val SNAPSHOT_CAPTURE_MIN_DWELL_MS = 420L
+import androidx.compose.runtime.Immutable
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 
+private const val SNAPSHOT_CAPTURE_MIN_DWELL_MS = 420L
+private val SEARCH_SPLIT_REGEX = Regex("\\s+")
+
+@Immutable
 internal data class SnapshotUiState(
     val loading: Boolean = false,
     val hasLoadedOnce: Boolean = false,
     val capturing: Boolean = false,
-    val captureProgress: Pair<Int, Int>? = null,
     val snapshots: List<SnapshotMeta> = emptyList(),
     val activeTimestamp: Long? = null,
     val currentAppCount: Int = 0,
     val diffs: List<SnapshotDiffItem> = emptyList(),
 )
 
+private data class InspectAppFilterKey(
+    val showOverlays: Boolean,
+    val showSystemFrameworkApps: Boolean,
+    val showSystemApps: Boolean,
+    val show64BitApps: Boolean,
+    val show32BitApps: Boolean,
+    val bitmask: Int,
+)
+
+private data class InspectAppSortKey(
+    val sortMode: AppSortMode,
+    val sortAscending: Boolean,
+)
+
+private fun InspectPrefs.toFilterKey() = InspectAppFilterKey(
+    showOverlays = showOverlays,
+    showSystemFrameworkApps = showSystemFrameworkApps,
+    showSystemApps = showSystemApps,
+    show64BitApps = show64BitApps,
+    show32BitApps = show32BitApps,
+    bitmask = appFilterBitmask(),
+)
+
+private fun InspectPrefs.toSortKey() = InspectAppSortKey(
+    sortMode = sortMode,
+    sortAscending = sortAscending,
+)
+
 private fun filterVisibleSnapshotDiffs(
     diffs: List<SnapshotDiffItem>,
-    prefs: InspectPrefs,
-): List<SnapshotDiffItem> = if (!prefs.snapshotHideNoCompChange) {
+    hideNoCompChange: Boolean,
+): List<SnapshotDiffItem> = if (!hideNoCompChange) {
     diffs
 } else {
     diffs.filter { item ->
@@ -57,19 +92,29 @@ private fun filterVisibleSnapshotDiffs(
     }
 }
 
+private fun filterVisibleSnapshotDiffs(
+    diffs: List<SnapshotDiffItem>,
+    prefs: InspectPrefs,
+): List<SnapshotDiffItem> = filterVisibleSnapshotDiffs(diffs, prefs.snapshotHideNoCompChange)
+
 internal fun filterInspectBaseApps(
     apps: List<InspectAppItem>,
     prefs: InspectPrefs,
+): List<InspectAppItem> = filterInspectBaseApps(apps, prefs.toFilterKey())
+
+private fun filterInspectBaseApps(
+    apps: List<InspectAppItem>,
+    filter: InspectAppFilterKey,
 ): List<InspectAppItem> = apps.filter { app ->
     val passSystem = when {
-        app.isOverlay -> prefs.showOverlays
-        app.isSystemFramework -> prefs.showSystemFrameworkApps
-        app.isSystem -> prefs.showSystemApps
+        app.isOverlay -> filter.showOverlays
+        app.isSystemFramework -> filter.showSystemFrameworkApps
+        app.isSystem -> filter.showSystemApps
         else -> true
     }
     val passAbi = when {
-        AbiCode.is64Bit(app.abi) -> prefs.show64BitApps
-        AbiCode.is32Bit(app.abi) -> prefs.show32BitApps
+        AbiCode.is64Bit(app.abi) -> filter.show64BitApps
+        AbiCode.is32Bit(app.abi) -> filter.show32BitApps
         else -> true
     }
     passSystem && passAbi
@@ -77,7 +122,8 @@ internal fun filterInspectBaseApps(
 
 private fun sortInspectApps(
     apps: List<InspectAppItem>,
-    prefs: InspectPrefs,
+    sortMode: AppSortMode,
+    sortAscending: Boolean,
 ): List<InspectAppItem> {
     if (apps.size <= 1) return apps
     val collator = java.text.Collator.getInstance().apply {
@@ -90,8 +136,8 @@ private fun sortInspectApps(
         val c = nameKey(a.label).compareTo(nameKey(b.label))
         return if (c != 0) c else a.packageName.compareTo(b.packageName)
     }
-    val asc = prefs.sortAscending
-    return when (prefs.sortMode) {
+    val asc = sortAscending
+    return when (sortMode) {
         AppSortMode.NAME -> apps.sortedWith { a, b ->
             val c = compareNames(a, b)
             if (asc) c else -c
@@ -129,7 +175,7 @@ internal class InspectViewModel(
         emptyList()
     }
     private val initialFilteredApps = if (initialBaseFiltered.isNotEmpty()) {
-        sortInspectApps(initialBaseFiltered, initialPrefs)
+        sortInspectApps(initialBaseFiltered, initialPrefs.sortMode, initialPrefs.sortAscending)
     } else {
         emptyList()
     }
@@ -176,32 +222,38 @@ internal class InspectViewModel(
     private val _appsSearchQuery = MutableStateFlow("")
     val appsSearchQuery: StateFlow<String> = _appsSearchQuery.asStateFlow()
 
+    private val appFilterFlow = prefs.map { it.toFilterKey() }.distinctUntilChanged()
+    private val appSortFlow = prefs.map { it.toSortKey() }.distinctUntilChanged()
+    private val hideNoCompFlow = prefs.map { it.snapshotHideNoCompChange }.distinctUntilChanged()
+
     private val baseFilteredApps: StateFlow<List<InspectAppItem>> = combine(
         _allApps,
-        prefs,
-    ) { apps, p ->
-        filterInspectBaseApps(apps, p)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, initialBaseFiltered)
+        appFilterFlow,
+    ) { apps, filter ->
+        filterInspectBaseApps(apps, filter)
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, initialBaseFiltered)
 
     val appsBaseCount: StateFlow<Int> = combine(
         baseFilteredApps,
-        prefs,
+        appFilterFlow,
         _appsReady,
-    ) { filtered, p, ready ->
+    ) { filtered, filter, ready ->
         if (ready) {
-            container.inspectPrefsStore.saveAppsTabCount(p.appFilterBitmask(), filtered.size)
+            container.inspectPrefsStore.saveAppsTabCount(filter.bitmask, filtered.size)
             filtered.size
         } else {
-            container.inspectPrefsStore.cachedAppsTabCount(p.appFilterBitmask()) ?: 0
+            container.inspectPrefsStore.cachedAppsTabCount(filter.bitmask) ?: 0
         }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, initialAppsBaseCount)
+    }.flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, initialAppsBaseCount)
 
     val filteredApps: StateFlow<List<InspectAppItem>> = combine(
         baseFilteredApps,
-        prefs,
+        appSortFlow,
         _appsSearchQuery,
-    ) { apps, p, query ->
-        val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    ) { apps, sort, query ->
+        val tokens = query.trim().split(SEARCH_SPLIT_REGEX).filter { it.isNotEmpty() }
         val filtered = if (tokens.isEmpty()) {
             apps
         } else {
@@ -213,11 +265,16 @@ internal class InspectViewModel(
                 }
             }
         }
-        sortInspectApps(filtered, p)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialFilteredApps)
+        sortInspectApps(filtered, sort.sortMode, sort.sortAscending)
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialFilteredApps)
 
     private val _snapshotState = MutableStateFlow(initialSnapshotState)
     val snapshotState: StateFlow<SnapshotUiState> = _snapshotState.asStateFlow()
+
+    /** Isolated high-frequency capture progress flow so 500 progress updates never retrigger diff filtering or root recompositions. */
+    private val _captureProgress = MutableStateFlow<Pair<Int, Int>?>(null)
+    val captureProgress: StateFlow<Pair<Int, Int>?> = _captureProgress.asStateFlow()
 
     private val _snapshotPatching = MutableStateFlow(false)
     val snapshotPatching: StateFlow<Boolean> = _snapshotPatching.asStateFlow()
@@ -225,32 +282,40 @@ internal class InspectViewModel(
     private val _snapshotSearchQuery = MutableStateFlow("")
     val snapshotSearchQuery: StateFlow<String> = _snapshotSearchQuery.asStateFlow()
 
+    private val snapshotDiffsFlow = _snapshotState.map { it.diffs }.distinctUntilChanged()
+
     val visibleDiffs: StateFlow<List<SnapshotDiffItem>> = combine(
-        _snapshotState,
-        prefs,
-    ) { snap, p ->
-        filterVisibleSnapshotDiffs(snap.diffs, p)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, initialVisibleDiffs)
+        snapshotDiffsFlow,
+        hideNoCompFlow,
+    ) { diffs, hideNoComp ->
+        filterVisibleSnapshotDiffs(diffs, hideNoComp)
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, initialVisibleDiffs)
+
+    private val snapshotLoadedMetaFlow = _snapshotState
+        .map { it.hasLoadedOnce to it.snapshots.isNotEmpty() }
+        .distinctUntilChanged()
 
     val snapshotTabBadgeCount: StateFlow<Int> = combine(
-        _snapshotState,
+        snapshotLoadedMetaFlow,
         visibleDiffs,
-        prefs,
-    ) { snap, visible, p ->
-        if (snap.hasLoadedOnce) {
-            val count = if (snap.snapshots.isNotEmpty()) visible.size else 0
-            container.inspectPrefsStore.saveSnapshotDiffCount(p.snapshotHideNoCompChange, count)
+        hideNoCompFlow,
+    ) { (hasLoadedOnce, hasSnapshots), visible, hideNoComp ->
+        if (hasLoadedOnce) {
+            val count = if (hasSnapshots) visible.size else 0
+            container.inspectPrefsStore.saveSnapshotDiffCount(hideNoComp, count)
             count
         } else {
-            container.inspectPrefsStore.cachedSnapshotDiffCount(p.snapshotHideNoCompChange) ?: 0
+            container.inspectPrefsStore.cachedSnapshotDiffCount(hideNoComp) ?: 0
         }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, initialSnapshotBadgeCount)
+    }.flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, initialSnapshotBadgeCount)
 
     val filteredDiffs: StateFlow<List<SnapshotDiffItem>> = combine(
         visibleDiffs,
         _snapshotSearchQuery,
     ) { diffs, query ->
-        val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val tokens = query.trim().split(SEARCH_SPLIT_REGEX).filter { it.isNotEmpty() }
         if (tokens.isEmpty()) {
             diffs
         } else {
@@ -263,7 +328,10 @@ internal class InspectViewModel(
                 }
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialVisibleDiffs)
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialVisibleDiffs)
+
+    private val capturingGuard = AtomicBoolean(false)
 
     private var cachedCurrentStamps: Map<String, SnapshotPackageStamp>? =
         initialPrewarmedSnapshot?.takeIf { it.snapshots.isNotEmpty() }?.currentStamps
@@ -765,101 +833,105 @@ internal class InspectViewModel(
         onDone: (Int) -> Unit = {},
         onError: () -> Unit = {},
     ) {
-        if (_snapshotState.value.capturing) return
+        if (!capturingGuard.compareAndSet(false, true)) return
         viewModelScope.launch {
-            snapshotMutex.withLock {
-                val startedAt = SystemClock.uptimeMillis()
-                _snapshotState.value = _snapshotState.value.copy(
-                    capturing = true,
-                    captureProgress = 0 to 0,
-                )
-                try {
-                    val latestTs = container.snapshotDatabase.listSnapshots().firstOrNull()?.timestamp
-                    val baselineStamps = if (latestTs != null) {
-                        container.snapshotDatabase.loadSnapshotStamps(latestTs)
-                    } else {
-                        emptyMap()
-                    }
-                    val baselineMap = if (latestTs != null) {
-                        container.snapshotDatabase.loadSnapshotItems(latestTs).associateBy { it.packageName }
-                    } else {
-                        emptyMap()
-                    }
-                    val deltaCache = container.snapshotDatabase.loadAllCurrentCacheRecords()
-                    val reuseMap = buildMap(baselineMap.size + deltaCache.size) {
-                        putAll(baselineMap)
-                        putAll(deltaCache)
-                    }
-                    val allEntriesScanned = baselineStamps.values.all { it.entriesScanned }
-                    val captured = container.snapshotCaptureEngine.captureCurrentState(
-                        baselineByPackage = reuseMap,
-                        onProgress = { done, total ->
-                            _snapshotState.value = _snapshotState.value.copy(captureProgress = done to total)
-                        },
-                        trustEmptyPackageEntries = allEntriesScanned,
-                    )
-                    val ts = System.currentTimeMillis()
-                    container.snapshotDatabase.saveSnapshot(
-                        timestamp = ts,
-                        items = captured,
-                        keepPrevious = keepPrevious,
-                        autoRemoveThreshold = container.inspectPrefsStore.current.snapshotAutoRemoveThreshold,
-                    )
-                    val newStamps = captured.associate {
-                        it.packageName to SnapshotPackageStamp(
-                            versionCode = it.versionCode,
-                            lastUpdateTime = it.lastUpdateTime,
+            try {
+                snapshotMutex.withLock {
+                    val startedAt = SystemClock.uptimeMillis()
+                    _captureProgress.value = 0 to 0
+                    _snapshotState.value = _snapshotState.value.copy(capturing = true)
+                    try {
+                        val latestTs = container.snapshotDatabase.listSnapshots().firstOrNull()?.timestamp
+                        val baselineStamps = if (latestTs != null) {
+                            container.snapshotDatabase.loadSnapshotStamps(latestTs)
+                        } else {
+                            emptyMap()
+                        }
+                        val baselineMap = if (latestTs != null) {
+                            container.snapshotDatabase.loadSnapshotItems(latestTs).associateBy { it.packageName }
+                        } else {
+                            emptyMap()
+                        }
+                        val deltaCache = container.snapshotDatabase.loadAllCurrentCacheRecords()
+                        val reuseMap = buildMap(baselineMap.size + deltaCache.size) {
+                            putAll(baselineMap)
+                            putAll(deltaCache)
+                        }
+                        val allEntriesScanned = baselineStamps.values.all { it.entriesScanned }
+                        val captured = container.snapshotCaptureEngine.captureCurrentState(
+                            baselineByPackage = reuseMap,
+                            onProgress = { done, total ->
+                                _captureProgress.value = done to total
+                            },
+                            trustEmptyPackageEntries = allEntriesScanned,
                         )
-                    }
-                    cachedCurrentStamps = newStamps
-                    val metas = container.snapshotDatabase.listSnapshots()
-                    container.snapshotDiffLoader.updatePrewarmed(
-                        SnapshotDiffPayload(
+                        val ts = System.currentTimeMillis()
+                        container.snapshotDatabase.saveSnapshot(
+                            timestamp = ts,
+                            items = captured,
+                            keepPrevious = keepPrevious,
+                            autoRemoveThreshold = container.inspectPrefsStore.current.snapshotAutoRemoveThreshold,
+                        )
+                        val newStamps = captured.associate {
+                            it.packageName to SnapshotPackageStamp(
+                                versionCode = it.versionCode,
+                                lastUpdateTime = it.lastUpdateTime,
+                            )
+                        }
+                        cachedCurrentStamps = newStamps
+                        val metas = container.snapshotDatabase.listSnapshots()
+                        container.snapshotDiffLoader.updatePrewarmed(
+                            SnapshotDiffPayload(
+                                snapshots = metas,
+                                activeTimestamp = ts,
+                                currentAppCount = captured.size,
+                                currentStamps = newStamps,
+                                diffs = emptyList(),
+                                useIec = container.inspectPrefsStore.current.snapshotUseIecUnit,
+                                rulesRevision = container.rulesDatabase.revision.value,
+                                contentChangedLabel = container.appContext.getString(io.candy.tick.R.string.inspect_snap_content_changed),
+                            ),
+                        )
+                        // 主动触发保存：0ms 即刻展示居中 loading 并锁按钮，至少稳稳驻留 420ms 再同步切回并弹已保存提示；系统关闭动画时直接透传
+                        val motionEnabled = android.provider.Settings.Global.getFloat(
+                            container.appContext.contentResolver,
+                            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                            1f,
+                        ) != 0f
+                        val elapsed = SystemClock.uptimeMillis() - startedAt
+                        if (motionEnabled && elapsed < SNAPSHOT_CAPTURE_MIN_DWELL_MS) {
+                            delay(SNAPSHOT_CAPTURE_MIN_DWELL_MS - elapsed)
+                        }
+                        _captureProgress.value = null
+                        _snapshotState.value = SnapshotUiState(
+                            loading = false,
+                            hasLoadedOnce = true,
+                            capturing = false,
                             snapshots = metas,
                             activeTimestamp = ts,
                             currentAppCount = captured.size,
-                            currentStamps = newStamps,
                             diffs = emptyList(),
-                            useIec = container.inspectPrefsStore.current.snapshotUseIecUnit,
-                            rulesRevision = container.rulesDatabase.revision.value,
-                            contentChangedLabel = container.appContext.getString(io.candy.tick.R.string.inspect_snap_content_changed),
-                        ),
-                    )
-                    // 主动触发保存：0ms 即刻展示居中 loading 并锁按钮，至少稳稳驻留 420ms 再同步切回并弹已保存提示；系统关闭动画时直接透传
-                    val motionEnabled = android.provider.Settings.Global.getFloat(
-                        container.appContext.contentResolver,
-                        android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
-                        1f,
-                    ) != 0f
-                    val elapsed = SystemClock.uptimeMillis() - startedAt
-                    if (motionEnabled && elapsed < SNAPSHOT_CAPTURE_MIN_DWELL_MS) {
-                        delay(SNAPSHOT_CAPTURE_MIN_DWELL_MS - elapsed)
-                    }
-                    _snapshotState.value = SnapshotUiState(
-                        loading = false,
-                        hasLoadedOnce = true,
-                        capturing = false,
-                        captureProgress = null,
-                        snapshots = metas,
-                        activeTimestamp = ts,
-                        currentAppCount = captured.size,
-                        diffs = emptyList(),
-                    )
-                    onDone(captured.size)
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (_: Throwable) {
-                    _snapshotState.value = _snapshotState.value.copy(capturing = false, captureProgress = null)
-                    onError()
-                } finally {
-                    if (_snapshotState.value.capturing) {
-                        _snapshotState.value = _snapshotState.value.copy(capturing = false, captureProgress = null)
+                        )
+                        onDone(captured.size)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        _captureProgress.value = null
+                        _snapshotState.value = _snapshotState.value.copy(capturing = false)
+                        onError()
+                    } finally {
+                        _captureProgress.value = null
+                        if (_snapshotState.value.capturing) {
+                            _snapshotState.value = _snapshotState.value.copy(capturing = false)
+                        }
                     }
                 }
-            }
-            if (pendingResumeSync) {
-                pendingResumeSync = false
-                syncOnResume()
+                if (pendingResumeSync) {
+                    pendingResumeSync = false
+                    syncOnResume()
+                }
+            } finally {
+                capturingGuard.set(false)
             }
         }
     }

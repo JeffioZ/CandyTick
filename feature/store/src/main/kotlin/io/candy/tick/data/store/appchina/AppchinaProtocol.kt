@@ -28,9 +28,11 @@ object AppchinaProtocol {
     private val htmlBreak = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
     private val htmlTag = Regex("<[^>]+>")
 
-    fun searchUrl(packageName: String): String = "$WEB_BASE/ajax/search/$packageName/1"
+    fun searchUrl(packageName: String): String =
+        "$WEB_BASE/ajax/search/${java.net.URLEncoder.encode(packageName.trim(), Charsets.UTF_8.name())}/1"
 
-    fun detailUrl(packageName: String): String = "$WEB_BASE/app/$packageName"
+    fun detailUrl(packageName: String): String =
+        "$WEB_BASE/app/${java.net.URLEncoder.encode(packageName.trim(), Charsets.UTF_8.name())}"
 
     fun isDownloadGateway(url: String): Boolean {
         val parsed = url.trim().toHttpUrlOrNull() ?: return false

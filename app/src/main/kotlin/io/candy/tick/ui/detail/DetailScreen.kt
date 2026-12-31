@@ -574,7 +574,6 @@ fun DetailScreen(
         hasTranslationKey,
         targetLang,
         translationConfigKey,
-        tab,
         state.displayRepoId ?: stateKey,
     ) {
         if (!translateEnabled || !hasTranslationKey) {
@@ -585,16 +584,17 @@ fun DetailScreen(
         }
         val translator = app.container.translator
         // 使用 collect（而非 collectLatest）观察可见区与列表更新：滚动期间跳过采集，
-        // 停稳后再对当前真正在屏的条目发起翻译，不取消在途 LLM 请求也不浪费配额。
+        // 停稳后再对当前真正在屏的条目发起翻译，切页也不取消在途 LLM 请求、不浪费配额。
         snapshotFlow {
             if (detailListState.isScrollInProgress) null
             else Triple(
-                visibleItemKeys,
+                currentTab to visibleItemKeys,
                 currentExpandedNotes to currentExpandedCommits,
                 Triple(currentDescription, currentCommits, currentReleases),
             )
         }.collect { snapshot ->
-            val (keys, expandedPair, data) = snapshot ?: return@collect
+            val (tabAndKeys, expandedPair, data) = snapshot ?: return@collect
+            val (activeTab, keys) = tabAndKeys
             val (expandedSet, expandedCommitSet) = expandedPair
             val (description, commitList, releaseList) = data
             val shortMissing = LinkedHashSet<String>()
@@ -612,7 +612,7 @@ fun DetailScreen(
             collectShort(description)
 
             // 2) 当前页签可见内容（不展示的不翻；README 正文由 ReadmeSection 独立按块流式翻译）
-            when (tab) {
+            when (activeTab) {
                 DetailViewModel.DetailTab.COMMITS -> {
                     val visibleIndices = commitList.indices.filter { "commits:${commitList[it].sha}" in keys }
                     val start = ((visibleIndices.minOrNull() ?: 0) - 2).coerceAtLeast(0)

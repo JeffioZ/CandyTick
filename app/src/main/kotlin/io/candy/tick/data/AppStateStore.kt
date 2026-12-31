@@ -311,7 +311,7 @@ class AppStateStore internal constructor(
         needsMigration = legacy != null
         val published = !fromRestore && localFile.isFile && file.isFile && state.backupFileStamp == file.stamp() &&
             !temporaryFile(file).exists()
-        savedProjection = if (published) restored.portable() else null
+        savedProjection = if (published) restored.portable().stableProjection() else null
         if (hadSource && (!published || needsMigration || needsTokenEncryption || migrateLocalPrefs || migrateSeenVersions || migrateBuiltInAccel || corruptReset || restoreId != null)) {
             val recovered = fromRestore && restored.appliedRestoreId == restoreId && restored.repos.isNotEmpty()
             if (deferStartupPersist) {
@@ -333,12 +333,18 @@ class AppStateStore internal constructor(
                 val finishRecovery = pendingStartupFinishRecovery
                 val snapshot = _state.value
                 if (persist(snapshot, finishRecovery = finishRecovery)) {
-                    saved = snapshot
-                    pendingStartupPersist = false
-                    pendingStartupFinishRecovery = false
-                    if (_saveStatus.value != SaveStatus.SAVED) _saveStatus.value = SaveStatus.SAVED
+                    synchronized(stateLock) {
+                        saved = snapshot
+                        pendingStartupPersist = false
+                        pendingStartupFinishRecovery = false
+                        if (_state.value === snapshot && _saveStatus.value != SaveStatus.SAVED) {
+                            _saveStatus.value = SaveStatus.SAVED
+                        }
+                    }
                 } else {
-                    _saveStatus.value = SaveStatus.FAILED
+                    synchronized(stateLock) {
+                        if (_state.value === snapshot) _saveStatus.value = SaveStatus.FAILED
+                    }
                 }
             }
         }
@@ -347,16 +353,7 @@ class AppStateStore internal constructor(
     private fun markRecovery() = atomicWrite(recoveryMarker) { it.write(System.currentTimeMillis().toString().toByteArray()) }
 
     private fun archiveCorrupt(source: File) {
-        val dir = localFile.parentFile ?: return
-        val archive = File(dir, source.name + "." + java.util.UUID.randomUUID() + ".corrupt")
-        Files.move(source.toPath(), archive.toPath())
-        val prefix = "${source.name}."
-        runQuietly {
-            val corrupts = dir.listFiles { f -> f.isFile && f.name.startsWith(prefix) && f.name.endsWith(".corrupt") }
-                ?.sortedByDescending { it.lastModified() }
-                .orEmpty()
-            corrupts.drop(3).forEach { it.delete() }
-        }
+        io.candy.tick.core.data.AtomicFiles.archiveCorrupt(source, keepCount = 3, archiveDir = localFile.parentFile)
     }
 
     private fun persist(state: AppState, finishRecovery: Boolean): Boolean =
@@ -387,7 +384,8 @@ class AppStateStore internal constructor(
                 needsTokenEncryption = false
             }
             val projected = state.portable()
-            val staged = if (savedProjection != projected || !file.isFile || temporaryFile(file).exists()) {
+            val projectionKey = projected.stableProjection()
+            val staged = if (savedProjection != projectionKey || !file.isFile || temporaryFile(file).exists()) {
                 writeTemporary(file) { output -> stateJson.encodeToStream(projected, output) }
             } else null
             // The old backup stays intact until the authoritative device file commits. An
@@ -398,7 +396,7 @@ class AppStateStore internal constructor(
             }
             if (staged != null) {
                 publish(staged, file)
-                savedProjection = projected
+                savedProjection = projectionKey
             }
             pendingRestoreId?.let { id ->
                 if (restoredBySystem.isFile && restoredBySystem.readText() == id) {
@@ -554,13 +552,8 @@ class AppStateStore internal constructor(
     private fun atomicWrite(destination: File, write: (OutputStream) -> Unit) =
         publish(writeTemporary(destination, write), destination)
 
-    private fun publish(tmp: File, destination: File) {
-        try {
-            Files.move(tmp.toPath(), destination.toPath(), REPLACE_EXISTING, ATOMIC_MOVE)
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(tmp.toPath(), destination.toPath(), REPLACE_EXISTING)
-        }
-    }
+    private fun publish(tmp: File, destination: File) =
+        io.candy.tick.core.data.AtomicFiles.moveReplacing(tmp, destination)
 
     internal companion object {
         const val TAG = "AppStateStore"
@@ -585,7 +578,7 @@ private fun readStateFile(source: File): AppState = Files.newInputStream(source.
     // 旧版本允许在备份内重复订阅，并带回其他设备的本地文件名。
     val repos = loaded.repos.distinctBy { it.id }.map { repo ->
         val name = repo.downloadedApk?.fileName
-        if (name != null && (File(name).name != name || name == "." || name == "..")) {
+        if (name != null && !io.candy.tick.util.SafeFilename.isValid(name)) {
             repo.copy(downloadedApk = null)
         } else repo
     }
@@ -642,6 +635,11 @@ private fun AppState.portable() = AppState(
         ),
     ),
 )
+
+/** Strips volatile `lastSyncAt` timestamps so HTTP 304 no-op refreshes skip rewriting & fsyncing `app_state.json`. */
+private fun AppState.stableProjection(): AppState =
+    if (snapshots.isEmpty()) this
+    else copy(snapshots = snapshots.mapValues { (_, snap) -> snap.copy(lastSyncAt = java.time.Instant.EPOCH) })
 
 /** Full-backup restores (including historical full-state files) apply device-independent data only. */
 class StateBackupAgent : android.app.backup.BackupAgentHelper() {

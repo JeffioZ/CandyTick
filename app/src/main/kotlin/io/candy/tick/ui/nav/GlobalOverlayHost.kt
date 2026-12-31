@@ -45,7 +45,15 @@ class GlobalOverlayState {
 @Composable
 fun rememberGlobalOverlayState(): GlobalOverlayState {
     val state = remember { GlobalOverlayState() }
-    state.tokenSheetMounted = rememberSaveable { mutableStateOf(state.tokenSheetMounted) }.value
+    var savedTokenMounted by rememberSaveable { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(state.tokenSheetMounted) {
+        if (state.tokenSheetMounted) savedTokenMounted = true
+    }
+    if (savedTokenMounted && !state.tokenSheetMounted) {
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            state.tokenSheetMounted = true
+        }
+    }
     return state
 }
 

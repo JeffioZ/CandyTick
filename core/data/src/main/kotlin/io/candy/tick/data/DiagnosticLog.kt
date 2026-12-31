@@ -80,22 +80,9 @@ object DiagnosticLog {
                 if (entries.isEmpty()) return
                 entries.joinToString("\n")
             }
-            var tmp: File? = null
             runQuietly {
-                val parent = file.parentFile ?: return@runQuietly
-                parent.mkdirs()
-                val tmpFile = File(parent, "${file.name}.tmp")
-                tmp = tmpFile
-                tmpFile.writeText(content)
-                if (!tmpFile.renameTo(file)) {
-                    java.nio.file.Files.move(
-                        tmpFile.toPath(),
-                        file.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    )
-                }
+                io.candy.tick.core.data.AtomicFiles.writeTextAtomically(file, content, sync = false)
             }
-            tmp?.let { if (it.exists()) runQuietly { it.delete() } }
         }
     }
 

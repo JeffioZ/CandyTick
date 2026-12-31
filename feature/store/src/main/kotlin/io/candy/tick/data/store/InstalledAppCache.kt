@@ -67,8 +67,13 @@ class InstalledAppCache(private val appContext: Context) {
 
 const val PERM_GET_INSTALLED_APPS = "com.android.permission.GET_INSTALLED_APPS"
 
+@Volatile
+private var cachedInstalledAppsPermSupported: Boolean? = null
+
 fun needsInstalledAppsPermission(context: Context): Boolean {
-    val supported = runCatching { context.packageManager.getPermissionInfo(PERM_GET_INSTALLED_APPS, 0) }.isSuccess
+    val supported = cachedInstalledAppsPermSupported ?: runCatching {
+        context.packageManager.getPermissionInfo(PERM_GET_INSTALLED_APPS, 0)
+    }.isSuccess.also { cachedInstalledAppsPermSupported = it }
     return supported && androidx.core.content.ContextCompat.checkSelfPermission(context, PERM_GET_INSTALLED_APPS) !=
         android.content.pm.PackageManager.PERMISSION_GRANTED
 }

@@ -44,6 +44,7 @@ class XiaomiStore(
 ) : StoreSource {
     override val id: String = StoreCatalog.ID_XIAOMI
     override val speed: StoreQuerySpeed = StoreQuerySpeed.FAST_BATCH
+    override val batchSize: Int = 100
 
     private val instanceId: String by lazy { loadOrCreateInstanceId() }
     private val probeBucketIds: List<String> by lazy { loadOrCreateProbeBucketIds() }
@@ -52,6 +53,8 @@ class XiaomiStore(
     private val dctxMutex = Mutex()
     @Volatile
     private var dctx: String = ""
+    @Volatile
+    private var dctxLastAttemptMs: Long = 0L
 
     private fun bucketId(index: Int): String =
         if (index <= 0) instanceId else probeBucketIds.getOrNull(index - 1) ?: instanceId
@@ -230,8 +233,13 @@ class XiaomiStore(
 
     private suspend fun ensureDctx() {
         if (dctx.isNotBlank()) return
+        val now = System.currentTimeMillis()
+        if (dctxLastAttemptMs > 0L && now - dctxLastAttemptMs in 0L until DCTX_RETRY_COOLDOWN_MS) return
         dctxMutex.withLock {
             if (dctx.isNotBlank()) return@withLock
+            val lockedNow = System.currentTimeMillis()
+            if (dctxLastAttemptMs > 0L && lockedNow - dctxLastAttemptMs in 0L until DCTX_RETRY_COOLDOWN_MS) return@withLock
+            dctxLastAttemptMs = lockedNow
             StoreHttp.runCatchingCancellable {
                 val params = LinkedHashMap(XiaomiProtocol.commonParams(instanceId)).apply {
                     put("xmsfVersion", "70005022")
@@ -245,7 +253,7 @@ class XiaomiStore(
                 StoreHttp.execute(request, httpClient = httpClient) { response ->
                     if (!response.isSuccessful) return@execute
                     val text = StoreHttp.readTextBounded(response)
-                    val match = Regex(""""dctx"\s*:\s*"([^"]+)"""").find(text)
+                    val match = DCTX_REGEX.find(text)
                     match?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { dctx = it }
                 }
             }
@@ -281,7 +289,7 @@ class XiaomiStore(
             null
         }?.takeIf { INSTANCE_ID_REGEX.matches(it) }
         if (existing != null) return existing
-        val generated = ByteArray(16).also(Random.Default::nextBytes).joinToString("") { "%02x".format(it) }
+        val generated = io.candy.tick.util.HexEncoding.encodeLower(ByteArray(16).also(Random.Default::nextBytes))
         if (file != null) {
             writeTextAtomically(file, generated)
         }
@@ -296,7 +304,7 @@ class XiaomiStore(
         if (existing.size >= GRAY_PROBE_EXTRA_BUCKETS) return existing.take(GRAY_PROBE_EXTRA_BUCKETS)
         val merged = existing.toMutableList()
         while (merged.size < GRAY_PROBE_EXTRA_BUCKETS) {
-            val candidate = ByteArray(16).also(Random.Default::nextBytes).joinToString("") { "%02x".format(it) }
+            val candidate = io.candy.tick.util.HexEncoding.encodeLower(ByteArray(16).also(Random.Default::nextBytes))
             if (candidate != instanceId && candidate !in merged) merged += candidate
         }
         if (file != null) {
@@ -370,34 +378,13 @@ class XiaomiStore(
     }
 
     private fun writeTextAtomically(target: File, text: String) {
-        runQuietly {
-            val dir = target.parentFile ?: return@runQuietly
-            dir.mkdirs()
-            val tmp = File.createTempFile(target.name + ".", ".tmp", dir)
-            try {
-                tmp.writeText(text)
-                try {
-                    java.nio.file.Files.move(
-                        tmp.toPath(),
-                        target.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                    )
-                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-                    java.nio.file.Files.move(
-                        tmp.toPath(),
-                        target.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    )
-                }
-            } finally {
-                if (tmp.exists()) tmp.delete()
-            }
-        }
+        runQuietly { io.candy.tick.core.data.AtomicFiles.writeTextAtomically(target, text) }
     }
 
     companion object {
         private val INSTANCE_ID_REGEX = Regex("^[0-9a-f]{32}$")
+        private val DCTX_REGEX = Regex(""""dctx"\s*:\s*"([^"]+)"""")
+        private const val DCTX_RETRY_COOLDOWN_MS = 10L * 60_000L
         private const val FILE_INSTANCE_ID = "instance-id"
         private const val FILE_PROBE_IDS = "probe-instance-ids"
         private const val FILE_HIT_BUCKETS = "hit-buckets.tsv"

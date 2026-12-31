@@ -321,7 +321,7 @@ class RulesUpdater(
                             }
                         }
                         require(totalBytes == artifact.size) { "Archive size mismatch" }
-                        val shaHex = digest.digest().joinToString("") { "%02x".format(it) }
+                        val shaHex = io.candy.tick.util.HexEncoding.encodeLower(digest.digest())
                         require(shaHex == artifact.sha256) { "Archive SHA-256 mismatch" }
                     }
                 } catch (e: java.io.IOException) {
@@ -455,7 +455,7 @@ class RulesUpdater(
                             }
                         }
                         require(totalBytes == manifest.bundleSize) { "Chart bundle size mismatch" }
-                        val shaHex = digest.digest().joinToString("") { "%02x".format(it) }
+                        val shaHex = io.candy.tick.util.HexEncoding.encodeLower(digest.digest())
                         require(shaHex == manifest.bundleSha256) { "Chart bundle SHA-256 mismatch" }
                     }
                 } catch (e: java.io.IOException) {
@@ -585,7 +585,11 @@ class RulesUpdater(
                 val detail = attempt.getOrNull()
                 if (detail != null) {
                     val found = CloudDetailFetchResult.Found(detail)
-                    synchronized(detailCacheLock) { detailCache[cacheKey] = found }
+                    synchronized(detailCacheLock) {
+                        if (cachedRevision == rev && rulesDatabase.revision.value == rev) {
+                            detailCache[cacheKey] = found
+                        }
+                    }
                     return@withContext found
                 } else {
                     sawNotFound = true
@@ -596,7 +600,11 @@ class RulesUpdater(
         }
 
         if (sawNotFound && lastError == null) {
-            synchronized(detailCacheLock) { detailCache[cacheKey] = CloudDetailFetchResult.NotFound }
+            synchronized(detailCacheLock) {
+                if (cachedRevision == rev && rulesDatabase.revision.value == rev) {
+                    detailCache[cacheKey] = CloudDetailFetchResult.NotFound
+                }
+            }
             CloudDetailFetchResult.NotFound
         } else {
             CloudDetailFetchResult.Error(lastError?.message)

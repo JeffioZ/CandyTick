@@ -205,7 +205,8 @@ class AppInspector(
     }
 
     suspend fun rematchDexRules(items: List<DexLibItem>): List<DexLibItem> = withContext(Dispatchers.IO) {
-        items.map { item -> item.copy(rule = matchDexRule(item.name)) }
+        val cache = HashMap<String, io.candy.tick.inspect.RuleEntity?>(items.size * 2)
+        items.map { item -> item.copy(rule = matchDexRuleMemoized(item.name, cache)) }
     }
 
     suspend fun inspectDexPackages(
@@ -251,9 +252,11 @@ class AppInspector(
             queries = dexQueries,
             isCancelled = { activeJob?.isActive == false },
         )
-        val dexItems = scanResult.packages.map { pkg ->
-            DexLibItem(name = pkg, rule = matchDexRule(pkg))
+        // Guard against evaluating ChartRuleEvaluator (especially `not(dex_class)`) on truncated DEX results
+        kotlinx.coroutines.currentCoroutineContext().let { ctx ->
+            if (ctx[kotlinx.coroutines.Job]?.isActive == false) throw kotlinx.coroutines.CancellationException()
         }
+        val dexItems = matchDexPackages(scanResult.packages)
         val signals = data.chartSignals?.copy(matchedDexQueries = scanResult.matchedQueries)
         val cloudBadges = if (signals != null && definitions.isNotEmpty()) {
             ChartRuleEvaluator.evaluate(context, definitions, signals, dexReady = true, language = ruleLanguage)
@@ -265,23 +268,44 @@ class AppInspector(
 
     private fun scanAndMatchDex(apkPaths: List<String>, ownPackageName: String): List<DexLibItem> {
         val rawPackages = DexPackageScanner.scanApkPaths(apkPaths, ownPackageName)
-        return rawPackages.map { pkg ->
-            val rule = matchDexRule(pkg)
-            DexLibItem(name = pkg, rule = rule)
+        return matchDexPackages(rawPackages)
+    }
+
+    private fun matchDexPackages(packages: List<String>): List<DexLibItem> {
+        if (packages.isEmpty()) return emptyList()
+        val cache = HashMap<String, io.candy.tick.inspect.RuleEntity?>(packages.size * 2)
+        return packages.map { pkg ->
+            DexLibItem(name = pkg, rule = matchDexRuleMemoized(pkg, cache))
         }
     }
 
-    private fun matchDexRule(pkg: String): io.candy.tick.inspect.RuleEntity? {
-        rulesDatabase.match(pkg, RuleType.DEX)?.let { return it }
-        // Try parent package prefix (e.g. com.google.android.gms -> com.google.android)
+    private fun matchDexRuleMemoized(
+        pkg: String,
+        cache: MutableMap<String, io.candy.tick.inspect.RuleEntity?>,
+    ): io.candy.tick.inspect.RuleEntity? {
+        if (cache.containsKey(pkg)) return cache[pkg]
+        val direct = rulesDatabase.match(pkg, RuleType.DEX)
+        if (direct != null) {
+            cache[pkg] = direct
+            return direct
+        }
         var cur = pkg
         while (true) {
             val dot = cur.lastIndexOf('.')
             if (dot <= 0) break
             cur = cur.substring(0, dot)
             if (cur.indexOf('.') <= 0 && cur.length <= 3) break
-            rulesDatabase.match(cur, RuleType.DEX)?.let { return it }
+            val hit = if (cache.containsKey(cur)) {
+                cache[cur]
+            } else {
+                rulesDatabase.match(cur, RuleType.DEX).also { cache[cur] = it }
+            }
+            if (hit != null) {
+                cache[pkg] = hit
+                return hit
+            }
         }
+        cache[pkg] = null
         return null
     }
 
@@ -301,8 +325,8 @@ class AppInspector(
             ai?.loadLabel(pm)?.toString()
         }.getOrNull().orEmpty().ifBlank { pkgName }
 
-        val abi = ElfAnalyzer.resolvePrimaryAbi(basePi, isExternalApk = isExternal)
         val rawNativeByDir = ElfAnalyzer.scanNativeLibs(basePi, parseElf = true)
+        val abi = ElfAnalyzer.resolvePrimaryAbiFromDirs(basePi, rawNativeByDir.keys, isExternalApk = isExternal)
         val matchedNativeByDir = rawNativeByDir.mapValues { (_, list) ->
             list.map { item ->
                 item.copy(rule = rulesDatabase.match(item.name, RuleType.NATIVE))
@@ -314,7 +338,7 @@ class AppInspector(
         val receivers = componentReader.readReceivers(pkgName, archivePath, preloadedArchivePi)
         val providers = componentReader.readProviders(pkgName, archivePath, preloadedArchivePi)
         val permissions = componentReader.readPermissions(pkgName, archivePath, preloadedArchivePi)
-        val metadata = componentReader.readMetadata(pkgName, archivePath, preloadedArchivePi)
+        val metadata = componentReader.readMetadata(pkgName, archivePath, preloadedArchivePi ?: if (!isExternal) basePi else null)
         val staticLibs = componentReader.readStaticLibs(pkgName, archivePath, preloadedArchivePi)
         val signatures = componentReader.readSignatures(pkgName, archivePath, preloadedArchivePi)
         val launchActivities = if (isExternal) emptyList() else componentReader.readLaunchActivities(pkgName)
@@ -333,9 +357,10 @@ class AppInspector(
         val chartDefinitions = chartRulesStore?.definitions().orEmpty()
         val hasChartRules = chartDefinitions.isNotEmpty()
         val baseApkPath = archivePath ?: ai?.sourceDir
+        val splitPaths = if (isExternal) emptyList() else ai?.splitSourceDirs?.toList().orEmpty()
         val (manifestSignals, matchedArchiveEntries) = if (hasChartRules) {
             val neededArchiveEntries = ChartRuleEvaluator.collectNeededArchiveEntries(chartDefinitions)
-            readManifestAndArchiveSignals(baseApkPath, neededArchiveEntries)
+            readManifestAndArchiveSignals(baseApkPath, splitPaths, neededArchiveEntries)
         } else {
             ManifestSignals() to emptySet()
         }
@@ -364,7 +389,7 @@ class AppInspector(
         val cloudFeatures = if (archivePath != null) {
             val dexQueries = if (hasChartRules) ChartRuleEvaluator.collectDexQueries(chartDefinitions) else emptySet()
             val scanResult = DexPackageScanner.scanApkPathsWithQueries(listOf(archivePath), pkgName, dexQueries)
-            preloadedDex = scanResult.packages.map { pkg -> DexLibItem(name = pkg, rule = matchDexRule(pkg)) }
+            preloadedDex = matchDexPackages(scanResult.packages)
             chartSignals = chartSignals.copy(matchedDexQueries = scanResult.matchedQueries)
             if (hasChartRules) {
                 ChartRuleEvaluator.evaluate(context, chartDefinitions, chartSignals, dexReady = true, language = ruleLanguage)
@@ -394,7 +419,7 @@ class AppInspector(
             lastUpdateTime = basePi.lastUpdateTime,
             isExternalApk = isExternal,
             sourceDir = if (isExternal) null else ai?.sourceDir,
-            splitSourceDirs = if (isExternal) emptyList() else ai?.splitSourceDirs?.toList().orEmpty(),
+            splitSourceDirs = splitPaths,
             installSource = installSource,
             features = features,
             appProperties = appProperties,
@@ -415,23 +440,40 @@ class AppInspector(
     }
 
     private fun readManifestAndArchiveSignals(
-        apkPath: String?,
+        baseApkPath: String?,
+        splitPaths: List<String>,
         neededArchiveEntries: Set<String>,
     ): Pair<ManifestSignals, Set<String>> {
-        if (apkPath.isNullOrBlank()) return ManifestSignals() to emptySet()
-        val file = File(apkPath)
+        if (baseApkPath.isNullOrBlank()) return ManifestSignals() to emptySet()
+        val file = File(baseApkPath)
         if (!file.isFile || !file.canRead()) return ManifestSignals() to emptySet()
-        return runCatching {
+        val foundEntries = LinkedHashSet<String>()
+        val manifest = runCatching {
             ZipFile(file).use { zip ->
-                val manifest = AxmlManifestReader.readFromZip(zip)
-                val foundEntries = if (neededArchiveEntries.isEmpty()) {
-                    emptySet()
-                } else {
-                    neededArchiveEntries.filterTo(LinkedHashSet()) { zip.getEntry(it) != null }
+                val sigs = AxmlManifestReader.readFromZip(zip)
+                for (entryName in neededArchiveEntries) {
+                    if (zip.getEntry(entryName) != null) foundEntries += entryName
                 }
-                manifest to foundEntries
+                sigs
             }
-        }.getOrDefault(ManifestSignals() to emptySet())
+        }.getOrDefault(ManifestSignals())
+        if (neededArchiveEntries.size > foundEntries.size && splitPaths.isNotEmpty()) {
+            for (split in splitPaths) {
+                if (foundEntries.size == neededArchiveEntries.size) break
+                val splitFile = File(split)
+                if (!splitFile.isFile || !splitFile.canRead()) continue
+                io.candy.tick.util.runQuietly {
+                    ZipFile(splitFile).use { zip ->
+                        for (entryName in neededArchiveEntries) {
+                            if (entryName !in foundEntries && zip.getEntry(entryName) != null) {
+                                foundEntries += entryName
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return manifest to foundEntries
     }
 
     private fun detectAdaptiveIcon(ai: ApplicationInfo?): Boolean {

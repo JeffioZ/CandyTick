@@ -189,6 +189,8 @@ class InstallManager(
     fun installApk(file: File, repoId: Long? = null, displayName: String = file.name) =
         installApk(file, DownloadKey.fromRepoId(repoId), displayName)
 
+    private val activeManualInstalls = ConcurrentHashMap.newKeySet<DownloadKey>()
+
     fun installApk(file: File, key: DownloadKey, displayName: String = file.name) {
         // Older downloads may have a generated .apk filename even for a split archive.
         val extension = ApkPicker.packageExtension(displayName) ?: file.extension.lowercase()
@@ -199,13 +201,23 @@ class InstallManager(
                 results.tryEmit(Event(key, InstallResult.PendingUserAction))
                 return
             }
+            if (!activeManualInstalls.add(key)) return
             scope.launch(Dispatchers.IO) {
-                submitFiles(listOf(file), key, false, beforeCommit = { true }) { results.tryEmit(Event(key, it)) }
+                try {
+                    submitFiles(listOf(file), key, false, beforeCommit = { true }) { results.tryEmit(Event(key, it)) }
+                } finally {
+                    activeManualInstalls.remove(key)
+                }
             }
         } else {
+            if (!activeManualInstalls.add(key)) return
             // 分包归档（.apks/.xapk/.apkm）直接本地安全解包并复用 PackageInstaller 多 APK 会话原生安装
             scope.launch(Dispatchers.IO) {
-                installBundleNatively(file, key, beforeCommit = { true }) { results.tryEmit(Event(key, it)) }
+                try {
+                    installBundleNatively(file, key, beforeCommit = { true }) { results.tryEmit(Event(key, it)) }
+                } finally {
+                    activeManualInstalls.remove(key)
+                }
             }
         }
     }
@@ -225,6 +237,7 @@ class InstallManager(
                 supportedAbis = Build.SUPPORTED_ABIS.toList(),
                 isCancelled = { job?.isActive == false },
             )
+            kotlin.coroutines.coroutineContext.ensureActive()
             if (extracted.isNullOrEmpty()) {
                 DiagnosticLog.record("Install", "Bundle unpack failed for ${file.name}", "E-BUNDLE")
                 onFailure(

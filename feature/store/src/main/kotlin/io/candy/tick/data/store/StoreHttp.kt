@@ -84,10 +84,10 @@ object StoreHttp {
 
     private fun parseRetryAfterSeconds(header: String?): Long? {
         val raw = header?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        raw.toLongOrNull()?.let { sec -> return sec.takeIf { it > 0L } }
+        raw.toLongOrNull()?.let { sec -> return sec.takeIf { it >= 0L } }
         return runCatching {
             val target = ZonedDateTime.parse(raw, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
-            ((target - clockMillis()) / 1_000L).takeIf { it > 0L }
+            ((target - clockMillis()) / 1_000L).takeIf { it >= 0L }
         }.getOrNull()
     }
 
