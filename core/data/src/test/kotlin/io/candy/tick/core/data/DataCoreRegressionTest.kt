@@ -1,0 +1,105 @@
+package io.candy.tick.core.data
+
+import java.io.File
+import java.nio.file.Files
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Serializable
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DataCoreRegressionTest {
+
+    @Serializable
+    private data class Prefs(val value: Int = 0)
+
+    @Test
+    fun `TwoTierDiskCache round-trips, heals corrupt disk files, and prunes to bounds`() = runBlocking {
+        val root = Files.createTempDirectory("two_tier_cache_test").toFile()
+        try {
+            val cache = TwoTierDiskCache<String>(
+                cacheDir = root,
+                dirName = "items",
+                fileExtension = "txt",
+                maxMemoryEntries = 2,
+                maxDiskEntries = 3,
+                maxDiskBytes = 1024L,
+                pruneEveryWrites = 1,
+                decode = { input ->
+                    val s = input.readBytes().toString(Charsets.UTF_8)
+                    if (s.startsWith("OK:")) s.removePrefix("OK:") else null
+                },
+                encode = { v, out -> out.write("OK:$v".toByteArray(Charsets.UTF_8)) },
+            )
+            val k1 = cache.hashKey("k1")
+            cache.putByHash(k1, "hello")
+            assertEquals("hello", cache.peekByHash(k1))
+
+            cache.clearMemory()
+            assertNull(cache.peekByHash(k1))
+            assertEquals("hello", cache.getByHash(k1))
+
+            // Corrupt disk entry should self-heal (delete & return null)
+            val kCorrupt = cache.hashKey("corrupt")
+            val corruptFile = File(File(root, "items"), "$kCorrupt.txt")
+            corruptFile.writeText("BROKEN")
+            assertNull(cache.getByHash(kCorrupt))
+            assertTrue(!corruptFile.exists())
+
+            // Exceed maxDiskEntries -> prunes down to 3
+            for (i in 2..6) {
+                cache.putByHash(cache.hashKey("k$i"), "val$i")
+            }
+            val remaining = File(root, "items").listFiles { f -> f.name.endsWith(".txt") }.orEmpty()
+            assertTrue("Expected <= 3 files after prune, got ${remaining.size}", remaining.size <= 3)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `AtomicJsonStore recovers after transient load failure when update succeeds`() = runBlocking {
+        val root = Files.createTempDirectory("atomic_recover_test").toFile()
+        val target = File(root, "prefs.json")
+        try {
+            target.writeText("""{"value":1}""")
+            assertTrue(target.setReadable(false))
+            val store = AtomicJsonStore(target, Prefs.serializer(), ::Prefs)
+            assertEquals(AtomicJsonStore.SaveStatus.FAILED, store.saveStatus.value)
+
+            // Restore read permission so subsequent updates can persist cleanly
+            assertTrue(target.setReadable(true))
+            val ok = store.update { it.copy(value = 99) }
+            assertTrue(ok)
+            assertEquals(AtomicJsonStore.SaveStatus.SAVED, store.saveStatus.value)
+            assertEquals(99, store.current.value)
+
+            val reloaded = AtomicJsonStore(target, Prefs.serializer(), ::Prefs)
+            assertEquals(99, reloaded.current.value)
+        } finally {
+            target.setReadable(true)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `AtomicFiles archiveCorrupt moves file to custom archiveDir and bounds archive count`() {
+        val root = Files.createTempDirectory("atomic_archive_test").toFile()
+        val archiveDir = File(root, "no_backup")
+        try {
+            repeat(5) { idx ->
+                val f = File(root, "state.json")
+                f.writeText("corrupt-$idx")
+                AtomicFiles.archiveCorrupt(f, keepCount = 3, archiveDir = archiveDir)
+                assertTrue(!f.exists())
+            }
+            val archives = archiveDir.listFiles { f -> f.name.endsWith(".corrupt") }.orEmpty()
+            assertNotNull(archives)
+            assertEquals(3, archives.size)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+}
