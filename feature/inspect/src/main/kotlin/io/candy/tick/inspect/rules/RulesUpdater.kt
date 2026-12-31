@@ -585,7 +585,11 @@ class RulesUpdater(
                 val detail = attempt.getOrNull()
                 if (detail != null) {
                     val found = CloudDetailFetchResult.Found(detail)
-                    synchronized(detailCacheLock) { detailCache[cacheKey] = found }
+                    synchronized(detailCacheLock) {
+                        if (cachedRevision == rev && rulesDatabase.revision.value == rev) {
+                            detailCache[cacheKey] = found
+                        }
+                    }
                     return@withContext found
                 } else {
                     sawNotFound = true
@@ -596,7 +600,11 @@ class RulesUpdater(
         }
 
         if (sawNotFound && lastError == null) {
-            synchronized(detailCacheLock) { detailCache[cacheKey] = CloudDetailFetchResult.NotFound }
+            synchronized(detailCacheLock) {
+                if (cachedRevision == rev && rulesDatabase.revision.value == rev) {
+                    detailCache[cacheKey] = CloudDetailFetchResult.NotFound
+                }
+            }
             CloudDetailFetchResult.NotFound
         } else {
             CloudDetailFetchResult.Error(lastError?.message)

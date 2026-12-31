@@ -139,7 +139,7 @@ class ApkDownloader(
         ): Long {
             dest.parentFile?.mkdirs()
             var read = 0L
-            dest.outputStream().use { output ->
+            dest.outputStream().buffered(BUFFER_BYTES).use { output ->
                 val buffer = ByteArray(BUFFER_BYTES)
                 var lastPercent = -1
                 var lastUnknownBucket = 0L

@@ -9,6 +9,8 @@ import io.candy.tick.inspect.AbiCode
 import io.candy.tick.inspect.SnapshotAppRecord
 import io.candy.tick.inspect.SnapshotNativeEntry
 import io.candy.tick.inspect.SnapshotPackageEntry
+import io.candy.tick.inspect.engine.BinaryIo
+import io.candy.tick.inspect.engine.DexPackageScanner
 import io.candy.tick.inspect.engine.ElfAnalyzer
 import io.candy.tick.inspect.engine.PackageComponentReader
 import io.candy.tick.inspect.rules.RulesDatabase
@@ -25,8 +27,10 @@ import kotlinx.coroutines.withContext
 
 /**
  * Incremental snapshot capture engine:
- * Reuses baseline `SnapshotAppRecord` whenever `(versionCode, lastUpdateTime)` is unchanged,
- * and scans only changed/new packages with bounded concurrency.
+ * - Filters cache hits synchronously without spawning coroutines or Semaphore permits.
+ * - Derives primary ABI directly from the single-pass APK archive scan (no duplicate ZipFile opens).
+ * - Uses direct lightweight `getPackageInfoSafe` calls on `TransactionTooLargeException` fallback
+ *   instead of running SQLite rule matching + 60× `getPermissionInfo` IPCs.
  */
 class SnapshotCaptureEngine(
     private val context: Context,
@@ -65,12 +69,34 @@ class SnapshotCaptureEngine(
     ): List<SnapshotAppRecord> = withContext(Dispatchers.IO) {
         if (packages.isEmpty()) return@withContext emptyList()
         val total = packages.size
-        var completed = 0
+
+        // Partition cache hits synchronously without spawning coroutines or acquiring Semaphore permits
+        val results = ArrayList<SnapshotAppRecord>(total)
+        val toScan = ArrayList<PackageInfo>()
+        for (pi in packages) {
+            val baseline = reuseCache[pi.packageName]
+            if (baseline != null &&
+                baseline.versionCode == pi.longVersionCode &&
+                baseline.lastUpdateTime == pi.lastUpdateTime &&
+                (trustEmptyPackageEntries || baseline.packageEntries.isNotEmpty())
+            ) {
+                results.add(baseline)
+            } else {
+                toScan.add(pi)
+            }
+        }
+        if (toScan.isEmpty()) {
+            onProgress?.invoke(total, total)
+            return@withContext results
+        }
+
+        var completed = results.size
+        if (completed > 0) onProgress?.invoke(completed, total)
         val progressLock = Any()
         val semaphore = Semaphore(8)
 
-        coroutineScope {
-            packages.map { pi ->
+        val scanned = coroutineScope {
+            toScan.map { pi ->
                 async {
                     semaphore.withPermit {
                         val record = captureOne(
@@ -90,6 +116,8 @@ class SnapshotCaptureEngine(
                 }
             }.awaitAll().filterNotNull()
         }
+        results.addAll(scanned)
+        results
     }
 
     suspend fun captureSinglePackage(
@@ -120,13 +148,10 @@ class SnapshotCaptureEngine(
         }
 
         val label = runCatching { ai.loadLabel(pm).toString() }.getOrDefault(pkgName).ifBlank { pkgName }
-        val abi = ElfAnalyzer.resolvePrimaryAbi(pi, isExternalApk = false)
-        val primaryAbiDir = AbiCode.label(abi)
 
-        // Single-pass ZipFile scan for BOTH native `.so` libs and `classes*.dex` / `resources.arsc`
-        val (nativeLibs, packageEntries) = scanArchiveEntriesSinglePass(ai, primaryAbiDir)
+        // Single-pass ZipFile scan derives ABI + native libs + DEX/ARSC entries together (no duplicate ZipFile open)
+        val archiveScan = scanArchiveEntriesSinglePass(pi, ai)
 
-        // Single combined PackageManager IPC (falls back to split calls only on TransactionTooLargeException)
         val combinedFlags = PackageManager.GET_SERVICES or
             PackageManager.GET_ACTIVITIES or
             PackageManager.GET_RECEIVERS or
@@ -142,27 +167,26 @@ class SnapshotCaptureEngine(
         val permissions: List<String>
         val metadata: Map<String, String>
         if (fullPi != null) {
-            services = fullPi.services.orEmpty().map { it.name }.sorted()
-            activities = fullPi.activities.orEmpty().map { it.name }.sorted()
-            receivers = fullPi.receivers.orEmpty().map { it.name }.sorted()
-            providers = fullPi.providers.orEmpty().map { it.name }.sorted()
+            services = fullPi.services.orEmpty().map { it.name.orEmpty() }.sorted()
+            activities = fullPi.activities.orEmpty().map { it.name.orEmpty() }.sorted()
+            receivers = fullPi.receivers.orEmpty().map { it.name.orEmpty() }.sorted()
+            providers = fullPi.providers.orEmpty().map { it.name.orEmpty() }.sorted()
             permissions = fullPi.requestedPermissions.orEmpty().sorted()
-            val bundle = fullPi.applicationInfo?.metaData
-            metadata = if (bundle != null) {
-                bundle.keySet().sorted().associateWith { key ->
-                    @Suppress("DEPRECATION")
-                    bundle.get(key)?.toString().orEmpty()
-                }
-            } else {
-                emptyMap()
-            }
+            metadata = extractMetadataMap(fullPi)
         } else {
-            services = componentReader.readServices(pkgName).map { it.name }.sorted()
-            activities = componentReader.readActivities(pkgName).map { it.name }.sorted()
-            receivers = componentReader.readReceivers(pkgName).map { it.name }.sorted()
-            providers = componentReader.readProviders(pkgName).map { it.name }.sorted()
-            permissions = componentReader.readPermissions(pkgName).map { it.name }.sorted()
-            metadata = componentReader.readMetadata(pkgName).associate { it.name to it.value }
+            // Lightweight per-flag fallback without SQLite rule matching or getPermissionInfo IPCs
+            val disabled = PackageManager.MATCH_DISABLED_COMPONENTS
+            services = componentReader.getPackageInfoSafe(pkgName, PackageManager.GET_SERVICES or disabled)
+                ?.services.orEmpty().map { it.name.orEmpty() }.sorted()
+            activities = componentReader.getPackageInfoSafe(pkgName, PackageManager.GET_ACTIVITIES or disabled)
+                ?.activities.orEmpty().map { it.name.orEmpty() }.sorted()
+            receivers = componentReader.getPackageInfoSafe(pkgName, PackageManager.GET_RECEIVERS or disabled)
+                ?.receivers.orEmpty().map { it.name.orEmpty() }.sorted()
+            providers = componentReader.getPackageInfoSafe(pkgName, PackageManager.GET_PROVIDERS or disabled)
+                ?.providers.orEmpty().map { it.name.orEmpty() }.sorted()
+            permissions = componentReader.getPackageInfoSafe(pkgName, PackageManager.GET_PERMISSIONS)
+                ?.requestedPermissions.orEmpty().sorted()
+            metadata = extractMetadataMap(componentReader.getPackageInfoSafe(pkgName, PackageManager.GET_META_DATA))
         }
         val sizeBytes = componentReader.computeTotalApkSize(ai)
         val compileSdk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ai.compileSdkVersion else 0
@@ -174,14 +198,14 @@ class SnapshotCaptureEngine(
             versionCode = vCode,
             firstInstallTime = pi.firstInstallTime,
             lastUpdateTime = updateTime,
-            abi = abi,
+            abi = archiveScan.abi,
             targetSdk = ai.targetSdkVersion,
             minSdk = ai.minSdkVersion,
             compileSdk = compileSdk,
             packageSizeBytes = sizeBytes,
             isSystem = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
-            nativeLibs = nativeLibs,
-            packageEntries = packageEntries,
+            nativeLibs = archiveScan.nativeLibs,
+            packageEntries = archiveScan.packageEntries,
             services = services,
             activities = activities,
             receivers = receivers,
@@ -191,16 +215,21 @@ class SnapshotCaptureEngine(
         )
     }
 
-    /**
-     * Single-pass ZipFile scanner across base + split APKs that collects BOTH:
-     * 1) native `.so` libraries under `lib/<abi>/` (selected for [primaryAbiDir], or first available ABI dir), and
-     * 2) `classes*.dex` (header-only 112-byte read for `class_defs_size` + CRC32) & `resources.arsc`.
-     * Cuts APK ZipFile open/close overhead in half compared to scanning them separately.
-     */
-    private fun scanArchiveEntriesSinglePass(
-        ai: ApplicationInfo,
-        primaryAbiDir: String,
-    ): Pair<List<SnapshotNativeEntry>, List<SnapshotPackageEntry>> {
+    private fun extractMetadataMap(pi: PackageInfo?): Map<String, String> {
+        val bundle = pi?.applicationInfo?.metaData ?: return emptyMap()
+        return bundle.keySet().sorted().associateWith { key ->
+            @Suppress("DEPRECATION")
+            bundle.get(key)?.toString().orEmpty()
+        }
+    }
+
+    private data class ArchiveScanResult(
+        val abi: Int,
+        val nativeLibs: List<SnapshotNativeEntry>,
+        val packageEntries: List<SnapshotPackageEntry>,
+    )
+
+    private fun scanArchiveEntriesSinglePass(pi: PackageInfo, ai: ApplicationInfo): ArchiveScanResult {
         val sources = buildList {
             ai.sourceDir?.let { add("" to it) }
             ai.splitSourceDirs?.forEachIndexed { idx, path ->
@@ -219,10 +248,10 @@ class SnapshotCaptureEngine(
                         if (ze.isDirectory || ze.size < 0L) continue
                         val name = ze.name
                         if (name.startsWith("lib/") && name.endsWith(".so")) {
-                            val parts = name.split('/')
-                            if (parts.size >= 3) {
-                                val abiDir = parts[1]
-                                val libName = parts.last()
+                            val secondSlash = name.indexOf('/', 4)
+                            if (secondSlash > 4) {
+                                val abiDir = name.substring(4, secondSlash)
+                                val libName = name.substringAfterLast('/')
                                 nativeByDir.getOrPut(abiDir) { mutableListOf() } += SnapshotNativeEntry(
                                     name = libName,
                                     sizeBytes = ze.size,
@@ -231,7 +260,7 @@ class SnapshotCaptureEngine(
                             continue
                         }
                         if (ze.crc < 0L) continue
-                        val isDex = isTopLevelDex(name)
+                        val isDex = DexPackageScanner.isTopLevelDex(name)
                         val isArsc = name == "resources.arsc"
                         if (!isDex && !isArsc) continue
                         val classCount = if (isDex) {
@@ -251,6 +280,10 @@ class SnapshotCaptureEngine(
                 }
             }
         }
+
+        val abi = ElfAnalyzer.resolvePrimaryAbiFromDirs(pi, nativeByDir.keys, isExternalApk = false)
+        val primaryAbiDir = AbiCode.label(abi)
+
         var selectedNatives = (nativeByDir[primaryAbiDir] ?: nativeByDir.values.firstOrNull().orEmpty())
             .distinctBy { it.name }
             .sortedBy { it.name }
@@ -268,13 +301,7 @@ class SnapshotCaptureEngine(
         val sortedPkgEntries = packageEntries.sortedWith(
             compareBy<SnapshotPackageEntry> { dexSortKey(it.name) }.thenBy { it.name },
         )
-        return selectedNatives to sortedPkgEntries
-    }
-
-    private fun isTopLevelDex(name: String): Boolean {
-        if ('/' in name || !name.startsWith("classes") || !name.endsWith(".dex")) return false
-        val mid = name.removePrefix("classes").removeSuffix(".dex")
-        return mid.isEmpty() || mid.all { it.isDigit() }
+        return ArchiveScanResult(abi = abi, nativeLibs = selectedNatives, packageEntries = sortedPkgEntries)
     }
 
     private fun readDexClassCount(input: InputStream): Int {
@@ -285,7 +312,6 @@ class SnapshotCaptureEngine(
             if (read <= 0) return -1
             offset += read
         }
-        // Validate DEX magic "dex\n"
         if (header[0] != 0x64.toByte() ||
             header[1] != 0x65.toByte() ||
             header[2] != 0x78.toByte() ||
@@ -293,18 +319,13 @@ class SnapshotCaptureEngine(
         ) {
             return -1
         }
-        // class_defs_size is a little-endian uint32 at byte offset 96 (0x60)
-        val count = (header[96].toInt() and 0xFF) or
-            ((header[97].toInt() and 0xFF) shl 8) or
-            ((header[98].toInt() and 0xFF) shl 16) or
-            ((header[99].toInt() and 0xFF) shl 24)
+        val count = BinaryIo.readIntLe(header, 96)
         return if (count >= 0) count else -1
     }
 
     private fun dexSortKey(name: String): Int {
         val fileName = name.substringAfterLast('/')
         if (fileName == "resources.arsc") return Int.MAX_VALUE
-        val num = fileName.removePrefix("classes").removeSuffix(".dex").toIntOrNull()
-        return num ?: 1
+        return DexPackageScanner.dexOrder(fileName)
     }
 }

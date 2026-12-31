@@ -161,7 +161,7 @@ object ChartRuleEvaluator {
         dexReady: Boolean,
         depth: Int = 0,
     ): Boolean? {
-        if (depth >= MAX_CONDITION_DEPTH) return false
+        if (depth >= MAX_CONDITION_DEPTH) return null
         if (condition.all.isNotEmpty()) {
             var hasUnknown = false
             for (child in condition.all) {

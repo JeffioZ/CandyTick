@@ -89,63 +89,65 @@ object FeatureDetector {
 
         // Archive-level evidence: Xposed, Kotlin, AGP, Jetpack Compose
         val sourceDir = ai?.sourceDir
-        if (!sourceDir.isNullOrBlank()) {
-            val baseFile = File(sourceDir)
-            if (baseFile.isFile && baseFile.canRead()) {
-                val evidence = scanArchiveEvidence(baseFile)
-                if (evidence.hasXposed || hasXposedMeta(packageInfo)) {
-                    val xposedDesc = ai.metaData?.getString("xposeddescription")?.takeIf(String::isNotBlank)
-                    @Suppress("DEPRECATION")
-                    val xposedMinVer = ai.metaData?.get("xposedminversion")?.toString()?.takeIf(String::isNotBlank)
-                    badges += FeatureBadge(
-                        kind = FeatureKind.XPOSED,
-                        title = context.getString(R.string.inspect_feature_xposed_title),
-                        summary = xposedDesc ?: context.getString(R.string.inspect_feature_xposed_summary),
-                        detailLines = listOfNotNull(
-                            xposedMinVer?.let { context.getString(R.string.inspect_feature_xposed_min_api) to it },
-                            context.getString(R.string.inspect_feature_xposed_decl) to context.getString(
-                                if (evidence.hasXposed) R.string.inspect_feature_xposed_modern else R.string.inspect_feature_xposed_classic,
-                            ),
-                        ),
-                    )
-                }
-                if (evidence.hasKotlin) {
-                    badges += FeatureBadge(
-                        kind = FeatureKind.KOTLIN,
-                        title = "Kotlin",
-                        summary = evidence.kotlinVersion?.let {
-                            context.getString(R.string.inspect_feature_kotlin_ver_summary, it)
-                        } ?: context.getString(R.string.inspect_feature_kotlin_detected),
-                        detailLines = listOfNotNull(
-                            evidence.kotlinVersion?.let { context.getString(R.string.inspect_feature_kotlin_ver) to it },
-                            context.getString(R.string.inspect_feature_evidence) to evidence.kotlinEvidence,
-                        ),
-                        sourceUrl = "https://kotlinlang.org/",
-                    )
-                }
-                if (evidence.agpVersion != null) {
-                    badges += FeatureBadge(
-                        kind = FeatureKind.AGP,
-                        title = "Android Gradle Plugin",
-                        summary = context.getString(R.string.inspect_feature_agp_summary, evidence.agpVersion),
-                        detailLines = listOf(context.getString(R.string.inspect_feature_agp_ver) to evidence.agpVersion),
-                        sourceUrl = "https://developer.android.com/build/gradle-build-overview",
-                    )
-                }
-                if (evidence.hasCompose) {
-                    badges += FeatureBadge(
-                        kind = FeatureKind.COMPOSE,
-                        title = "Jetpack Compose",
-                        summary = evidence.composeVersion?.let {
-                            context.getString(R.string.inspect_feature_compose_ver_summary, it)
-                        } ?: context.getString(R.string.inspect_feature_compose_detected),
-                        detailLines = listOfNotNull(
-                            evidence.composeVersion?.let { context.getString(R.string.inspect_feature_compose_ver) to it },
-                            context.getString(R.string.inspect_feature_evidence) to evidence.composeEvidence,
-                        ),
-                        sourceUrl = "https://developer.android.com/compose",
-                    )
-                }
+        val baseFile = sourceDir?.takeIf { it.isNotBlank() }?.let(::File)
+        val evidence = if (baseFile != null && baseFile.isFile && baseFile.canRead()) {
+            scanArchiveEvidence(baseFile)
+        } else {
+            null
+        }
+        if (evidence?.hasXposed == true || hasXposedMeta(packageInfo)) {
+            val xposedDesc = ai?.metaData?.getString("xposeddescription")?.takeIf(String::isNotBlank)
+            @Suppress("DEPRECATION")
+            val xposedMinVer = ai?.metaData?.get("xposedminversion")?.toString()?.takeIf(String::isNotBlank)
+            badges += FeatureBadge(
+                kind = FeatureKind.XPOSED,
+                title = context.getString(R.string.inspect_feature_xposed_title),
+                summary = xposedDesc ?: context.getString(R.string.inspect_feature_xposed_summary),
+                detailLines = listOfNotNull(
+                    xposedMinVer?.let { context.getString(R.string.inspect_feature_xposed_min_api) to it },
+                    context.getString(R.string.inspect_feature_xposed_decl) to context.getString(
+                        if (evidence?.hasXposed == true) R.string.inspect_feature_xposed_modern else R.string.inspect_feature_xposed_classic,
+                    ),
+                ),
+            )
+        }
+        if (evidence != null) {
+            if (evidence.hasKotlin) {
+                badges += FeatureBadge(
+                    kind = FeatureKind.KOTLIN,
+                    title = "Kotlin",
+                    summary = evidence.kotlinVersion?.let {
+                        context.getString(R.string.inspect_feature_kotlin_ver_summary, it)
+                    } ?: context.getString(R.string.inspect_feature_kotlin_detected),
+                    detailLines = listOfNotNull(
+                        evidence.kotlinVersion?.let { context.getString(R.string.inspect_feature_kotlin_ver) to it },
+                        context.getString(R.string.inspect_feature_evidence) to evidence.kotlinEvidence,
+                    ),
+                    sourceUrl = "https://kotlinlang.org/",
+                )
+            }
+            if (evidence.agpVersion != null) {
+                badges += FeatureBadge(
+                    kind = FeatureKind.AGP,
+                    title = "Android Gradle Plugin",
+                    summary = context.getString(R.string.inspect_feature_agp_summary, evidence.agpVersion),
+                    detailLines = listOf(context.getString(R.string.inspect_feature_agp_ver) to evidence.agpVersion),
+                    sourceUrl = "https://developer.android.com/build/gradle-build-overview",
+                )
+            }
+            if (evidence.hasCompose) {
+                badges += FeatureBadge(
+                    kind = FeatureKind.COMPOSE,
+                    title = "Jetpack Compose",
+                    summary = evidence.composeVersion?.let {
+                        context.getString(R.string.inspect_feature_compose_ver_summary, it)
+                    } ?: context.getString(R.string.inspect_feature_compose_detected),
+                    detailLines = listOfNotNull(
+                        evidence.composeVersion?.let { context.getString(R.string.inspect_feature_compose_ver) to it },
+                        context.getString(R.string.inspect_feature_evidence) to evidence.composeEvidence,
+                    ),
+                    sourceUrl = "https://developer.android.com/compose",
+                )
             }
         }
 
@@ -181,21 +183,29 @@ object FeatureDetector {
             )
         }
 
-        // 16 KB Page Size check across 64-bit native libs
-        val elfLibs = nativeLibsByDir.values.flatten().filter { it.elfInfo.isElf && it.elfInfo.is64Bit }
-        if (elfLibs.isNotEmpty()) {
-            val all16Kb = elfLibs.all { it.elfInfo.is16KbAligned }
-            val alignedCount = elfLibs.count { it.elfInfo.is16KbAligned }
+        // 16 KB Page Size check across 64-bit native libs (single pass, zero intermediate list allocations)
+        var total64 = 0
+        var alignedCount = 0
+        for (list in nativeLibsByDir.values) {
+            for (lib in list) {
+                if (lib.elfInfo.isElf && lib.elfInfo.is64Bit) {
+                    total64++
+                    if (lib.elfInfo.is16KbAligned) alignedCount++
+                }
+            }
+        }
+        if (total64 > 0) {
+            val all16Kb = alignedCount == total64
             badges += FeatureBadge(
                 kind = FeatureKind.PAGE_SIZE_16KB,
                 title = context.getString(R.string.inspect_feature_16kb_title),
                 summary = if (all16Kb) {
                     context.getString(R.string.inspect_feature_16kb_ok)
                 } else {
-                    context.getString(R.string.inspect_feature_16kb_partial, alignedCount, elfLibs.size)
+                    context.getString(R.string.inspect_feature_16kb_partial, alignedCount, total64)
                 },
                 detailLines = listOf(
-                    context.getString(R.string.inspect_feature_16kb_total) to context.getString(R.string.inspect_feature_16kb_count, elfLibs.size),
+                    context.getString(R.string.inspect_feature_16kb_total) to context.getString(R.string.inspect_feature_16kb_count, total64),
                     context.getString(R.string.inspect_feature_16kb_aligned) to context.getString(R.string.inspect_feature_16kb_count, alignedCount),
                     context.getString(R.string.inspect_feature_16kb_status) to context.getString(
                         if (all16Kb) R.string.inspect_feature_16kb_compat_yes else R.string.inspect_feature_16kb_compat_no,
@@ -209,14 +219,17 @@ object FeatureDetector {
         return badges
     }
 
+    private val SPLIT_LOCALE_REGEX = Regex("config\\.([a-z]{2,3}(?:_[a-z]{2,4})?)\\.apk$")
+
     private fun classifySplitName(context: Context, fileName: String): String? {
         val lower = fileName.lowercase()
         return when {
-            lower.contains("arm64") || lower.contains("armeabi") || lower.contains("x86") ->
+            lower.contains("arm64") || lower.contains("armeabi") || lower.contains("x86") ||
+                lower.contains("riscv") || lower.contains("mips") ->
                 context.getString(R.string.inspect_feature_split_abi)
             lower.contains("dpi") ->
                 context.getString(R.string.inspect_feature_split_dpi)
-            Regex("config\\.[a-z]{2}(_[a-z]{2})?\\.apk$").containsMatchIn(lower) ->
+            SPLIT_LOCALE_REGEX.containsMatchIn(lower) ->
                 context.getString(R.string.inspect_feature_split_locale)
             else -> null
         }
@@ -273,7 +286,7 @@ object FeatureDetector {
         }
         ai.splitSourceDirs?.forEach { path ->
             val fn = path.substringAfterLast('/').lowercase()
-            val match = Regex("config\\.([a-z]{2}(?:_[a-z]{2})?)\\.apk$").find(fn)
+            val match = SPLIT_LOCALE_REGEX.find(fn)
             if (match != null) {
                 locales += match.groupValues[1].replace('_', '-')
             }

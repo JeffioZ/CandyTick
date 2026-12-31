@@ -46,7 +46,10 @@ sealed interface VerificationResult {
         val versionName: String?,
         val signature: SignatureVerdict,
         val is32BitOnlyOn64BitDevice: Boolean,
-    ) : VerificationResult
+    ) : VerificationResult {
+        var nativeAbis: Set<String> = emptySet()
+            internal set
+    }
 
     data class Failed(val reason: VerificationFailure) : VerificationResult
 }
@@ -246,7 +249,9 @@ object ApkVerifier {
             versionName = archive.versionName,
             signature = sig,
             is32BitOnlyOn64BitDevice = is32BitOnlyOn64Bit(archive.nativeAbis, deviceSupportedAbis),
-        )
+        ).apply {
+            nativeAbis = archive.nativeAbis
+        }
     }
 
     fun compareSignatures(installed: Set<String>, candidate: Set<String>): SignatureVerdict {
@@ -296,23 +301,13 @@ object ApkVerifier {
                 digest.update(buf, 0, n)
             }
         }
-        return digest.digest().toHexLower()
+        return io.candy.tick.util.HexEncoding.encodeLower(digest.digest())
     }
 
     private fun extractCertSha256s(signingInfo: SigningInfo?, history: Boolean = false): Set<String> {
         if (signingInfo == null) return emptySet()
         val signers = (if (history) signingInfo.signingCertificateHistory else signingInfo.apkContentsSigners) ?: return emptySet()
         val digest = MessageDigest.getInstance("SHA-256")
-        return signers.map { sig -> digest.digest(sig.toByteArray()).toHexLower() }.toSet()
+        return signers.map { sig -> io.candy.tick.util.HexEncoding.encodeLower(digest.digest(sig.toByteArray())) }.toSet()
     }
-
-    private fun ByteArray.toHexLower(): String = buildString(size * 2) {
-        for (b in this@toHexLower) {
-            val v = b.toInt() and 0xFF
-            append(HEX_CHARS[v ushr 4])
-            append(HEX_CHARS[v and 0x0F])
-        }
-    }
-
-    private const val HEX_CHARS = "0123456789abcdef"
 }

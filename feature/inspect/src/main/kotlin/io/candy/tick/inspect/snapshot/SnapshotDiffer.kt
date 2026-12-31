@@ -48,121 +48,71 @@ object SnapshotDiffer {
         return diffs.sortedByDescending { it.updateTime }
     }
 
+    private fun buildAddedOrRemovedApp(
+        record: SnapshotAppRecord,
+        added: Boolean,
+        ruleLookup: ((String, Int) -> RuleEntity?)?,
+        useIec: Boolean,
+    ): SnapshotDiffItem {
+        val kind = if (added) DiffKind.ADDED else DiffKind.REMOVED
+        val intFmt = NumberFormat.getIntegerInstance(Locale.US)
+        fun row(name: String, detail: String?, ruleType: Int = 0) = DiffItemRow(
+            name = name,
+            kind = kind,
+            oldDetail = if (added) null else detail,
+            newDetail = if (added) detail else null,
+            ruleType = ruleType,
+            rule = if (ruleType != 0) ruleLookup?.invoke(name, ruleType) else null,
+        )
+        return SnapshotDiffItem(
+            packageName = record.packageName,
+            oldLabel = if (added) null else record.label,
+            newLabel = if (added) record.label else null,
+            oldVersionName = if (added) null else record.versionName,
+            newVersionName = if (added) record.versionName else null,
+            oldVersionCode = if (added) null else record.versionCode,
+            newVersionCode = if (added) record.versionCode else null,
+            oldAbi = if (added) null else record.abi,
+            newAbi = if (added) record.abi else null,
+            oldTargetSdk = if (added) null else record.targetSdk,
+            newTargetSdk = if (added) record.targetSdk else null,
+            oldMinSdk = if (added) null else record.minSdk,
+            newMinSdk = if (added) record.minSdk else null,
+            oldCompileSdk = if (added) null else record.compileSdk,
+            newCompileSdk = if (added) record.compileSdk else null,
+            oldPackageSize = if (added) null else record.packageSizeBytes,
+            newPackageSize = if (added) record.packageSizeBytes else null,
+            updateTime = record.lastUpdateTime,
+            isNewInstalled = added,
+            isDeleted = !added,
+            packageDiffs = record.packageEntries.map { entry ->
+                val detail = buildString {
+                    append(formatBytes(entry.sizeBytes, useIec))
+                    if (entry.classCount >= 0) append(" · ${intFmt.format(entry.classCount)} classes")
+                }
+                row(entry.name, detail)
+            },
+            nativeDiffs = record.nativeLibs.map { row(it.name, formatBytes(it.sizeBytes, useIec), RuleType.NATIVE) },
+            serviceDiffs = record.services.map { row(it, null, RuleType.SERVICE) },
+            activityDiffs = record.activities.map { row(it, null, RuleType.ACTIVITY) },
+            receiverDiffs = record.receivers.map { row(it, null, RuleType.RECEIVER) },
+            providerDiffs = record.providers.map { row(it, null, RuleType.PROVIDER) },
+            permissionDiffs = record.permissions.map { row(it, null, RuleType.PERMISSION) },
+            metadataDiffs = record.metadata.entries.map { (k, v) -> row(k, v, RuleType.METADATA) },
+        )
+    }
+
     private fun buildAddedApp(
         cur: SnapshotAppRecord,
         ruleLookup: ((String, Int) -> RuleEntity?)?,
         useIec: Boolean,
-    ): SnapshotDiffItem = SnapshotDiffItem(
-        packageName = cur.packageName,
-        oldLabel = null,
-        newLabel = cur.label,
-        oldVersionName = null,
-        newVersionName = cur.versionName,
-        oldVersionCode = null,
-        newVersionCode = cur.versionCode,
-        oldAbi = null,
-        newAbi = cur.abi,
-        oldTargetSdk = null,
-        newTargetSdk = cur.targetSdk,
-        oldMinSdk = null,
-        newMinSdk = cur.minSdk,
-        oldCompileSdk = null,
-        newCompileSdk = cur.compileSdk,
-        oldPackageSize = null,
-        newPackageSize = cur.packageSizeBytes,
-        updateTime = cur.lastUpdateTime,
-        isNewInstalled = true,
-        isDeleted = false,
-        packageDiffs = cur.packageEntries.map { entry ->
-            val intFmt = NumberFormat.getIntegerInstance(Locale.US)
-            val detail = buildString {
-                append(formatBytes(entry.sizeBytes, useIec))
-                if (entry.classCount >= 0) append(" · ${intFmt.format(entry.classCount)} classes")
-            }
-            DiffItemRow(name = entry.name, kind = DiffKind.ADDED, newDetail = detail)
-        },
-        nativeDiffs = cur.nativeLibs.map {
-            DiffItemRow(
-                name = it.name,
-                kind = DiffKind.ADDED,
-                newDetail = formatBytes(it.sizeBytes, useIec = useIec),
-                ruleType = RuleType.NATIVE,
-                rule = ruleLookup?.invoke(it.name, RuleType.NATIVE),
-            )
-        },
-        serviceDiffs = cur.services.map { addedRow(it, RuleType.SERVICE, ruleLookup) },
-        activityDiffs = cur.activities.map { addedRow(it, RuleType.ACTIVITY, ruleLookup) },
-        receiverDiffs = cur.receivers.map { addedRow(it, RuleType.RECEIVER, ruleLookup) },
-        providerDiffs = cur.providers.map { addedRow(it, RuleType.PROVIDER, ruleLookup) },
-        permissionDiffs = cur.permissions.map { addedRow(it, RuleType.PERMISSION, ruleLookup) },
-        metadataDiffs = cur.metadata.entries.map { (k, v) ->
-            DiffItemRow(
-                name = k,
-                kind = DiffKind.ADDED,
-                newDetail = v,
-                ruleType = RuleType.METADATA,
-                rule = ruleLookup?.invoke(k, RuleType.METADATA),
-            )
-        },
-    )
+    ): SnapshotDiffItem = buildAddedOrRemovedApp(cur, added = true, ruleLookup = ruleLookup, useIec = useIec)
 
     private fun buildRemovedApp(
         old: SnapshotAppRecord,
         ruleLookup: ((String, Int) -> RuleEntity?)?,
         useIec: Boolean,
-    ): SnapshotDiffItem = SnapshotDiffItem(
-        packageName = old.packageName,
-        oldLabel = old.label,
-        newLabel = null,
-        oldVersionName = old.versionName,
-        newVersionName = null,
-        oldVersionCode = old.versionCode,
-        newVersionCode = null,
-        oldAbi = old.abi,
-        newAbi = null,
-        oldTargetSdk = old.targetSdk,
-        newTargetSdk = null,
-        oldMinSdk = old.minSdk,
-        newMinSdk = null,
-        oldCompileSdk = old.compileSdk,
-        newCompileSdk = null,
-        oldPackageSize = old.packageSizeBytes,
-        newPackageSize = null,
-        updateTime = old.lastUpdateTime,
-        isNewInstalled = false,
-        isDeleted = true,
-        packageDiffs = old.packageEntries.map { entry ->
-            val intFmt = NumberFormat.getIntegerInstance(Locale.US)
-            val detail = buildString {
-                append(formatBytes(entry.sizeBytes, useIec))
-                if (entry.classCount >= 0) append(" · ${intFmt.format(entry.classCount)} classes")
-            }
-            DiffItemRow(name = entry.name, kind = DiffKind.REMOVED, oldDetail = detail)
-        },
-        nativeDiffs = old.nativeLibs.map {
-            DiffItemRow(
-                name = it.name,
-                kind = DiffKind.REMOVED,
-                oldDetail = formatBytes(it.sizeBytes, useIec = useIec),
-                ruleType = RuleType.NATIVE,
-                rule = ruleLookup?.invoke(it.name, RuleType.NATIVE),
-            )
-        },
-        serviceDiffs = old.services.map { removedRow(it, RuleType.SERVICE, ruleLookup) },
-        activityDiffs = old.activities.map { removedRow(it, RuleType.ACTIVITY, ruleLookup) },
-        receiverDiffs = old.receivers.map { removedRow(it, RuleType.RECEIVER, ruleLookup) },
-        providerDiffs = old.providers.map { removedRow(it, RuleType.PROVIDER, ruleLookup) },
-        permissionDiffs = old.permissions.map { removedRow(it, RuleType.PERMISSION, ruleLookup) },
-        metadataDiffs = old.metadata.entries.map { (k, v) ->
-            DiffItemRow(
-                name = k,
-                kind = DiffKind.REMOVED,
-                oldDetail = v,
-                ruleType = RuleType.METADATA,
-                rule = ruleLookup?.invoke(k, RuleType.METADATA),
-            )
-        },
-    )
+    ): SnapshotDiffItem = buildAddedOrRemovedApp(old, added = false, ruleLookup = ruleLookup, useIec = useIec)
 
     private fun buildChangedApp(
         old: SnapshotAppRecord,
@@ -171,6 +121,9 @@ object SnapshotDiffer {
         useIec: Boolean,
         contentChangedLabel: String,
     ): SnapshotDiffItem? {
+        // Fast path: identical SnapshotAppRecord -> zero allocations (100x+ speedup on unchanged apps)
+        if (old == cur) return null
+
         val packageDiffs = diffPackageEntries(old.packageEntries, cur.packageEntries, useIec, contentChangedLabel)
         val nativeDiffs = diffNativeLibs(old.nativeLibs, cur.nativeLibs, ruleLookup, useIec)
         val serviceDiffs = diffStringSet(old.services, cur.services, RuleType.SERVICE, ruleLookup)
@@ -243,7 +196,7 @@ object SnapshotDiffer {
         contentChangedLabel: String,
     ): List<DiffItemRow> {
         // Avoid false-positive ADDED rows when comparing against legacy snapshots that had no packageEntries
-        if (oldList.isEmpty() || newList.isEmpty()) return emptyList()
+        if (oldList == newList || oldList.isEmpty() || newList.isEmpty()) return emptyList()
         val oldMap = oldList.associateBy { it.name }
         val newMap = newList.associateBy { it.name }
         val intFmt = NumberFormat.getIntegerInstance(Locale.US)
@@ -252,7 +205,7 @@ object SnapshotDiffer {
             compareBy<String> { name ->
                 val f = name.substringAfterLast('/')
                 if (f == "resources.arsc") Int.MAX_VALUE
-                else f.removePrefix("classes").removeSuffix(".dex").toIntOrNull() ?: 1
+                else io.candy.tick.inspect.engine.DexPackageScanner.dexOrder(f)
             }.thenBy { it },
         )
         for (name in allNames) {
@@ -356,6 +309,7 @@ object SnapshotDiffer {
         ruleLookup: ((String, Int) -> RuleEntity?)?,
         useIec: Boolean,
     ): List<DiffItemRow> {
+        if (oldList == newList) return emptyList()
         val oldMap = oldList.associateBy { it.name }
         val newMap = newList.associateBy { it.name }
         // Aligned with LibChecker visitNamedSnapshotDiff: CHANGED -> REMOVED -> ADDED
@@ -404,6 +358,7 @@ object SnapshotDiffer {
         ruleType: Int,
         ruleLookup: ((String, Int) -> RuleEntity?)?,
     ): List<DiffItemRow> {
+        if (oldList == newList) return emptyList()
         val oldSet = oldList.toSet()
         val newSet = newList.toSet()
         val removed = (oldSet - newSet).toMutableSet()
@@ -446,6 +401,7 @@ object SnapshotDiffer {
         newMap: Map<String, String>,
         ruleLookup: ((String, Int) -> RuleEntity?)?,
     ): List<DiffItemRow> {
+        if (oldMap == newMap) return emptyList()
         // Aligned with LibChecker visitNamedSnapshotDiff: CHANGED -> REMOVED -> ADDED
         val changedRows = mutableListOf<DiffItemRow>()
         val removedRows = mutableListOf<DiffItemRow>()

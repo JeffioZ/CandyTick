@@ -142,7 +142,7 @@ class SnapshotDiffLoader(
             baselineTimestamp = null,
             useIec = useIec,
             contentChangedLabel = contentChangedLabel,
-            clearCache = false,
+            skipCurrentCache = false,
         )
         synchronized(prewarmLock) {
             if (epoch.get() == startEpoch && !payload.suspiciousRemoval) {
@@ -172,7 +172,7 @@ class SnapshotDiffLoader(
             baselineTimestamp = baselineTimestamp,
             useIec = useIec,
             contentChangedLabel = contentChangedLabel,
-            clearCache = clearCache,
+            skipCurrentCache = clearCache || forceRescan,
         )
         synchronized(prewarmLock) {
             if (epoch.get() == startEpoch &&
@@ -189,7 +189,7 @@ class SnapshotDiffLoader(
         baselineTimestamp: Long?,
         useIec: Boolean,
         contentChangedLabel: String,
-        clearCache: Boolean,
+        skipCurrentCache: Boolean,
     ): SnapshotDiffPayload {
         val metas = database.listSnapshots()
         if (metas.isEmpty()) {
@@ -225,7 +225,7 @@ class SnapshotDiffLoader(
 
         val plan = planSnapshotDelta(baselineStamps, installedStamps)
         val baselineRecords = database.loadSnapshotItemsByPackages(chosenTs, plan.needBaselineJson)
-        val currentCacheRecords = if (clearCache) {
+        val currentCacheRecords = if (skipCurrentCache) {
             emptyMap()
         } else {
             database.loadCurrentCacheRecords(plan.needCurrentScan)
@@ -249,10 +249,12 @@ class SnapshotDiffLoader(
             removedCount = plan.removedPackages.size,
             installedCount = installedStamps.size,
         )
-        database.syncCurrentCache(
-            upsert = recordsToUpsert,
-            pruneNotInPackages = if (suspiciousRemoval) null else installedStamps.keys,
-        )
+        if (recordsToUpsert.isNotEmpty() || (!suspiciousRemoval && plan.removedPackages.isNotEmpty())) {
+            database.syncCurrentCache(
+                upsert = recordsToUpsert,
+                pruneNotInPackages = if (suspiciousRemoval) null else installedStamps.keys,
+            )
+        }
 
         val rulesRevisionAtStart = rulesDatabase.revision.value
         val diffs = withContext(Dispatchers.IO) {

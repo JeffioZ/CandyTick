@@ -5,7 +5,7 @@ package io.candy.tick.util
  *
  * 将 GitHub README / Release Notes 中常见、但纯 GFM 渲染器无法直接建树的混写 HTML
  * 转换为标准 GFM Markdown 与轻量化布局标记：
- * - 完整保护围栏代码块（``` / ~~~）与单行/跨行行内代码（`...`）不被改写；
+ * - 完整保护围栏代码块（``` / ~~~）与单行/跨行行内代码（`...` / ``a ` b``）不被改写；
  * - 移除 HTML 注释，还原常用空白与属性实体；
  * - 按当前亮/暗主题展开 `<picture><source><img/></picture>` 与 `#gh-dark/light-mode-only`；
  * - 将 HTML `<table>`、`<h1..h6>`、`<a><img></a>`、`<img>`、`<a>`、`<blockquote>`、`<ul>/<ol>/<li>`、
@@ -68,10 +68,12 @@ object GitHubMarkdownNormalizer {
     private val attrRegex = Regex(
         """([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""",
     )
-    // 允许跨单行换行的行内代码（如 README 自动折行的命令），但不跨段落空行
-    private val inlineCodeSpanRegex = Regex("""(`+)((?:[^`\n]|\n(?!\n))+?)\1""")
     private val multiBlankLinesRegex = Regex("""\n{3,}""")
+    private val multiSpaceRegex = Regex("""\s{2,}""")
+    private val gfmTableSeparatorRegex = Regex("""^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$""")
+    private val refLinkDefRegex = Regex("""^[ ]{0,3}\[[^\]]+]:[ \t]+\S.*$""")
 
+    private const val CODE_MARKER_PREFIX = "\u0000CODE"
     private const val CENTER_START = "\u0001CT_CENTER_START\u0001"
     private const val CENTER_END = "\u0001CT_CENTER_END\u0001"
     private const val DETAILS_START_PREFIX = "\u0001CT_DETAILS_START:"
@@ -103,8 +105,12 @@ object GitHubMarkdownNormalizer {
             !(markdown.contains('|') && markdown.contains("!["))
         ) return markdown
 
-        val normalizedNewlines = markdown.replace("\r\n", "\n").replace('\r', '\n')
-        val segments = splitByCodeFences(normalizedNewlines)
+        val normalizedNewlines = if ('\r' in markdown) {
+            markdown.replace("\r\n", "\n").replace('\r', '\n')
+        } else {
+            markdown
+        }
+        val segments = MarkdownFences.split(normalizedNewlines)
         val out = StringBuilder(normalizedNewlines.length)
         for (seg in segments) {
             if (seg.isCodeFence) {
@@ -113,73 +119,118 @@ object GitHubMarkdownNormalizer {
                 out.append(normalizeProseSegment(seg.text, isDark, keepCenterMarkers))
             }
         }
-        return out.toString()
-            .replace(multiBlankLinesRegex, "\n\n")
-            .trim('\n')
+        val combined = out.toString()
+        val collapsed = if ("\n\n\n" in combined) multiBlankLinesRegex.replace(combined, "\n\n") else combined
+        return collapsed.trim('\n')
     }
 
-    private data class Segment(val text: String, val isCodeFence: Boolean)
-
-    private fun splitByCodeFences(text: String): List<Segment> {
-        val lines = text.split('\n')
-        val result = ArrayList<Segment>()
-        val buf = StringBuilder()
-        var inFence = false
-        var fenceChar = '`'
-        var fenceLen = 0
-
-        fun flush(isFence: Boolean) {
-            if (buf.isNotEmpty()) {
-                result.add(Segment(buf.toString(), isFence))
-                buf.setLength(0)
+    /**
+     * 线性时间 O(N) 的行内代码段保护器：
+     * 严格按 CommonMark 反引号定界长度匹配（支持 ``a ` b`` 与单行折行，不跨空行 `\n\n`），
+     * 彻底消除正则回溯风险并替代 O(M*N) 的占位符还原循环。
+     */
+    private fun protectInlineCodeSpans(segment: String, placeholders: ArrayList<String>): String {
+        val firstTick = segment.indexOf('`')
+        if (firstTick < 0) return segment
+        val len = segment.length
+        val out = StringBuilder(len)
+        var i = 0
+        while (i < len) {
+            val tick = segment.indexOf('`', i)
+            if (tick < 0) {
+                out.append(segment, i, len)
+                break
             }
-        }
-
-        for ((idx, line) in lines.withIndex()) {
-            val trimmed = line.trimStart()
-            val leadingSpaces = line.length - trimmed.length
-            val isFenceLine = leadingSpaces <= 3 && (trimmed.startsWith("```") || trimmed.startsWith("~~~"))
-
-            if (!inFence && isFenceLine) {
-                flush(isFence = false)
-                inFence = true
-                fenceChar = trimmed[0]
-                fenceLen = trimmed.takeWhile { it == fenceChar }.length
-                buf.append(line)
-                if (idx < lines.lastIndex) buf.append('\n')
-            } else if (inFence && isFenceLine && trimmed[0] == fenceChar &&
-                trimmed.takeWhile { it == fenceChar }.length >= fenceLen &&
-                trimmed.dropWhile { it == fenceChar }.isBlank()
-            ) {
-                buf.append(line)
-                if (idx < lines.lastIndex) buf.append('\n')
-                flush(isFence = true)
-                inFence = false
+            if (tick > i) out.append(segment, i, tick)
+            var tickEnd = tick
+            while (tickEnd < len && segment[tickEnd] == '`') tickEnd++
+            val runLen = tickEnd - tick
+            // 向后查找等长闭合反引号序列，不跨空行
+            var j = tickEnd
+            var closeStart = -1
+            while (j < len) {
+                val ch = segment[j]
+                if (ch == '\n' && j + 1 < len && segment[j + 1] == '\n') break
+                if (ch == '`') {
+                    var closeEnd = j
+                    while (closeEnd < len && segment[closeEnd] == '`') closeEnd++
+                    if (closeEnd - j == runLen) {
+                        closeStart = j
+                        break
+                    }
+                    j = closeEnd
+                } else {
+                    j++
+                }
+            }
+            if (closeStart > tickEnd) {
+                val closeEnd = closeStart + runLen
+                val id = placeholders.size
+                placeholders.add(segment.substring(tick, closeEnd))
+                out.append(CODE_MARKER_PREFIX).append(id).append('\u0000')
+                i = closeEnd
             } else {
-                buf.append(line)
-                if (idx < lines.lastIndex) buf.append('\n')
+                out.append(segment, tick, tickEnd)
+                i = tickEnd
             }
         }
-        flush(isFence = inFence)
-        return result
+        return out.toString()
+    }
+
+    /** 单趟 O(N) 还原全部行内代码占位符。 */
+    private fun restorePlaceholders(text: String, placeholders: List<String>): String {
+        if (placeholders.isEmpty()) return text
+        val first = text.indexOf(CODE_MARKER_PREFIX)
+        if (first < 0) return text
+        val out = StringBuilder(text.length + placeholders.size * 16)
+        var pos = 0
+        val prefixLen = CODE_MARKER_PREFIX.length
+        while (pos < text.length) {
+            val hit = text.indexOf(CODE_MARKER_PREFIX, pos)
+            if (hit < 0) {
+                out.append(text, pos, text.length)
+                break
+            }
+            if (hit > pos) out.append(text, pos, hit)
+            val idStart = hit + prefixLen
+            val idEnd = text.indexOf('\u0000', idStart)
+            if (idEnd > idStart) {
+                val id = parseNonNegativeInt(text, idStart, idEnd)
+                if (id in placeholders.indices) {
+                    out.append(placeholders[id])
+                    pos = idEnd + 1
+                    continue
+                }
+            }
+            out.append(CODE_MARKER_PREFIX)
+            pos = idStart
+        }
+        return out.toString()
+    }
+
+    private fun parseNonNegativeInt(s: String, start: Int, end: Int): Int {
+        var value = 0
+        for (i in start until end) {
+            val d = s[i] - '0'
+            if (d !in 0..9) return -1
+            value = value * 10 + d
+        }
+        return value
     }
 
     private fun normalizeProseSegment(segment: String, isDark: Boolean, keepCenterMarkers: Boolean): String {
         // 1) 保护行内代码 `...`，防止正文里的标签示例被误删
         val placeholders = ArrayList<String>()
-        var text = inlineCodeSpanRegex.replace(segment) { m ->
-            val id = placeholders.size
-            placeholders.add(m.value)
-            "\u0000CODE$id\u0000"
-        }
+        var text = protectInlineCodeSpans(segment, placeholders)
 
         // 2) 移除 HTML 注释，归一化空白实体（&nbsp; / &ensp; / &emsp;）
-        text = htmlCommentRegex.replace(text, "")
+        if ("<!--" in text) {
+            text = htmlCommentRegex.replace(text, "")
+        }
         if ('&' in text) {
-            text = text
-                .replace("&nbsp;", " ")
-                .replace("&ensp;", " ")
-                .replace("&emsp;", " ")
+            if ("&nbsp;" in text) text = text.replace("&nbsp;", " ")
+            if ("&ensp;" in text) text = text.replace("&ensp;", " ")
+            if ("&emsp;" in text) text = text.replace("&emsp;", " ")
         }
 
         // 3) 处理 #gh-dark-mode-only / #gh-light-mode-only 主题图片
@@ -195,155 +246,194 @@ object GitHubMarkdownNormalizer {
 
         if ('<' in text) {
             // 3.5) <details>/<summary>：在分块渲染模式下保留原生折叠语义，纯文本模式展平为加粗标题 + 正文
-            if (keepCenterMarkers) {
-                text = detailsBlockRegex.replace(text) { m ->
-                    val rawTitle = normalizeInlineHtml(m.groupValues[1], isDark)
-                        .let { inlineWrapperTagRegex.replace(it, "") }
-                        .replace('\n', ' ')
-                        .trim()
-                        .removeSurrounding("**")
-                        .trim()
-                    val body = m.groupValues[2].trim()
-                    if (rawTitle.isEmpty()) {
-                        "\n\n$body\n\n"
-                    } else {
-                        "\n\n$DETAILS_START_PREFIX$rawTitle\u0001\n\n$body\n\n$DETAILS_END\n\n"
+            if (text.contains("<details", ignoreCase = true) || text.contains("<summary", ignoreCase = true)) {
+                if (keepCenterMarkers) {
+                    text = detailsBlockRegex.replace(text) { m ->
+                        val rawTitle = normalizeInlineHtml(m.groupValues[1], isDark)
+                            .let { if ('<' in it) inlineWrapperTagRegex.replace(it, "") else it }
+                            .replace('\n', ' ')
+                            .trim()
+                            .removeSurrounding("**")
+                            .trim()
+                        val body = m.groupValues[2].trim()
+                        if (rawTitle.isEmpty()) {
+                            "\n\n$body\n\n"
+                        } else {
+                            "\n\n$DETAILS_START_PREFIX$rawTitle\u0001\n\n$body\n\n$DETAILS_END\n\n"
+                        }
                     }
                 }
+                if (text.contains("<summary", ignoreCase = true)) {
+                    text = summaryRegex.replace(text) { m ->
+                        val title = normalizeInlineHtml(m.groupValues[1], isDark)
+                            .let { if ('<' in it) inlineWrapperTagRegex.replace(it, "") else it }
+                            .replace('\n', ' ')
+                            .trim()
+                        if (title.isEmpty()) "" else "\n\n**${title.removeSurrounding("**")}**\n\n"
+                    }
+                }
+                if (text.contains("<details", ignoreCase = true)) {
+                    text = detailsOpenRegex.replace(text, "\n\n")
+                }
+                if (text.contains("</details", ignoreCase = true)) {
+                    text = detailsCloseRegex.replace(text, "\n\n")
+                }
             }
-            text = summaryRegex.replace(text) { m ->
-                val title = normalizeInlineHtml(m.groupValues[1], isDark)
-                    .let { inlineWrapperTagRegex.replace(it, "") }
-                    .replace('\n', ' ')
-                    .trim()
-                if (title.isEmpty()) "" else "\n\n**${title.removeSurrounding("**")}**\n\n"
-            }
-            text = detailsOpenRegex.replace(text, "\n\n")
-            text = detailsCloseRegex.replace(text, "\n\n")
 
             // 4) 先展开 <picture> 为单个 <img>（保留外层可能的 <a> 包裹）
-            text = pictureRegex.replace(text) { m ->
-                resolvePictureToImgTag(m.groupValues[1], isDark)
+            if (text.contains("<picture", ignoreCase = true)) {
+                text = pictureRegex.replace(text) { m ->
+                    resolvePictureToImgTag(m.groupValues[1], isDark)
+                }
             }
 
             // 5) 转换 HTML <table> 为 GFM 管道表（仅处理非嵌套表格）
-            text = htmlTableRegex.replace(text) { m ->
-                val tableAttrs = parseAttributes(m.groupValues[1])
-                val inner = m.groupValues[2]
-                if (inner.contains("<table", ignoreCase = true)) m.value
-                else convertHtmlTable(tableAttrs, inner, isDark, keepRichMarkers = keepCenterMarkers)
+            if (text.contains("<table", ignoreCase = true)) {
+                text = htmlTableRegex.replace(text) { m ->
+                    val tableAttrs = parseAttributes(m.groupValues[1])
+                    val inner = m.groupValues[2]
+                    if (inner.contains("<table", ignoreCase = true)) m.value
+                    else convertHtmlTable(tableAttrs, inner, isDark, keepRichMarkers = keepCenterMarkers)
+                }
             }
 
             // 6) 转换 HTML 标题 / 引用 / 列表 / 分割线
-            text = htmlHeadingRegex.replace(text) { m ->
-                val level = m.groupValues[1].toIntOrNull()?.coerceIn(1, 6) ?: 1
-                val attrs = parseAttributes(m.groupValues[2])
-                val isCentered = keepCenterMarkers && attrs["align"].equals("center", ignoreCase = true)
-                val headingBody = normalizeInlineHtml(m.groupValues[3], isDark)
-                    .replace('\n', ' ')
-                    .trim()
-                when {
-                    headingBody.isEmpty() -> ""
-                    isCentered -> "\n\n$CENTER_START\n\n${"#".repeat(level)} $headingBody\n\n$CENTER_END\n\n"
-                    else -> "\n\n${"#".repeat(level)} $headingBody\n\n"
+            if (text.contains("<h", ignoreCase = true)) {
+                text = htmlHeadingRegex.replace(text) { m ->
+                    val level = m.groupValues[1].toIntOrNull()?.coerceIn(1, 6) ?: 1
+                    val attrs = parseAttributes(m.groupValues[2])
+                    val isCentered = keepCenterMarkers && attrs["align"].equals("center", ignoreCase = true)
+                    val headingBody = normalizeInlineHtml(m.groupValues[3], isDark)
+                        .replace('\n', ' ')
+                        .trim()
+                    when {
+                        headingBody.isEmpty() -> ""
+                        isCentered -> "\n\n$CENTER_START\n\n${"#".repeat(level)} $headingBody\n\n$CENTER_END\n\n"
+                        else -> "\n\n${"#".repeat(level)} $headingBody\n\n"
+                    }
                 }
             }
 
-            text = htmlBlockquoteRegex.replace(text) { m ->
-                val body = normalizeInlineHtml(m.groupValues[1], isDark).trim()
-                if (body.isEmpty()) ""
-                else "\n\n" + body.lines().joinToString("\n") { "> ${it.trim()}" } + "\n\n"
-            }
-
-            text = htmlListRegex.replace(text) { m ->
-                val inner = m.groupValues[2]
-                if (inner.contains("<ul", ignoreCase = true) || inner.contains("<ol", ignoreCase = true)) {
-                    m.value
-                } else {
-                    convertHtmlList(ordered = m.groupValues[1].equals("ol", ignoreCase = true), inner = inner, isDark = isDark)
+            if (text.contains("<blockquote", ignoreCase = true)) {
+                text = htmlBlockquoteRegex.replace(text) { m ->
+                    val body = normalizeInlineHtml(m.groupValues[1], isDark).trim()
+                    if (body.isEmpty()) ""
+                    else "\n\n" + body.lines().joinToString("\n") { "> ${it.trim()}" } + "\n\n"
                 }
             }
 
-            text = htmlHrRegex.replace(text, "\n\n---\n\n")
+            if (text.contains("<ul", ignoreCase = true) || text.contains("<ol", ignoreCase = true)) {
+                text = htmlListRegex.replace(text) { m ->
+                    val inner = m.groupValues[2]
+                    if (inner.contains("<ul", ignoreCase = true) || inner.contains("<ol", ignoreCase = true)) {
+                        m.value
+                    } else {
+                        convertHtmlList(ordered = m.groupValues[1].equals("ol", ignoreCase = true), inner = inner, isDark = isDark)
+                    }
+                }
+            }
+
+            if (text.contains("<hr", ignoreCase = true)) {
+                text = htmlHrRegex.replace(text, "\n\n---\n\n")
+            }
 
             // 7) 行内链接图片、独立图片、普通链接与行内样式
-            text = normalizeInlineHtml(text, isDark)
+            if ('<' in text) {
+                text = normalizeInlineHtml(text, isDark)
+            }
 
             // 8) 剥离跨块外壳标签（<div align="center">、<center>、<p align="center"> 等），保留居中语义标记
-            val hadBlockWrapper = blockWrapperTagRegex.containsMatchIn(text)
-            if (hadBlockWrapper) {
-                text = stripBlockWrappers(text, keepCenterMarkers)
-                // 剥离 <div>/<p> 后消除内部缩进，防止 4 空格缩进被 CommonMark 误判为代码块
-                text = dedentHtmlWrappedLines(text)
+            if ('<' in text) {
+                val stripped = stripBlockWrappers(text, keepCenterMarkers)
+                if (stripped !== text) {
+                    text = dedentHtmlWrappedLines(stripped)
+                }
+                if ('<' in text) {
+                    text = inlineWrapperTagRegex.replace(text, "")
+                }
             }
-            text = inlineWrapperTagRegex.replace(text, "")
         }
 
         // 8.5) 仅在纯文本归一化模式（无自绘表格渲染时）展开含图片的 GFM 管道画廊表；
         // 应用内 README 使用自绘 CandyMarkdownTable，完整保留原始带边框多列图片表格。
-        if (!keepCenterMarkers && text.contains('|') && text.contains("![")) {
+        if (!keepCenterMarkers && '|' in text && "![" in text) {
             text = unrollMarkdownImageTables(text)
         }
 
-        // 9) 还原行内代码占位符
-        if (placeholders.isNotEmpty()) {
-            for (i in placeholders.indices) {
-                text = text.replace("\u0000CODE$i\u0000", placeholders[i])
-            }
-        }
-        return text
+        // 9) 单趟还原行内代码占位符
+        return restorePlaceholders(text, placeholders)
     }
 
     private fun normalizeInlineHtml(raw: String, isDark: Boolean): String {
+        if ('<' !in raw) return raw
         var text = raw
+        val hasImg = text.contains("<img", ignoreCase = true)
+        val hasLink = text.contains("<a", ignoreCase = true)
         // <a href="..."><img ...></a> -> [![alt](src)](href)
-        text = linkedImgRegex.replace(text) { m ->
-            val aAttrs = parseAttributes(m.groupValues[1])
-            val imgAttrs = parseAttributes(m.groupValues[2])
-            val href = aAttrs["href"]?.trim().orEmpty()
-            val imgMd = buildImageMarkdown(imgAttrs, isDark)
-            when {
-                imgMd.isEmpty() -> ""
-                href.isEmpty() -> imgMd
-                else -> "[$imgMd]($href)"
+        if (hasImg && hasLink) {
+            text = linkedImgRegex.replace(text) { m ->
+                val aAttrs = parseAttributes(m.groupValues[1])
+                val imgAttrs = parseAttributes(m.groupValues[2])
+                val href = aAttrs["href"]?.trim().orEmpty()
+                val imgMd = buildImageMarkdown(imgAttrs, isDark)
+                when {
+                    imgMd.isEmpty() -> ""
+                    href.isEmpty() -> imgMd
+                    else -> "[$imgMd]($href)"
+                }
             }
         }
         // 独立 <img ...> -> ![alt](src)
-        text = imgTagRegex.replace(text) { m ->
-            buildImageMarkdown(parseAttributes(m.groupValues[1]), isDark)
-        }
-        // 行内样式标签先转再转 <a>，让 <a href="..."><b>文字</b></a> 变成 [**文字**](...)
-        text = htmlCodeRegex.replace(text) { m ->
-            val code = m.groupValues[1].trim()
-            if (code.isEmpty()) "" else "`$code`"
-        }
-        text = htmlStrongRegex.replace(text) { m ->
-            val inner = m.groupValues[2].trim()
-            if (inner.isEmpty()) "" else "**$inner**"
-        }
-        text = htmlEmRegex.replace(text) { m ->
-            val inner = m.groupValues[2].trim()
-            if (inner.isEmpty()) "" else "*$inner*"
-        }
-        text = htmlStrikeRegex.replace(text) { m ->
-            val inner = m.groupValues[2].trim()
-            if (inner.isEmpty()) "" else "~~$inner~~"
-        }
-        // 普通 <a href="...">label</a> -> [label](href)
-        text = htmlLinkRegex.replace(text) { m ->
-            val attrs = parseAttributes(m.groupValues[1])
-            val href = attrs["href"]?.trim().orEmpty()
-            val label = inlineWrapperTagRegex.replace(m.groupValues[2], "")
-                .replace(htmlBrRegex, " ")
-                .replace('\n', ' ')
-                .trim()
-            when {
-                href.isEmpty() -> label
-                label.isEmpty() -> href
-                else -> "[$label]($href)"
+        if (hasImg && text.contains("<img", ignoreCase = true)) {
+            text = imgTagRegex.replace(text) { m ->
+                buildImageMarkdown(parseAttributes(m.groupValues[1]), isDark)
             }
         }
-        text = htmlBrRegex.replace(text, "  \n")
+        // 行内样式标签先转再转 <a>，让 <a href="..."><b>文字</b></a> 变成 [**文字**](...)
+        if (text.contains("<code", ignoreCase = true) || text.contains("<kbd", ignoreCase = true)) {
+            text = htmlCodeRegex.replace(text) { m ->
+                val code = m.groupValues[1].trim()
+                if (code.isEmpty()) "" else "`$code`"
+            }
+        }
+        if (text.contains("<strong", ignoreCase = true) || text.contains("<b", ignoreCase = true)) {
+            text = htmlStrongRegex.replace(text) { m ->
+                val inner = m.groupValues[2].trim()
+                if (inner.isEmpty()) "" else "**$inner**"
+            }
+        }
+        if (text.contains("<em", ignoreCase = true) || text.contains("<i", ignoreCase = true)) {
+            text = htmlEmRegex.replace(text) { m ->
+                val inner = m.groupValues[2].trim()
+                if (inner.isEmpty()) "" else "*$inner*"
+            }
+        }
+        if (text.contains("<s", ignoreCase = true) || text.contains("<del", ignoreCase = true)) {
+            text = htmlStrikeRegex.replace(text) { m ->
+                val inner = m.groupValues[2].trim()
+                if (inner.isEmpty()) "" else "~~$inner~~"
+            }
+        }
+        // 普通 <a href="...">label</a> -> [label](href)
+        if (hasLink && text.contains("<a", ignoreCase = true)) {
+            text = htmlLinkRegex.replace(text) { m ->
+                val attrs = parseAttributes(m.groupValues[1])
+                val href = attrs["href"]?.trim().orEmpty()
+                val rawLabel = m.groupValues[2]
+                val label = (if ('<' in rawLabel) inlineWrapperTagRegex.replace(rawLabel, "") else rawLabel)
+                    .let { if (it.contains("<br", ignoreCase = true)) htmlBrRegex.replace(it, " ") else it }
+                    .replace('\n', ' ')
+                    .trim()
+                when {
+                    href.isEmpty() -> label
+                    label.isEmpty() -> href
+                    else -> "[$label]($href)"
+                }
+            }
+        }
+        if (text.contains("<br", ignoreCase = true)) {
+            text = htmlBrRegex.replace(text, "  \n")
+        }
         return text
     }
 
@@ -385,7 +475,6 @@ object GitHubMarkdownNormalizer {
         if (isDark && rawSrc.endsWith("#gh-light-mode-only", ignoreCase = true)) return ""
         if (!isDark && rawSrc.endsWith("#gh-dark-mode-only", ignoreCase = true)) return ""
         val alt = attrs["alt"]?.trim()?.replace("]", "\\]").orEmpty()
-        // 保留 HTML <img width="96"> / <img width="42%"> / <img height="32"> 的尺寸提示
         val widthPx = parseNumericPx(attrs["width"])
         val widthPct = if (widthPx == null) parsePercentWidth(attrs["width"]) else null
         val heightPx = if (widthPx == null && widthPct == null && !isStandardBadgeHost(rawSrc)) {
@@ -419,18 +508,23 @@ object GitHubMarkdownNormalizer {
     private fun parsePercentWidth(raw: String?): Int? {
         val trimmed = raw?.trim()?.takeIf { it.endsWith("%") } ?: return null
         val num = trimmed.removeSuffix("%").trim().toIntOrNull() ?: return null
-        // 仅对 <95% 的显式缩比（如 width="42%" / width="32%"）保留比例提示；100% 按默认整宽处理
         return num.takeIf { it in 10..94 }
     }
 
+    /** 剥离块级外壳标签；若无匹配直接返回原引用（`===`），未闭合居中块在末尾自动补齐结束标记。 */
     private fun stripBlockWrappers(text: String, keepCenterMarkers: Boolean): String {
+        val firstMatch = blockWrapperTagRegex.find(text) ?: return text
         if (!keepCenterMarkers) return blockWrapperTagRegex.replace(text, "\n")
         val stack = ArrayList<Pair<String, Boolean>>()
         var centerDepth = 0
-        return blockWrapperTagRegex.replace(text) { m ->
+        val out = StringBuilder(text.length)
+        var lastEnd = 0
+        var m: MatchResult? = firstMatch
+        while (m != null) {
+            out.append(text, lastEnd, m.range.first)
             val isClose = m.groupValues[1] == "/"
             val tag = m.groupValues[2].lowercase()
-            if (!isClose) {
+            val replacement = if (!isClose) {
                 val attrs = parseAttributes(m.groupValues[3])
                 val isCentered = tag == "center" || attrs["align"].equals("center", ignoreCase = true)
                 stack.add(tag to isCentered)
@@ -455,7 +549,15 @@ object GitHubMarkdownNormalizer {
                     "\n\n"
                 }
             }
+            out.append(replacement)
+            lastEnd = m.range.last + 1
+            m = m.next()
         }
+        out.append(text, lastEnd, text.length)
+        if (centerDepth > 0) {
+            out.append("\n\n").append(CENTER_END).append("\n\n")
+        }
+        return out.toString()
     }
 
     private fun convertHtmlTable(
@@ -485,27 +587,33 @@ object GitHubMarkdownNormalizer {
                 if (colAligns[colIdx] == null && align != null) colAligns[colIdx] = align
                 colIdx++
 
-                var processed = htmlHeadingRegex.replace(cellHtml) { hm ->
-                    val h = hm.groupValues[3].trim()
-                    when {
-                        h.isEmpty() -> ""
-                        keepRichMarkers -> "$CELL_HEADING_START$h$CELL_HEADING_END$CELL_BR"
-                        else -> "**$h**"
+                var processed = if (cellHtml.contains("<h", ignoreCase = true)) {
+                    htmlHeadingRegex.replace(cellHtml) { hm ->
+                        val h = hm.groupValues[3].trim()
+                        when {
+                            h.isEmpty() -> ""
+                            keepRichMarkers -> "$CELL_HEADING_START$h$CELL_HEADING_END$CELL_BR"
+                            else -> "**$h**"
+                        }
                     }
-                }
+                } else cellHtml
                 if (keepRichMarkers) {
-                    processed = htmlSubSmallRegex.replace(processed) { sm ->
-                        val s = sm.groupValues[2].trim()
-                        if (s.isEmpty()) "" else "$CELL_SUB_START$s$CELL_SUB_END"
+                    if (processed.contains("<sub", ignoreCase = true) || processed.contains("<small", ignoreCase = true)) {
+                        processed = htmlSubSmallRegex.replace(processed) { sm ->
+                            val s = sm.groupValues[2].trim()
+                            if (s.isEmpty()) "" else "$CELL_SUB_START$s$CELL_SUB_END"
+                        }
                     }
-                    processed = htmlBrRegex.replace(processed, CELL_BR)
+                    if (processed.contains("<br", ignoreCase = true)) {
+                        processed = htmlBrRegex.replace(processed, CELL_BR)
+                    }
                 }
                 val normalizedCell = normalizeInlineHtml(processed, isDark)
-                    .let { blockWrapperTagRegex.replace(it, "\n") }
-                    .let { inlineWrapperTagRegex.replace(it, "") }
-                    .replace("&nbsp;", " ")
+                    .let { if ('<' in it) blockWrapperTagRegex.replace(it, "\n") else it }
+                    .let { if ('<' in it) inlineWrapperTagRegex.replace(it, "") else it }
+                    .let { if ("&nbsp;" in it) it.replace("&nbsp;", " ") else it }
                     .trim()
-                if (normalizedCell.contains("![")) hasImageCell = true
+                if ("![" in normalizedCell) hasImageCell = true
                 cells.add(normalizedCell)
             }
             if (cells.isNotEmpty()) {
@@ -514,14 +622,13 @@ object GitHubMarkdownNormalizer {
         }
         if (rows.isEmpty()) return ""
 
-        // 仅在纯文本归一化模式展开含图片的 HTML 表格；应用内 README 保留原始多列带边框图片表格
         if (hasImageCell && !keepRichMarkers) {
             val sb = StringBuilder("\n\n")
             var i = 0
             while (i < rows.size) {
                 val row = rows[i]
                 val next = rows.getOrNull(i + 1)
-                if (row.isHeader && next != null && !next.isHeader && next.cells.any { it.contains("![") }) {
+                if (row.isHeader && next != null && !next.isHeader && next.cells.any { "![" in it }) {
                     val count = maxOf(row.cells.size, next.cells.size)
                     for (c in 0 until count) {
                         val title = stripRichCellMarkers(row.cells.getOrElse(c) { "" }).replace('\n', ' ').trim()
@@ -544,7 +651,7 @@ object GitHubMarkdownNormalizer {
         val colCount = rows.maxOf { it.cells.size }.coerceAtLeast(1)
         fun cleanPipeCell(raw: String): String = raw
             .replace('\n', ' ')
-            .replace(Regex("""\s{2,}"""), " ")
+            .replace(multiSpaceRegex, " ")
             .trim()
             .removeSuffix(CELL_BR)
             .replace("|", "\\|")
@@ -571,7 +678,6 @@ object GitHubMarkdownNormalizer {
                 sb.appendLine(padRow(rows[r].cells))
             }
         } else if (!keepRichMarkers && rows.size == 1 && rows.first().cells.all { it.trimStart().startsWith("**") && it.contains("**") }) {
-            // 纯 Markdown 输出模式（无富文本标记时）：将单行 KPI 指标卡表格拆成表头 + 数据行
             val headers = ArrayList<String>(colCount)
             val bodies = ArrayList<String>(colCount)
             for (cell in rows.first().cells) {
@@ -589,7 +695,6 @@ object GitHubMarkdownNormalizer {
             sb.appendLine(separatorRow)
             sb.appendLine(padRow(bodies))
         } else {
-            // 无表头 HTML 表格（含 KPI 单行指标表）：保持原始单行结构 + 空表头占位，由渲染层隐藏空表头并按真实 <h3>/<sub> 还原字号
             sb.appendLine((0 until colCount).joinToString(" | ", prefix = "| ", postfix = " |") { " " })
             sb.appendLine(separatorRow)
             for (row in rows) {
@@ -607,34 +712,27 @@ object GitHubMarkdownNormalizer {
         .replace(CELL_SUB_END, "")
         .replace(CELL_BR, "\n")
 
-    /** 将画廊单元格内的图片与后续文字说明用空行隔开，保证图片作为独立整宽块清晰展示 */
     private fun separateImageAndCaption(cell: String): String {
         val lines = cell.lines().map { it.trim() }.filter { it.isNotEmpty() }
         if (lines.size <= 1) return cell.trim()
         return lines.joinToString("\n\n")
     }
 
-    private val gfmTableSeparatorRegex = Regex("""^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$""")
-
-    /**
-     * 检测并展开含图片（`![...](...)`）的 GFM 管道表（桌面端多列截图画廊），
-     * 保留纯文字数据表不变。
-     */
     private fun unrollMarkdownImageTables(text: String): String {
         val lines = text.split('\n')
         val out = ArrayList<String>(lines.size)
         var i = 0
         while (i < lines.size) {
             if (i + 2 < lines.size &&
-                lines[i].contains('|') &&
+                '|' in lines[i] &&
                 gfmTableSeparatorRegex.matches(lines[i + 1])
             ) {
                 var end = i + 2
-                while (end < lines.size && lines[end].contains('|') && lines[end].isNotBlank()) {
+                while (end < lines.size && '|' in lines[end] && lines[end].isNotBlank()) {
                     end++
                 }
                 val bodyLines = lines.subList(i + 2, end)
-                val hasImages = bodyLines.any { it.contains("![") }
+                val hasImages = bodyLines.any { "![" in it }
                 if (hasImages) {
                     val headers = splitPipeRow(lines[i])
                     if (out.isNotEmpty() && out.last().isNotBlank()) out.add("")
@@ -690,8 +788,8 @@ object GitHubMarkdownNormalizer {
     private fun convertHtmlList(ordered: Boolean, inner: String, isDark: Boolean): String {
         val items = htmlListItemRegex.findAll(inner).mapIndexedNotNull { idx, m ->
             val content = normalizeInlineHtml(m.groupValues[1], isDark)
-                .let { blockWrapperTagRegex.replace(it, " ") }
-                .let { inlineWrapperTagRegex.replace(it, "") }
+                .let { if ('<' in it) blockWrapperTagRegex.replace(it, " ") else it }
+                .let { if ('<' in it) inlineWrapperTagRegex.replace(it, "") else it }
                 .replace('\n', ' ')
                 .trim()
             if (content.isEmpty()) null
@@ -701,29 +799,43 @@ object GitHubMarkdownNormalizer {
         return "\n\n" + items.joinToString("\n") + "\n\n"
     }
 
-    /**
-     * 剥离 `<div>` / `<p>` 等外壳后，把仅为了 HTML 美观而缩进的非列表行去缩进，
-     * 避免 CommonMark 把 4+ 空格开头的普通段落/标题/图片误判为缩进代码块。
-     */
-    private fun dedentHtmlWrappedLines(text: String): String =
-        text.split('\n').joinToString("\n") { line ->
-            val trimmed = line.trimStart()
-            if (trimmed.isEmpty()) return@joinToString ""
-            val leading = line.length - trimmed.length
-            // HTML 块内普通行（非嵌套列表）的行首缩进在浏览器中都会被折叠；
-            // 仅保留嵌套列表项的缩进，避免 2 空格缩进的 <img>/<a> 标签行在渲染时变成 3 个空格宽间隔
-            if (leading > 0 && !isNestedListLine(trimmed)) {
-                trimmed
+    private fun dedentHtmlWrappedLines(text: String): String {
+        val out = StringBuilder(text.length)
+        var pos = 0
+        val len = text.length
+        while (pos <= len) {
+            val nl = text.indexOf('\n', pos)
+            val end = if (nl >= 0) nl else len
+            var lead = pos
+            while (lead < end && text[lead].isWhitespace()) lead++
+            if (lead == end) {
+                // 空行直接输出空
+            } else if (lead > pos && !isNestedListLine(text, lead, end)) {
+                out.append(text, lead, end)
             } else {
-                line
+                out.append(text, pos, end)
+            }
+            if (nl < 0) break
+            out.append('\n')
+            pos = nl + 1
+        }
+        return out.toString()
+    }
+
+    private fun isNestedListLine(text: String, start: Int, end: Int): Boolean {
+        val rem = end - start
+        if (rem < 2) return false
+        val first = text[start]
+        if ((first == '-' || first == '*' || first == '+') && text[start + 1] == ' ') return true
+        if (first.isDigit()) {
+            val maxDot = minOf(start + 4, end - 2)
+            for (i in start + 1..maxDot) {
+                if (text[i] == '.' && text[i + 1] == ' ') return true
+                if (!text[i].isDigit()) return false
             }
         }
-
-    private fun isNestedListLine(trimmed: String): Boolean =
-        trimmed.startsWith("- ") ||
-            trimmed.startsWith("* ") ||
-            trimmed.startsWith("+ ") ||
-            (trimmed.first().isDigit() && trimmed.indexOf(". ") in 1..4)
+        return false
+    }
 
     private fun parseAttributes(attrText: String): Map<String, String> {
         if (attrText.isBlank()) return emptyMap()
@@ -746,13 +858,6 @@ object GitHubMarkdownNormalizer {
         return map
     }
 
-    private val refLinkDefRegex = Regex("""^[ ]{0,3}\[[^\]]+]:[ \t]+\S.*$""")
-
-    /**
-     * 将已归一化的长 Markdown 按安全块边界（优先二级/三级标题，其次段落空行）切分为若干渲染块，
-     * 绝不在围栏代码块或 GFM 表格中间截断；若文档含引用式链接定义（`[id]: url`），自动保留到用到的块，
-     * 供 `LazyColumn` 真正按需懒加载，避免 30+ SVG / 400+ 块在首帧一次性挂载卡顿。
-     */
     fun splitIntoRenderChunks(
         normalizedMarkdown: String,
         maxChars: Int = 1600,
@@ -776,9 +881,7 @@ object GitHubMarkdownNormalizer {
         val blocks = ArrayList<StyledMarkdownChunk>()
         val refDefs = ArrayList<String>()
         val cur = StringBuilder()
-        var inFence = false
-        var fenceChar = '`'
-        var fenceLen = 0
+        val fenceTracker = MarkdownFences.Tracker()
         var inCentered = false
         var activeDetailsTitle: String? = null
         val detailsBuf = StringBuilder()
@@ -789,21 +892,26 @@ object GitHubMarkdownNormalizer {
             cur.setLength(0)
         }
 
+        fun flushDetails() {
+            val title = activeDetailsTitle ?: return
+            val body = detailsBuf.toString().trim('\n')
+            if (body.isNotEmpty()) {
+                blocks.add(StyledMarkdownChunk(body, centered = false, summaryTitle = title))
+            }
+            activeDetailsTitle = null
+            detailsBuf.setLength(0)
+        }
+
         for (line in lines) {
             val trimmed = line.trimStart()
-            if (!inFence && activeDetailsTitle == null && trimmed.startsWith(DETAILS_START_PREFIX) && trimmed.endsWith("\u0001")) {
+            if (!fenceTracker.inFence && activeDetailsTitle == null && trimmed.startsWith(DETAILS_START_PREFIX) && trimmed.endsWith("\u0001")) {
                 flushBlock()
                 activeDetailsTitle = trimmed.removePrefix(DETAILS_START_PREFIX).removeSuffix("\u0001").trim()
                 detailsBuf.setLength(0)
                 continue
             }
-            if (!inFence && activeDetailsTitle != null && trimmed == DETAILS_END) {
-                val body = detailsBuf.toString().trim('\n')
-                if (body.isNotEmpty()) {
-                    blocks.add(StyledMarkdownChunk(body, centered = false, summaryTitle = activeDetailsTitle))
-                }
-                activeDetailsTitle = null
-                detailsBuf.setLength(0)
+            if (!fenceTracker.inFence && activeDetailsTitle != null && trimmed == DETAILS_END) {
+                flushDetails()
                 continue
             }
             if (activeDetailsTitle != null) {
@@ -812,40 +920,31 @@ object GitHubMarkdownNormalizer {
                 detailsBuf.append(line)
                 continue
             }
-            if (!inFence && trimmed == CENTER_START) {
+            if (!fenceTracker.inFence && trimmed == CENTER_START) {
                 flushBlock()
                 inCentered = true
                 continue
             }
-            if (!inFence && trimmed == CENTER_END) {
+            if (!fenceTracker.inFence && trimmed == CENTER_END) {
                 flushBlock()
                 inCentered = false
                 continue
             }
-            val leading = line.length - trimmed.length
-            val isFenceLine = leading <= 3 && (trimmed.startsWith("```") || trimmed.startsWith("~~~"))
-            if (!inFence && isFenceLine) {
-                inFence = true
-                fenceChar = trimmed[0]
-                fenceLen = trimmed.takeWhile { it == fenceChar }.length
-            } else if (inFence && isFenceLine && trimmed[0] == fenceChar &&
-                trimmed.takeWhile { it == fenceChar }.length >= fenceLen &&
-                trimmed.dropWhile { it == fenceChar }.isBlank()
-            ) {
-                inFence = false
-            }
 
-            if (!inFence && refLinkDefRegex.matches(line)) {
+            val lineInFence = fenceTracker.consumeLine(line)
+
+            if (!lineInFence && refLinkDefRegex.matches(line)) {
                 refDefs.add(line)
             }
 
-            if (!inFence && line.isBlank() && cur.isNotEmpty()) {
+            if (!lineInFence && line.isBlank() && cur.isNotEmpty()) {
                 flushBlock()
             } else {
                 if (cur.isNotEmpty()) cur.append('\n')
                 cur.append(line)
             }
         }
+        flushDetails()
         flushBlock()
         if (blocks.isEmpty()) return listOf(StyledMarkdownChunk("", centered = false))
         if (blocks.size == 1) return blocks

@@ -2,14 +2,15 @@ package io.candy.tick.inspect.rules
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import io.candy.tick.data.AppJson
 import io.candy.tick.inspect.RuleEntity
 import io.candy.tick.inspect.RulesStatus
+import io.candy.tick.util.runQuietly
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 
 @Serializable
 data class LocalRulesMetadata(
@@ -21,26 +22,25 @@ data class LocalRulesMetadata(
 
 /**
  * Pure native Android SQLiteDatabase reader for LibChecker-Rules v5 (`rules_table`).
- * Zero Room / KSP dependency, stored under `filesDir/inspect_rules` so `CacheManager` never clears it.
+ * Preloads exact-match rules into an O(1) in-memory `HashMap` per type alongside compiled regexes
+ * during `reloadLocked()` (~1-2 MB heap), eliminating 1,500–2,500+ per-lookup SQLite `rawQuery` calls.
  */
 class RulesDatabase(context: Context) {
     private val appContext = context.applicationContext
     private val rulesDir: File = File(appContext.filesDir, "inspect_rules")
-    private val json = Json { ignoreUnknownKeys = true }
 
     private val rwLock = java.util.concurrent.locks.ReentrantReadWriteLock()
     @Volatile
     private var loaded: Boolean = false
     private var db: SQLiteDatabase? = null
+    private var exactCacheByType: Map<Int, Map<String, RuleEntity>> = emptyMap()
     private var regexCacheByType: Map<Int, List<Pair<Regex, RuleEntity>>> = emptyMap()
-    private var hasLabelEnColumn: Boolean = false
-    private var hasPriorityColumn: Boolean = false
     private var metadata: LocalRulesMetadata = LocalRulesMetadata()
     private val _revision = MutableStateFlow(0)
     val revision: StateFlow<Int> = _revision.asStateFlow()
 
-    val activeDbFile: File get() = File(rulesDir, "rules.db")
-    val activeMetadataFile: File get() = File(rulesDir, "metadata.json")
+    val activeDbFile: File = File(rulesDir, "rules.db")
+    val activeMetadataFile: File = File(rulesDir, "metadata.json")
     val storageDir: File get() = rulesDir
     val hasLocalDb: Boolean
         get() {
@@ -115,21 +115,14 @@ class RulesDatabase(context: Context) {
     private fun deleteSqliteSidecarsLocked() {
         for (suffix in listOf("-wal", "-shm", "-journal")) {
             val sidecar = File(rulesDir, "rules.db$suffix")
-            if (sidecar.exists()) io.candy.tick.util.runQuietly { sidecar.delete() }
+            if (sidecar.exists()) runQuietly { sidecar.delete() }
         }
     }
 
     private fun reloadLocked() {
         try {
             closeLocked()
-            val backupDb = File(rulesDir, "rules.db.bak")
-            val backupMeta = File(rulesDir, "metadata.json.bak")
-            if (!activeDbFile.isFile && backupDb.isFile) {
-                backupDb.renameTo(activeDbFile)
-            }
-            if (!activeMetadataFile.isFile && backupMeta.isFile) {
-                backupMeta.renameTo(activeMetadataFile)
-            }
+            AtomicFilePairPublisher.recoverBackups(activeDbFile, activeMetadataFile)
             if (!activeDbFile.isFile) {
                 metadata = LocalRulesMetadata()
                 return
@@ -148,22 +141,27 @@ class RulesDatabase(context: Context) {
             }
 
             val initOk = runCatching {
-                val columns = inspectColumnsLocked(opened)
+                val columns = inspectColumns(opened)
                 require(REQUIRED_COLUMNS.all { it in columns }) { "rules_table missing required columns" }
-                hasLabelEnColumn = "labelEn" in columns
-                hasPriorityColumn = "priority" in columns
+                val hasLabelEn = "labelEn" in columns
+                val hasPriority = "priority" in columns
+                val (exactMap, regexMap, loadedRows) = loadAllRulesLocked(opened, hasLabelEn, hasPriority)
+                exactCacheByType = exactMap
+                regexCacheByType = regexMap
                 metadata = if (parsedMeta.ruleCount <= 0) {
-                    parsedMeta.copy(ruleCount = queryTotalCountLocked(opened))
+                    parsedMeta.copy(ruleCount = loadedRows)
                 } else {
                     parsedMeta
                 }
-                regexCacheByType = loadRegexRulesLocked(opened)
             }.isSuccess
             if (initOk) {
-                db = opened
+                // All exact + regex rules are now in memory; close SQLite handle immediately to free page cache & FDs
+                runQuietly { opened.close() }
+                db = null
             } else {
-                io.candy.tick.util.runQuietly { opened.close() }
+                runQuietly { opened.close() }
                 metadata = LocalRulesMetadata()
+                exactCacheByType = emptyMap()
                 regexCacheByType = emptyMap()
             }
         } finally {
@@ -176,8 +174,7 @@ class RulesDatabase(context: Context) {
         ensureLoaded()
         rwLock.readLock().lock()
         try {
-            val database = db ?: return null
-            queryExactLocked(database, name, type)?.let { return it }
+            exactCacheByType[type]?.get(name)?.let { return it }
             val regexList = regexCacheByType[type] ?: return null
             for ((regex, entity) in regexList) {
                 if (regex.containsMatchIn(name)) {
@@ -200,66 +197,46 @@ class RulesDatabase(context: Context) {
     }
 
     private fun closeLocked() {
-        io.candy.tick.util.runQuietly { db?.close() }
+        runQuietly { db?.close() }
         db = null
+        exactCacheByType = emptyMap()
         regexCacheByType = emptyMap()
+        loaded = false
     }
 
     private fun readMetadataLocked(): LocalRulesMetadata {
         if (!activeMetadataFile.isFile) return LocalRulesMetadata()
         return runCatching {
-            json.decodeFromString<LocalRulesMetadata>(activeMetadataFile.readText())
+            AppJson.IgnoreUnknown.decodeFromString<LocalRulesMetadata>(activeMetadataFile.readText())
         }.getOrElse { LocalRulesMetadata() }
     }
 
-    private fun inspectColumnsLocked(database: SQLiteDatabase): Set<String> {
-        val result = mutableSetOf<String>()
-        database.rawQuery("PRAGMA table_info(rules_table)", null).use { cursor ->
-            val nameIdx = cursor.getColumnIndex("name")
+    private fun loadAllRulesLocked(
+        database: SQLiteDatabase,
+        hasLabelEn: Boolean,
+        hasPriority: Boolean,
+    ): Triple<Map<Int, Map<String, RuleEntity>>, Map<Int, List<Pair<Regex, RuleEntity>>>, Int> {
+        val labelEnExpr = if (hasLabelEn) "labelEn" else "NULL"
+        val priorityExpr = if (hasPriority) "priority" else "0"
+        val orderClause = if (hasPriority) "ORDER BY priority DESC, _id ASC" else "ORDER BY _id ASC"
+        val sql = "SELECT _id, name, label, $labelEnExpr, type, iconIndex, isRegexRule, regexName, $priorityExpr " +
+            "FROM rules_table $orderClause"
+        val exactGrouped = HashMap<Int, HashMap<String, RuleEntity>>()
+        val regexGrouped = HashMap<Int, MutableList<Pair<Regex, RuleEntity>>>()
+        var totalCount = 0
+        database.rawQuery(sql, null).use { cursor ->
             while (cursor.moveToNext()) {
-                if (nameIdx >= 0) result += cursor.getString(nameIdx)
-            }
-        }
-        return result
-    }
-
-    private fun queryTotalCountLocked(database: SQLiteDatabase): Int = runCatching {
-        database.rawQuery("SELECT COUNT(*) FROM rules_table", null).use { cursor ->
-            if (cursor.moveToFirst()) cursor.getInt(0) else 0
-        }
-    }.getOrDefault(0)
-
-    private fun queryExactLocked(database: SQLiteDatabase, name: String, type: Int): RuleEntity? {
-        val labelEnExpr = if (hasLabelEnColumn) "labelEn" else "NULL"
-        val priorityExpr = if (hasPriorityColumn) "priority" else "0"
-        val orderClause = if (hasPriorityColumn) "ORDER BY priority DESC" else ""
-        val sql = "SELECT _id, name, label, $labelEnExpr, type, iconIndex, isRegexRule, regexName, $priorityExpr " +
-            "FROM rules_table WHERE name = ? AND type = ? AND isRegexRule = 0 $orderClause LIMIT 1"
-        return runCatching {
-            database.rawQuery(sql, arrayOf(name, type.toString())).use { cursor ->
-                if (!cursor.moveToFirst()) return null
-                cursorToRule(cursor)
-            }
-        }.getOrNull()
-    }
-
-    private fun loadRegexRulesLocked(database: SQLiteDatabase): Map<Int, List<Pair<Regex, RuleEntity>>> {
-        val labelEnExpr = if (hasLabelEnColumn) "labelEn" else "NULL"
-        val priorityExpr = if (hasPriorityColumn) "priority" else "0"
-        val orderClause = if (hasPriorityColumn) "ORDER BY priority DESC, _id ASC" else "ORDER BY _id ASC"
-        val sql = "SELECT _id, name, label, $labelEnExpr, type, iconIndex, isRegexRule, regexName, $priorityExpr " +
-            "FROM rules_table WHERE isRegexRule = 1 $orderClause"
-        val grouped = mutableMapOf<Int, MutableList<Pair<Regex, RuleEntity>>>()
-        runCatching {
-            database.rawQuery(sql, null).use { cursor ->
-                while (cursor.moveToNext()) {
-                    val entity = cursorToRule(cursor)
+                totalCount++
+                val entity = cursorToRule(cursor)
+                if (entity.isRegexRule) {
                     val compiled = runCatching { Regex(entity.name) }.getOrNull() ?: continue
-                    grouped.getOrPut(entity.type) { mutableListOf() }.add(compiled to entity)
+                    regexGrouped.getOrPut(entity.type) { ArrayList() }.add(compiled to entity)
+                } else {
+                    exactGrouped.getOrPut(entity.type) { HashMap() }.putIfAbsent(entity.name, entity)
                 }
             }
-        }.onFailure { /* ignore corrupt regex rows */ }
-        return grouped
+        }
+        return Triple(exactGrouped, regexGrouped, totalCount)
     }
 
     private fun cursorToRule(cursor: android.database.Cursor): RuleEntity = RuleEntity(
@@ -277,6 +254,17 @@ class RulesDatabase(context: Context) {
     companion object {
         private val REQUIRED_COLUMNS = setOf("_id", "name", "label", "type", "iconIndex", "isRegexRule", "regexName")
 
+        internal fun inspectColumns(database: SQLiteDatabase): Set<String> {
+            val result = mutableSetOf<String>()
+            database.rawQuery("PRAGMA table_info(rules_table)", null).use { cursor ->
+                val nameIdx = cursor.getColumnIndex("name")
+                while (cursor.moveToNext()) {
+                    if (nameIdx >= 0) result += cursor.getString(nameIdx)
+                }
+            }
+            return result
+        }
+
         fun validateSqliteFile(file: File): Int {
             require(file.isFile && file.length() > 0L) { "rules.db is missing or empty" }
             val opened = SQLiteDatabase.openDatabase(
@@ -290,13 +278,7 @@ class RulesDatabase(context: Context) {
                         "rules.db integrity check failed"
                     }
                 }
-                val columns = mutableSetOf<String>()
-                db.rawQuery("PRAGMA table_info(rules_table)", null).use { c ->
-                    val nameIdx = c.getColumnIndex("name")
-                    while (c.moveToNext()) {
-                        if (nameIdx >= 0) columns += c.getString(nameIdx)
-                    }
-                }
+                val columns = inspectColumns(db)
                 require(REQUIRED_COLUMNS.all { it in columns }) {
                     "rules_table missing required columns"
                 }

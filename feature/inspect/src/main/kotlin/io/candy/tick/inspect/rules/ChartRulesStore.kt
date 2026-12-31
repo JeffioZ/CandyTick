@@ -244,79 +244,25 @@ class ChartRulesStore(context: Context) {
             check(chartDir.mkdirs() || chartDir.isDirectory) { "Cannot create chart rules directory" }
             val tmpCatalog = File(chartDir, "catalog.json.tmp")
             val tmpMeta = File(chartDir, "metadata.json.tmp")
-            val backupCatalog = File(chartDir, "catalog.json.bak")
-            val backupMeta = File(chartDir, "metadata.json.bak")
-            try {
-                writeTextSynced(tmpCatalog, rawCatalog)
-                writeTextSynced(tmpMeta, metaJson)
-
-                // POSIX 同目录 renameTo 可直接原子替换目标文件，避免先移走旧文件造成瞬时缺失窗口；
-                // 仅在直接替换失败时回退到备份+替换+回滚路径。
-                var catalogPromoted = tmpCatalog.renameTo(activeCatalogFile)
-                var catalogBackedUp = false
-                if (!catalogPromoted) {
-                    val hadCatalog = activeCatalogFile.isFile
-                    if (hadCatalog) {
-                        backupCatalog.delete()
-                        catalogBackedUp = activeCatalogFile.renameTo(backupCatalog)
-                        check(catalogBackedUp) { "Failed to back up existing chart catalog.json" }
-                    }
-                    catalogPromoted = tmpCatalog.renameTo(activeCatalogFile)
-                }
-
-                if (!catalogPromoted) {
-                    if (catalogBackedUp && backupCatalog.isFile) {
-                        activeCatalogFile.delete()
-                        backupCatalog.renameTo(activeCatalogFile)
-                    }
-                    error("Failed to publish chart catalog.json")
-                }
-
-                val metaPromoted = tmpMeta.renameTo(activeMetadataFile) || runCatching {
-                    val hadMeta = activeMetadataFile.isFile
-                    if (hadMeta) {
-                        backupMeta.delete()
-                        activeMetadataFile.renameTo(backupMeta)
-                    }
-                    if (!tmpMeta.renameTo(activeMetadataFile)) {
-                        tmpMeta.copyTo(activeMetadataFile, overwrite = true)
-                    }
-                    true
-                }.getOrDefault(false)
-
-                if (!metaPromoted) {
-                    if (backupMeta.isFile && !activeMetadataFile.isFile) backupMeta.renameTo(activeMetadataFile)
-                    if (catalogBackedUp && backupCatalog.isFile) {
-                        activeCatalogFile.delete()
-                        backupCatalog.renameTo(activeCatalogFile)
-                    }
-                    error("Failed to publish chart metadata.json")
-                }
-
-                backupCatalog.delete()
-                backupMeta.delete()
-                cachedDefinitions = stableDefs
-                metadata = metaObj
-                loaded = true
-                _revision.value += 1
-            } finally {
-                tmpCatalog.delete()
-                tmpMeta.delete()
-            }
+            writeTextSynced(tmpCatalog, rawCatalog)
+            writeTextSynced(tmpMeta, metaJson)
+            AtomicFilePairPublisher.promotePair(
+                primaryTemp = tmpCatalog,
+                primaryActive = activeCatalogFile,
+                metaTemp = tmpMeta,
+                metaActive = activeMetadataFile,
+            )
+            cachedDefinitions = stableDefs
+            metadata = metaObj
+            loaded = true
+            _revision.value += 1
         }
         return stableDefs.size
     }
 
     private fun reloadLocked() {
         try {
-            val backupCatalog = File(chartDir, "catalog.json.bak")
-            if (!activeCatalogFile.isFile && backupCatalog.isFile) {
-                backupCatalog.renameTo(activeCatalogFile)
-            }
-            val backupMeta = File(chartDir, "metadata.json.bak")
-            if (!activeMetadataFile.isFile && backupMeta.isFile) {
-                backupMeta.renameTo(activeMetadataFile)
-            }
+            AtomicFilePairPublisher.recoverBackups(activeCatalogFile, activeMetadataFile)
             if (!activeCatalogFile.isFile) {
                 cachedDefinitions = emptyList()
                 metadata = LocalChartMetadata()
