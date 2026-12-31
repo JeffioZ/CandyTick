@@ -1213,7 +1213,7 @@ class StoreDownloadHost(
             val exactTotal = if (knownSizes.all { it != null && it > 0L }) knownSizes.filterNotNull().sum() else null
             val policy = stateStore.state.value.settings.storePrefs.meteredDownloadPolicy
             if (!meteredConfirmed && !networkMonitor.isUnmetered() && policy.requiresConfirmation(exactTotal)) {
-                return "skipped_cancel"
+                return "skipped_err"
             }
             val urlExt = ApkPicker.packageExtension(spec.url.substringBefore('?').substringBefore('#').substringAfterLast('/'))
             val isBundleArchive = spec.extraParts.isEmpty() && urlExt != null && urlExt != "apk"
@@ -1307,15 +1307,28 @@ class StoreDownloadHost(
                 }
             }
 
+            if (!isAppVisible()) {
+                return "skipped_err"
+            }
             if (!updateManualBatchIfCurrent(gen) { it.copy(currentPhase = "installing", currentFraction = null) }) {
                 return "skipped_cancel"
             }
             val beforeStamp = readInstalledStamp(pkg)
+            var skippedByBackground = false
             val result = installManager.installStoreFiles(
                 files = listOf(dest) + extraFiles,
                 key = DownloadKey.Store(pkg),
                 displayName = "${app.displayName}-${release.versionName}.$fileExt",
-                beforeCommit = { manualBatchActiveGen == gen && isAppVisible() },
+                beforeCommit = {
+                    if (manualBatchActiveGen != gen) {
+                        false
+                    } else if (!isAppVisible()) {
+                        skippedByBackground = true
+                        false
+                    } else {
+                        true
+                    }
+                },
             )
             if (result == InstallManager.InstallResult.PendingUserAction) {
                 val byBroadcast = awaitPendingUserInstall(pkg)
@@ -1335,7 +1348,7 @@ class StoreDownloadHost(
                     checker.reconcilePackage(pkg)
                     "done"
                 }
-                InstallManager.InstallResult.Cancelled -> "skipped_cancel"
+                InstallManager.InstallResult.Cancelled -> if (skippedByBackground) "skipped_err" else "skipped_cancel"
                 is InstallManager.InstallResult.Failed -> {
                     if (result.signatureMismatch) "skipped_sig" else "skipped_err"
                 }

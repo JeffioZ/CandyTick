@@ -740,7 +740,7 @@
     <string name="store_coverage_tag_done">已完成</string>
     <string name="store_coverage_tag_skipped">已跳过</string>
     <string name="store_coverage_tag_same">与本地相同</string>
-    <string name="store_coverage_tag_cancelled">未安装</string>
+    <string name="store_coverage_tag_cancelled">已取消</string>
     <string name="store_manual_identical_desc">与当前安装包相同，无需重装</string>
     <string name="store_manual_no_need_install">无需安装</string>
     <string name="store_last_full_check">上次完整检查 %1$s</string>

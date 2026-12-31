@@ -745,7 +745,7 @@
     <string name="store_manual_older_desc">Older than installed version, cannot overwrite</string>
     <string name="store_manual_restricted_desc">This store restricts direct package downloads</string>
     <string name="store_manual_cannot_install">Cannot overwrite</string>
-    <string name="store_manual_cancelled">Download cancelled</string>
+    <string name="store_manual_cancelled">Download canceled</string>
     <string name="store_coverage_title">Store coverage check</string>
     <string name="store_coverage_store_label">Store</string>
     <string name="store_coverage_entry_summary">Check all apps against a single store</string>
@@ -771,7 +771,7 @@
     <string name="store_coverage_tag_done">Done</string>
     <string name="store_coverage_tag_skipped">Skipped</string>
     <string name="store_coverage_tag_same">Identical</string>
-    <string name="store_coverage_tag_cancelled">Not installed</string>
+    <string name="store_coverage_tag_cancelled">Canceled</string>
     <string name="store_manual_identical_desc">Identical to installed APK, no reinstall needed</string>
     <string name="store_manual_no_need_install">Already identical</string>
     <string name="store_last_full_check">Last complete check %1$s</string>
