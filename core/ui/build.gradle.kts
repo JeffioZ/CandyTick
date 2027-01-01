@@ -37,17 +37,10 @@ composeCompiler {
 
 dependencies {
     api(project(":core:common"))
-    implementation(libs.androidx.core.ktx)
-    api(libs.androidx.activity.compose)
-    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(platform(libs.compose.bom))
     api(libs.compose.ui)
     api(libs.compose.foundation)
     api(libs.bundles.miuix)
-    api(libs.coil.compose)
-    api(libs.coil.network.okhttp)
-    api(libs.coil.svg)
-    api(libs.coil.gif)
     api(libs.okhttp)
     testImplementation(libs.junit)
 }
