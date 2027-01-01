@@ -281,8 +281,15 @@ internal fun MarkdownImageViewerOverlay(
     val isAppDark = LocalDarkTheme.current
     var lightCanvas by remember(active?.id) { mutableStateOf(false) }
 
-    BackHandler(enabled = active != null) {
-        controller.dismiss()
+    // 仅在查看器打开时按请求 id 动态挂载 BackHandler：根 Scaffold 为 SubcomposeLayout，
+    // 其内部的 NavDisplay / DetailScreen / UpdateSheet 会在主组合之后注册返回拦截器；
+    // 动态挂载保证图片查看器始终注册在分发栈最顶层，并在关闭瞬间立即注销。
+    if (active != null) {
+        key(active.id) {
+            BackHandler {
+                controller.dismiss()
+            }
+        }
     }
 
     // 查看器打开期间按当前画布明暗同步状态栏/导航栏图标对比度，关闭时精准还原应用主题

@@ -1,12 +1,18 @@
 package io.candy.tick.ui.common
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -26,6 +32,8 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -34,6 +42,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import top.yukonga.miuix.kmp.basic.Scaffold
 
 /**
  * [CandyMarkdown] 组合渲染与交互回归测试（Robolectric + Jetpack Compose UI Test）：
@@ -229,6 +238,78 @@ class CandyMarkdownRenderTest {
             useUnmergedTree = true,
         ).assertCountEquals(1)[0].assertIsDisplayed()
         composeRule.onNodeWithText("文档链接", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun imageViewerOverlay_mountedOutsideScaffold_dismissesOnFirstBackWithoutPoppingUnderlyingPage() {
+        val controller = MarkdownImageViewerController()
+        var underlyingBackCount = 0
+        var backDispatcher: OnBackPressedDispatcher? = null
+
+        composeRule.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            CandyTickTheme(
+                themeMode = ThemeMode.LIGHT,
+                dynamicColor = false,
+                glassEffect = false,
+            ) {
+                CompositionLocalProvider(
+                    LocalImageHttpClient provides offlineImageClient,
+                    LocalMarkdownImageViewer provides controller,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        // 复现 MainActivity 真实层级：根 Scaffold（SubcomposeLayout）内部子组合页面/路由返回拦截，
+                        // MarkdownImageViewerOverlay 作为其兄弟节点挂在外部
+                        Scaffold(
+                            containerColor = Color.Transparent,
+                            contentWindowInsets = WindowInsets(0),
+                        ) {
+                            BackHandler(enabled = true) {
+                                underlyingBackCount++
+                            }
+                        }
+                        MarkdownImageViewerOverlay(controller)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val dispatcher = requireNotNull(backDispatcher)
+
+        // 打开图片查看器后，第一次返回必须直接关闭查看器，不能穿透到底层路由
+        composeRule.runOnIdle {
+            controller.open("https://example.com/screenshot.png")
+        }
+        composeRule.waitForIdle()
+        assertNotNull(controller.activeRequest)
+
+        composeRule.runOnIdle {
+            dispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertNull("First back press must dismiss image viewer", controller.activeRequest)
+        assertEquals("First back press must not pop underlying page", 0, underlyingBackCount)
+
+        // 查看器关闭后立即注销拦截，下一次返回正常交还给底层页面
+        composeRule.runOnIdle {
+            dispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertEquals(1, underlyingBackCount)
+
+        // 再次打开不同请求 id 的查看器，仍应在第一次返回即关闭
+        composeRule.runOnIdle {
+            controller.open("https://example.com/screenshot-2.png")
+        }
+        composeRule.waitForIdle()
+        assertNotNull(controller.activeRequest)
+
+        composeRule.runOnIdle {
+            dispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+        assertNull(controller.activeRequest)
+        assertEquals(1, underlyingBackCount)
     }
 
     @androidx.compose.runtime.Composable
