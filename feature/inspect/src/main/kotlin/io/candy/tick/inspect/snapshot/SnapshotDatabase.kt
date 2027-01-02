@@ -473,20 +473,20 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
         } finally {
             db.endTransaction()
         }
-        io.candy.tick.util.runQuietly { db.execSQL("PRAGMA incremental_vacuum(256)") }
+        io.candy.tick.util.runQuietly {
+            db.rawQuery("PRAGMA incremental_vacuum(256)", null).use { it.moveToFirst() }
+        }
     }
 
     /**
-     * Streams already-serialized `payload_json` rows directly into the backup envelope without
-     * deserializing/re-serializing Kotlin objects (~10x faster, ~3x lower peak RAM) and without
-     * acquiring a write lock (`BEGIN IMMEDIATE`).
+     * Streams already-serialized `payload_json` rows into the backup envelope without
+     * deserializing/re-serializing Kotlin objects (~10x faster, ~3x lower peak RAM).
+     * Reads raw rows inside a short snapshot transaction (read-only on API 35+, non-exclusive on API < 35)
+     * and validates JSON outside the transaction so concurrent writers are not blocked.
      */
     suspend fun exportBackupJson(): String = withContext(Dispatchers.IO) {
         val db = readableDatabase
-        val out = StringBuilder(64 * 1024)
-        out.append("{\"formatVersion\":1,\"exportedAt\":")
-            .append(System.currentTimeMillis())
-            .append(",\"snapshots\":[")
+        val rawSnapshots = ArrayList<Pair<Long, List<String>>>()
         if (android.os.Build.VERSION.SDK_INT >= 35) {
             db.beginTransactionReadOnly()
         } else {
@@ -497,31 +497,43 @@ class SnapshotDatabase(context: Context) : SQLiteOpenHelper(
             db.rawQuery("SELECT timestamp FROM snapshots_meta ORDER BY timestamp DESC", null).use { c ->
                 while (c.moveToNext()) timestamps += c.getLong(0)
             }
-            timestamps.forEachIndexed { snapIdx, ts ->
-                if (snapIdx > 0) out.append(',')
-                out.append("{\"timestamp\":").append(ts).append(",\"items\":[")
-                var itemIdx = 0
+            for (ts in timestamps) {
+                val rows = ArrayList<String>()
                 db.rawQuery(
                     "SELECT payload_json FROM snapshot_items WHERE timestamp = ? AND version_code != ?",
                     arrayOf(ts.toString(), STAMP_CORRUPT.toString()),
                 ).use { c ->
                     while (c.moveToNext()) {
                         val raw = c.getString(0)?.trim()
-                        if (raw.isNullOrEmpty() || !raw.startsWith("{") || !raw.endsWith("}")) continue
-                        val validObj = runCatching {
-                            json.parseToJsonElement(raw) is kotlinx.serialization.json.JsonObject
-                        }.getOrDefault(false)
-                        if (!validObj) continue
-                        if (itemIdx > 0) out.append(',')
-                        out.append(raw)
-                        itemIdx++
+                        if (!raw.isNullOrEmpty() && raw.startsWith("{") && raw.endsWith("}")) {
+                            rows += raw
+                        }
                     }
                 }
-                out.append("]}")
+                rawSnapshots += ts to rows
             }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
+        }
+        val out = StringBuilder(64 * 1024)
+        out.append("{\"formatVersion\":1,\"exportedAt\":")
+            .append(System.currentTimeMillis())
+            .append(",\"snapshots\":[")
+        rawSnapshots.forEachIndexed { snapIdx, (ts, rows) ->
+            if (snapIdx > 0) out.append(',')
+            out.append("{\"timestamp\":").append(ts).append(",\"items\":[")
+            var itemIdx = 0
+            for (raw in rows) {
+                val validObj = runCatching {
+                    json.parseToJsonElement(raw) is kotlinx.serialization.json.JsonObject
+                }.getOrDefault(false)
+                if (!validObj) continue
+                if (itemIdx > 0) out.append(',')
+                out.append(raw)
+                itemIdx++
+            }
+            out.append("]}")
         }
         out.append("]}")
         out.toString()

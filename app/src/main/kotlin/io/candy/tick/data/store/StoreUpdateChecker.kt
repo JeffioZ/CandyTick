@@ -187,7 +187,7 @@ class StoreUpdateChecker(
                 val previous = old?.let { StoreCatalog.confirmedCandidate(it, currentPrefs, cur.storeState, local) }
                 val seenThrough = maxOf(seenVersions[pkg] ?: 0L, currentPrefs.skippedVersions[pkg] ?: 0L)
                 if (seenThrough > (seenVersions[pkg] ?: 0L)) seenVersions[pkg] = seenThrough
-                val entry = mergePackage(local, results, cur, signatures, now)
+                val entry = mergePackage(local, results, cur, signatures, now, oem)
                 if (entry == null) {
                     merged.remove(pkg)
                     continue
@@ -407,6 +407,10 @@ class StoreUpdateChecker(
                     existingChecks == null -> st.storeState.sourceChecks
                     certChanged || (current != null && nextUpdates[packageName] == null) ->
                         st.storeState.sourceChecks - packageName
+                    current == null && (
+                        existingChecks.installedVersionCode != installedCode ||
+                            existingChecks.installedCertSha256 != effectiveCert
+                        ) -> st.storeState.sourceChecks - packageName
                     nextUpdates[packageName] != null && versionChanged -> {
                         if (existingChecks.installedCertSha256 != effectiveCert ||
                             existingChecks.installedVersionCode != current.installedVersionCode

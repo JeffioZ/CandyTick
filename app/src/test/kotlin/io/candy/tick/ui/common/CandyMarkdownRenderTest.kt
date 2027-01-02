@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -32,6 +34,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -310,6 +313,102 @@ class CandyMarkdownRenderTest {
         composeRule.waitForIdle()
         assertNull(controller.activeRequest)
         assertEquals(1, underlyingBackCount)
+    }
+
+    @Test
+    fun asyncParse_andSelectionContainer_renderNormalizedMarkdownCorrectly() {
+        val rawMd = """
+            ### 异步解析测试
+
+            **粗体文字** 与 `inline_code` 正常展示。
+        """.trimIndent()
+
+        composeRule.setContent {
+            CandyTickTheme(
+                themeMode = ThemeMode.LIGHT,
+                dynamicColor = false,
+                glassEffect = false,
+            ) {
+                CompositionLocalProvider(LocalImageHttpClient provides offlineImageClient) {
+                    Box(modifier = Modifier.width(380.dp)) {
+                        CandyMarkdown(
+                            markdown = rawMd,
+                            preParsedState = null,
+                            alreadyNormalized = false,
+                            enableSelection = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodes(
+                SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(androidx.compose.ui.text.AnnotatedString("异步解析测试"))),
+            ).fetchSemanticsNodes().isNotEmpty() ||
+                runCatching {
+                    composeRule.onNodeWithText("异步解析测试", substring = true).fetchSemanticsNode()
+                    true
+                }.getOrDefault(false)
+        }
+        composeRule.onNodeWithText("异步解析测试", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("粗体文字", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun imageViewerOverlay_overOpenCandyDialog_dismissesViewerFirstOnBack() {
+        val controller = MarkdownImageViewerController()
+        var sheetVisible by androidx.compose.runtime.mutableStateOf(true)
+        var backDispatcher: OnBackPressedDispatcher? = null
+
+        composeRule.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+            CandyTickTheme(
+                themeMode = ThemeMode.LIGHT,
+                dynamicColor = false,
+                glassEffect = false,
+            ) {
+                CompositionLocalProvider(
+                    LocalImageHttpClient provides offlineImageClient,
+                    LocalMarkdownImageViewer provides controller,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Scaffold(
+                            containerColor = Color.Transparent,
+                            contentWindowInsets = WindowInsets(0),
+                        ) {
+                            CandyDialog(
+                                show = sheetVisible,
+                                onDismissRequest = { sheetVisible = false },
+                                title = "测试浮层",
+                                trackOccupancy = false,
+                            ) {
+                                Box(modifier = Modifier.height(80.dp))
+                            }
+                        }
+                        MarkdownImageViewerOverlay(controller)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val dispatcher = requireNotNull(backDispatcher)
+
+        composeRule.runOnIdle { controller.open("https://example.com/sheet-img.png") }
+        composeRule.waitForIdle()
+        assertNotNull(controller.activeRequest)
+        assertTrue(sheetVisible)
+
+        // First back closes image viewer, keeping the CandyDialog open
+        composeRule.runOnIdle { dispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertNull(controller.activeRequest)
+        assertTrue("CandyDialog must stay open after dismissing image viewer", sheetVisible)
+
+        // Second back closes the CandyDialog
+        composeRule.runOnIdle { dispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        assertFalse(sheetVisible)
     }
 
     @androidx.compose.runtime.Composable

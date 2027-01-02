@@ -153,7 +153,9 @@ internal fun InstalledFilterBar(
             ) {
                 io.candy.tick.ui.common.CompactTextAction(
                     onClick = onRestoreAll,
-                    modifier = Modifier.offset(x = io.candy.tick.ui.common.TextActionInset),
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .offset(x = io.candy.tick.ui.common.TextActionInset),
                     alignment = Alignment.CenterEnd,
                     spacing = 4.dp,
                 ) {

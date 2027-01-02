@@ -239,7 +239,6 @@ class XiaomiStore(
             if (dctx.isNotBlank()) return@withLock
             val lockedNow = System.currentTimeMillis()
             if (dctxLastAttemptMs > 0L && lockedNow - dctxLastAttemptMs in 0L until DCTX_RETRY_COOLDOWN_MS) return@withLock
-            dctxLastAttemptMs = lockedNow
             StoreHttp.runCatchingCancellable {
                 val params = LinkedHashMap(XiaomiProtocol.commonParams(instanceId)).apply {
                     put("xmsfVersion", "70005022")
@@ -257,6 +256,7 @@ class XiaomiStore(
                     match?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { dctx = it }
                 }
             }
+            dctxLastAttemptMs = System.currentTimeMillis()
         }
     }
 

@@ -845,10 +845,14 @@ internal fun SnapshotCapturingView(
         kotlinx.coroutines.delay(300L)
         allowProgressCount = true
     }
-    var hasShownCount by remember { mutableStateOf(false) }
+    val hasShownCountRef = remember { BooleanArray(1) }
+    val lastValidProgressRef = remember { arrayOfNulls<Pair<Int, Int>>(1) }
     val validCount = progress != null && progress.second > 0 && progress.first > 0
-    val showCount = validCount && (hasShownCount || (allowProgressCount && progress.first < progress.second))
-    if (showCount) hasShownCount = true
+    if (validCount) lastValidProgressRef[0] = progress
+    val displayProgress = if (validCount) progress else lastValidProgressRef[0]
+    val showCount = (validCount && (hasShownCountRef[0] || (allowProgressCount && progress.first < progress.second))) ||
+        (hasShownCountRef[0] && displayProgress != null)
+    if (showCount) hasShownCountRef[0] = true
 
     Column(
         modifier = modifier,
@@ -871,8 +875,8 @@ internal fun SnapshotCapturingView(
             } else EnterTransition.None,
             exit = ExitTransition.None,
         ) {
-            val done = progress?.first ?: 0
-            val total = progress?.second ?: 0
+            val done = displayProgress?.first ?: 0
+            val total = displayProgress?.second ?: 0
             Text(
                 text = "$done / $total",
                 style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),

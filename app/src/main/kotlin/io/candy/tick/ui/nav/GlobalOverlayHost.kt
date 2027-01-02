@@ -42,11 +42,20 @@ class GlobalOverlayState {
 
     companion object {
         val Saver = androidx.compose.runtime.saveable.listSaver<GlobalOverlayState, Boolean>(
-            save = { listOf(it.tokenSheetMounted, it.showTokenSheet) },
+            save = {
+                listOf(
+                    it.tokenSheetMounted,
+                    it.showTokenSheet,
+                    it.translationSheetMounted,
+                    it.showTranslationSheet,
+                )
+            },
             restore = { saved ->
                 GlobalOverlayState().apply {
                     tokenSheetMounted = saved.getOrElse(0) { false }
                     showTokenSheet = saved.getOrElse(1) { false }
+                    translationSheetMounted = saved.getOrElse(2) { false }
+                    showTranslationSheet = saved.getOrElse(3) { false }
                 }
             },
         )

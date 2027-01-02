@@ -493,9 +493,9 @@ private fun MarkdownImageViewerContent(
                             strokeColor = chromeStrokeColor,
                         )
                     }
-                    var lastZoomLabel by remember { mutableStateOf("2.5×") }
-                    if (showZoomBadge && lastZoomLabel != zoomLabel) {
-                        lastZoomLabel = zoomLabel
+                    val lastZoomLabelRef = remember { arrayOf("2.5×") }
+                    if (showZoomBadge) {
+                        lastZoomLabelRef[0] = zoomLabel
                     }
                     AnimatedVisibility(
                         visible = showZoomBadge,
@@ -509,7 +509,7 @@ private fun MarkdownImageViewerContent(
                         } else androidx.compose.animation.ExitTransition.None,
                     ) {
                         ViewerPillBadge(
-                            text = lastZoomLabel,
+                            text = lastZoomLabelRef[0],
                             bgColor = chromeBgColor,
                             fgColor = chromeFgColor,
                             strokeColor = chromeStrokeColor,

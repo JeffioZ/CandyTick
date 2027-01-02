@@ -46,10 +46,8 @@ sealed interface VerificationResult {
         val versionName: String?,
         val signature: SignatureVerdict,
         val is32BitOnlyOn64BitDevice: Boolean,
-    ) : VerificationResult {
-        var nativeAbis: Set<String> = emptySet()
-            internal set
-    }
+        val nativeAbis: Set<String> = emptySet(),
+    ) : VerificationResult
 
     data class Failed(val reason: VerificationFailure) : VerificationResult
 }
@@ -249,9 +247,8 @@ object ApkVerifier {
             versionName = archive.versionName,
             signature = sig,
             is32BitOnlyOn64BitDevice = is32BitOnlyOn64Bit(archive.nativeAbis, deviceSupportedAbis),
-        ).apply {
-            nativeAbis = archive.nativeAbis
-        }
+            nativeAbis = archive.nativeAbis,
+        )
     }
 
     fun compareSignatures(installed: Set<String>, candidate: Set<String>): SignatureVerdict {

@@ -106,7 +106,7 @@ private fun <T> InspectGroupedCardList(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
 
-    val keyed = remember(items) { items.withUniqueKeys(keyPrefix) }
+    val keyed = remember(items, contentType) { items.withUniqueKeys(keyPrefix) }
     val animatePlacement = keyed.size <= 24
 
     LazyColumn(

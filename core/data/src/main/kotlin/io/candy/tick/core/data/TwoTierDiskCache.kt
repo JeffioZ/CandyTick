@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -35,7 +36,12 @@ class TwoTierDiskCache<V : Any>(
     private val writeCounter = AtomicInteger(0)
     private var memoryWeight = 0L
     private var mutationSeq = 0L
+    private val pendingDiskSeq = HashMap<String, Long>()
+    private val diskStripes = Array(DISK_LOCK_STRIPES) { Mutex() }
     private val memory = LinkedHashMap<String, V>(minOf(maxMemoryEntries, 64).coerceAtLeast(16), 0.75f, true)
+
+    private fun stripeFor(hashedKey: String): Mutex =
+        diskStripes[(hashedKey.hashCode() and 0x7FFF_FFFF) % DISK_LOCK_STRIPES]
 
     fun hashKey(rawKey: String): String = HexEncoding.sha256Hex(rawKey, maxBytes = 16)
 
@@ -102,33 +108,64 @@ class TwoTierDiskCache<V : Any>(
     }
 
     suspend fun putByHash(hashedKey: String, value: V) {
+        val mySeq: Long
         synchronized(lock) {
-            mutationSeq++
+            mySeq = ++mutationSeq
+            pendingDiskSeq[hashedKey] = mySeq
             putMemoryLocked(hashedKey, value)
         }
-        withContext(Dispatchers.IO) {
-            val file = diskFile(hashedKey) ?: return@withContext
-            runQuietly {
-                AtomicFiles.writeAtomically(file, sync = syncDisk, uniqueTemp = true) { out ->
-                    val buffered = out.buffered()
-                    encode(value, buffered)
-                    buffered.flush()
+        try {
+            withContext(Dispatchers.IO) {
+                var writtenFile: File? = null
+                stripeFor(hashedKey).withLock {
+                    val stillCurrent = synchronized(lock) { pendingDiskSeq[hashedKey] == mySeq }
+                    if (!stillCurrent) return@withLock
+                    val file = diskFile(hashedKey)
+                    if (file != null) {
+                        runQuietly {
+                            AtomicFiles.writeAtomically(file, sync = syncDisk, uniqueTemp = true) { out ->
+                                val buffered = out.buffered()
+                                encode(value, buffered)
+                                buffered.flush()
+                            }
+                        }
+                        writtenFile = file
+                    }
+                }
+                val file = writtenFile
+                if (file != null) {
+                    val count = writeCounter.incrementAndGet()
+                    if (count == 1 || count % pruneEveryWrites == 0) {
+                        pruneDiskIfNeeded(file.parentFile, keepName = file.name)
+                    }
                 }
             }
-            val count = writeCounter.incrementAndGet()
-            if (count == 1 || count % pruneEveryWrites == 0) {
-                pruneDiskIfNeeded(file.parentFile, keepName = file.name)
+        } finally {
+            synchronized(lock) {
+                if (pendingDiskSeq[hashedKey] == mySeq) pendingDiskSeq.remove(hashedKey)
             }
         }
     }
 
     suspend fun evictByHash(hashedKey: String) {
+        val mySeq: Long
         synchronized(lock) {
-            mutationSeq++
+            mySeq = ++mutationSeq
+            pendingDiskSeq[hashedKey] = mySeq
             memory.remove(hashedKey)?.let { memoryWeight -= weightOf(it) }
         }
-        withContext(Dispatchers.IO) {
-            diskFile(hashedKey)?.let { file -> runQuietly { if (file.exists()) file.delete() } }
+        try {
+            withContext(Dispatchers.IO) {
+                stripeFor(hashedKey).withLock {
+                    val stillCurrent = synchronized(lock) { pendingDiskSeq[hashedKey] == mySeq }
+                    if (!stillCurrent) return@withLock
+                    diskFile(hashedKey)?.let { file -> runQuietly { if (file.exists()) file.delete() } }
+                }
+            }
+        } finally {
+            synchronized(lock) {
+                if (pendingDiskSeq[hashedKey] == mySeq) pendingDiskSeq.remove(hashedKey)
+            }
         }
     }
 
@@ -180,5 +217,6 @@ class TwoTierDiskCache<V : Any>(
     companion object {
         private const val STALE_TMP_MS = 5L * 60_000L
         private const val TOUCH_INTERVAL_MS = 10L * 60L * 1000L
+        private const val DISK_LOCK_STRIPES = 16
     }
 }

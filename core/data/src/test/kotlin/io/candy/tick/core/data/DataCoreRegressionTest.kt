@@ -2,6 +2,8 @@ package io.candy.tick.core.data
 
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.junit.Assert.assertEquals
@@ -65,7 +67,10 @@ class DataCoreRegressionTest {
         val target = File(root, "prefs.json")
         try {
             target.writeText("""{"value":1}""")
-            assertTrue(target.setReadable(false))
+            org.junit.Assume.assumeTrue(
+                "Filesystem does not support revoking owner read permission",
+                target.setReadable(false),
+            )
             val store = AtomicJsonStore(target, Prefs.serializer(), ::Prefs)
             assertEquals(AtomicJsonStore.SaveStatus.FAILED, store.saveStatus.value)
 
@@ -149,6 +154,45 @@ class DataCoreRegressionTest {
             }
             assertTrue("Expected IOException to propagate when archiveDir is not a directory", threw)
             assertTrue("Source file must still exist after failed move", f.isFile)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `TwoTierDiskCache serializes concurrent put and evict on same key without resurrecting stale value`() = runBlocking {
+        val root = Files.createTempDirectory("two_tier_race_test").toFile()
+        try {
+            val cache = TwoTierDiskCache<String>(
+                cacheDir = root,
+                dirName = "items",
+                fileExtension = "txt",
+                maxMemoryEntries = 8,
+                maxDiskEntries = 16,
+                maxDiskBytes = 4096L,
+                decode = { input -> input.readBytes().toString(Charsets.UTF_8) },
+                encode = { v, out ->
+                    if (v == "v1-slow") Thread.sleep(60L)
+                    out.write(v.toByteArray(Charsets.UTF_8))
+                },
+            )
+            val key = cache.hashKey("race-key")
+
+            val firstWrite = async { cache.putByHash(key, "v1-slow") }
+            delay(10L)
+            val secondWrite = async { cache.putByHash(key, "v2-fast") }
+            firstWrite.await()
+            secondWrite.await()
+            cache.clearMemory()
+            assertEquals("v2-fast", cache.getByHash(key))
+
+            val slowPut = async { cache.putByHash(key, "v1-slow") }
+            delay(10L)
+            val evict = async { cache.evictByHash(key) }
+            slowPut.await()
+            evict.await()
+            cache.clearMemory()
+            assertNull("Evicted key must not be resurrected on disk", cache.getByHash(key))
         } finally {
             root.deleteRecursively()
         }

@@ -74,7 +74,6 @@ internal fun CandyFilterSortBar(
             .then(compactTouchHeightModifier(36.dp))
             .padding(horizontal = horizontalPadding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             modifier = if (trailingContent != null) Modifier.weight(1f) else Modifier.fillMaxWidth(),

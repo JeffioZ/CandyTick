@@ -205,7 +205,11 @@ class ChartRulesStore(context: Context) {
     val activeCatalogFile: File get() = File(chartDir, "catalog.json")
     val activeMetadataFile: File get() = File(chartDir, "metadata.json")
     val storageDir: File get() = chartDir
-    val hasLocalCatalog: Boolean get() = synchronized(lock) { activeCatalogFile.isFile }
+    val hasLocalCatalog: Boolean
+        get() {
+            ensureLoaded()
+            return synchronized(lock) { activeCatalogFile.isFile }
+        }
 
     fun ensureLoaded() {
         if (loaded) return

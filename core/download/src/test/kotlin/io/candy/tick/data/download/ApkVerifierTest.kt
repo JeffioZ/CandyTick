@@ -113,6 +113,7 @@ class ApkVerifierTest {
                 versionName = "2.0.0",
                 signature = SignatureVerdict.MATCH,
                 is32BitOnlyOn64BitDevice = true,
+                nativeAbis = setOf("armeabi-v7a"),
             ),
             passed,
         )
@@ -169,6 +170,7 @@ class ApkVerifierTest {
                 versionName = null,
                 signature = SignatureVerdict.MATCH,
                 is32BitOnlyOn64BitDevice = false,
+                nativeAbis = setOf("arm64-v8a"),
             ),
             ApkVerifier.evaluateMetadata(
                 archive = split,

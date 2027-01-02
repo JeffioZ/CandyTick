@@ -744,7 +744,7 @@ class StoreDownloadHost(
     /** 清理本机应用更新全部非忙态的已下载安装包（单次原子落盘，避免 N 次全量 fsync），返回总释放字节数。 */
     suspend fun clearAllDownloaded(): Long = withContext(Dispatchers.IO) {
         val removed = LinkedHashMap<String, DownloadedApk>()
-        val ok = stateStore.updateAndConfirm { st ->
+        stateStore.updateAndConfirm { st ->
             removed.clear()
             val busy = busyPackages()
             val remaining = LinkedHashMap<String, DownloadedApk>(st.storeState.downloaded.size)
@@ -758,7 +758,7 @@ class StoreDownloadHost(
             if (removed.isEmpty()) st
             else st.copy(storeState = st.storeState.copy(downloaded = remaining))
         }
-        if (!ok || removed.isEmpty()) return@withContext 0L
+        if (removed.isEmpty()) return@withContext 0L
         var total = 0L
         for ((pkg, record) in removed) {
             for (file in filesFor(pkg, record)) {
@@ -771,7 +771,17 @@ class StoreDownloadHost(
             var updated = cur
             for ((pkg, record) in removed) {
                 val st = updated[pkg]
-                if (st is StoreTaskState.ReadyToInstall && st.fileName == record.fileName) {
+                val matches = when (st) {
+                    is StoreTaskState.ReadyToInstall -> st.fileName == record.fileName
+                    is StoreTaskState.Failed -> {
+                        val store = record.store
+                        store != null &&
+                            st.storeId == store.sourceId &&
+                            st.versionCode == store.versionCode
+                    }
+                    else -> false
+                }
+                if (matches) {
                     updated = updated - pkg
                 }
             }
@@ -1504,62 +1514,68 @@ class StoreDownloadHost(
         manualActiveGen = gen
         _manualState.value = ManualDownloadState.Installing(ready.packageName, ready.storeId)
         manualJob = scope.launch(Dispatchers.IO) {
-            val beforeStamp = readInstalledStamp(ready.packageName)
-            val result = try {
-                installManager.installStoreFiles(
-                    files = ready.files,
-                    key = DownloadKey.Store(ready.packageName),
-                    displayName = ready.displayName,
-                    beforeCommit = { manualActiveGen == gen && isAppVisible() },
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                InstallManager.InstallResult.Failed(null, false)
-            }
-            if (manualActiveGen != gen) return@launch
-            when (result) {
-                InstallManager.InstallResult.Success -> {
-                    ready.files.forEach { it.delete() }
-                    clearManualDir(ready.packageName)
-                    setManualStateIfCurrent(gen, ManualDownloadState.Idle)
-                    checker.reconcilePackage(ready.packageName)
+            try {
+                val beforeStamp = readInstalledStamp(ready.packageName)
+                val result = try {
+                    installManager.installStoreFiles(
+                        files = ready.files,
+                        key = DownloadKey.Store(ready.packageName),
+                        displayName = ready.displayName,
+                        beforeCommit = { manualActiveGen == gen && isAppVisible() },
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    InstallManager.InstallResult.Failed(null, false)
                 }
-                InstallManager.InstallResult.PendingUserAction -> {
-                    val byBroadcast = awaitPendingUserInstall(ready.packageName)
-                    if (manualActiveGen != gen) return@launch
-                    val afterStamp = readInstalledStamp(ready.packageName)
-                    val confirmedInstalled = byBroadcast || (
-                        beforeStamp != null && afterStamp != null &&
-                            (afterStamp.first > beforeStamp.first || afterStamp.second > beforeStamp.second)
-                        )
-                    if (confirmedInstalled) {
+                if (manualActiveGen != gen) return@launch
+                when (result) {
+                    InstallManager.InstallResult.Success -> {
                         ready.files.forEach { it.delete() }
                         clearManualDir(ready.packageName)
                         setManualStateIfCurrent(gen, ManualDownloadState.Idle)
                         checker.reconcilePackage(ready.packageName)
-                    } else {
-                        // 用户从系统安装器取消返回时保留已下载 APK 与 Ready 状态，方便直接重装
+                    }
+                    InstallManager.InstallResult.PendingUserAction -> {
+                        val byBroadcast = awaitPendingUserInstall(ready.packageName)
+                        if (manualActiveGen != gen) return@launch
+                        val afterStamp = readInstalledStamp(ready.packageName)
+                        val confirmedInstalled = byBroadcast || (
+                            beforeStamp != null && afterStamp != null &&
+                                (afterStamp.first > beforeStamp.first || afterStamp.second > beforeStamp.second)
+                            )
+                        if (confirmedInstalled) {
+                            ready.files.forEach { it.delete() }
+                            clearManualDir(ready.packageName)
+                            setManualStateIfCurrent(gen, ManualDownloadState.Idle)
+                            checker.reconcilePackage(ready.packageName)
+                        } else {
+                            // 用户从系统安装器取消返回时保留已下载 APK 与 Ready 状态，方便直接重装
+                            setManualStateIfCurrent(gen, ready)
+                        }
+                    }
+                    is InstallManager.InstallResult.Failed -> {
+                        val reason = when {
+                            result.signatureMismatch -> StoreDownloadFailure.SIGNATURE_MISMATCH
+                            result.missingBundleInstaller -> StoreDownloadFailure.BUNDLE_INSTALLER_REQUIRED
+                            else -> StoreDownloadFailure.INSTALL_FAILED
+                        }
+                        if (result.signatureMismatch) {
+                            ready.files.forEach { it.delete() }
+                            clearManualDir(ready.packageName)
+                        }
+                        setManualStateIfCurrent(gen, ManualDownloadState.Failed(ready.packageName, ready.storeId, reason))
+                    }
+                    InstallManager.InstallResult.NeedsInstallPermission -> {
                         setManualStateIfCurrent(gen, ready)
+                        if (isAppVisible()) installManager.openInstallPermissionSettings()
                     }
+                    else -> setManualStateIfCurrent(gen, ready)
                 }
-                is InstallManager.InstallResult.Failed -> {
-                    val reason = when {
-                        result.signatureMismatch -> StoreDownloadFailure.SIGNATURE_MISMATCH
-                        result.missingBundleInstaller -> StoreDownloadFailure.BUNDLE_INSTALLER_REQUIRED
-                        else -> StoreDownloadFailure.INSTALL_FAILED
-                    }
-                    if (result.signatureMismatch) {
-                        ready.files.forEach { it.delete() }
-                        clearManualDir(ready.packageName)
-                    }
-                    setManualStateIfCurrent(gen, ManualDownloadState.Failed(ready.packageName, ready.storeId, reason))
-                }
-                InstallManager.InstallResult.NeedsInstallPermission -> {
-                    setManualStateIfCurrent(gen, ready)
-                    if (isAppVisible()) installManager.openInstallPermissionSettings()
-                }
-                else -> setManualStateIfCurrent(gen, ready)
+            } catch (e: CancellationException) {
+                ready.files.forEach { io.candy.tick.util.runQuietly { it.delete() } }
+                io.candy.tick.util.runQuietly { manualApkDir(ready.packageName).delete() }
+                throw e
             }
         }
     }

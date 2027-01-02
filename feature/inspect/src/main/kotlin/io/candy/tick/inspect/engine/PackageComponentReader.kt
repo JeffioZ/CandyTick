@@ -218,22 +218,27 @@ class PackageComponentReader(
         if (archivePath != null) getArchivePackageInfo(archivePath, flags)
         else getPackageInfoSafe(packageName, flags)
 
-    private fun resolveProtectionLevel(permissionName: String): String =
-        protectionLevelCache.computeIfAbsent(permissionName) { name ->
-            runCatching {
-                when (pm.getPermissionInfo(name, 0).protection) {
-                    PermissionInfo.PROTECTION_NORMAL -> "normal"
-                    PermissionInfo.PROTECTION_DANGEROUS -> "dangerous"
-                    PermissionInfo.PROTECTION_SIGNATURE -> "signature"
-                    else -> "other"
-                }
-            }.getOrDefault("normal")
+    private fun resolveProtectionLevel(permissionName: String): String {
+        protectionLevelCache[permissionName]?.let { return it }
+        val resolved = runCatching {
+            when (pm.getPermissionInfo(permissionName, 0).protection) {
+                PermissionInfo.PROTECTION_NORMAL -> "normal"
+                PermissionInfo.PROTECTION_DANGEROUS -> "dangerous"
+                PermissionInfo.PROTECTION_SIGNATURE -> "signature"
+                else -> "other"
+            }
+        }.getOrNull() ?: return "normal"
+        if (protectionLevelCache.size < MAX_PROTECTION_LEVEL_CACHE_SIZE) {
+            protectionLevelCache.putIfAbsent(permissionName, resolved)
         }
+        return resolved
+    }
 
     private fun digestColonHex(bytes: ByteArray, algorithm: String): String =
         HexEncoding.encodeColonUpper(MessageDigest.getInstance(algorithm).digest(bytes))
 
     companion object {
+        private const val MAX_PROTECTION_LEVEL_CACHE_SIZE = 512
         private val protectionLevelCache = ConcurrentHashMap<String, String>(128)
     }
 }

@@ -198,6 +198,7 @@ class AppInspector(
                 useIec = useIec,
                 hasFullArchiveInfo = fullPi != null,
                 ruleLanguage = ruleLanguage,
+                isCancelled = { currentJob?.isActive == false },
             )
         } finally {
             tempFile.delete()
@@ -307,6 +308,7 @@ class AppInspector(
         useIec: Boolean,
         hasFullArchiveInfo: Boolean = false,
         ruleLanguage: String = Locale.getDefault().toLanguageTag(),
+        isCancelled: () -> Boolean = { false },
     ): AppDetailData {
         val pkgName = basePi.packageName
         val ai = basePi.applicationInfo
@@ -379,7 +381,13 @@ class AppInspector(
 
         val cloudFeatures = if (archivePath != null) {
             val dexQueries = if (hasChartRules) ChartRuleEvaluator.collectDexQueries(chartDefinitions) else emptySet()
-            val scanResult = DexPackageScanner.scanApkPathsWithQueries(listOf(archivePath), pkgName, dexQueries)
+            val scanResult = DexPackageScanner.scanApkPathsWithQueries(
+                apkPaths = listOf(archivePath),
+                ownPackageName = pkgName,
+                queries = dexQueries,
+                isCancelled = isCancelled,
+            )
+            if (isCancelled()) throw kotlinx.coroutines.CancellationException()
             preloadedDex = matchDexPackages(scanResult.packages)
             chartSignals = chartSignals.copy(matchedDexQueries = scanResult.matchedQueries)
             if (hasChartRules) {

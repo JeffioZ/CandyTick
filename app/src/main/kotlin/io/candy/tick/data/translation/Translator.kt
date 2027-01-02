@@ -390,37 +390,46 @@ class Translator(
             val gate = kotlinx.coroutines.sync.Semaphore(MARKDOWN_CHUNK_CONCURRENCY)
             val progressMutex = kotlinx.coroutines.sync.Mutex()
             val fatalError = java.util.concurrent.atomic.AtomicReference<String?>(null)
-            coroutineScope {
-                pendingIndices.map { i ->
-                    async {
-                        if (fatalError.get() != null) return@async
-                        gate.withPermit {
-                            if (fatalError.get() != null) return@withPermit
-                            val part = chunks[i]
-                            val cached = cache.peek(targetLang, cfg.model, part)
-                            val outcome = if (cached != null) CallOutcome.Success(cached)
-                            else callChatCompletion(cfg, systemPrompt, part)
-                            when (outcome) {
-                                is CallOutcome.Success -> {
-                                    if (cached == null) cache.put(targetLang, cfg.model, part, outcome.text)
-                                    progressMutex.withLock {
-                                        currentParts[i] = outcome.text
-                                        translated[i] = true
-                                        done++
-                                        anyTranslated = true
-                                        onChunkProgress?.invoke(done, total, currentParts.joinToString("\n\n"))
+            try {
+                coroutineScope {
+                    lateinit var jobs: List<kotlinx.coroutines.Deferred<Unit>>
+                    jobs = pendingIndices.map { i ->
+                        async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                            if (fatalError.get() != null) return@async
+                            gate.withPermit {
+                                if (fatalError.get() != null) return@withPermit
+                                val part = chunks[i]
+                                val cached = cache.peek(targetLang, cfg.model, part)
+                                val outcome = if (cached != null) CallOutcome.Success(cached)
+                                else callChatCompletion(cfg, systemPrompt, part)
+                                when (outcome) {
+                                    is CallOutcome.Success -> {
+                                        if (cached == null) cache.put(targetLang, cfg.model, part, outcome.text)
+                                        progressMutex.withLock {
+                                            currentParts[i] = outcome.text
+                                            translated[i] = true
+                                            done++
+                                            anyTranslated = true
+                                            onChunkProgress?.invoke(done, total, currentParts.joinToString("\n\n"))
+                                        }
                                     }
-                                }
-                                is CallOutcome.Failure -> {
-                                    progressMutex.withLock { lastErr = outcome.code }
-                                    if (isFatalError(outcome.code)) {
-                                        fatalError.compareAndSet(null, outcome.code)
+                                    is CallOutcome.Failure -> {
+                                        progressMutex.withLock { lastErr = outcome.code }
+                                        if (isFatalError(outcome.code) && fatalError.compareAndSet(null, outcome.code)) {
+                                            val abort = CancellationException("Fatal translation error: ${outcome.code}")
+                                            for (job in jobs) job.cancel(abort)
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }.awaitAll()
+                    jobs.forEach { it.start() }
+                    jobs.awaitAll()
+                }
+            } catch (ce: CancellationException) {
+                if (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == false) throw ce
+                if (fatalError.get() == null) throw ce
             }
             fatalError.get()?.let { fatal ->
                 return if (anyTranslated) MarkdownResult(currentParts.joinToString("\n\n"), errorCode = fatal)
