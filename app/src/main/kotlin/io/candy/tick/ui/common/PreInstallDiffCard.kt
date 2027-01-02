@@ -34,7 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
@@ -54,7 +54,6 @@ import io.candy.tick.ui.theme.LocalCandySemanticColors
 import io.candy.tick.ui.theme.MonoTokenStyle
 import io.candy.tick.util.CountFormat
 import java.io.File
-import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -83,7 +82,7 @@ private const val PRE_INSTALL_LOADING_GRACE_MS = 120L
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PreInstallDiffCard(
-    packageName: String,
+    packageName: String? = null,
     apkFiles: List<File>,
     appInspector: AppInspector,
     inSheet: Boolean = true,
@@ -100,7 +99,7 @@ internal fun PreInstallDiffCard(
     val motion = rememberMotionEnabled()
     val scheme = MiuixTheme.colorScheme
     val semantic = LocalCandySemanticColors.current
-    val activeLocale = LocalConfiguration.current.locales.let { if (!it.isEmpty) it[0] else Locale.getDefault() }
+    val activeLocale = LocalLocale.current.platformLocale
     val isZh = activeLocale.language.startsWith("zh", ignoreCase = true)
 
     var state by remember(packageName, fileKey) {
@@ -120,11 +119,16 @@ internal fun PreInstallDiffCard(
         }
         val report = try {
             coroutineScope {
-                val installedDef = async { appInspector.inspectInstalledApp(packageName) }
-                val candidateDef = async { appInspector.inspectLocalApkFiles(validFiles, includeDex = false) }
-                val installed = installedDef.await() ?: return@coroutineScope null
-                val candidate = candidateDef.await() ?: return@coroutineScope null
-                PreInstallDiffEngine.compare(installed, candidate)
+                val candidate = appInspector.inspectLocalApkFiles(validFiles, includeDex = false)
+                    ?: return@coroutineScope null
+                val targetPkg = packageName?.takeIf { it.isNotBlank() }
+                    ?: candidate.packageName.takeIf { it.isNotBlank() }
+                val installed = targetPkg?.let { appInspector.inspectInstalledApp(it) }
+                if (installed != null) {
+                    PreInstallDiffEngine.compare(installed, candidate)
+                } else {
+                    PreInstallDiffEngine.inspectFirstInstall(candidate)
+                }
             }
         } catch (ce: CancellationException) {
             graceJob.cancel()
@@ -186,6 +190,7 @@ internal fun PreInstallDiffCard(
 
                 is PreInstallDiffState.Ready -> {
                     val report = cur.report
+                    val neutralPillBg = if (inSheet) scheme.surfaceContainerHigh else scheme.surfaceContainerHighest
                     val (accentFg, accentBg, badgeLabel) = when (report.risk) {
                         PreInstallRisk.CAUTION -> Triple(
                             semantic.warning,
@@ -195,12 +200,18 @@ internal fun PreInstallDiffCard(
                         PreInstallRisk.NOTICE -> Triple(
                             semantic.info,
                             semantic.infoContainer,
-                            stringResource(R.string.pre_install_diff_risk_notice),
+                            stringResource(
+                                if (report.isFirstInstall) R.string.pre_install_diff_risk_first_notice
+                                else R.string.pre_install_diff_risk_notice,
+                            ),
                         )
                         PreInstallRisk.CLEAN -> Triple(
                             semantic.success,
                             semantic.successContainer,
-                            stringResource(R.string.pre_install_diff_risk_clean),
+                            stringResource(
+                                if (report.isFirstInstall) R.string.pre_install_diff_risk_first_clean
+                                else R.string.pre_install_diff_risk_clean,
+                            ),
                         )
                     }
                     val chevronRotation by animateFloatAsState(
@@ -227,7 +238,10 @@ internal fun PreInstallDiffCard(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Text(
-                                        text = stringResource(R.string.pre_install_diff_title),
+                                        text = stringResource(
+                                            if (report.isFirstInstall) R.string.pre_install_diff_title_first
+                                            else R.string.pre_install_diff_title,
+                                        ),
                                         style = MiuixTheme.textStyles.headline2,
                                         color = scheme.onSurfaceContainer,
                                         maxLines = 1,
@@ -280,16 +294,19 @@ internal fun PreInstallDiffCard(
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Text(
-                                                text = stringResource(R.string.pre_install_diff_section_perms),
+                                                text = stringResource(
+                                                    if (report.isFirstInstall) R.string.pre_install_diff_section_perms_first
+                                                    else R.string.pre_install_diff_section_perms,
+                                                ),
                                                 style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
                                                 color = scheme.onSurfaceContainer,
                                                 maxLines = 1,
                                                 softWrap = false,
                                             )
                                             DiffPill(
-                                                text = "+${report.addedSensitivePermissions.size}",
-                                                bg = semantic.errorContainer,
-                                                fg = semantic.error,
+                                                text = if (report.isFirstInstall) "${report.addedSensitivePermissions.size}" else "+${report.addedSensitivePermissions.size}",
+                                                bg = if (report.isFirstInstall && report.risk != PreInstallRisk.CAUTION) semantic.warningContainer else semantic.errorContainer,
+                                                fg = if (report.isFirstInstall && report.risk != PreInstallRisk.CAUTION) semantic.warning else semantic.error,
                                             )
                                         }
                                         val shownPerms = report.addedSensitivePermissions.take(5)
@@ -334,14 +351,17 @@ internal fun PreInstallDiffCard(
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Text(
-                                                text = stringResource(R.string.pre_install_diff_section_sdks),
+                                                text = stringResource(
+                                                    if (report.isFirstInstall) R.string.pre_install_diff_section_sdks_first
+                                                    else R.string.pre_install_diff_section_sdks,
+                                                ),
                                                 style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
                                                 color = scheme.onSurfaceContainer,
                                                 maxLines = 1,
                                                 softWrap = false,
                                             )
                                             DiffPill(
-                                                text = "+${report.addedSdks.size}",
+                                                text = if (report.isFirstInstall) "${report.addedSdks.size}" else "+${report.addedSdks.size}",
                                                 bg = semantic.warningContainer,
                                                 fg = semantic.warning,
                                             )
@@ -375,8 +395,10 @@ internal fun PreInstallDiffCard(
                                     )
                                 }
 
-                                // 3. 包体变化（严格语义块，数字与单位绝不折断）
-                                if (report.installedSizeBytes > 0L && report.candidateSizeBytes > 0L) {
+                                // 3. 包体变化 / 首装体积（严格语义块，数字与单位绝不折断）
+                                val showDiffSize = !report.isFirstInstall && report.installedSizeBytes > 0L && report.candidateSizeBytes > 0L
+                                val showFirstSize = report.isFirstInstall && report.candidateSizeBytes > 0L
+                                if (showDiffSize || showFirstSize) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -396,31 +418,41 @@ internal fun PreInstallDiffCard(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                                             verticalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
-                                            Text(
-                                                text = CountFormat.formatBytes(report.installedSizeBytes),
-                                                style = MonoTokenStyle,
-                                                color = scheme.onSurfaceContainer,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                            )
-                                            Text(
-                                                text = "→ ${CountFormat.formatBytes(report.candidateSizeBytes)}",
-                                                style = MonoTokenStyle,
-                                                color = scheme.onSurfaceContainer,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                            )
-                                            if (report.sizeDeltaBytes != 0L) {
-                                                val sign = if (report.sizeDeltaBytes > 0L) "+" else "-"
-                                                val deltaStr = "$sign${CountFormat.formatBytes(kotlin.math.abs(report.sizeDeltaBytes))}"
-                                                val (dBg, dFg) = when {
-                                                    report.sizeDeltaBytes >= PreInstallDiffReport.LARGE_SIZE_INCREASE_BYTES ->
-                                                        semantic.warningContainer to semantic.warning
-                                                    report.sizeDeltaBytes < 0L ->
-                                                        semantic.successContainer to semantic.success
-                                                    else -> scheme.surfaceContainerHigh to scheme.onBackgroundVariant
+                                            if (showFirstSize) {
+                                                Text(
+                                                    text = CountFormat.formatBytes(report.candidateSizeBytes),
+                                                    style = MonoTokenStyle,
+                                                    color = scheme.onSurfaceContainer,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = CountFormat.formatBytes(report.installedSizeBytes),
+                                                    style = MonoTokenStyle,
+                                                    color = scheme.onSurfaceContainer,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                )
+                                                Text(
+                                                    text = "→ ${CountFormat.formatBytes(report.candidateSizeBytes)}",
+                                                    style = MonoTokenStyle,
+                                                    color = scheme.onSurfaceContainer,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                )
+                                                if (report.sizeDeltaBytes != 0L) {
+                                                    val sign = if (report.sizeDeltaBytes > 0L) "+" else "-"
+                                                    val deltaStr = "$sign${CountFormat.formatBytes(kotlin.math.abs(report.sizeDeltaBytes))}"
+                                                    val (dBg, dFg) = when {
+                                                        report.sizeDeltaBytes >= PreInstallDiffReport.LARGE_SIZE_INCREASE_BYTES ->
+                                                            semantic.warningContainer to semantic.warning
+                                                        report.sizeDeltaBytes < 0L ->
+                                                            semantic.successContainer to semantic.success
+                                                        else -> neutralPillBg to scheme.onBackgroundVariant
+                                                    }
+                                                    DiffPill(text = deltaStr, bg = dBg, fg = dFg)
                                                 }
-                                                DiffPill(text = deltaStr, bg = dBg, fg = dFg)
                                             }
                                         }
                                     }
@@ -454,7 +486,11 @@ internal fun PreInstallDiffCard(
                                         Text(
                                             text = AbiCode.label(report.candidateAbi),
                                             style = MonoTokenStyle,
-                                            color = if (report.abiDowngradedTo32Bit) semantic.error else scheme.onSurfaceContainer,
+                                            color = if (report.abiDowngradedTo32Bit || (report.isFirstInstall && AbiCode.is32Bit(report.candidateAbi))) {
+                                                semantic.error
+                                            } else {
+                                                scheme.onSurfaceContainer
+                                            },
                                             maxLines = 1,
                                             softWrap = false,
                                         )
@@ -471,18 +507,32 @@ internal fun PreInstallDiffCard(
                                             )
                                             AlignmentDelta.ALIGNED -> DiffPill(
                                                 text = stringResource(R.string.pre_install_diff_16kb_aligned),
-                                                bg = scheme.surfaceContainerHigh,
+                                                bg = neutralPillBg,
                                                 fg = scheme.onBackgroundVariant,
                                             )
+                                            AlignmentDelta.UNALIGNED -> if (report.isFirstInstall) {
+                                                DiffPill(
+                                                    text = stringResource(R.string.pre_install_diff_16kb_unaligned),
+                                                    bg = semantic.warningContainer,
+                                                    fg = semantic.warning,
+                                                )
+                                            }
                                             else -> Unit
                                         }
-                                        if (report.installedTargetSdk > 0 &&
+                                        if (report.isFirstInstall && report.candidateTargetSdk > 0) {
+                                            DiffPill(
+                                                text = "API ${report.candidateTargetSdk}",
+                                                bg = neutralPillBg,
+                                                fg = scheme.onBackgroundVariant,
+                                            )
+                                        } else if (!report.isFirstInstall &&
+                                            report.installedTargetSdk > 0 &&
                                             report.candidateTargetSdk > 0 &&
                                             report.candidateTargetSdk != report.installedTargetSdk
                                         ) {
                                             DiffPill(
                                                 text = "API ${report.installedTargetSdk} → ${report.candidateTargetSdk}",
-                                                bg = scheme.surfaceContainerHigh,
+                                                bg = neutralPillBg,
                                                 fg = scheme.onBackgroundVariant,
                                             )
                                         }
@@ -491,7 +541,10 @@ internal fun PreInstallDiffCard(
 
                                 // 静态扫描边界说明
                                 Text(
-                                    text = stringResource(R.string.pre_install_diff_footnote),
+                                    text = stringResource(
+                                        if (report.isFirstInstall) R.string.pre_install_diff_footnote_first
+                                        else R.string.pre_install_diff_footnote,
+                                    ),
                                     style = MiuixTheme.textStyles.footnote2,
                                     color = scheme.onBackgroundVariant,
                                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
@@ -526,6 +579,24 @@ internal fun PreInstallDiffCard(
 @Composable
 private fun buildSummaryLine(report: PreInstallDiffReport): String {
     val parts = ArrayList<String>(5)
+    if (report.isFirstInstall) {
+        if (report.addedSensitivePermissions.isNotEmpty()) {
+            parts += stringResource(R.string.pre_install_diff_summary_perms_first, report.addedSensitivePermissions.size)
+        }
+        if (report.addedSdks.isNotEmpty()) {
+            parts += stringResource(R.string.pre_install_diff_summary_sdks_first, report.addedSdks.size)
+        }
+        if (AbiCode.is32Bit(report.candidateAbi)) {
+            parts += stringResource(R.string.pre_install_diff_summary_32bit_only)
+        }
+        if (report.alignmentDelta == AlignmentDelta.UNALIGNED) {
+            parts += stringResource(R.string.pre_install_diff_16kb_unaligned)
+        }
+        if (parts.isEmpty()) {
+            return stringResource(R.string.pre_install_diff_summary_first_clean)
+        }
+        return parts.joinToString(" · ")
+    }
     if (report.addedSensitivePermissions.isNotEmpty()) {
         parts += stringResource(R.string.pre_install_diff_summary_perms, report.addedSensitivePermissions.size)
     }

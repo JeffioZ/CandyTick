@@ -878,6 +878,17 @@
     <string name="pre_install_diff_summary_32bit">32비트로 하향</string>
     <string name="pre_install_diff_summary_clean">추가된 민감 권한이나 알려진 SDK가 없습니다</string>
     <string name="pre_install_diff_footnote">설치된 버전과 APK의 정적 비교 결과이며 APK 코드는 실행되지 않습니다.</string>
+    <string name="pre_install_diff_title_first">첫 설치 점검</string>
+    <string name="pre_install_diff_risk_first_clean">특이사항 없음</string>
+    <string name="pre_install_diff_risk_first_notice">참고 항목</string>
+    <string name="pre_install_diff_section_perms_first">요청한 민감 권한</string>
+    <string name="pre_install_diff_section_sdks_first">감지된 서드파티 SDK</string>
+    <string name="pre_install_diff_summary_perms_first">민감 권한 %1$d</string>
+    <string name="pre_install_diff_summary_sdks_first">알려진 SDK %1$d</string>
+    <string name="pre_install_diff_summary_first_clean">민감 권한과 알려진 서드파티 SDK가 감지되지 않았습니다</string>
+    <string name="pre_install_diff_summary_32bit_only">32비트 전용</string>
+    <string name="pre_install_diff_16kb_unaligned">16KB 미정렬</string>
+    <string name="pre_install_diff_footnote_first">다운로드한 APK의 정적 분석 결과이며 APK 코드는 실행되지 않습니다.</string>
     <string name="add_clipboard_empty">클립보드가 비어 있어요</string>
     <string name="settings_sources_and_services">핵심 서비스</string>
     <string name="store_update_all_short">모두 업데이트</string>

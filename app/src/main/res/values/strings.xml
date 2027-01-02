@@ -914,6 +914,17 @@
     <string name="pre_install_diff_summary_32bit">Downgraded to 32-bit</string>
     <string name="pre_install_diff_summary_clean">No new sensitive permissions or known SDKs</string>
     <string name="pre_install_diff_footnote">Static comparison between installed app and downloaded APK. No APK code is executed.</string>
+    <string name="pre_install_diff_title_first">First-install check</string>
+    <string name="pre_install_diff_risk_first_clean">Clean</string>
+    <string name="pre_install_diff_risk_first_notice">Overview</string>
+    <string name="pre_install_diff_section_perms_first">Sensitive permissions</string>
+    <string name="pre_install_diff_section_sdks_first">Known third-party SDKs</string>
+    <string name="pre_install_diff_summary_perms_first">%1$d sensitive permissions</string>
+    <string name="pre_install_diff_summary_sdks_first">%1$d known SDKs</string>
+    <string name="pre_install_diff_summary_first_clean">No sensitive permissions or known SDKs found</string>
+    <string name="pre_install_diff_summary_32bit_only">32-bit only</string>
+    <string name="pre_install_diff_16kb_unaligned">16KB unaligned</string>
+    <string name="pre_install_diff_footnote_first">Static scan of the downloaded APK. No APK code is executed.</string>
     <string name="add_clipboard_empty">Clipboard is empty</string>
     <string name="settings_sources_and_services">Core services</string>
     <string name="store_update_all_short">Update all</string>

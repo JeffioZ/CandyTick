@@ -878,6 +878,17 @@
     <string name="pre_install_diff_summary_32bit">降級為 32 位元</string>
     <string name="pre_install_diff_summary_clean">未發現新增敏感權限或已知 SDK</string>
     <string name="pre_install_diff_footnote">依據已安裝版本與待裝 APK 靜態比對，未執行安裝檔程式碼。</string>
+    <string name="pre_install_diff_title_first">首裝速覽</string>
+    <string name="pre_install_diff_risk_first_clean">無敏感項</string>
+    <string name="pre_install_diff_risk_first_notice">有提醒</string>
+    <string name="pre_install_diff_section_perms_first">申請的敏感權限</string>
+    <string name="pre_install_diff_section_sdks_first">包含已知第三方 SDK</string>
+    <string name="pre_install_diff_summary_perms_first">敏感權限 %1$d</string>
+    <string name="pre_install_diff_summary_sdks_first">第三方 SDK %1$d</string>
+    <string name="pre_install_diff_summary_first_clean">無敏感權限，未檢出已知第三方 SDK</string>
+    <string name="pre_install_diff_summary_32bit_only">僅 32 位元</string>
+    <string name="pre_install_diff_16kb_unaligned">16KB 未對齊</string>
+    <string name="pre_install_diff_footnote_first">依據待裝 APK 靜態解析，未執行安裝檔程式碼。</string>
     <string name="add_clipboard_empty">剪貼簿為空</string>
     <string name="settings_sources_and_services">核心服務</string>
     <string name="store_update_all_short">全部更新</string>

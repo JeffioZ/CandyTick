@@ -86,6 +86,7 @@ internal fun InstalledRepoDiscoverySheet(
     onCompleted: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val scope = rememberCoroutineScope()
     val scheme = MiuixTheme.colorScheme
     val motion = rememberMotionEnabled()
@@ -316,9 +317,9 @@ internal fun InstalledRepoDiscoverySheet(
                                 }
                                 onDismiss()
                                 val msg = when {
-                                    addedCount == 0 -> context.getString(R.string.add_local_import_none_found)
-                                    missedCount == 0 -> context.getString(R.string.add_local_import_done, addedCount)
-                                    else -> context.getString(R.string.add_local_import_partial, addedCount, missedCount)
+                                    addedCount == 0 -> resources.getString(R.string.add_local_import_none_found)
+                                    missedCount == 0 -> resources.getString(R.string.add_local_import_done, addedCount)
+                                    else -> resources.getString(R.string.add_local_import_partial, addedCount, missedCount)
                                 }
                                 onCompleted(msg)
                             }

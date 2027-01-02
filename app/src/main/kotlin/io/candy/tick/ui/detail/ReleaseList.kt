@@ -122,13 +122,18 @@ fun LazyListScope.releaseList(
     translateEnabled: Boolean = false,
     failedBodies: Set<String> = emptySet(),
 ) {
+    val activeRepoId = state.repo?.id ?: state.previewInfo?.githubId
     if (localTarget != null) {
         item(key = "releases:${localTarget.version}", contentType = "release") {
             CandyCard(modifier = contentModifier.padding(bottom = HistoryItemSpacing).fillMaxWidth()) {
-                SavedPackageAction(localTarget) {
-                    onRead(it.version)
-                    onInstallDownloaded(it)
-                }
+                SavedPackageAction(
+                    record = localTarget,
+                    repoId = activeRepoId,
+                    onInstall = {
+                        onRead(it.version)
+                        onInstallDownloaded(it)
+                    },
+                )
             }
         }
     }
@@ -142,6 +147,7 @@ fun LazyListScope.releaseList(
         val fromNotification = release.tagName == notificationTag
         ReleaseCard(
             release = release,
+            repoId = activeRepoId,
             isLatest = isLatest,
             defaultExpandAssets = index == 0 || isLatest || fromNotification,
             modifier = refreshItemMotion(animateRefreshChanges).then(contentModifier).padding(bottom = HistoryItemSpacing),
@@ -198,6 +204,7 @@ private data class ReleaseBadgeSpec(
 @Composable
 private fun ReleaseCard(
     release: ReleaseRecord,
+    repoId: Long?,
     isLatest: Boolean,
     defaultExpandAssets: Boolean,
     modifier: Modifier,
@@ -391,7 +398,7 @@ private fun ReleaseCard(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         if (saved != null && candidates.none { it.name == saved.displayAssetName }) {
-                            SavedPackageAction(saved, onInstallDownloaded)
+                            SavedPackageAction(saved, repoId, onInstallDownloaded)
                         }
                         if (candidates.isNotEmpty()) {
                             val multiple = candidates.size > 1
@@ -452,6 +459,7 @@ private fun ReleaseCard(
                         if (allowDownload && candidates.isNotEmpty()) {
                             ReleaseDownloadActionArea(
                                 release = release,
+                                repoId = repoId,
                                 candidates = candidates,
                                 selected = selected,
                                 saved = saved,
@@ -485,6 +493,7 @@ private fun ReleaseCard(
 @Composable
 private fun ReleaseDownloadActionArea(
     release: ReleaseRecord,
+    repoId: Long?,
     candidates: List<ApkAsset>,
     selected: ApkAsset?,
     saved: DownloadedApk?,
@@ -538,68 +547,85 @@ private fun ReleaseDownloadActionArea(
                 else -> {
                     // 安装 ↔ 下载共用同一枚主按钮壳，删除钮独立水平收展，消除删除瞬间的双按钮错位重影
                     val isDownloaded = downloaded != null
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PrimaryButton(
-                            text = stringResource(
-                                when {
-                                    isDownloaded -> R.string.install_apk
-                                    selected != null -> R.string.download_apk
-                                    else -> R.string.detail_select_asset_hint
-                                },
-                            ),
-                            leadingIcon = when {
-                                isDownloaded -> R.drawable.ic_package
-                                selected != null -> R.drawable.ic_download
-                                else -> null
-                            },
-                            onClick = {
-                                if (!current) return@PrimaryButton
-                                if (isDownloaded) {
-                                    onInstallDownloaded(downloaded)
-                                } else {
-                                    selected?.let { onDownload(release, it) }
-                                }
-                            },
-                            enabled = isDownloaded || (selected != null && !anyDownloadActive),
-                            modifier = Modifier.weight(1f),
-                        )
-                        AnimatedVisibility(
-                            visible = isDownloaded,
-                            enter = if (motion) {
-                                androidx.compose.animation.expandHorizontally(
-                                    tween(Motion.PHASE, easing = Motion.Decelerate),
-                                    expandFrom = Alignment.End,
-                                ) + fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2))
-                            } else androidx.compose.animation.EnterTransition.None,
-                            exit = if (motion) {
-                                fadeOut(tween(Motion.PRESS)) + androidx.compose.animation.shrinkHorizontally(
-                                    tween(Motion.PHASE, easing = Motion.Decelerate),
-                                    shrinkTowards = Alignment.End,
-                                )
-                            } else androidx.compose.animation.ExitTransition.None,
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Spacer(Modifier.width(12.dp))
-                                PressIconButton(
-                                    onClick = {
-                                        downloaded?.let {
-                                            onDeleteDownloaded(it)
-                                        }
+                            PrimaryButton(
+                                text = stringResource(
+                                    when {
+                                        isDownloaded -> R.string.install_apk
+                                        selected != null -> R.string.download_apk
+                                        else -> R.string.detail_select_asset_hint
                                     },
-                                    enabled = current && isDownloaded,
-                                    contentDescription = stringResource(R.string.detail_delete_download),
-                                ) {
-                                    val semantic = LocalCandySemanticColors.current
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_delete),
-                                        contentDescription = null,
-                                        tint = semantic.onErrorContainer,
-                                        modifier = Modifier.size(16.dp),
+                                ),
+                                leadingIcon = when {
+                                    isDownloaded -> R.drawable.ic_package
+                                    selected != null -> R.drawable.ic_download
+                                    else -> null
+                                },
+                                onClick = {
+                                    if (!current) return@PrimaryButton
+                                    if (isDownloaded) {
+                                        onInstallDownloaded(downloaded)
+                                    } else {
+                                        selected?.let { onDownload(release, it) }
+                                    }
+                                },
+                                enabled = isDownloaded || (selected != null && !anyDownloadActive),
+                                modifier = Modifier.weight(1f),
+                            )
+                            AnimatedVisibility(
+                                visible = isDownloaded,
+                                enter = if (motion) {
+                                    androidx.compose.animation.expandHorizontally(
+                                        tween(Motion.PHASE, easing = Motion.Decelerate),
+                                        expandFrom = Alignment.End,
+                                    ) + fadeIn(tween(Motion.MICRO, delayMillis = Motion.PRESS / 2))
+                                } else androidx.compose.animation.EnterTransition.None,
+                                exit = if (motion) {
+                                    fadeOut(tween(Motion.PRESS)) + androidx.compose.animation.shrinkHorizontally(
+                                        tween(Motion.PHASE, easing = Motion.Decelerate),
+                                        shrinkTowards = Alignment.End,
                                     )
+                                } else androidx.compose.animation.ExitTransition.None,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Spacer(Modifier.width(12.dp))
+                                    PressIconButton(
+                                        onClick = {
+                                            downloaded?.let {
+                                                onDeleteDownloaded(it)
+                                            }
+                                        },
+                                        enabled = current && isDownloaded,
+                                        contentDescription = stringResource(R.string.detail_delete_download),
+                                    ) {
+                                        val semantic = LocalCandySemanticColors.current
+                                        Icon(
+                                            imageVector = ImageVector.vectorResource(R.drawable.ic_delete),
+                                            contentDescription = null,
+                                            tint = semantic.onErrorContainer,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
                                 }
+                            }
+                        }
+                        if (isDownloaded && repoId != null) {
+                            val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as io.candy.tick.CandyTickApp
+                            val retainedApk = remember(repoId, downloaded.fileName) {
+                                app.container.repoDownloadHost.retainedApkFile(repoId, downloaded)
+                            }
+                            if (retainedApk != null) {
+                                io.candy.tick.ui.common.PreInstallDiffCard(
+                                    packageName = null,
+                                    apkFiles = listOf(retainedApk),
+                                    appInspector = app.container.appInspector,
+                                    inSheet = false,
+                                    modifier = Modifier.padding(top = 8.dp),
+                                )
                             }
                         }
                     }
@@ -610,15 +636,36 @@ private fun ReleaseDownloadActionArea(
 }
 
 @Composable
-private fun SavedPackageAction(record: DownloadedApk, onInstall: (DownloadedApk) -> Unit) {
-    StatusPage(
-        title = stringResource(R.string.detail_saved_package, record.version),
-        subtitle = record.displayAssetName,
-        actionLabel = stringResource(R.string.install_apk),
-        onAction = { onInstall(record) },
-        compact = true,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-    )
+private fun SavedPackageAction(
+    record: DownloadedApk,
+    repoId: Long? = null,
+    onInstall: (DownloadedApk) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        StatusPage(
+            title = stringResource(R.string.detail_saved_package, record.version),
+            subtitle = record.displayAssetName,
+            actionLabel = stringResource(R.string.install_apk),
+            onAction = { onInstall(record) },
+            compact = true,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        )
+        if (repoId != null) {
+            val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as io.candy.tick.CandyTickApp
+            val retainedApk = remember(repoId, record.fileName) {
+                app.container.repoDownloadHost.retainedApkFile(repoId, record)
+            }
+            if (retainedApk != null) {
+                io.candy.tick.ui.common.PreInstallDiffCard(
+                    packageName = null,
+                    apkFiles = listOf(retainedApk),
+                    appInspector = app.container.appInspector,
+                    inSheet = false,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+                )
+            }
+        }
+    }
 }
 
 @Composable

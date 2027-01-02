@@ -140,4 +140,36 @@ class PreInstallDiffEngineTest {
         assertTrue(report.abiDowngradedTo32Bit)
         assertEquals(AlignmentDelta.LOST, report.alignmentDelta)
     }
+
+    @Test
+    fun `inspectFirstInstall classifies clean, notice, and high-impact caution`() {
+        val clean = sampleDetail(
+            sizeBytes = 6L * 1024 * 1024,
+            abi = AbiCode.ARMV8,
+            nativeLibs = listOf(elfLib("libcore.so", aligned16Kb = true)),
+        )
+        val cleanReport = PreInstallDiffEngine.inspectFirstInstall(clean)
+        assertTrue(cleanReport.isFirstInstall)
+        assertEquals(PreInstallRisk.CLEAN, cleanReport.risk)
+        assertEquals(AlignmentDelta.ALIGNED, cleanReport.alignmentDelta)
+
+        val notice = sampleDetail(
+            permissions = listOf(
+                PermissionItem(name = "android.permission.CAMERA", granted = false, protectionLevel = "dangerous"),
+            ),
+            nativeLibs = listOf(elfLib("libcore.so", aligned16Kb = true)),
+        )
+        val noticeReport = PreInstallDiffEngine.inspectFirstInstall(notice)
+        assertEquals(PreInstallRisk.NOTICE, noticeReport.risk)
+        assertEquals(1, noticeReport.addedSensitivePermissions.size)
+
+        val caution = sampleDetail(
+            permissions = listOf(
+                PermissionItem(name = "android.permission.REQUEST_INSTALL_PACKAGES", granted = false, protectionLevel = "signature"),
+            ),
+            nativeLibs = listOf(elfLib("libcore.so", aligned16Kb = true)),
+        )
+        val cautionReport = PreInstallDiffEngine.inspectFirstInstall(caution)
+        assertEquals(PreInstallRisk.CAUTION, cautionReport.risk)
+    }
 }

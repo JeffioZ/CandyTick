@@ -878,6 +878,17 @@
     <string name="pre_install_diff_summary_32bit">32 ビットへ低下</string>
     <string name="pre_install_diff_summary_clean">機密権限や既知 SDK の増加はありません</string>
     <string name="pre_install_diff_footnote">インストール済み版と APK の静的比較です。APK のコードは実行されません。</string>
+    <string name="pre_install_diff_title_first">初回インストール検査</string>
+    <string name="pre_install_diff_risk_first_clean">問題なし</string>
+    <string name="pre_install_diff_risk_first_notice">確認項目あり</string>
+    <string name="pre_install_diff_section_perms_first">要求する要配慮権限</string>
+    <string name="pre_install_diff_section_sdks_first">既知のサードパーティ SDK</string>
+    <string name="pre_install_diff_summary_perms_first">要配慮権限 %1$d</string>
+    <string name="pre_install_diff_summary_sdks_first">既知 SDK %1$d</string>
+    <string name="pre_install_diff_summary_first_clean">要配慮権限や既知の SDK は検出されませんでした</string>
+    <string name="pre_install_diff_summary_32bit_only">32-bit のみ</string>
+    <string name="pre_install_diff_16kb_unaligned">16KB 未対応</string>
+    <string name="pre_install_diff_footnote_first">APK の静的解析結果です。APK のコードは実行されません。</string>
     <string name="add_clipboard_empty">クリップボードは空です</string>
     <string name="settings_sources_and_services">コアサービス</string>
     <string name="store_update_all_short">すべて更新</string>

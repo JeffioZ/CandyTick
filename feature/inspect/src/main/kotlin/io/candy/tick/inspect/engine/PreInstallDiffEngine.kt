@@ -29,6 +29,7 @@ data class PreInstallSdkEntry(
 )
 
 data class PreInstallDiffReport(
+    val isFirstInstall: Boolean = false,
     val installedVersionName: String,
     val candidateVersionName: String,
     val installedSizeBytes: Long,
@@ -143,6 +144,7 @@ object PreInstallDiffEngine {
         }
 
         return PreInstallDiffReport(
+            isFirstInstall = false,
             installedVersionName = installed.versionName,
             candidateVersionName = candidate.versionName,
             installedSizeBytes = installed.packageSizeBytes,
@@ -160,6 +162,57 @@ object PreInstallDiffEngine {
             removedSdks = removedSdks,
             addedNativeLibCount = addedNativeCount,
             removedNativeLibCount = removedNativeCount,
+            risk = risk,
+        )
+    }
+
+    /** 本机尚未安装该应用时的「首装速览」：直接提取待装包的敏感权限、已知 SDK、体积、架构与 16KB 对齐状态。 */
+    fun inspectFirstInstall(candidate: AppDetailData): PreInstallDiffReport {
+        val sensitive = candidate.permissions
+            .filter(::isSensitivePermission)
+            .sortedBy { it.name }
+        val sdks = extractKnownSdks(candidate).values
+            .sortedBy { it.label.lowercase() }
+        val nativeCount = candidate.nativeLibsByDir.values
+            .asSequence()
+            .flatten()
+            .map { it.name }
+            .distinct()
+            .count()
+
+        val alignment = when (check16KbStatus(candidate)) {
+            true -> AlignmentDelta.ALIGNED
+            false -> AlignmentDelta.UNALIGNED
+            null -> AlignmentDelta.NO_NATIVE
+        }
+        val hasHighImpactPerm = sensitive.any { it.name in HIGH_IMPACT_PERMISSIONS }
+        val is32Only = AbiCode.is32Bit(candidate.abi)
+        val risk = when {
+            hasHighImpactPerm -> PreInstallRisk.CAUTION
+            sensitive.isNotEmpty() || sdks.isNotEmpty() || is32Only || alignment == AlignmentDelta.UNALIGNED ->
+                PreInstallRisk.NOTICE
+            else -> PreInstallRisk.CLEAN
+        }
+
+        return PreInstallDiffReport(
+            isFirstInstall = true,
+            installedVersionName = "",
+            candidateVersionName = candidate.versionName,
+            installedSizeBytes = 0L,
+            candidateSizeBytes = candidate.packageSizeBytes,
+            sizeDeltaBytes = candidate.packageSizeBytes,
+            installedAbi = 0,
+            candidateAbi = candidate.abi,
+            abiDowngradedTo32Bit = false,
+            alignmentDelta = alignment,
+            installedTargetSdk = 0,
+            candidateTargetSdk = candidate.targetSdk,
+            addedSensitivePermissions = sensitive,
+            removedSensitivePermissions = emptyList(),
+            addedSdks = sdks,
+            removedSdks = emptyList(),
+            addedNativeLibCount = nativeCount,
+            removedNativeLibCount = 0,
             risk = risk,
         )
     }
