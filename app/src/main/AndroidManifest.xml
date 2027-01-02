@@ -48,6 +48,11 @@
             android:name="android.vivo_nightmode_support"
             android:value="false" />
 
+        <!-- 开源仓库声明：供本地应用发现与通用工具识别 CandyTick 官方 GitHub 仓库 -->
+        <meta-data
+            android:name="io.candy.tick.source"
+            android:value="https://github.com/JeffioZ/CandyTick" />
+
         <activity
             android:name=".MainActivity"
             android:exported="false"

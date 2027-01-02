@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -93,7 +94,9 @@ import io.candy.tick.ui.theme.CandySpacing
 import io.candy.tick.ui.theme.captureGlassBackdrop
 import io.candy.tick.ui.theme.rememberOptionalGlassBackdrop
 import io.candy.tick.util.UrlParser
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Icon
 import androidx.compose.ui.graphics.RectangleShape
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
@@ -130,6 +133,19 @@ fun AddScreen(
     }
     val resultsScroll = if (state.results.repositories.isNotEmpty()) rememberLazyListState() else null
     var discoverScroll by remember { mutableStateOf<LazyListState?>(null) }
+    var showLocalDiscovery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val subscribedInfo by remember(app.container.repoRepository) {
+        app.container.repoRepository.state.map { s ->
+            val keys: Set<String> = s.repos.mapTo(HashSet()) { "${it.owner.lowercase()}/${it.repo.lowercase()}" }
+            val pkgs: Map<String, String> = buildMap {
+                for (r in s.repos) {
+                    val pkg = r.linkedPackage
+                    if (!pkg.isNullOrBlank()) put(pkg, "${r.owner}/${r.repo}")
+                }
+            }
+            keys to pkgs
+        }
+    }.collectAsStateWithLifecycle(initialValue = emptySet<String>() to emptyMap<String, String>())
     val scope = rememberCoroutineScope()
     val animateScroll = rememberMotionEnabled()
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -211,6 +227,22 @@ fun AddScreen(
                     backdrop = topBackdrop,
                     isContentScrolled = isAddScrolled,
                     enableBarProgressiveBlur = false,
+                    endActions = {
+                        io.candy.tick.ui.common.TopBarIconButton(
+                            onClick = {
+                                keyboardController?.hide()
+                                showLocalDiscovery = true
+                            },
+                            contentDescription = stringResource(R.string.add_discover_local_title),
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_package),
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    },
                 )
                 Column(modifier = Modifier.fillMaxWidth()) {
                     CandyTextField(
@@ -328,6 +360,16 @@ fun AddScreen(
             )
         }
     }
+
+    InstalledRepoDiscoverySheet(
+        show = showLocalDiscovery,
+        repository = app.container.repoRepository,
+        baselineScope = app.container.appScope,
+        subscribedKeys = subscribedInfo.first,
+        subscribedPackages = subscribedInfo.second,
+        onDismiss = { showLocalDiscovery = false },
+        onCompleted = { msg -> feedback.showMessage(msg) },
+    )
 }
 
 private sealed interface AddContentPhase {

@@ -39,7 +39,7 @@ CandyTick 是作者借助 AI 开发的个人项目，定位为专注 Android 原
 - **核心路由与导航结构（`miuix-nav` `AppNavHost` + `HomeShellScreen`）：**
   - `HomeShellScreen` 承载底部导航栏（订阅 / 商店 / 分析 / 设置）；当商店更新总开关关闭时，自动隐藏「商店」Tab。
   - `RouteHome`（首页订阅列表 + 右上角 `+` 添加/发现入口 + 排序/多关键词搜索/置顶/滑删撤销）
-  - `RouteAdd`（首页右上角 `+` 进入的二级页：URL/仓库名/关键词搜索 + 热门发现与随机推荐）
+  - `RouteAdd`（首页右上角 `+` 进入的二级页：URL/仓库名/关键词搜索、本机已装应用开源仓库发现与热门发现/随机推荐）
   - `RouteDetail` / `RoutePreview`（仓库详情与未订阅预览：README / Releases / Commits 三 Tab）
   - `RouteStoreUpdates`（多应用商店本机应用更新检查、搜索、分 Tab 管理、下载安装与商店覆盖批量查询）
   - `RouteInspect` / `RouteAppDetail` / `RouteSnapshotDiff`（应用分析列表与快照 Tab、单应用/外部 APK 组件与原生库详情、快照差异对比与差异报告）

@@ -82,7 +82,7 @@
 
 | Capability | Details |
 | --- | --- |
-| **Subscribe** | Paste a link, type a repository name, search by keyword, or browse trending & random picks — no GitHub account needed. |
+| **Subscribe** | Paste a link, type a repository name, search by keyword, discover open-source repositories from installed apps, or browse trending & random picks — no GitHub account needed. |
 | **Browse&nbsp;activity** | Read repository READMEs (with sub-document & anchor navigation), commits by branch, and release notes where `#123` links straight to the issue; supports text selection, one-tap code copy, fullscreen image viewing & saving, and optional AI translation using your own API key. |
 | **Update&nbsp;apps** | Check updates from GitHub Releases (with per-repo pre-release / rolling-release tracking, preview downloads, and optional GitHub acceleration) or 15 app stores (8 OEM including optional Xiaomi gray-release probing, 5 community stores, and F-Droid / IzzyOnDroid) with version comparison and signature checks. Supports per-store coverage checks & manual downloads, custom source priority, app filtering and ignore lists, background download keep-alive, APK / split-bundle installs, and self-updates. |
 | **Inspect&nbsp;apps** | Inspect native libraries (ELF details & ABI), Android components, DEX, permissions, metadata, static libraries, signatures, and app features for installed apps and external APKs. Includes cloud SDK identification rules and app snapshots to diff version, SDK, size, and component changes, with diff reports and JSON snapshot backup/restore. |
