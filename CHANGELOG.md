@@ -10,6 +10,7 @@
 在相应版本的中文条目后附英文摘要。发版工作流会提取整个版本章节作为 GitHub Release 正文。
 -->
 
+[2.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v2.2.1
 [2.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v2.2.0
 [2.1.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v2.1.1
 [2.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v2.1.0
@@ -34,6 +35,27 @@
 [0.2.1]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.1
 [0.2.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.2.0
 [0.1.0]: https://github.com/JeffioZ/CandyTick/releases/tag/v0.1.0
+
+## [2.2.1] - 2027-01-02
+
+### 优化
+
+- **应用分析、快照与商店查询性能提升**：加快应用详情扫描、特征规则匹配、快照捕获与备份导出，以及多商店更新检查与筛选排序响应，同时减少列表滑动与大图缩放时的界面卡顿。
+- **缓存、翻译与数据持久化更稳妥**：改进本地缓存并发读写与异常恢复机制；长文档分块翻译遇到密钥错误、权限不足或限流等致命错误时会立即中止同批其余请求，不再等待超时；规则库与本地配置在异常中断后可更可靠地恢复。
+
+### 修复
+
+- 修复在详情页或更新弹窗中打开图片预览后，首次返回手势直接退出底层页面而非关闭图片查看器的问题（#26）。
+- 修复「清理全部已下载安装包」在存储空间不足导致保存失败时，安装包未被删除且卡片仍停留在「待安装」状态的问题；以及手动安装中途取消或卸载应用后，临时安装包偶发残留的问题。
+- 修复批量安装中因移动网络限制或后台中断被跳过的项目误标为「已取消」的问题，明确区分用户主动取消与其他跳过原因。
+- 修复在详情页打开翻译配置弹窗后旋转屏幕或切换深浅色时弹窗意外关闭的问题，以及快照捕获结束淡出时进度计数导致布局跳动、商店筛选栏隐藏「恢复全部」后右侧多留空隙的问题。
+- 修复部分应用在特征规则匹配（含非 ASCII 类名）、同版本手动重装探测及多商店更新对账中的偶发漏检与状态残留问题。
+
+### English summary
+
+- **Performance & Responsiveness**: Sped up App Inspect scanning, feature rule matching, snapshot capture and backup export, and multi-store update checks, while reducing jank during list scrolling and image viewer zooming.
+- **Cache, Translation & Persistence Reliability**: Hardened concurrent local cache reads/writes and crash recovery; fatal errors during chunked README translation now cancel in-flight sibling requests immediately instead of waiting for timeouts.
+- **Fixes**: Fixed the first back gesture popping the underlying screen instead of dismissing the image viewer (#26); fixed orphaned APKs and stale Ready-to-Install states when clearing downloads under low storage or canceling manual installs mid-way; separated user-canceled batch installs from metered/background skips; preserved the translation settings sheet across configuration changes, eliminated snapshot capture fade-out jump and hidden filter-bar trailing gap, and resolved edge-case misses in non-ASCII DEX rule matching, same-version store reinstalls, and update reconciliation.
 
 ## [2.2.0] - 2026-12-29
 
