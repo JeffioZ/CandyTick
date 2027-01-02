@@ -18,6 +18,7 @@ data class ReleaseSummarySpan(
     val toVersion: String,
     val releases: List<ReleaseRecord>,
     val isUpdateSpan: Boolean,
+    val truncated: Boolean = false,
 )
 
 enum class ApkCrossCheckStatus {
@@ -94,6 +95,7 @@ object ReleaseSummaryEngine {
                     toVersion = capped.first().tagName,
                     releases = capped,
                     isUpdateSpan = true,
+                    truncated = newer.size > MAX_UPDATE_RELEASES,
                 )
             }
         }
@@ -244,7 +246,12 @@ Rules:
         apkDiff: PreInstallDiffReport?,
     ): String = buildString {
         appendLine("Repository: $repoSlug")
-        appendLine("Version span: ${span.fromVersion} -> ${span.toVersion} (${span.releases.size} releases)")
+        val spanSuffix = if (span.truncated) {
+            "latest ${span.releases.size} releases; older intermediate releases omitted"
+        } else {
+            "${span.releases.size} releases"
+        }
+        appendLine("Version span: ${span.fromVersion} -> ${span.toVersion} ($spanSuffix)")
         appendLine()
         appendLine("Release notes (newest first):")
         var remaining = MAX_TOTAL_NOTES_CHARS

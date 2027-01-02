@@ -303,16 +303,19 @@ class StoreDownloadHost(
         appContext.packageManager.getPackageInfo(pkg, 0).longVersionCode
     }.getOrNull()
 
-    /** 返回指定应用已落盘校验的待安装 APK 文件列表（含 Split APKs，供安装前体检静默静态分析使用）。 */
-    fun readyApkFiles(packageName: String, expected: StoreTaskState.ReadyToInstall): List<File> {
-        val record = stateStore.state.value.storeState.downloaded[packageName] ?: return emptyList()
-        if (record.fileName != expected.fileName) return emptyList()
-        val files = filesFor(packageName, record)
-        if (files.isEmpty() || files.any { !it.isFile || !it.name.endsWith(".apk", ignoreCase = true) }) {
-            return emptyList()
+    /** 返回指定应用已落盘校验的待安装 APK 文件列表（含 Split APKs，在 IO 线程校验完整性供安装前体检使用）。 */
+    suspend fun readyApkFiles(packageName: String, expected: StoreTaskState.ReadyToInstall): List<File> =
+        withContext(Dispatchers.IO) {
+            val record = stateStore.state.value.storeState.downloaded[packageName] ?: return@withContext emptyList()
+            if (record.fileName != expected.fileName) return@withContext emptyList()
+            val files = filesFor(packageName, record)
+            if (files.isEmpty() || files.any { !it.isFile || !it.name.endsWith(".apk", ignoreCase = true) }) {
+                return@withContext emptyList()
+            }
+            val details = record.store
+            if (details != null && !filesIntact(files, details)) return@withContext emptyList()
+            files
         }
-        return files
-    }
 
     private fun filesFor(pkg: String, record: DownloadedApk): List<File> {
         if (record.packageName != pkg || !safeName(pkg) || !safeName(record.fileName)) return emptyList()

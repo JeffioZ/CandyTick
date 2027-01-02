@@ -96,12 +96,12 @@ internal fun PreInstallDiffCard(
     modifier: Modifier = Modifier,
 ) {
     val validFiles = remember(apkFiles) {
-        apkFiles.filter { it.isFile && it.name.endsWith(".apk", ignoreCase = true) }
+        apkFiles.filter { it.name.endsWith(".apk", ignoreCase = true) }
     }
     if (validFiles.isEmpty()) return
 
     val fileKey = remember(validFiles) {
-        validFiles.joinToString("|") { "${it.absolutePath}:${it.lastModified()}:${it.length()}" }
+        validFiles.joinToString("|") { it.absolutePath }
     }
     val motion = rememberMotionEnabled()
     val scheme = MiuixTheme.colorScheme

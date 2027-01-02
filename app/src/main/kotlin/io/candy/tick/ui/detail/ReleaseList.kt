@@ -134,8 +134,12 @@ fun LazyListScope.releaseList(
         item(key = "detail:ai-summary", contentType = "releaseSummary") {
             val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as io.candy.tick.CandyTickApp
             val downloadedRec = state.repo?.downloadedApk ?: state.previewDownloadedApk
-            val retainedApk = remember(activeRepoId, downloadedRec) {
-                if (activeRepoId != null && downloadedRec != null) {
+            val retainedApk by androidx.compose.runtime.produceState<java.io.File?>(
+                initialValue = null,
+                key1 = activeRepoId,
+                key2 = downloadedRec,
+            ) {
+                value = if (activeRepoId != null && downloadedRec != null) {
                     app.container.repoDownloadHost.retainedApkFile(activeRepoId, downloadedRec)
                 } else null
             }
@@ -659,13 +663,17 @@ private fun ReleaseDownloadActionArea(
                         }
                         if (isDownloaded && repoId != null && !suppressPreInstallDiff) {
                             val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as io.candy.tick.CandyTickApp
-                            val retainedApk = remember(repoId, downloaded) {
-                                app.container.repoDownloadHost.retainedApkFile(repoId, downloaded)
+                            val retainedApk by androidx.compose.runtime.produceState<java.io.File?>(
+                                initialValue = null,
+                                key1 = repoId,
+                                key2 = downloaded,
+                            ) {
+                                value = app.container.repoDownloadHost.retainedApkFile(repoId, downloaded)
                             }
-                            if (retainedApk != null) {
+                            retainedApk?.let { apk ->
                                 io.candy.tick.ui.common.PreInstallDiffCard(
                                     packageName = null,
-                                    apkFiles = listOf(retainedApk),
+                                    apkFiles = listOf(apk),
                                     appInspector = app.container.appInspector,
                                     inSheet = false,
                                     modifier = Modifier.padding(top = 8.dp),
@@ -696,13 +704,17 @@ private fun SavedPackageAction(
         )
         if (repoId != null) {
             val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as io.candy.tick.CandyTickApp
-            val retainedApk = remember(repoId, record) {
-                app.container.repoDownloadHost.retainedApkFile(repoId, record)
+            val retainedApk by androidx.compose.runtime.produceState<java.io.File?>(
+                initialValue = null,
+                key1 = repoId,
+                key2 = record,
+            ) {
+                value = app.container.repoDownloadHost.retainedApkFile(repoId, record)
             }
-            if (retainedApk != null) {
+            retainedApk?.let { apk ->
                 io.candy.tick.ui.common.PreInstallDiffCard(
                     packageName = null,
-                    apkFiles = listOf(retainedApk),
+                    apkFiles = listOf(apk),
                     appInspector = app.container.appInspector,
                     inSheet = false,
                     modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),

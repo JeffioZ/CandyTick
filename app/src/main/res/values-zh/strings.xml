@@ -905,6 +905,9 @@
     <plurals name="release_summary_version_count">
         <item quantity="other">共 %1$d 个版本</item>
     </plurals>
+    <plurals name="release_summary_version_count_truncated">
+        <item quantity="other">最近 %1$d 个版本</item>
+    </plurals>
     <string name="release_summary_cached_ready_hint">已缓存于本机，点「展开」即可查看。</string>
     <string name="release_summary_idle_update_hint">整理 %1$s 之后的发布说明，列出破坏性变更、新增功能与重要修复。</string>
     <string name="release_summary_idle_recent_hint">整理最近 %1$d 个版本的发布说明，列出主要变更与修复。</string>

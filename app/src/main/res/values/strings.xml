@@ -944,6 +944,10 @@
         <item quantity="one">%1$d release</item>
         <item quantity="other">%1$d releases</item>
     </plurals>
+    <plurals name="release_summary_version_count_truncated">
+        <item quantity="one">Latest %1$d release</item>
+        <item quantity="other">Latest %1$d releases</item>
+    </plurals>
     <string name="release_summary_cached_ready_hint">Cached locally. Tap Expand to view.</string>
     <string name="release_summary_idle_update_hint">Summarizes release notes after %1$s into breaking changes, new features, and fixes.</string>
     <string name="release_summary_idle_recent_hint">Summarizes the latest %1$d releases into key changes and fixes.</string>

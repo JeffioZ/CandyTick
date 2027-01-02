@@ -909,15 +909,22 @@ internal fun StoreUpdateSheet(
 
             if (ready != null) {
                 val app = context.applicationContext as io.candy.tick.CandyTickApp
-                val readyApks = remember(current.local.packageName, ready.fileName, ready.extraFileNames) {
-                    app.container.storeDownloadHost.readyApkFiles(current.local.packageName, ready)
+                val readyApks by androidx.compose.runtime.produceState(
+                    initialValue = emptyList(),
+                    key1 = current.local.packageName,
+                    key2 = ready.fileName,
+                    key3 = ready.extraFileNames,
+                ) {
+                    value = app.container.storeDownloadHost.readyApkFiles(current.local.packageName, ready)
                 }
-                io.candy.tick.ui.common.PreInstallDiffCard(
-                    packageName = current.local.packageName,
-                    apkFiles = readyApks,
-                    appInspector = app.container.appInspector,
-                    inSheet = true,
-                )
+                if (readyApks.isNotEmpty()) {
+                    io.candy.tick.ui.common.PreInstallDiffCard(
+                        packageName = current.local.packageName,
+                        apkFiles = readyApks,
+                        appInspector = app.container.appInspector,
+                        inSheet = true,
+                    )
+                }
             }
             }
 

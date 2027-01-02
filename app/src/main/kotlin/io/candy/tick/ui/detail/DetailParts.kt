@@ -435,13 +435,17 @@ internal fun HeaderCard(
                                         val downloadedRec = trackedRepo?.downloadedApk
                                         if (isInstall && trackedRepo != null && !linkedPkg.isNullOrBlank() && downloadedRec != null) {
                                             val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as io.candy.tick.CandyTickApp
-                                            val retainedApk = remember(trackedRepo.id, downloadedRec) {
-                                                app.container.repoDownloadHost.retainedApkFile(trackedRepo.id, downloadedRec)
+                                            val retainedApk by androidx.compose.runtime.produceState<java.io.File?>(
+                                                initialValue = null,
+                                                key1 = trackedRepo.id,
+                                                key2 = downloadedRec,
+                                            ) {
+                                                value = app.container.repoDownloadHost.retainedApkFile(trackedRepo.id, downloadedRec)
                                             }
-                                            if (retainedApk != null) {
+                                            retainedApk?.let { apk ->
                                                 io.candy.tick.ui.common.PreInstallDiffCard(
                                                     packageName = linkedPkg,
-                                                    apkFiles = listOf(retainedApk),
+                                                    apkFiles = listOf(apk),
                                                     appInspector = app.container.appInspector,
                                                     inSheet = false,
                                                     modifier = Modifier.padding(top = 8.dp),

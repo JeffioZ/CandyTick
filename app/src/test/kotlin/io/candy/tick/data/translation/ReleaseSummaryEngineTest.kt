@@ -34,6 +34,19 @@ class ReleaseSummaryEngineTest {
         assertEquals("1.4.0", span.fromVersion)
         assertEquals("v1.7.2", span.toVersion)
         assertEquals(listOf("v1.7.2", "v1.7.0", "v1.6.0"), span.releases.map { it.tagName })
+        assertFalse(span.truncated)
+    }
+
+    @Test
+    fun `selectSpan marks truncated when more than 8 newer releases exist`() {
+        val releases = (10 downTo 1).map { rel("v1.$it.0") } + rel("v1.0.0")
+        val span = ReleaseSummaryEngine.selectSpan(releases, localVersion = "1.0.0")
+        assertNotNull(span)
+        assertTrue(span!!.isUpdateSpan)
+        assertTrue(span.truncated)
+        assertEquals(8, span.releases.size)
+        assertEquals("1.0.0", span.fromVersion)
+        assertEquals("v1.10.0", span.toVersion)
     }
 
     @Test

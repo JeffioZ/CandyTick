@@ -105,10 +105,10 @@ internal fun ReleaseSummaryCard(
     val motion = rememberMotionEnabled()
 
     val spanKey = remember(repoSlug, span, targetLang) {
-        "$repoSlug|${span.fromVersion}|${span.toVersion}|${span.releases.size}|$targetLang"
+        "$repoSlug|${span.fromVersion}|${span.toVersion}|${span.releases.size}|${span.truncated}|$targetLang"
     }
-    val validApkFile = retainedApkFile?.takeIf { it.isFile && it.name.endsWith(".apk", ignoreCase = true) }
-    val apkKey = validApkFile?.let { "${it.absolutePath}:${it.lastModified()}:${it.length()}" }
+    val validApkFile = retainedApkFile?.takeIf { it.name.endsWith(".apk", ignoreCase = true) }
+    val apkKey = validApkFile?.absolutePath
     var loading by remember(spanKey) { mutableStateOf(false) }
     var crossCheckLoading by remember(spanKey) { mutableStateOf(false) }
     var expanded by remember(spanKey) { mutableStateOf(false) }
@@ -355,11 +355,19 @@ internal fun ReleaseSummaryCard(
                     softWrap = false,
                 )
                 Text(
-                    text = pluralStringResource(
-                        R.plurals.release_summary_version_count,
-                        span.releases.size,
-                        span.releases.size,
-                    ),
+                    text = if (span.truncated) {
+                        pluralStringResource(
+                            R.plurals.release_summary_version_count_truncated,
+                            span.releases.size,
+                            span.releases.size,
+                        )
+                    } else {
+                        pluralStringResource(
+                            R.plurals.release_summary_version_count,
+                            span.releases.size,
+                            span.releases.size,
+                        )
+                    },
                     style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
                     color = scheme.onBackgroundVariant,
                     maxLines = 1,

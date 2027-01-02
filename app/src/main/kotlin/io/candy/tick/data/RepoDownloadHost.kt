@@ -429,13 +429,13 @@ class RepoDownloadHost(
     private fun safeName(name: String): Boolean =
         name.isNotBlank() && name != "." && name != ".." && '/' !in name && '\\' !in name
 
-    /** 返回仓库已落盘保留的待安装单个 APK 文件（兼容已订阅与未订阅预览临时包，供安装前体检使用）。 */
-    fun retainedApkFile(repoId: Long, record: DownloadedApk?): File? {
-        if (record == null || !safeName(record.fileName)) return null
+    /** 返回仓库已落盘保留的待安装单个 APK 文件（IO 线程检查，兼容已订阅与未订阅预览临时包，供安装前体检使用）。 */
+    suspend fun retainedApkFile(repoId: Long, record: DownloadedApk?): File? = withContext(Dispatchers.IO) {
+        if (record == null || !safeName(record.fileName)) return@withContext null
         val tracked = File(appContext.filesDir, "apks/$repoId/${record.fileName}")
-        if (tracked.isFile && tracked.name.endsWith(".apk", ignoreCase = true)) return tracked
+        if (tracked.isFile && tracked.name.endsWith(".apk", ignoreCase = true)) return@withContext tracked
         val preview = previewApkFile(repoId, record.fileName)
-        return preview.takeIf { it.isFile && it.name.endsWith(".apk", ignoreCase = true) }
+        preview.takeIf { it.isFile && it.name.endsWith(".apk", ignoreCase = true) }
     }
 
     suspend fun installRetained(repoId: Long, record: DownloadedApk, fromHeader: Boolean): Boolean {

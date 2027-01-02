@@ -905,6 +905,9 @@
     <plurals name="release_summary_version_count">
         <item quantity="other">計 %1$d 件</item>
     </plurals>
+    <plurals name="release_summary_version_count_truncated">
+        <item quantity="other">直近 %1$d 件</item>
+    </plurals>
     <string name="release_summary_cached_ready_hint">端末内にキャッシュ済みです。「展開」で表示できます。</string>
     <string name="release_summary_idle_update_hint">%1$s 以降のリリースノートをまとめ、破壊的変更・新機能・修正点を抽出します。</string>
     <string name="release_summary_idle_recent_hint">直近 %1$d 件のリリースノートをまとめ、主な変更点と修正点を抽出します。</string>
