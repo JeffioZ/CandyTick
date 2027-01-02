@@ -175,6 +175,20 @@ class Translator(
         return cache.peek(targetLang, model, text)
     }
 
+    /** 读取通用两级缓存（供跨版本速读等复用同一磁盘目录与清理策略） */
+    suspend fun getCachedByKey(cacheKey: String, targetLang: String): String? {
+        val model = configProvider().model.trim()
+        if (model.isEmpty()) return null
+        return cache.get(targetLang, model, cacheKey)
+    }
+
+    /** 写入通用两级缓存（按当前模型与目标语言隔离） */
+    suspend fun putCachedByKey(cacheKey: String, targetLang: String, value: String) {
+        val model = configProvider().model.trim()
+        if (model.isEmpty() || value.isBlank()) return
+        cache.put(targetLang, model, cacheKey, value)
+    }
+
     /** 验证 API Key + Base URL + Model 连通性（极轻探测请求；兼容推理模型参数限制） */
     suspend fun verifyConfig(baseUrl: String, model: String, apiKey: String): VerifyResult =
         withContext(Dispatchers.IO) {

@@ -121,8 +121,36 @@ fun LazyListScope.releaseList(
     translatedTexts: Map<String, String> = emptyMap(),
     translateEnabled: Boolean = false,
     failedBodies: Set<String> = emptySet(),
+    hasTranslationKey: Boolean = false,
+    targetLang: String = "zh-CN",
+    onOpenTranslationSettings: (() -> Unit)? = null,
 ) {
     val activeRepoId = state.repo?.id ?: state.previewInfo?.githubId
+    val repoSlug = state.displayOwner?.let { o -> state.displayRepo?.let { r -> "$o/$r" } }
+    val summarySpan = if (repoSlug != null && onOpenTranslationSettings != null) {
+        io.candy.tick.data.translation.ReleaseSummaryEngine.selectSpan(releases, localVersion)
+    } else null
+    if (summarySpan != null && repoSlug != null && onOpenTranslationSettings != null) {
+        item(key = "releases:ai-summary", contentType = "releaseSummary") {
+            val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as io.candy.tick.CandyTickApp
+            val downloadedRec = state.repo?.downloadedApk ?: state.previewDownloadedApk
+            val retainedApk = remember(activeRepoId, downloadedRec?.fileName) {
+                if (activeRepoId != null && downloadedRec != null) {
+                    app.container.repoDownloadHost.retainedApkFile(activeRepoId, downloadedRec)
+                } else null
+            }
+            ReleaseSummaryCard(
+                repoSlug = repoSlug,
+                span = summarySpan,
+                hasTranslationKey = hasTranslationKey,
+                targetLang = targetLang,
+                retainedApkFile = retainedApk,
+                linkedPackage = state.repo?.linkedPackage,
+                onOpenTranslationSettings = onOpenTranslationSettings,
+                modifier = contentModifier.padding(bottom = HistoryItemSpacing),
+            )
+        }
+    }
     if (localTarget != null) {
         item(key = "releases:${localTarget.version}", contentType = "release") {
             CandyCard(modifier = contentModifier.padding(bottom = HistoryItemSpacing).fillMaxWidth()) {

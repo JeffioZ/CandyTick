@@ -1382,6 +1382,15 @@ fun DetailScreen(
                             translatedTexts = activeTranslations,
                             translateEnabled = translateEnabled,
                             failedBodies = failedBodies,
+                            hasTranslationKey = hasTranslationKey,
+                            targetLang = targetLang,
+                            onOpenTranslationSettings = {
+                                if (onOpenTranslationSettings != null) {
+                                    onOpenTranslationSettings()
+                                } else {
+                                    pendingTranslationConfig = true
+                                }
+                            },
                         )
                     }
                 }
