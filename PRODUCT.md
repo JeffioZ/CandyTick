@@ -22,7 +22,7 @@ CandyTick 是作者借助 AI 开发的个人项目，定位为专注 Android 原
 ## Positioning
 
 - **轻量本地优先：** 无需注册账号，订阅列表、快照与状态存于本机，支持 JSON 备份导出/导入（订阅导入兼容 Obtainium 备份与 GitHub 链接列表）；敏感凭证（GitHub Token、自有翻译 API 密钥）仅通过本机加密存储且不参与导出。
-- **双轨更新能力：** 同时支持 GitHub 仓库（预留多托管源 `SourceProvider` 扩展）与 13 家 Android 应用商店的更新检查协议，自动比对版本与校验签名。
+- **双轨更新能力：** 同时支持 GitHub 仓库（预留多托管源 `SourceProvider` 扩展）与 15 家 Android 应用商店（8 家主流厂商、5 家社区及 F-Droid / IzzyOnDroid）的更新检查协议，自动比对版本与校验签名，支持单应用手动下载、商店覆盖批量查询安装与后台下载保活。
 - **专注阅读与效率：** 详情页使用原生 Compose Markdown 渲染器呈现 README 与发布说明，同时通过原生 Compose 列表提供高效的提交记录与商店更新操作流。
 
 ## Operating Context
@@ -41,18 +41,18 @@ CandyTick 是作者借助 AI 开发的个人项目，定位为专注 Android 原
   - `RouteHome`（首页订阅列表 + 右上角 `+` 添加/发现入口 + 排序/多关键词搜索/置顶/滑删撤销）
   - `RouteAdd`（首页右上角 `+` 进入的二级页：URL/仓库名/关键词搜索 + 热门发现与随机推荐）
   - `RouteDetail` / `RoutePreview`（仓库详情与未订阅预览：README / Releases / Commits 三 Tab）
-  - `RouteStoreUpdates`（多应用商店本机应用更新检查、搜索、分 Tab 管理与下载安装）
+  - `RouteStoreUpdates`（多应用商店本机应用更新检查、搜索、分 Tab 管理、下载安装与商店覆盖批量查询）
   - `RouteInspect` / `RouteAppDetail` / `RouteSnapshotDiff`（应用分析列表与快照 Tab、单应用/外部 APK 组件与原生库详情、快照差异对比与差异报告）
-  - `RouteStoreSettings`（总开关、商店开关、小米灰度更新探测、优先级排序、系统应用扫描策略；六大 OEM 新装默认开启总开关与本机厂商商店，其他品牌默认关闭）
+  - `RouteStoreSettings`（总开关、商店开关、小米灰度更新探测、优先级排序、商店覆盖查询入口、系统应用扫描策略；八大 OEM 新装默认开启总开关与本机厂商商店，其他品牌默认关闭）
   - `RouteSettings`（顶部条件提醒条 + 5 组全单行：外观、核心服务、同步更新、数据管理、关于；同步频率默认每 12 小时）
   - `RouteInspectSettings` / `RouteDownloadSettings` / `RouteDiagnosticsSettings` / `RouteTabOrderSettings` / `RouteGitHubAccelSettings`（应用分析、安装设置、故障排查、页签顺序、GitHub 加速二级页）
   - `RouteOpenSourceLicenses`（一站式「关于 CandyTick」：品牌头、GitHub 仓库、GPL-3.0 协议、开源库与致谢）
 - **持续扩展边界（不可写死或删减）：**
   - `SourceProvider`（当前默认 `PROVIDER_GITHUB`，预留多代码托管平台扩展）。
-  - `StoreCatalog` 与 `StoreSource` 协议层（当前接入 13 家商店，支持持续增减商店源与优先级编排）。
+  - `StoreCatalog` 与 `StoreSource` 协议层（当前接入 15 家商店，支持持续增减商店源与优先级编排）。
   - 应用内五种语言热切换（简体中文 / 繁體中文 / English / 日本語 / 한국어，不 `recreate` Activity）、三档可切换桌面图标（默认偏好「跟随系统」，Manifest 保持 `LauncherLight` 兼容 1.x 升级，运行期按系统深浅在 `LauncherLight` / `LauncherDark` 间切换）、自更新链路（`SelfUpdater` + `UpdateSheet`）。
 - **硬性技术约束：**
-  - 详情页 README 与更新日志采用原生 Compose Markdown 渲染器（`multiplatform-markdown-renderer` + Coil 3 图片/SVG/动图解码），不再依赖 `WebView`。
+  - 详情页 README 与更新日志采用原生 Compose Markdown 渲染器（`multiplatform-markdown-renderer 0.47.0` + Coil 3 图片/SVG/动图解码），不再依赖 `WebView`。
   - 液态玻璃（`miuix-glass` / `miuix-blur`）为 API 33+ 可选视觉增强（设置 → 外观，默认开启），由 `isRuntimeShaderSupported()` 判定；关闭或 API 29–32 一律回退统一的实底表面体系。
   - 技术栈与模块划分：Kotlin + Jetpack Compose + `miuix-nav` + `miuix 0.9.5-rc08`（`miuix-ui` / `miuix-preference` / `miuix-nav` / `miuix-material` / `miuix-blur` / `miuix-glass`）+ `androidx.core:core-splashscreen`；Gradle 多模块拆分为 `:app`、`:core:{common,data,network,download,ui}` 与 `:feature:{repos,store,inspect}`。
 - **核心工程约束（不可退化）：**
