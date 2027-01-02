@@ -170,6 +170,49 @@ class AppInspector(
         )
     }
 
+    suspend fun inspectLocalApkFiles(
+        apkFiles: List<File>,
+        includeDex: Boolean = false,
+        useIec: Boolean = false,
+        ruleLanguage: String = Locale.getDefault().toLanguageTag(),
+    ): AppDetailData? = withContext(Dispatchers.IO) {
+        val validFiles = apkFiles.filter { it.isFile && it.canRead() && it.name.endsWith(".apk", ignoreCase = true) }
+        val baseFile = validFiles.firstOrNull() ?: return@withContext null
+        val extraSplits = validFiles.drop(1)
+        val currentJob = coroutineContext[kotlinx.coroutines.Job]
+        val archiveFlags = PackageManager.GET_META_DATA or
+            PackageManager.GET_SERVICES or
+            PackageManager.GET_ACTIVITIES or
+            PackageManager.GET_RECEIVERS or
+            PackageManager.GET_PROVIDERS or
+            PackageManager.GET_PERMISSIONS or
+            PackageManager.GET_SHARED_LIBRARY_FILES or
+            PackageManager.GET_SIGNING_CERTIFICATES or
+            PackageManager.MATCH_DISABLED_COMPONENTS
+        val fullPi = componentReader.getArchivePackageInfo(baseFile.absolutePath, archiveFlags)
+        val basePi = fullPi
+            ?: componentReader.getArchivePackageInfo(baseFile.absolutePath, PackageManager.GET_META_DATA)
+            ?: return@withContext null
+        basePi.applicationInfo?.apply {
+            sourceDir = baseFile.absolutePath
+            publicSourceDir = baseFile.absolutePath
+            if (extraSplits.isNotEmpty()) {
+                splitSourceDirs = extraSplits.map { it.absolutePath }.toTypedArray()
+                splitPublicSourceDirs = splitSourceDirs
+            }
+        }
+        buildAppDetail(
+            basePi = basePi,
+            archivePath = baseFile.absolutePath,
+            externalUriLabel = baseFile.name,
+            useIec = useIec,
+            hasFullArchiveInfo = fullPi != null,
+            ruleLanguage = ruleLanguage,
+            includeDex = includeDex,
+            isCancelled = { currentJob?.isActive == false },
+        )
+    }
+
     suspend fun inspectExternalApk(
         apkUriString: String,
         useIec: Boolean = false,
@@ -308,6 +351,7 @@ class AppInspector(
         useIec: Boolean,
         hasFullArchiveInfo: Boolean = false,
         ruleLanguage: String = Locale.getDefault().toLanguageTag(),
+        includeDex: Boolean = true,
         isCancelled: () -> Boolean = { false },
     ): AppDetailData {
         val pkgName = basePi.packageName
@@ -379,7 +423,7 @@ class AppInspector(
             hasAdaptiveIcon = hasAdaptiveIcon,
         )
 
-        val cloudFeatures = if (archivePath != null) {
+        val cloudFeatures = if (archivePath != null && includeDex) {
             val dexQueries = if (hasChartRules) ChartRuleEvaluator.collectDexQueries(chartDefinitions) else emptySet()
             val scanResult = DexPackageScanner.scanApkPathsWithQueries(
                 apkPaths = listOf(archivePath),

@@ -906,6 +906,19 @@ internal fun StoreUpdateSheet(
                     }
                 }
             }
+
+            if (ready != null) {
+                val app = context.applicationContext as io.candy.tick.CandyTickApp
+                val readyApks = remember(current.local.packageName, ready.fileName, ready.extraFileNames) {
+                    app.container.storeDownloadHost.readyApkFiles(current.local.packageName, ready)
+                }
+                io.candy.tick.ui.common.PreInstallDiffCard(
+                    packageName = current.local.packageName,
+                    apkFiles = readyApks,
+                    appInspector = app.container.appInspector,
+                    inSheet = true,
+                )
+            }
             }
 
             val changedDownloadSize = (current.task as? StoreTaskState.Failed)?.let {

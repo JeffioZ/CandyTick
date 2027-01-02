@@ -429,6 +429,13 @@ class RepoDownloadHost(
     private fun safeName(name: String): Boolean =
         name.isNotBlank() && name != "." && name != ".." && '/' !in name && '\\' !in name
 
+    /** 返回仓库已落盘保留的待安装单个 APK 文件（供详情页安装前体检使用）。 */
+    fun retainedApkFile(repoId: Long, record: DownloadedApk?): File? {
+        if (record == null || !safeName(record.fileName)) return null
+        val file = File(appContext.filesDir, "apks/$repoId/${record.fileName}")
+        return file.takeIf { it.isFile && it.name.endsWith(".apk", ignoreCase = true) }
+    }
+
     suspend fun installRetained(repoId: Long, record: DownloadedApk, fromHeader: Boolean): Boolean {
         if (!safeName(record.fileName)) return false
         val current = repository.state.value.repos.firstOrNull { it.id == repoId }
