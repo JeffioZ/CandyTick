@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,17 +52,19 @@ import io.candy.tick.inspect.engine.PreInstallRisk
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
 import io.candy.tick.ui.theme.LocalCandySemanticColors
+import io.candy.tick.ui.theme.LocalDarkTheme
 import io.candy.tick.ui.theme.MonoTokenStyle
 import io.candy.tick.util.CountFormat
 import java.io.File
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -106,6 +109,12 @@ internal fun PreInstallDiffCard(
         mutableStateOf<PreInstallDiffState>(PreInstallDiffState.Grace)
     }
     var expanded by remember(packageName, fileKey) {
+        mutableStateOf(false)
+    }
+    var permsExpanded by remember(packageName, fileKey) {
+        mutableStateOf(false)
+    }
+    var sdksExpanded by remember(packageName, fileKey) {
         mutableStateOf(false)
     }
 
@@ -190,7 +199,10 @@ internal fun PreInstallDiffCard(
 
                 is PreInstallDiffState.Ready -> {
                     val report = cur.report
-                    val neutralPillBg = if (inSheet) scheme.surfaceContainerHigh else scheme.surfaceContainerHighest
+                    val dark = LocalDarkTheme.current
+                    val neutralPillBg = scheme.onSurface.copy(alpha = if (dark) 0.08f else 0.06f)
+                    val neutralPillBorder = scheme.onSurface.copy(alpha = if (dark) 0.16f else 0.12f)
+                    val neutralPillFg = scheme.onSurfaceContainer
                     val (accentFg, accentBg, badgeLabel) = when (report.risk) {
                         PreInstallRisk.CAUTION -> Triple(
                             semantic.warning,
@@ -235,7 +247,7 @@ internal fun PreInstallDiffCard(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Text(
                                         text = stringResource(
@@ -282,10 +294,16 @@ internal fun PreInstallDiffCard(
 
                                 // 1. 新增敏感权限
                                 if (report.addedSensitivePermissions.isNotEmpty()) {
+                                    val hasMorePerms = report.addedSensitivePermissions.size > 5
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                            .padding(
+                                                start = 16.dp,
+                                                end = 16.dp,
+                                                top = 10.dp,
+                                                bottom = if (hasMorePerms) 4.dp else 10.dp,
+                                            ),
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         Row(
@@ -309,7 +327,11 @@ internal fun PreInstallDiffCard(
                                                 fg = if (report.isFirstInstall && report.risk != PreInstallRisk.CAUTION) semantic.warning else semantic.error,
                                             )
                                         }
-                                        val shownPerms = report.addedSensitivePermissions.take(5)
+                                        val shownPerms = if (permsExpanded) {
+                                            report.addedSensitivePermissions
+                                        } else {
+                                            report.addedSensitivePermissions.take(5)
+                                        }
                                         shownPerms.forEach { perm ->
                                             Text(
                                                 text = perm.name.removePrefix("android.permission."),
@@ -319,15 +341,30 @@ internal fun PreInstallDiffCard(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                         }
-                                        if (report.addedSensitivePermissions.size > shownPerms.size) {
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.pre_install_diff_more_count,
-                                                    report.addedSensitivePermissions.size - shownPerms.size,
-                                                ),
-                                                style = MiuixTheme.textStyles.footnote2,
-                                                color = scheme.onBackgroundVariant,
-                                            )
+                                        if (hasMorePerms) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .offset(x = -TextActionInset)
+                                                    .squircleClip(CandyRadius.Compact)
+                                                    .clickable(role = Role.Button) { permsExpanded = !permsExpanded }
+                                                    .padding(horizontal = TextActionInset, vertical = 6.dp),
+                                                contentAlignment = Alignment.CenterStart,
+                                            ) {
+                                                Text(
+                                                    text = if (permsExpanded) {
+                                                        stringResource(R.string.pre_install_diff_collapse_list)
+                                                    } else {
+                                                        stringResource(
+                                                            R.string.pre_install_diff_more_count,
+                                                            report.addedSensitivePermissions.size - 5,
+                                                        )
+                                                    },
+                                                    style = MiuixTheme.textStyles.footnote1,
+                                                    color = scheme.primaryVariant,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                )
+                                            }
                                         }
                                     }
                                     HorizontalDivider(
@@ -339,10 +376,16 @@ internal fun PreInstallDiffCard(
 
                                 // 2. 新增已知第三方 SDK
                                 if (report.addedSdks.isNotEmpty()) {
+                                    val hasMoreSdks = report.addedSdks.size > 5
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                            .padding(
+                                                start = 16.dp,
+                                                end = 16.dp,
+                                                top = 10.dp,
+                                                bottom = if (hasMoreSdks) 4.dp else 10.dp,
+                                            ),
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         Row(
@@ -366,7 +409,11 @@ internal fun PreInstallDiffCard(
                                                 fg = semantic.warning,
                                             )
                                         }
-                                        val shownSdks = report.addedSdks.take(5)
+                                        val shownSdks = if (sdksExpanded) {
+                                            report.addedSdks
+                                        } else {
+                                            report.addedSdks.take(5)
+                                        }
                                         shownSdks.forEach { sdk ->
                                             val displayLabel = if (isZh) sdk.label else sdk.labelEn
                                             Text(
@@ -377,15 +424,30 @@ internal fun PreInstallDiffCard(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                         }
-                                        if (report.addedSdks.size > shownSdks.size) {
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.pre_install_diff_more_count,
-                                                    report.addedSdks.size - shownSdks.size,
-                                                ),
-                                                style = MiuixTheme.textStyles.footnote2,
-                                                color = scheme.onBackgroundVariant,
-                                            )
+                                        if (hasMoreSdks) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .offset(x = -TextActionInset)
+                                                    .squircleClip(CandyRadius.Compact)
+                                                    .clickable(role = Role.Button) { sdksExpanded = !sdksExpanded }
+                                                    .padding(horizontal = TextActionInset, vertical = 6.dp),
+                                                contentAlignment = Alignment.CenterStart,
+                                            ) {
+                                                Text(
+                                                    text = if (sdksExpanded) {
+                                                        stringResource(R.string.pre_install_diff_collapse_list)
+                                                    } else {
+                                                        stringResource(
+                                                            R.string.pre_install_diff_more_count,
+                                                            report.addedSdks.size - 5,
+                                                        )
+                                                    },
+                                                    style = MiuixTheme.textStyles.footnote1,
+                                                    color = scheme.primaryVariant,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                )
+                                            }
                                         }
                                     }
                                     HorizontalDivider(
@@ -417,6 +479,7 @@ internal fun PreInstallDiffCard(
                                         FlowRow(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                                             verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            itemVerticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             if (showFirstSize) {
                                                 Text(
@@ -425,6 +488,20 @@ internal fun PreInstallDiffCard(
                                                     color = scheme.onSurfaceContainer,
                                                     maxLines = 1,
                                                     softWrap = false,
+                                                )
+                                            } else if (report.sizeDeltaBytes == 0L) {
+                                                Text(
+                                                    text = CountFormat.formatBytes(report.candidateSizeBytes),
+                                                    style = MonoTokenStyle,
+                                                    color = scheme.onSurfaceContainer,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                )
+                                                DiffPill(
+                                                    text = stringResource(R.string.pre_install_diff_size_unchanged),
+                                                    bg = neutralPillBg,
+                                                    fg = neutralPillFg,
+                                                    borderColor = neutralPillBorder,
                                                 )
                                             } else {
                                                 Text(
@@ -435,24 +512,29 @@ internal fun PreInstallDiffCard(
                                                     softWrap = false,
                                                 )
                                                 Text(
-                                                    text = "→ ${CountFormat.formatBytes(report.candidateSizeBytes)}",
+                                                    text = "→",
+                                                    style = MiuixTheme.textStyles.footnote1,
+                                                    color = scheme.onBackgroundVariant,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                )
+                                                Text(
+                                                    text = CountFormat.formatBytes(report.candidateSizeBytes),
                                                     style = MonoTokenStyle,
                                                     color = scheme.onSurfaceContainer,
                                                     maxLines = 1,
                                                     softWrap = false,
                                                 )
-                                                if (report.sizeDeltaBytes != 0L) {
-                                                    val sign = if (report.sizeDeltaBytes > 0L) "+" else "-"
-                                                    val deltaStr = "$sign${CountFormat.formatBytes(kotlin.math.abs(report.sizeDeltaBytes))}"
-                                                    val (dBg, dFg) = when {
-                                                        report.sizeDeltaBytes >= PreInstallDiffReport.LARGE_SIZE_INCREASE_BYTES ->
-                                                            semantic.warningContainer to semantic.warning
-                                                        report.sizeDeltaBytes < 0L ->
-                                                            semantic.successContainer to semantic.success
-                                                        else -> neutralPillBg to scheme.onBackgroundVariant
-                                                    }
-                                                    DiffPill(text = deltaStr, bg = dBg, fg = dFg)
+                                                val sign = if (report.sizeDeltaBytes > 0L) "+" else "-"
+                                                val deltaStr = "$sign${CountFormat.formatBytes(kotlin.math.abs(report.sizeDeltaBytes))}"
+                                                val (dBg, dFg, dBorder) = when {
+                                                    report.sizeDeltaBytes >= PreInstallDiffReport.LARGE_SIZE_INCREASE_BYTES ->
+                                                        Triple(semantic.warningContainer, semantic.warning, semantic.warning.copy(alpha = 0.24f))
+                                                    report.sizeDeltaBytes < 0L ->
+                                                        Triple(semantic.successContainer, semantic.success, semantic.success.copy(alpha = 0.24f))
+                                                    else -> Triple(neutralPillBg, neutralPillFg, neutralPillBorder)
                                                 }
+                                                DiffPill(text = deltaStr, bg = dBg, fg = dFg, borderColor = dBorder)
                                             }
                                         }
                                     }
@@ -463,7 +545,7 @@ internal fun PreInstallDiffCard(
                                     )
                                 }
 
-                                // 4. 架构与 16KB 页对齐 + TargetSDK
+                                // 4. 应用架构与 16KB 页对齐（独立单行，绝不与目标版本挤成两行）
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -482,6 +564,7 @@ internal fun PreInstallDiffCard(
                                     FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        itemVerticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
                                             text = AbiCode.label(report.candidateAbi),
@@ -506,9 +589,13 @@ internal fun PreInstallDiffCard(
                                                 fg = semantic.error,
                                             )
                                             AlignmentDelta.ALIGNED -> DiffPill(
-                                                text = stringResource(R.string.pre_install_diff_16kb_aligned),
+                                                text = stringResource(
+                                                    if (report.isFirstInstall) R.string.pre_install_diff_16kb_aligned_first
+                                                    else R.string.pre_install_diff_16kb_aligned,
+                                                ),
                                                 bg = neutralPillBg,
-                                                fg = scheme.onBackgroundVariant,
+                                                fg = neutralPillFg,
+                                                borderColor = neutralPillBorder,
                                             )
                                             AlignmentDelta.UNALIGNED -> if (report.isFirstInstall) {
                                                 DiffPill(
@@ -519,25 +606,84 @@ internal fun PreInstallDiffCard(
                                             }
                                             else -> Unit
                                         }
-                                        if (report.isFirstInstall && report.candidateTargetSdk > 0) {
-                                            DiffPill(
+                                    }
+                                }
+
+                                // 5. 目标版本（首装或版本变化时单独成行，左右清晰对齐）
+                                val showFirstTarget = report.isFirstInstall && report.candidateTargetSdk > 0
+                                val showDiffTarget = !report.isFirstInstall &&
+                                    report.installedTargetSdk > 0 &&
+                                    report.candidateTargetSdk > 0 &&
+                                    report.candidateTargetSdk != report.installedTargetSdk
+                                if (showFirstTarget || showDiffTarget) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        thickness = CandyStroke.Hairline,
+                                        color = divider,
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.pre_install_diff_target_api),
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = scheme.onSurfaceContainerVariant,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        if (showFirstTarget) {
+                                            Text(
                                                 text = "API ${report.candidateTargetSdk}",
-                                                bg = neutralPillBg,
-                                                fg = scheme.onBackgroundVariant,
+                                                style = MonoTokenStyle,
+                                                color = scheme.onSurfaceContainer,
+                                                maxLines = 1,
+                                                softWrap = false,
                                             )
-                                        } else if (!report.isFirstInstall &&
-                                            report.installedTargetSdk > 0 &&
-                                            report.candidateTargetSdk > 0 &&
-                                            report.candidateTargetSdk != report.installedTargetSdk
-                                        ) {
-                                            DiffPill(
-                                                text = "API ${report.installedTargetSdk} → ${report.candidateTargetSdk}",
-                                                bg = neutralPillBg,
-                                                fg = scheme.onBackgroundVariant,
-                                            )
+                                        } else {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = "API ${report.installedTargetSdk}",
+                                                    style = MonoTokenStyle,
+                                                    color = scheme.onSurfaceContainer,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                )
+                                                Text(
+                                                    text = "→",
+                                                    style = MiuixTheme.textStyles.footnote1,
+                                                    color = scheme.onBackgroundVariant,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                )
+                                                Text(
+                                                    text = "API ${report.candidateTargetSdk}",
+                                                    style = MonoTokenStyle,
+                                                    color = if (report.candidateTargetSdk < report.installedTargetSdk) {
+                                                        semantic.warning
+                                                    } else {
+                                                        scheme.onSurfaceContainer
+                                                    },
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                )
+                                            }
                                         }
                                     }
                                 }
+
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    thickness = CandyStroke.Hairline,
+                                    color = divider,
+                                )
 
                                 // 静态扫描边界说明
                                 Text(
@@ -547,7 +693,7 @@ internal fun PreInstallDiffCard(
                                     ),
                                     style = MiuixTheme.textStyles.footnote2,
                                     color = scheme.onBackgroundVariant,
-                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                                 )
                             }
                         }
@@ -566,10 +712,16 @@ internal fun PreInstallDiffCard(
         SheetCard(modifier = containerModifier) { cardContent() }
     } else {
         Box(
-            modifier = containerModifier.squircleSurface(
-                color = scheme.surfaceContainerHigh,
-                cornerRadius = CandyRadius.Inner,
-            ),
+            modifier = containerModifier
+                .squircleSurface(
+                    color = scheme.surfaceContainerHigh,
+                    cornerRadius = CandyRadius.Inner,
+                )
+                .squircleBorder(
+                    width = CandyStroke.Hairline,
+                    color = sheetDividerColor(),
+                    cornerRadius = CandyRadius.Inner,
+                ),
         ) {
             cardContent()
         }
@@ -631,11 +783,14 @@ private fun DiffPill(
     text: String,
     bg: Color,
     fg: Color,
+    borderColor: Color = fg.copy(alpha = 0.24f),
 ) {
     Box(
         modifier = Modifier
             .squircleSurface(color = bg, cornerRadius = CandyRadius.Pill)
-            .padding(horizontal = 7.dp, vertical = 2.dp),
+            .squircleBorder(width = CandyStroke.Hairline, color = borderColor, cornerRadius = CandyRadius.Pill)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,

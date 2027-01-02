@@ -50,7 +50,6 @@ import io.candy.tick.data.RepoRepository
 import io.candy.tick.ui.common.AppIconSlot
 import io.candy.tick.ui.common.AppIconSpec
 import io.candy.tick.ui.common.CandyDialog
-import io.candy.tick.ui.common.CompactTextAction
 import io.candy.tick.ui.common.LoadingDots
 import io.candy.tick.ui.common.Motion
 import io.candy.tick.ui.common.PrimaryButton
@@ -61,6 +60,7 @@ import io.candy.tick.ui.common.rememberMotionEnabled
 import io.candy.tick.ui.common.sheetDividerColor
 import io.candy.tick.ui.theme.CandyRadius
 import io.candy.tick.ui.theme.CandyStroke
+import io.candy.tick.ui.theme.LocalDarkTheme
 import io.candy.tick.ui.theme.MonoTokenStyle
 import io.candy.tick.ui.theme.SectionLabelStyle
 import io.candy.tick.util.RepoHintSource
@@ -70,6 +70,8 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -92,24 +94,35 @@ internal fun InstalledRepoDiscoverySheet(
     val motion = rememberMotionEnabled()
 
     var scanNonce by remember { mutableIntStateOf(0) }
-    var scanning by remember { mutableStateOf(false) }
+    var hasScannedOnce by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(true) }
     var candidates by remember { mutableStateOf<List<InstalledRepoCandidate>>(emptyList()) }
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     var importing by remember { mutableStateOf(false) }
+    var pendingCompletionMsg by remember { mutableStateOf<String?>(null) }
+    // 退场动画期间冻结订阅快照，避免导入完成后收起瞬间列表重排、按钮闪烁跳变
+    var frozenSubscribedKeys by remember { mutableStateOf(subscribedKeys) }
+    var frozenSubscribedPackages by remember { mutableStateOf(subscribedPackages) }
+    if (show && !importing) {
+        frozenSubscribedKeys = subscribedKeys
+        frozenSubscribedPackages = subscribedPackages
+    }
 
     fun isAlreadySubscribed(item: InstalledRepoCandidate): Boolean =
-        item.normalizedKey in subscribedKeys || item.packageName in subscribedPackages
+        item.normalizedKey in frozenSubscribedKeys || item.packageName in frozenSubscribedPackages
 
     LaunchedEffect(show, scanNonce) {
         if (!show) return@LaunchedEffect
-        scanning = true
+        val showInitialSpinner = !hasScannedOnce || candidates.isEmpty()
+        if (showInitialSpinner) scanning = true
         val start = System.currentTimeMillis()
         val found = InstalledRepoDiscovery.scanInstalled(context)
         val elapsed = System.currentTimeMillis() - start
-        if (motion && elapsed < MIN_SCAN_DWELL_MS) {
+        if (showInitialSpinner && motion && elapsed < MIN_SCAN_DWELL_MS) {
             delay(MIN_SCAN_DWELL_MS - elapsed)
         }
         candidates = found
+        hasScannedOnce = true
         // 默认勾选所有尚未订阅且来自 Manifest 明确声明的仓库（包名线索由用户自行确认或一键全选）
         selectedKeys = found
             .filter { !isAlreadySubscribed(it) && it.source == RepoHintSource.MANIFEST }
@@ -121,10 +134,10 @@ internal fun InstalledRepoDiscoverySheet(
         scanning = false
     }
 
-    val orderedCandidates = remember(candidates, subscribedKeys, subscribedPackages) {
+    val orderedCandidates = remember(candidates, frozenSubscribedKeys, frozenSubscribedPackages) {
         candidates.sortedBy { if (isAlreadySubscribed(it)) 1 else 0 }
     }
-    val eligibleKeys = remember(candidates, subscribedKeys, subscribedPackages) {
+    val eligibleKeys = remember(candidates, frozenSubscribedKeys, frozenSubscribedPackages) {
         candidates.filter { !isAlreadySubscribed(it) }.map { it.normalizedKey }.toSet()
     }
     val activeSelection = remember(selectedKeys, eligibleKeys) {
@@ -132,9 +145,18 @@ internal fun InstalledRepoDiscoverySheet(
     }
     val allSelected = eligibleKeys.isNotEmpty() && activeSelection.size == eligibleKeys.size
 
+    // show 直通（勿用 if 包裹）：保证退场动画完整播放，onDismissFinished 仅复位导入态并弹提示
     CandyDialog(
         show = show,
         onDismissRequest = if (importing) null else onDismiss,
+        onDismissFinished = {
+            if (!show) {
+                val doneMsg = pendingCompletionMsg
+                pendingCompletionMsg = null
+                importing = false
+                if (doneMsg != null) onCompleted(doneMsg)
+            }
+        },
         title = stringResource(R.string.add_discover_local_title),
         summary = stringResource(R.string.add_discover_local_privacy),
     ) {
@@ -146,6 +168,7 @@ internal fun InstalledRepoDiscoverySheet(
 
         AnimatedContent(
             targetState = phase,
+            modifier = Modifier.fillMaxWidth(),
             transitionSpec = {
                 val spec = if (motion) {
                     fadeIn(tween(Motion.PHASE, easing = Motion.Decelerate)) togetherWith
@@ -165,7 +188,7 @@ internal fun InstalledRepoDiscoverySheet(
                 "loading" -> Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(160.dp),
+                        .height(216.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -201,7 +224,6 @@ internal fun InstalledRepoDiscoverySheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 28.dp)
                             .padding(bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -212,12 +234,15 @@ internal fun InstalledRepoDiscoverySheet(
                             color = scheme.onBackgroundVariant,
                         )
                         if (eligibleKeys.isNotEmpty() && !importing) {
-                            CompactTextAction(
-                                onClick = {
-                                    selectedKeys = if (allSelected) emptySet() else eligibleKeys
-                                },
-                                modifier = Modifier.offset(x = TextActionInset),
-                                alignment = Alignment.CenterEnd,
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = TextActionInset)
+                                    .squircleClip(CandyRadius.Compact)
+                                    .clickable(role = Role.Button) {
+                                        selectedKeys = if (allSelected) emptySet() else eligibleKeys
+                                    }
+                                    .padding(horizontal = TextActionInset, vertical = 4.dp),
+                                contentAlignment = Alignment.CenterEnd,
                             ) {
                                 Text(
                                     text = stringResource(
@@ -233,6 +258,7 @@ internal fun InstalledRepoDiscoverySheet(
                         }
                     }
 
+                    val listScrollState = rememberScrollState()
                     SheetCard(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -241,12 +267,15 @@ internal fun InstalledRepoDiscoverySheet(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
+                                .verticalScroll(
+                                    state = listScrollState,
+                                    enabled = listScrollState.maxValue > 0,
+                                ),
                         ) {
                             val dividerColor = sheetDividerColor()
                             orderedCandidates.forEachIndexed { index, item ->
-                                val linkedRepoName = subscribedPackages[item.packageName]
-                                val alreadySubscribed = item.normalizedKey in subscribedKeys || linkedRepoName != null
+                                val linkedRepoName = frozenSubscribedPackages[item.packageName]
+                                val alreadySubscribed = item.normalizedKey in frozenSubscribedKeys || linkedRepoName != null
                                 val checked = !alreadySubscribed && item.normalizedKey in activeSelection
                                 CandidateRow(
                                     item = item,
@@ -312,16 +341,18 @@ internal fun InstalledRepoDiscoverySheet(
                                             missedCount++
                                         }
                                     }
-                                } finally {
+                                } catch (ce: kotlinx.coroutines.CancellationException) {
                                     importing = false
+                                    throw ce
                                 }
-                                onDismiss()
                                 val msg = when {
                                     addedCount == 0 -> resources.getString(R.string.add_local_import_none_found)
                                     missedCount == 0 -> resources.getString(R.string.add_local_import_done, addedCount)
                                     else -> resources.getString(R.string.add_local_import_partial, addedCount, missedCount)
                                 }
-                                onCompleted(msg)
+                                // 保持导入态直至浮层退场动画结束，由 onDismissFinished 统一复位并弹出提示，避免收起瞬间跳变
+                                pendingCompletionMsg = msg
+                                onDismiss()
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -403,11 +434,22 @@ private fun CandidateRow(
                     item.source == RepoHintSource.MANIFEST -> stringResource(R.string.add_discover_local_src_manifest)
                     else -> stringResource(R.string.add_discover_local_src_package)
                 }
-                val badgeBg = if (alreadySubscribed) scheme.primaryContainer else scheme.surfaceContainerHigh
-                val badgeFg = if (alreadySubscribed) scheme.onPrimaryContainer else scheme.onBackgroundVariant
+                val dark = LocalDarkTheme.current
+                val badgeBg = if (alreadySubscribed) {
+                    scheme.primaryContainer
+                } else {
+                    scheme.onSurface.copy(alpha = if (dark) 0.08f else 0.06f)
+                }
+                val badgeFg = if (alreadySubscribed) scheme.onPrimaryContainer else scheme.onSurfaceContainer
+                val badgeBorder = if (alreadySubscribed) {
+                    scheme.primaryVariant.copy(alpha = 0.24f)
+                } else {
+                    scheme.onSurface.copy(alpha = if (dark) 0.16f else 0.12f)
+                }
                 Box(
                     modifier = Modifier
                         .squircleSurface(color = badgeBg, cornerRadius = CandyRadius.Pill)
+                        .squircleBorder(width = CandyStroke.Hairline, color = badgeBorder, cornerRadius = CandyRadius.Pill)
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
                     Text(
