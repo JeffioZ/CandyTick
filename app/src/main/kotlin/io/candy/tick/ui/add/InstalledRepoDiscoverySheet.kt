@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -103,9 +105,11 @@ internal fun InstalledRepoDiscoverySheet(
     // 退场动画期间冻结订阅快照，避免导入完成后收起瞬间列表重排、按钮闪烁跳变
     var frozenSubscribedKeys by remember { mutableStateOf(subscribedKeys) }
     var frozenSubscribedPackages by remember { mutableStateOf(subscribedPackages) }
-    if (show && !importing) {
-        frozenSubscribedKeys = subscribedKeys
-        frozenSubscribedPackages = subscribedPackages
+    SideEffect {
+        if (show && !importing) {
+            frozenSubscribedKeys = subscribedKeys
+            frozenSubscribedPackages = subscribedPackages
+        }
     }
 
     fun isAlreadySubscribed(item: InstalledRepoCandidate): Boolean =
@@ -121,16 +125,27 @@ internal fun InstalledRepoDiscoverySheet(
         if (showInitialSpinner && motion && elapsed < MIN_SCAN_DWELL_MS) {
             delay(MIN_SCAN_DWELL_MS - elapsed)
         }
+        val prevKeys = candidates.mapTo(HashSet()) { it.normalizedKey }
         candidates = found
         hasScannedOnce = true
-        // 默认勾选所有尚未订阅且来自 Manifest 明确声明的仓库（包名线索由用户自行确认或一键全选）
-        selectedKeys = found
-            .filter { !isAlreadySubscribed(it) && it.source == RepoHintSource.MANIFEST }
-            .mapTo(LinkedHashSet()) { it.normalizedKey }
-            .ifEmpty {
-                found.filter { !isAlreadySubscribed(it) }
-                    .mapTo(LinkedHashSet()) { it.normalizedKey }
-            }
+        if (showInitialSpinner) {
+            // 首次扫描默认勾选尚未订阅且来自 Manifest 明确声明的仓库（包名线索由用户自行确认或一键全选）
+            selectedKeys = found
+                .filter { !isAlreadySubscribed(it) && it.source == RepoHintSource.MANIFEST }
+                .mapTo(LinkedHashSet()) { it.normalizedKey }
+                .ifEmpty {
+                    found.filter { !isAlreadySubscribed(it) }
+                        .mapTo(LinkedHashSet()) { it.normalizedKey }
+                }
+        } else {
+            // 后台静默重扫：保留用户已勾选状态，仅清理已失效条目并自动补选新发现的 Manifest 候选
+            val foundEligible = found.filter { !isAlreadySubscribed(it) }
+            val eligibleSet = foundEligible.mapTo(HashSet()) { it.normalizedKey }
+            val newlyAddedManifest = foundEligible
+                .filter { it.normalizedKey !in prevKeys && it.source == RepoHintSource.MANIFEST }
+                .map { it.normalizedKey }
+            selectedKeys = selectedKeys.intersect(eligibleSet) + newlyAddedManifest
+        }
         scanning = false
     }
 
@@ -203,10 +218,12 @@ internal fun InstalledRepoDiscoverySheet(
                 }
 
                 "empty" -> Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(216.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    Spacer(Modifier.height(12.dp))
                     Text(
                         text = stringResource(R.string.add_discover_local_empty),
                         style = MiuixTheme.textStyles.body2,
@@ -224,6 +241,7 @@ internal fun InstalledRepoDiscoverySheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 28.dp)
                             .padding(bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -378,7 +396,12 @@ private fun CandidateRow(
             .fillMaxWidth()
             .then(
                 if (enabled) {
-                    Modifier.clickable(role = Role.Checkbox, onClick = onToggle)
+                    Modifier.toggleable(
+                        value = checked,
+                        enabled = enabled,
+                        role = Role.Checkbox,
+                        onValueChange = { onToggle() },
+                    )
                 } else Modifier,
             )
             .padding(horizontal = 16.dp, vertical = 12.dp),

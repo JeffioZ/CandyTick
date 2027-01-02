@@ -53,6 +53,30 @@ object InstalledRepoHintExtractor {
         "apache",
     )
 
+    private val RESERVED_GITHUB_PATHS = setOf(
+        "sponsors",
+        "orgs",
+        "topics",
+        "users",
+        "apps",
+        "marketplace",
+        "settings",
+        "features",
+        "about",
+        "explore",
+        "search",
+        "security",
+        "advisories",
+        "collections",
+        "events",
+        "pricing",
+        "login",
+        "signup",
+        "issues",
+        "pulls",
+        "notifications",
+    )
+
     private val BUILD_VARIANT_SUFFIXES = setOf(
         "debug",
         "release",
@@ -100,15 +124,17 @@ object InstalledRepoHintExtractor {
             }
         for ((key, rawValue) in ordered) {
             val trimmed = rawValue.trim()
-            val directUrl = GITHUB_URL_IN_TEXT.find(trimmed)?.value
+            val directUrl = GITHUB_URL_IN_TEXT.find(trimmed)?.value?.trimEnd('.', ',', ';', ')', ']')
             val parsed = when {
                 directUrl != null -> UrlParser.parse(directUrl)
                 key.contains("github", ignoreCase = true) || key.contains("repo", ignoreCase = true) ->
-                    UrlParser.parse(trimmed)
+                    UrlParser.parse(trimmed.trimEnd('.', ',', ';'))
                 else -> null
             } ?: continue
-            val (owner, repo) = parsed
-            if (owner.lowercase() in IGNORED_LIBRARY_OWNERS) continue
+            val (owner, rawRepo) = parsed
+            val repo = rawRepo.trimEnd('.')
+            val ownerLower = owner.lowercase()
+            if (ownerLower in IGNORED_LIBRARY_OWNERS || ownerLower in RESERVED_GITHUB_PATHS) continue
             if (!VALID_OWNER.matches(owner) || !VALID_REPO.matches(repo)) continue
             return ExtractedRepoHint(owner = owner, repo = repo, source = RepoHintSource.MANIFEST)
         }

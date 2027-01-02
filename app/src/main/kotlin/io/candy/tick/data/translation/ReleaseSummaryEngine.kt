@@ -76,7 +76,7 @@ object ReleaseSummaryEngine {
         if (installed != null) {
             val newer = ArrayList<ReleaseRecord>()
             for (rel in visible) {
-                val cmp = VersionCompare.compare(rel.tagName, installed)
+                val cmp = VersionCompare.compareInstalled(rel.tagName, installed)
                 if (cmp != null && cmp > 0) {
                     newer += rel
                 } else if (cmp != null && cmp <= 0) {
@@ -116,18 +116,19 @@ object ReleaseSummaryEngine {
         apkDiff: PreInstallDiffReport? = null,
         forceRefresh: Boolean = false,
     ): ReleaseSummaryResult {
+        val expectApkCheck = apkDiff != null
         val cacheKey = buildCacheKey(repoSlug, span, apkDiff)
         if (!forceRefresh) {
             val cached = translator.getCachedByKey(cacheKey, targetLang)
             if (!cached.isNullOrBlank()) {
-                val parsed = parseResponse(cached, expectApkCheck = apkDiff != null)
-                if (!parsed.isEmpty) {
+                val parsed = parseResponse(cached, expectApkCheck = expectApkCheck)
+                if (!parsed.isEmpty && (!expectApkCheck || parsed.apkCrossCheck != null)) {
                     return ReleaseSummaryResult.Success(parsed, fromCache = true)
                 }
             }
         }
 
-        val systemPrompt = buildSystemPrompt(targetLang, includeApkCheck = apkDiff != null)
+        val systemPrompt = buildSystemPrompt(targetLang, includeApkCheck = expectApkCheck)
         val userPrompt = buildUserPrompt(repoSlug, span, apkDiff)
         val response = translator.complete(
             LlmRequest(
@@ -139,8 +140,8 @@ object ReleaseSummaryEngine {
         return response.fold(
             onSuccess = { llm ->
                 val raw = llm.content.trim()
-                val parsed = parseResponse(raw, expectApkCheck = apkDiff != null)
-                if (parsed.isEmpty) {
+                val parsed = parseResponse(raw, expectApkCheck = expectApkCheck)
+                if (parsed.isEmpty || (expectApkCheck && parsed.apkCrossCheck == null)) {
                     ReleaseSummaryResult.Failure("E-PARSE")
                 } else {
                     translator.putCachedByKey(cacheKey, targetLang, raw)
@@ -168,16 +169,30 @@ object ReleaseSummaryEngine {
         span.releases.forEach { rel ->
             append(rel.tagName)
             append(':')
-            append(rel.body.hashCode())
+            append(rel.name.orEmpty())
+            append(':')
+            append(rel.body.length)
+            append(':')
+            append(rel.body)
             append(';')
         }
         if (apkDiff != null) {
             append("|apk:")
             append(apkDiff.isFirstInstall)
             append(':')
+            append(apkDiff.installedSizeBytes)
+            append("->")
             append(apkDiff.candidateSizeBytes)
             append(':')
+            append(apkDiff.candidateAbi)
+            append(':')
+            append(apkDiff.abiDowngradedTo32Bit)
+            append(':')
             append(apkDiff.alignmentDelta.name)
+            append(':')
+            append(apkDiff.installedTargetSdk)
+            append("->")
+            append(apkDiff.candidateTargetSdk)
             append(':')
             append(apkDiff.addedSensitivePermissions.joinToString(",") { it.name })
             append(':')

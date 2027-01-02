@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,9 +38,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.candy.tick.CandyTickApp
 import io.candy.tick.R
@@ -102,23 +107,32 @@ internal fun ReleaseSummaryCard(
     val spanKey = remember(repoSlug, span, targetLang) {
         "$repoSlug|${span.fromVersion}|${span.toVersion}|${span.releases.size}|$targetLang"
     }
+    val validApkFile = retainedApkFile?.takeIf { it.isFile && it.name.endsWith(".apk", ignoreCase = true) }
+    val apkKey = validApkFile?.let { "${it.absolutePath}:${it.lastModified()}:${it.length()}" }
     var loading by remember(spanKey) { mutableStateOf(false) }
     var crossCheckLoading by remember(spanKey) { mutableStateOf(false) }
     var expanded by remember(spanKey) { mutableStateOf(false) }
     var report by remember(spanKey) { mutableStateOf<ReleaseSummaryReport?>(null) }
     var errorCode by remember(spanKey) { mutableStateOf<String?>(null) }
     var crossCheckEnabled by remember(spanKey) { mutableStateOf(false) }
-    var cachedApkDiff by remember(spanKey, retainedApkFile?.absolutePath, retainedApkFile?.lastModified()) {
+    var cachedApkDiff by remember(spanKey, apkKey) {
         mutableStateOf<PreInstallDiffReport?>(null)
     }
 
+    // 待装 APK 变更或被删除时，清理旧的核对结论并复位开关，防止展示过期结果
+    LaunchedEffect(spanKey, apkKey) {
+        crossCheckEnabled = false
+        crossCheckLoading = false
+        report = report?.copy(apkCrossCheck = null)
+    }
+
     suspend fun computeApkDiffIfNeeded(): PreInstallDiffReport? {
-        val file = retainedApkFile?.takeIf { it.isFile && it.name.endsWith(".apk", ignoreCase = true) }
-            ?: return null
+        val file = validApkFile ?: return null
         cachedApkDiff?.let { return it }
         val inspector = app.container.appInspector
         val candidate = inspector.inspectLocalApkFiles(listOf(file), includeDex = false) ?: return null
-        val targetPkg = linkedPackage?.takeIf { it.isNotBlank() } ?: candidate.packageName.takeIf { it.isNotBlank() }
+        val targetPkg = candidate.packageName.takeIf { it.isNotBlank() }
+            ?: linkedPackage?.takeIf { it.isNotBlank() }
         val installed = targetPkg?.let { inspector.inspectInstalledApp(it) }
         val diff = if (installed != null) {
             PreInstallDiffEngine.compare(installed, candidate)
@@ -142,6 +156,11 @@ internal fun ReleaseSummaryCard(
             val start = System.currentTimeMillis()
             try {
                 val apkDiff = if (withCrossCheck) computeApkDiffIfNeeded() else null
+                if (withCrossCheck && apkDiff == null) {
+                    errorCode = "E-APK"
+                    crossCheckEnabled = false
+                    return@launch
+                }
                 val res = ReleaseSummaryEngine.summarize(
                     translator = app.container.translator,
                     repoSlug = repoSlug,
@@ -216,8 +235,10 @@ internal fun ReleaseSummaryCard(
                     style = MiuixTheme.textStyles.headline2,
                     color = scheme.onSurfaceContainer,
                     maxLines = 1,
-                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                Spacer(Modifier.width(8.dp))
                 AnimatedContent(
                     targetState = actionPhase to expanded,
                     contentKey = { it.first to it.second },
@@ -250,6 +271,7 @@ internal fun ReleaseSummaryCard(
 
                         "loaded" -> Box(
                             modifier = Modifier
+                                .offset(x = TextActionInset)
                                 .heightIn(min = 34.dp)
                                 .squircleClip(CandyRadius.Compact)
                                 .clickable(role = Role.Button) { expanded = !expanded }
@@ -333,7 +355,11 @@ internal fun ReleaseSummaryCard(
                     softWrap = false,
                 )
                 Text(
-                    text = stringResource(R.string.release_summary_version_count, span.releases.size),
+                    text = pluralStringResource(
+                        R.plurals.release_summary_version_count,
+                        span.releases.size,
+                        span.releases.size,
+                    ),
                     style = MiuixTheme.textStyles.footnote1.copy(fontFeatureSettings = "tnum"),
                     color = scheme.onBackgroundVariant,
                     maxLines = 1,
@@ -341,18 +367,25 @@ internal fun ReleaseSummaryCard(
                 )
             }
 
-            // 未展开时的简洁引导文案（已配置 / 未配置分述）
-            if (!expanded) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = when {
-                        !hasTranslationKey -> stringResource(R.string.release_summary_need_config_hint)
-                        span.isUpdateSpan -> stringResource(R.string.release_summary_idle_update_hint, span.fromVersion)
-                        else -> stringResource(R.string.release_summary_idle_recent_hint, span.releases.size)
-                    },
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = scheme.onSurfaceContainerVariant,
-                )
+            // 未展开时的简洁引导文案（平滑收展，缓存已就绪时提示可直接展开）
+            CandyExpandableVisibility(
+                visible = !expanded,
+                motionEnabled = motion,
+                label = "releaseSummaryIdleHint",
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = when {
+                            report != null -> stringResource(R.string.release_summary_cached_ready_hint)
+                            !hasTranslationKey -> stringResource(R.string.release_summary_need_config_hint)
+                            span.isUpdateSpan -> stringResource(R.string.release_summary_idle_update_hint, span.fromVersion)
+                            else -> stringResource(R.string.release_summary_idle_recent_hint, span.releases.size)
+                        },
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = scheme.onSurfaceContainerVariant,
+                    )
+                }
             }
 
             // 错误提示与恢复操作
@@ -373,6 +406,7 @@ internal fun ReleaseSummaryCard(
                     Spacer(Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
+                            .offset(x = TextActionInset)
                             .squircleClip(CandyRadius.Compact)
                             .clickable(role = Role.Button) {
                                 if (isConfigErr) onOpenTranslationSettings()
@@ -439,9 +473,8 @@ internal fun ReleaseSummaryCard(
                             )
                         }
 
-                        // 1 + 3 联动模块：仅当本仓库已有落盘待装 APK 时出现，L2 嵌套表面 + 细描边
-                        val hasApk = retainedApkFile != null && retainedApkFile.isFile
-                        if (hasApk) {
+                        // 1 + 3 联动模块：仅当本仓库已有落盘待装 .apk 时出现，L2 嵌套表面 + 细描边
+                        if (validApkFile != null) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -457,7 +490,19 @@ internal fun ReleaseSummaryCard(
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .toggleable(
+                                            value = crossCheckEnabled,
+                                            enabled = !crossCheckLoading && !loading,
+                                            role = Role.Switch,
+                                            onValueChange = { checked ->
+                                                crossCheckEnabled = checked
+                                                if (checked && currentReport.apkCrossCheck == null) {
+                                                    triggerSummarize(withCrossCheck = true)
+                                                }
+                                            },
+                                        ),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
@@ -466,16 +511,13 @@ internal fun ReleaseSummaryCard(
                                         style = MiuixTheme.textStyles.body2.copy(fontWeight = FontWeight.Medium),
                                         color = scheme.onSurfaceContainer,
                                         maxLines = 1,
-                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
                                     )
+                                    Spacer(Modifier.width(8.dp))
                                     Switch(
                                         checked = crossCheckEnabled,
-                                        onCheckedChange = { checked ->
-                                            crossCheckEnabled = checked
-                                            if (checked && currentReport.apkCrossCheck == null) {
-                                                triggerSummarize(withCrossCheck = true)
-                                            }
-                                        },
+                                        onCheckedChange = null,
                                         enabled = !crossCheckLoading && !loading,
                                     )
                                 }
@@ -491,7 +533,7 @@ internal fun ReleaseSummaryCard(
                                             .padding(top = 8.dp),
                                     ) {
                                         val checkResult = currentReport.apkCrossCheck
-                                        if (crossCheckLoading || checkResult == null) {
+                                        if (crossCheckLoading) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -503,7 +545,7 @@ internal fun ReleaseSummaryCard(
                                                     color = scheme.onSurfaceContainerVariant,
                                                 )
                                             }
-                                        } else {
+                                        } else if (checkResult != null) {
                                             val (statusLabel, statusColor) = when (checkResult.status) {
                                                 ApkCrossCheckStatus.CONSISTENT ->
                                                     stringResource(R.string.release_summary_cross_check_consistent) to semantic.success
@@ -513,7 +555,11 @@ internal fun ReleaseSummaryCard(
                                                     stringResource(R.string.release_summary_cross_check_unverified) to scheme.onSurfaceContainerVariant
                                             }
                                             Text(
-                                                text = "$statusLabel：${checkResult.detail}",
+                                                text = stringResource(
+                                                    R.string.release_summary_cross_check_result,
+                                                    statusLabel,
+                                                    checkResult.detail,
+                                                ),
                                                 style = MiuixTheme.textStyles.footnote1,
                                                 color = if (checkResult.status == ApkCrossCheckStatus.ATTENTION) {
                                                     statusColor
@@ -570,6 +616,10 @@ private fun SummarySectionBlock(
                 softWrap = false,
             )
         }
+        val bodyStyle = MiuixTheme.textStyles.body2
+        val bulletTopPad = with(LocalDensity.current) {
+            ((bodyStyle.lineHeight.toDp() - 4.dp) / 2f).coerceAtLeast(4.dp)
+        }
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -582,7 +632,7 @@ private fun SummarySectionBlock(
                     Box(
                         modifier = Modifier
                             .width(12.dp)
-                            .padding(top = 7.dp),
+                            .padding(top = bulletTopPad),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         Box(
@@ -593,7 +643,7 @@ private fun SummarySectionBlock(
                     }
                     Text(
                         text = bullet,
-                        style = MiuixTheme.textStyles.body2,
+                        style = bodyStyle,
                         color = itemColor,
                         modifier = Modifier.weight(1f),
                     )

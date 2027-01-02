@@ -7,6 +7,8 @@ import android.os.Build
 import io.candy.tick.util.InstalledRepoHintExtractor
 import io.candy.tick.util.RepoHintSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 data class InstalledRepoCandidate(
@@ -29,23 +31,38 @@ object InstalledRepoDiscovery {
 
     suspend fun scanInstalled(context: Context): List<InstalledRepoCandidate> = withContext(Dispatchers.IO) {
         val pm = context.packageManager
+        // 先以 flags = 0 拉轻量应用列表，过滤掉未更新系统应用后再逐包读 GET_META_DATA，
+        // 避免高应用数机型单次 Binder IPC 超过 ~1MB 触发 TransactionTooLargeException
         val apps = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(PackageManager.GET_META_DATA.toLong()))
+                pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0L))
             } else {
                 @Suppress("DEPRECATION")
-                pm.getInstalledApplications(PackageManager.GET_META_DATA)
+                pm.getInstalledApplications(0)
             }
         }.getOrDefault(emptyList())
 
         val dedup = LinkedHashMap<String, InstalledRepoCandidate>()
         for (app in apps) {
+            currentCoroutineContext().ensureActive()
             val isSystem = (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0
             val isUpdatedSystem = (app.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
             if (isSystem && !isUpdatedSystem) continue
 
+            val appWithMeta = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.getApplicationInfo(
+                        app.packageName,
+                        PackageManager.ApplicationInfoFlags.of(PackageManager.GET_META_DATA.toLong()),
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getApplicationInfo(app.packageName, PackageManager.GET_META_DATA)
+                }
+            }.getOrNull() ?: app
+
             val meta = LinkedHashMap<String, String>()
-            val bundle = app.metaData
+            val bundle = appWithMeta.metaData
             if (bundle != null) {
                 for (key in bundle.keySet()) {
                     @Suppress("DEPRECATION")

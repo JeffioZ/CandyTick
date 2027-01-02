@@ -395,16 +395,26 @@ fun DetailScreen(
         }
     }
     val selectPackageMsg = stringResource(R.string.detail_select_asset_hint)
-    LaunchedEffect(releaseRequestId, tag, browsing, positioned, releaseIndex, localTarget, entrySettled, lifecycleOwner) {
+    val localVersion = remember(context, state.repo, state.installEpoch) {
+        state.repo?.let { io.candy.tick.util.installedVersionName(context, it) }
+    }
+    val hasSummaryCard = remember(state.displayOwner, state.displayRepo, releases, localVersion) {
+        state.displayOwner != null && state.displayRepo != null &&
+            io.candy.tick.data.translation.ReleaseSummaryEngine.selectSpan(releases, localVersion) != null
+    }
+    LaunchedEffect(releaseRequestId, tag, browsing, positioned, releaseIndex, localTarget, hasSummaryCard, entrySettled, lifecycleOwner) {
         if (browsing || positioned || !entrySettled) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val releaseHeaderOffset = (if (hasSummaryCard) 1 else 0) + (if (localTarget != null) 1 else 0)
             if (releaseIndex < 0) {
                 // An older notification without a tag can open the tab, but identifies no release to acknowledge.
-                detailListState.scrollToItem(if (localTarget == null) HISTORY_TABS_INDEX else HISTORY_TABS_INDEX + 1)
+                detailListState.scrollToItem(
+                    if (localTarget == null) HISTORY_TABS_INDEX else HISTORY_TABS_INDEX + 1 + if (hasSummaryCard) 1 else 0,
+                )
                 if (tag == null) positioned = true
             } else {
                 val key = "releases:$tag"
-                val targetIndex = HISTORY_TABS_INDEX + 1 + releaseIndex
+                val targetIndex = HISTORY_TABS_INDEX + 1 + releaseHeaderOffset + releaseIndex
                 snapshotFlow { detailListState.layoutInfo.totalItemsCount }.first { it > targetIndex }
                 if (!detailListState.layoutInfo.isReleaseInFocus(key, stickyTabsHeightPx)) {
                     detailListState.scrollToItem(targetIndex, scrollOffset = -stickyTabsHeightPx)
@@ -456,9 +466,6 @@ fun DetailScreen(
     val sysSettingsUnavailableMsg = stringResource(R.string.system_settings_unavailable)
     val addedToast = stringResource(R.string.toast_subscription_added)
     val removedFmt = stringResource(R.string.removed_named)
-    val localVersion = remember(context, state.repo, state.installEpoch) {
-        state.repo?.let { io.candy.tick.util.installedVersionName(context, it) }
-    }
 
     LaunchedEffect(vm, releaseRequestId, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {

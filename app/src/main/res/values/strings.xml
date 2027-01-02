@@ -922,8 +922,14 @@
     <string name="pre_install_diff_risk_first_notice">Overview</string>
     <string name="pre_install_diff_section_perms_first">Sensitive permissions</string>
     <string name="pre_install_diff_section_sdks_first">Known third-party SDKs</string>
-    <string name="pre_install_diff_summary_perms_first">%1$d sensitive permissions</string>
-    <string name="pre_install_diff_summary_sdks_first">%1$d known SDKs</string>
+    <plurals name="pre_install_diff_summary_perms_first">
+        <item quantity="one">%1$d sensitive permission</item>
+        <item quantity="other">%1$d sensitive permissions</item>
+    </plurals>
+    <plurals name="pre_install_diff_summary_sdks_first">
+        <item quantity="one">%1$d known SDK</item>
+        <item quantity="other">%1$d known SDKs</item>
+    </plurals>
     <string name="pre_install_diff_summary_first_clean">No sensitive permissions or known SDKs found</string>
     <string name="pre_install_diff_summary_32bit_only">32-bit only</string>
     <string name="pre_install_diff_16kb_unaligned">16KB unaligned</string>
@@ -934,7 +940,11 @@
     <string name="release_summary_action_configure">Set up API</string>
     <string name="release_summary_generating">Summarizing</string>
     <string name="release_summary_expand">Expand</string>
-    <string name="release_summary_version_count">%1$d releases</string>
+    <plurals name="release_summary_version_count">
+        <item quantity="one">%1$d release</item>
+        <item quantity="other">%1$d releases</item>
+    </plurals>
+    <string name="release_summary_cached_ready_hint">Cached locally. Tap Expand to view.</string>
     <string name="release_summary_idle_update_hint">Summarizes release notes after %1$s into breaking changes, new features, and fixes.</string>
     <string name="release_summary_idle_recent_hint">Summarizes the latest %1$d releases into key changes and fixes.</string>
     <string name="release_summary_need_config_hint">Add your own OpenAI-compatible API key in Settings. Release notes are sent only when you tap Summarize.</string>
@@ -947,6 +957,7 @@
     <string name="release_summary_cross_check_consistent">Matches notes</string>
     <string name="release_summary_cross_check_attention">Needs attention</string>
     <string name="release_summary_cross_check_unverified">Unverified</string>
+    <string name="release_summary_cross_check_result">%1$s: %2$s</string>
     <string name="release_summary_footnote">Generated via your API endpoint and cached locally.</string>
     <string name="add_clipboard_empty">Clipboard is empty</string>
     <string name="settings_sources_and_services">Core services</string>

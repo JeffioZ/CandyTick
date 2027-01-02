@@ -36,9 +36,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,6 +79,7 @@ private sealed interface PreInstallDiffState {
 }
 
 private const val PRE_INSTALL_LOADING_GRACE_MS = 120L
+private const val PRE_INSTALL_LOADING_MIN_DWELL_MS = 380L
 
 /**
  * 安装前「X 光体检」共享卡片：
@@ -120,9 +124,11 @@ internal fun PreInstallDiffCard(
 
     LaunchedEffect(packageName, fileKey) {
         state = PreInstallDiffState.Grace
+        var loadingShownAt = 0L
         val graceJob = launch {
             delay(PRE_INSTALL_LOADING_GRACE_MS)
             if (state is PreInstallDiffState.Grace) {
+                loadingShownAt = System.currentTimeMillis()
                 state = PreInstallDiffState.Loading
             }
         }
@@ -130,8 +136,9 @@ internal fun PreInstallDiffCard(
             coroutineScope {
                 val candidate = appInspector.inspectLocalApkFiles(validFiles, includeDex = false)
                     ?: return@coroutineScope null
-                val targetPkg = packageName?.takeIf { it.isNotBlank() }
-                    ?: candidate.packageName.takeIf { it.isNotBlank() }
+                // 优先用待装 APK 自身包名反查已安装版本，避免下载异包名变体（如 FOSS/Nightly）时错比旧包
+                val targetPkg = candidate.packageName.takeIf { it.isNotBlank() }
+                    ?: packageName?.takeIf { it.isNotBlank() }
                 val installed = targetPkg?.let { appInspector.inspectInstalledApp(it) }
                 if (installed != null) {
                     PreInstallDiffEngine.compare(installed, candidate)
@@ -146,6 +153,12 @@ internal fun PreInstallDiffCard(
             null
         } finally {
             graceJob.cancel()
+        }
+        if (motion && loadingShownAt > 0L) {
+            val dwellElapsed = System.currentTimeMillis() - loadingShownAt
+            if (dwellElapsed < PRE_INSTALL_LOADING_MIN_DWELL_MS) {
+                delay(PRE_INSTALL_LOADING_MIN_DWELL_MS - dwellElapsed)
+            }
         }
         if (report == null) {
             state = PreInstallDiffState.Unavailable
@@ -232,10 +245,15 @@ internal fun PreInstallDiffCard(
                         label = "preInstallDiffChevron",
                     )
 
+                    val expandStateDesc = stringResource(
+                        if (expanded) R.string.pre_install_diff_collapse_list
+                        else R.string.release_summary_expand,
+                    )
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .semantics { stateDescription = expandStateDesc }
                                 .clickable(role = Role.Button) { expanded = !expanded }
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -257,7 +275,8 @@ internal fun PreInstallDiffCard(
                                         style = MiuixTheme.textStyles.headline2,
                                         color = scheme.onSurfaceContainer,
                                         maxLines = 1,
-                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
                                     )
                                     DiffPill(text = badgeLabel, bg = accentBg, fg = accentFg)
                                 }
@@ -319,8 +338,10 @@ internal fun PreInstallDiffCard(
                                                 style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
                                                 color = scheme.onSurfaceContainer,
                                                 maxLines = 1,
-                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
                                             )
+                                            Spacer(Modifier.width(8.dp))
                                             DiffPill(
                                                 text = if (report.isFirstInstall) "${report.addedSensitivePermissions.size}" else "+${report.addedSensitivePermissions.size}",
                                                 bg = if (report.isFirstInstall && report.risk != PreInstallRisk.CAUTION) semantic.warningContainer else semantic.errorContainer,
@@ -401,8 +422,10 @@ internal fun PreInstallDiffCard(
                                                 style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
                                                 color = scheme.onSurfaceContainer,
                                                 maxLines = 1,
-                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
                                             )
+                                            Spacer(Modifier.width(8.dp))
                                             DiffPill(
                                                 text = if (report.isFirstInstall) "${report.addedSdks.size}" else "+${report.addedSdks.size}",
                                                 bg = semantic.warningContainer,
@@ -645,9 +668,10 @@ internal fun PreInstallDiffCard(
                                                 softWrap = false,
                                             )
                                         } else {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                itemVerticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 Text(
                                                     text = "API ${report.installedTargetSdk}",
@@ -703,11 +727,7 @@ internal fun PreInstallDiffCard(
         }
     }
 
-    val containerModifier = modifier
-        .fillMaxWidth()
-        .animateContentSize(
-            animationSpec = if (motion) tween(Motion.PHASE, easing = Motion.Decelerate) else snap(),
-        )
+    val containerModifier = modifier.fillMaxWidth()
     if (inSheet) {
         SheetCard(modifier = containerModifier) { cardContent() }
     } else {
@@ -733,10 +753,18 @@ private fun buildSummaryLine(report: PreInstallDiffReport): String {
     val parts = ArrayList<String>(5)
     if (report.isFirstInstall) {
         if (report.addedSensitivePermissions.isNotEmpty()) {
-            parts += stringResource(R.string.pre_install_diff_summary_perms_first, report.addedSensitivePermissions.size)
+            parts += pluralStringResource(
+                R.plurals.pre_install_diff_summary_perms_first,
+                report.addedSensitivePermissions.size,
+                report.addedSensitivePermissions.size,
+            )
         }
         if (report.addedSdks.isNotEmpty()) {
-            parts += stringResource(R.string.pre_install_diff_summary_sdks_first, report.addedSdks.size)
+            parts += pluralStringResource(
+                R.plurals.pre_install_diff_summary_sdks_first,
+                report.addedSdks.size,
+                report.addedSdks.size,
+            )
         }
         if (AbiCode.is32Bit(report.candidateAbi)) {
             parts += stringResource(R.string.pre_install_diff_summary_32bit_only)

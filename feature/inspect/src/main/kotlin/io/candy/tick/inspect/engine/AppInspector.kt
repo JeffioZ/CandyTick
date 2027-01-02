@@ -394,7 +394,7 @@ class AppInspector(
         val chartDefinitions = chartRulesStore?.definitions().orEmpty()
         val hasChartRules = chartDefinitions.isNotEmpty()
         val baseApkPath = archivePath ?: ai?.sourceDir
-        val splitPaths = if (isExternal) emptyList() else ai?.splitSourceDirs?.toList().orEmpty()
+        val splitPaths = ai?.splitSourceDirs?.toList().orEmpty()
         val (manifestSignals, matchedArchiveEntries) = if (hasChartRules) {
             val neededArchiveEntries = ChartRuleEvaluator.collectNeededArchiveEntries(chartDefinitions)
             readManifestAndArchiveSignals(baseApkPath, splitPaths, neededArchiveEntries)
@@ -426,7 +426,7 @@ class AppInspector(
         val cloudFeatures = if (archivePath != null && includeDex) {
             val dexQueries = if (hasChartRules) ChartRuleEvaluator.collectDexQueries(chartDefinitions) else emptySet()
             val scanResult = DexPackageScanner.scanApkPathsWithQueries(
-                apkPaths = listOf(archivePath),
+                apkPaths = listOf(archivePath) + splitPaths,
                 ownPackageName = pkgName,
                 queries = dexQueries,
                 isCancelled = isCancelled,

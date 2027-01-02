@@ -861,7 +861,7 @@
     <string name="add_local_import_partial">已订阅 %1$d 个，%2$d 个未找到对应仓库</string>
     <string name="add_local_import_none_found">未在 GitHub 找到对应的公开仓库</string>
     <string name="pre_install_diff_title">安装前体检</string>
-    <string name="pre_install_diff_scanning">正在静态体检待装安装包…</string>
+    <string name="pre_install_diff_scanning">正在静态体检待装 APK…</string>
     <string name="pre_install_diff_risk_clean">正常</string>
     <string name="pre_install_diff_risk_notice">留意</string>
     <string name="pre_install_diff_risk_caution">需确认</string>
@@ -877,7 +877,7 @@
     <string name="pre_install_diff_16kb_aligned_first">16KB 已对齐</string>
     <string name="pre_install_diff_16kb_lost">失去 16KB 对齐</string>
     <string name="pre_install_diff_summary_perms">+%1$d 敏感权限</string>
-    <string name="pre_install_diff_summary_sdks">+%1$d 三方 SDK</string>
+    <string name="pre_install_diff_summary_sdks">+%1$d 第三方 SDK</string>
     <string name="pre_install_diff_summary_32bit">降级为 32 位</string>
     <string name="pre_install_diff_summary_clean">未发现新增敏感权限或已知 SDK</string>
     <string name="pre_install_diff_footnote">本地静态比对，未运行安装包代码。</string>
@@ -886,9 +886,13 @@
     <string name="pre_install_diff_risk_first_notice">有提醒</string>
     <string name="pre_install_diff_section_perms_first">申请的敏感权限</string>
     <string name="pre_install_diff_section_sdks_first">包含已知第三方 SDK</string>
-    <string name="pre_install_diff_summary_perms_first">敏感权限 %1$d</string>
-    <string name="pre_install_diff_summary_sdks_first">第三方 SDK %1$d</string>
-    <string name="pre_install_diff_summary_first_clean">无敏感权限，未检出已知第三方 SDK</string>
+    <plurals name="pre_install_diff_summary_perms_first">
+        <item quantity="other">敏感权限 %1$d</item>
+    </plurals>
+    <plurals name="pre_install_diff_summary_sdks_first">
+        <item quantity="other">第三方 SDK %1$d</item>
+    </plurals>
+    <string name="pre_install_diff_summary_first_clean">未发现敏感权限或已知 SDK</string>
     <string name="pre_install_diff_summary_32bit_only">仅 32 位</string>
     <string name="pre_install_diff_16kb_unaligned">16KB 未对齐</string>
     <string name="pre_install_diff_footnote_first">本地静态解析，未运行安装包代码。</string>
@@ -898,19 +902,23 @@
     <string name="release_summary_action_configure">配置接口</string>
     <string name="release_summary_generating">整理中</string>
     <string name="release_summary_expand">展开</string>
-    <string name="release_summary_version_count">共 %1$d 个版本</string>
-    <string name="release_summary_idle_update_hint">汇总 %1$s 之后的发布说明，提炼破坏性变更、新功能与修复。</string>
-    <string name="release_summary_idle_recent_hint">汇总最近 %1$d 个版本的发布说明，提炼主要变更与修复。</string>
+    <plurals name="release_summary_version_count">
+        <item quantity="other">共 %1$d 个版本</item>
+    </plurals>
+    <string name="release_summary_cached_ready_hint">已缓存于本机，点「展开」即可查看。</string>
+    <string name="release_summary_idle_update_hint">整理 %1$s 之后的发布说明，列出破坏性变更、新增功能与重要修复。</string>
+    <string name="release_summary_idle_recent_hint">整理最近 %1$d 个版本的发布说明，列出主要变更与修复。</string>
     <string name="release_summary_need_config_hint">需先在设置中配置自有 AI 接口密钥，仅在手动点击时发送当前发布说明。</string>
     <string name="release_summary_error">生成失败（%1$s）</string>
     <string name="release_summary_section_breaking">破坏性变更</string>
     <string name="release_summary_section_features">新增功能</string>
     <string name="release_summary_section_fixes">重要修复</string>
     <string name="release_summary_cross_check_title">对照安装包体检</string>
-    <string name="release_summary_cross_check_running">正在结合待装 APK 核对…</string>
+    <string name="release_summary_cross_check_running">正在对照待装 APK 核对…</string>
     <string name="release_summary_cross_check_consistent">核对一致</string>
     <string name="release_summary_cross_check_attention">需留意</string>
     <string name="release_summary_cross_check_unverified">暂无法核对</string>
+    <string name="release_summary_cross_check_result">%1$s：%2$s</string>
     <string name="release_summary_footnote">通过自有接口生成，摘要仅缓存在本机。</string>
     <string name="add_clipboard_empty">剪贴板为空</string>
     <string name="settings_sources_and_services">核心服务</string>

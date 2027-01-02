@@ -865,8 +865,8 @@
     <string name="pre_install_diff_risk_clean">問題なし</string>
     <string name="pre_install_diff_risk_notice">確認推奨</string>
     <string name="pre_install_diff_risk_caution">要注意</string>
-    <string name="pre_install_diff_section_perms">追加された機密権限</string>
-    <string name="pre_install_diff_section_sdks">追加された外部 SDK</string>
+    <string name="pre_install_diff_section_perms">追加された要配慮権限</string>
+    <string name="pre_install_diff_section_sdks">追加されたサードパーティ SDK</string>
     <string name="pre_install_diff_more_count">残り %1$d 件を表示</string>
     <string name="pre_install_diff_collapse_list">折りたたむ</string>
     <string name="pre_install_diff_size">パッケージサイズ</string>
@@ -876,20 +876,24 @@
     <string name="pre_install_diff_16kb_aligned_first">16KB 対応済み</string>
     <string name="pre_install_diff_16kb_aligned">16KB 対応維持</string>
     <string name="pre_install_diff_16kb_lost">16KB 対応が消失</string>
-    <string name="pre_install_diff_summary_perms">機密権限 +%1$d</string>
-    <string name="pre_install_diff_summary_sdks">外部 SDK +%1$d</string>
+    <string name="pre_install_diff_summary_perms">要配慮権限 +%1$d</string>
+    <string name="pre_install_diff_summary_sdks">サードパーティ SDK +%1$d</string>
     <string name="pre_install_diff_summary_32bit">32 ビットへ低下</string>
-    <string name="pre_install_diff_summary_clean">機密権限や既知 SDK の増加はありません</string>
+    <string name="pre_install_diff_summary_clean">要配慮権限や既知の SDK の増加はありません</string>
     <string name="pre_install_diff_footnote">端末内の静的比較のみ。コードは実行しません。</string>
     <string name="pre_install_diff_title_first">初回インストール検査</string>
     <string name="pre_install_diff_risk_first_clean">問題なし</string>
     <string name="pre_install_diff_risk_first_notice">確認項目あり</string>
     <string name="pre_install_diff_section_perms_first">要求する要配慮権限</string>
     <string name="pre_install_diff_section_sdks_first">既知のサードパーティ SDK</string>
-    <string name="pre_install_diff_summary_perms_first">要配慮権限 %1$d</string>
-    <string name="pre_install_diff_summary_sdks_first">既知 SDK %1$d</string>
+    <plurals name="pre_install_diff_summary_perms_first">
+        <item quantity="other">要配慮権限 %1$d</item>
+    </plurals>
+    <plurals name="pre_install_diff_summary_sdks_first">
+        <item quantity="other">サードパーティ SDK %1$d</item>
+    </plurals>
     <string name="pre_install_diff_summary_first_clean">要配慮権限や既知の SDK は検出されませんでした</string>
-    <string name="pre_install_diff_summary_32bit_only">32-bit のみ</string>
+    <string name="pre_install_diff_summary_32bit_only">32 ビットのみ</string>
     <string name="pre_install_diff_16kb_unaligned">16KB 未対応</string>
     <string name="pre_install_diff_footnote_first">端末内の静的解析のみ。コードは実行しません。</string>
     <string name="pre_install_diff_size_unchanged">変化なし</string>
@@ -898,7 +902,10 @@
     <string name="release_summary_action_configure">API 設定</string>
     <string name="release_summary_generating">整理中</string>
     <string name="release_summary_expand">展開</string>
-    <string name="release_summary_version_count">計 %1$d 件</string>
+    <plurals name="release_summary_version_count">
+        <item quantity="other">計 %1$d 件</item>
+    </plurals>
+    <string name="release_summary_cached_ready_hint">端末内にキャッシュ済みです。「展開」で表示できます。</string>
     <string name="release_summary_idle_update_hint">%1$s 以降のリリースノートをまとめ、破壊的変更・新機能・修正点を抽出します。</string>
     <string name="release_summary_idle_recent_hint">直近 %1$d 件のリリースノートをまとめ、主な変更点と修正点を抽出します。</string>
     <string name="release_summary_need_config_hint">設定で独自の OpenAI 互換 API キーを登録すると利用できます。手動タップ時のみ送信します。</string>
@@ -911,6 +918,7 @@
     <string name="release_summary_cross_check_consistent">記載と一致</string>
     <string name="release_summary_cross_check_attention">要確認</string>
     <string name="release_summary_cross_check_unverified">照合不可</string>
+    <string name="release_summary_cross_check_result">%1$s：%2$s</string>
     <string name="release_summary_footnote">設定済み API で生成し、端末内にのみキャッシュします。</string>
     <string name="add_clipboard_empty">クリップボードは空です</string>
     <string name="settings_sources_and_services">コアサービス</string>

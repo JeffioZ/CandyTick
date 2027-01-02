@@ -131,10 +131,10 @@ fun LazyListScope.releaseList(
         io.candy.tick.data.translation.ReleaseSummaryEngine.selectSpan(releases, localVersion)
     } else null
     if (summarySpan != null && repoSlug != null && onOpenTranslationSettings != null) {
-        item(key = "releases:ai-summary", contentType = "releaseSummary") {
+        item(key = "detail:ai-summary", contentType = "releaseSummary") {
             val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as io.candy.tick.CandyTickApp
             val downloadedRec = state.repo?.downloadedApk ?: state.previewDownloadedApk
-            val retainedApk = remember(activeRepoId, downloadedRec?.fileName) {
+            val retainedApk = remember(activeRepoId, downloadedRec) {
                 if (activeRepoId != null && downloadedRec != null) {
                     app.container.repoDownloadHost.retainedApkFile(activeRepoId, downloadedRec)
                 } else null
@@ -150,6 +150,18 @@ fun LazyListScope.releaseList(
                 modifier = contentModifier.padding(bottom = HistoryItemSpacing),
             )
         }
+    }
+    // 头部行动区已在展示新版待装包体检卡时，同版本 Release 卡片不再重复渲染第二张体检卡
+    val headerDiffTag = state.repo?.let { r ->
+        val snap = state.snapshot
+        val apkTag = snap?.currentReleaseTag
+        val downloaded = r.downloadedApk
+        if (!r.linkedPackage.isNullOrBlank() && apkTag != null && downloaded != null &&
+            downloaded.version == apkTag && localVersion != null &&
+            snap.compareWithInstalled(snap.currentComparableVersion ?: apkTag, localVersion)?.let { it > 0 } == true
+        ) {
+            apkTag
+        } else null
     }
     if (localTarget != null) {
         item(key = "releases:${localTarget.version}", contentType = "release") {
@@ -176,6 +188,7 @@ fun LazyListScope.releaseList(
         ReleaseCard(
             release = release,
             repoId = activeRepoId,
+            suppressPreInstallDiff = release.tagName == headerDiffTag,
             isLatest = isLatest,
             defaultExpandAssets = index == 0 || isLatest || fromNotification,
             modifier = refreshItemMotion(animateRefreshChanges).then(contentModifier).padding(bottom = HistoryItemSpacing),
@@ -233,6 +246,7 @@ private data class ReleaseBadgeSpec(
 private fun ReleaseCard(
     release: ReleaseRecord,
     repoId: Long?,
+    suppressPreInstallDiff: Boolean = false,
     isLatest: Boolean,
     defaultExpandAssets: Boolean,
     modifier: Modifier,
@@ -488,6 +502,7 @@ private fun ReleaseCard(
                             ReleaseDownloadActionArea(
                                 release = release,
                                 repoId = repoId,
+                                suppressPreInstallDiff = suppressPreInstallDiff,
                                 candidates = candidates,
                                 selected = selected,
                                 saved = saved,
@@ -522,6 +537,7 @@ private fun ReleaseCard(
 private fun ReleaseDownloadActionArea(
     release: ReleaseRecord,
     repoId: Long?,
+    suppressPreInstallDiff: Boolean = false,
     candidates: List<ApkAsset>,
     selected: ApkAsset?,
     saved: DownloadedApk?,
@@ -641,9 +657,9 @@ private fun ReleaseDownloadActionArea(
                                 }
                             }
                         }
-                        if (isDownloaded && repoId != null) {
+                        if (isDownloaded && repoId != null && !suppressPreInstallDiff) {
                             val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as io.candy.tick.CandyTickApp
-                            val retainedApk = remember(repoId, downloaded.fileName) {
+                            val retainedApk = remember(repoId, downloaded) {
                                 app.container.repoDownloadHost.retainedApkFile(repoId, downloaded)
                             }
                             if (retainedApk != null) {
@@ -680,7 +696,7 @@ private fun SavedPackageAction(
         )
         if (repoId != null) {
             val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as io.candy.tick.CandyTickApp
-            val retainedApk = remember(repoId, record.fileName) {
+            val retainedApk = remember(repoId, record) {
                 app.container.repoDownloadHost.retainedApkFile(repoId, record)
             }
             if (retainedApk != null) {

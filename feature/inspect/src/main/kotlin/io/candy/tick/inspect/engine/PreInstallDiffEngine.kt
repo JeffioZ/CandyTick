@@ -170,6 +170,7 @@ object PreInstallDiffEngine {
     fun inspectFirstInstall(candidate: AppDetailData): PreInstallDiffReport {
         val sensitive = candidate.permissions
             .filter(::isSensitivePermission)
+            .distinctBy { it.name }
             .sortedBy { it.name }
         val sdks = extractKnownSdks(candidate).values
             .sortedBy { it.label.lowercase() }

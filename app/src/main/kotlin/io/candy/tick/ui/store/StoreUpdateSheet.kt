@@ -1519,6 +1519,17 @@ private fun StoreManualDownloadView(
                     }
                 }
             }
+
+            val readyInScroll = activeForApp as? ManualDownloadState.Ready
+            if (readyInScroll != null && readyInScroll.files.isNotEmpty()) {
+                val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as io.candy.tick.CandyTickApp
+                io.candy.tick.ui.common.PreInstallDiffCard(
+                    packageName = item.local.packageName,
+                    apkFiles = readyInScroll.files,
+                    appInspector = app.container.appInspector,
+                    inSheet = true,
+                )
+            }
         }
 
         io.candy.tick.ui.common.CandyExpandableVisibility(
@@ -1543,15 +1554,6 @@ private fun StoreManualDownloadView(
         val activeVerify = activeForApp as? ManualDownloadState.Verifying
         val activeReady = activeForApp as? ManualDownloadState.Ready
         val activeInstalling = activeForApp as? ManualDownloadState.Installing
-        if (activeReady != null && activeReady.files.isNotEmpty()) {
-            val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as io.candy.tick.CandyTickApp
-            io.candy.tick.ui.common.PreInstallDiffCard(
-                packageName = item.local.packageName,
-                apkFiles = activeReady.files,
-                appInspector = app.container.appInspector,
-                inSheet = true,
-            )
-        }
         val actionPhase = when {
             activeDl != null || activeVerify != null -> "progress"
             isRestricted -> "restricted"
